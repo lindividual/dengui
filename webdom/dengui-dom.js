@@ -276,6 +276,8 @@ function wireEvents(el, rec, api) {
   el.onclick = null;
   el.oninput = null;
   el.onkeydown = null;
+  el.onmouseenter = null;
+  el.onmouseleave = null;
   if (!Array.isArray(rec.on)) return;
   for (const pair of rec.on) {
     if (!Array.isArray(pair)) continue;
@@ -285,6 +287,9 @@ function wireEvents(el, rec, api) {
         e.stopPropagation();
         api.deng_ui_event(handler, '');
       };
+    } else if (name === 'hover') {
+      el.onmouseenter = () => api.deng_ui_event(handler, 'true');
+      el.onmouseleave = () => api.deng_ui_event(handler, 'false');
     } else if (name === 'input') {
       el.oninput = () => api.deng_ui_event(handler, el.value);
     } else if (name === 'submit') {

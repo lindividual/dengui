@@ -26,6 +26,8 @@ pub fn deng_output_ack(Int64, Int32) -> Unit
 
 pub fn deng_platform_info(String) -> Unit
 
+pub fn deng_pointer_move(Double, Double) -> Int32
+
 pub fn deng_setup() -> Unit
 
 pub fn deng_submit() -> Unit

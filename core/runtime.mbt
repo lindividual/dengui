@@ -67,6 +67,10 @@ pub fn[Model, Msg] Runtime::dispatch_event(
       self.dispatch(f(payload))
       true
     }
+    Some(Handler::Bool(f)) => {
+      self.dispatch(f(payload == "true" || payload == "1"))
+      true
+    }
     None => false
   }
 }

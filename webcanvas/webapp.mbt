@@ -74,6 +74,22 @@ pub fn[Model, Msg] WebApp::wheel(
 }
 
 ///|
+/// Pointer motion for hover gestures. Returns FFI-friendly 1/0 so the
+/// JavaScript shell can avoid a frame pull for movement over dead space.
+pub fn[Model, Msg] WebApp::pointer_move(
+  self : WebApp[Model, Msg],
+  x : Double,
+  y : Double,
+) -> Int32 {
+  if self.app.pointer_move(x, y) {
+    self.invalidate()
+    1
+  } else {
+    0
+  }
+}
+
+///|
 /// Direct message dispatch for entry-owned events (keys, ticks,
 /// overlay input). Always invalidates: the entry dispatched because
 /// it believes something changed.

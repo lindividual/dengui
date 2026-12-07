@@ -18,7 +18,7 @@ Dengui 的权威 UI 模型是 **semantic tree**。平台 shell 只镜像这棵�
 - `accessibility-label` / `accessibility-hint`：面向 assistive tooling 与自动化
 - `semantic-state`：业务状态投影，如 `selected`、`disabled`、`loading`
 - `props`：尺寸、颜色、placeholder、value、focused、anchor-bottom 等渲染/编辑属性；`backdrop-blur` 与 `fade-transition` 是呈现提示，backend 可用平台材质/原生 transition 实现，不能改变语义状态
-- `events`：`click`、`input`、`submit`
+- `events`：`click`、`input`、`submit`、`hover`
 
 `key` 与 `test-id` 不得混用：`key` 可随局部列表结构调整，`test-id` 必须跨重构稳定。
 
@@ -48,6 +48,7 @@ Dengui 的权威 UI 模型是 **semantic tree**。平台 shell 只镜像这棵�
 - `click`：无 payload
 - `input`：完整候选 text，不是增量 key event
 - `submit`：无 payload
+- `hover`：字符串 `"true"` / `"false"`，分别表示 enter / leave；裸指针坐标只属于 backend hit testing，不进入 `Msg` 层
 
 ## Controlled text input contract v1
 
@@ -77,4 +78,4 @@ backend 必须：
 
 ## Dengui FFI naming note
 
-Canvas 与 semantic 后端共享一个 demo composition root，因此 `deng_key` / `deng_input_focused` 保留给既有 canvas ShellApp 路径；semantic host 使用 `deng_semantic_key` / `deng_semantic_input_focused`，避免同一进程内两个后端争用同一个 C symbol。`deng_ops`、`deng_ui_event`、`deng_dirty` 是 semantic mirror 主路径；canvas 的 `deng_frame`/`deng_tap`/… 保持不变。`deng_draw_ack` 现在是两类后端共享的 output-commit acknowledgement：ack 的 `seq` 必须来自本进程 canvas frame 或 semantic op batch 的真实 pull。
+Canvas 与 semantic 后端共享一个 demo composition root，因此 `deng_key` / `deng_input_focused` 保留给既有 canvas ShellApp 路径；semantic host 使用 `deng_semantic_key` / `deng_semantic_input_focused`，避免同一进程内两个后端争用同一个 C symbol。`deng_ops`、`deng_ui_event`、`deng_dirty` 是 semantic mirror 主路径；canvas 的 `deng_frame`/`deng_tap`/`deng_pointer_move`/… 保持不变。`deng_draw_ack` 现在是两类后端共享的 output-commit acknowledgement：ack 的 `seq` 必须来自本进程 canvas frame 或 semantic op batch 的真实 pull。

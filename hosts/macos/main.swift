@@ -151,6 +151,7 @@ final class DengView: NSView, NSTextFieldDelegate {
   private var frameSeq: Int64 = 0
   let input = NSTextField()
   var inputEditing = false
+  private var hoverTrackingArea: NSTrackingArea?
 
   override var isFlipped: Bool { true }
   override var acceptsFirstResponder: Bool { true }
@@ -220,6 +221,28 @@ final class DengView: NSView, NSTextFieldDelegate {
 
   func controlTextDidBeginEditing(_ obj: Notification) {
     deng_input_focused()
+  }
+
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    if let hoverTrackingArea { removeTrackingArea(hoverTrackingArea) }
+    let area = NSTrackingArea(
+      rect: bounds,
+      options: [.activeAlways, .mouseMoved, .mouseEnteredAndExited],
+      owner: self,
+      userInfo: nil
+    )
+    addTrackingArea(area)
+    hoverTrackingArea = area
+  }
+
+  override func mouseMoved(with event: NSEvent) {
+    let pt = convert(event.locationInWindow, from: nil)
+    if deng_pointer_move(Double(pt.x), Double(pt.y)) != 0 { pull() }
+  }
+
+  override func mouseExited(with event: NSEvent) {
+    if deng_pointer_move(-1, -1) != 0 { pull() }
   }
 
   override func mouseDown(with event: NSEvent) {

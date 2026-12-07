@@ -3,7 +3,7 @@
 /// view → layout → display list, plus hit testing over the box tree.
 /// Pure MoonBit — the shell only supplies a measure implementation,
 /// forwards pointer coordinates, and paints what it is told.
-pub(all) struct CanvasApp[Model, Msg] {
+pub struct CanvasApp[Model, Msg] {
   mut model : Model
   update : (Msg, Model) -> Model
   view : (Model) -> Array[Node[Msg]]
@@ -15,6 +15,7 @@ pub(all) struct CanvasApp[Model, Msg] {
   /// viewport position is not user-meaningful data, must survive model
   /// updates, and has no business in the journal.
   scroll_offsets : Map[String, Double]
+  priv mut hover_path : Array[HoverTarget[Msg]]
 }
 
 ///|
@@ -30,6 +31,7 @@ pub fn[Model, Msg] CanvasApp::new(
     boxes: [],
     frame: { commands: [], input: None, },
     scroll_offsets: {},
+    hover_path: [],
   }
 }
 
@@ -183,6 +185,137 @@ fn[Msg] find_click_clipped(
 }
 
 ///|
+priv struct HoverTarget[Msg] {
+  path : String
+  handler : Handler[Msg]
+}
+
+///|
+/// Collect the hover-handler chain under one point, deepest first. The
+/// clipping rule matches click hit testing: content scrolled outside its
+/// viewport is neither visible nor hoverable. `path` is box-tree position
+/// within the current frame and is only an ephemeral identity for diffing
+/// consecutive pointer positions.
+fn[Msg] collect_hover_clipped(
+  b : Box[Msg],
+  x : Double,
+  y : Double,
+  clip~ : (Double, Double, Double, Double)?,
+  path : String,
+  out : Array[HoverTarget[Msg]],
+) -> Bool {
+  if !hit_in_box(b, x, y) {
+    return false
+  }
+  match clip {
+    Some((cx, cy, cw, ch)) =>
+      if x < cx || x > cx + cw || y < cy || y > cy + ch {
+        return false
+      }
+    None => ()
+  }
+  let child_clip = if b.node.kind is Scroll {
+    Some((b.x, b.y, b.w, b.h))
+  } else {
+    clip
+  }
+  let mut found = false
+  for i = b.children.length() - 1; i >= 0; i = i - 1 {
+    if collect_hover_clipped(
+      b.children[i],
+      x,
+      y,
+      clip=child_clip,
+      path + "/" + i.to_string(),
+      out,
+    ) {
+      found = true
+      break
+    }
+  }
+  for pair in b.node.on {
+    if pair.0 is Hover {
+      out.push({ path, handler: pair.1 })
+      found = true
+      break
+    }
+  }
+  found
+}
+
+///|
+fn[Msg] hover_targets_outer_first(
+  deepest : Array[HoverTarget[Msg]],
+) -> Array[HoverTarget[Msg]] {
+  let result : Array[HoverTarget[Msg]] = []
+  for i = deepest.length() - 1; i >= 0; i = i - 1 {
+    result.push(deepest[i])
+  }
+  result
+}
+
+///|
+fn[Model, Msg] CanvasApp::dispatch_hover(
+  self : CanvasApp[Model, Msg],
+  handler : Handler[Msg],
+  inside : Bool,
+) -> Bool {
+  match handler {
+    Handler::Bool(f) => {
+      self.model = (self.update)(f(inside), self.model)
+      true
+    }
+    _ => false
+  }
+}
+
+///|
+/// Pointer motion over the canvas. Coordinates remain shell/canvas
+/// mechanism; app messages receive only typed hover enter/leave state.
+/// Returns true when at least one hover transition dispatched a message,
+/// so shells can avoid invalidating a frame for motion over dead space.
+pub fn[Model, Msg] CanvasApp::pointer_move(
+  self : CanvasApp[Model, Msg],
+  x : Double,
+  y : Double,
+) -> Bool {
+  let deepest : Array[HoverTarget[Msg]] = []
+  for i = self.boxes.length() - 1; i >= 0; i = i - 1 {
+    if collect_hover_clipped(
+      self.boxes[i],
+      x,
+      y,
+      clip=None,
+      "/" + i.to_string(),
+      deepest,
+    ) {
+      break
+    }
+  }
+  let new_path = hover_targets_outer_first(deepest)
+  let old_path = self.hover_path
+  let mut common = 0
+  while common < old_path.length() &&
+        common < new_path.length() &&
+        old_path[common].path == new_path[common].path {
+    common = common + 1
+  }
+  let mut changed = false
+  for i = old_path.length() - 1; i >= common; i = i - 1 {
+    if self.dispatch_hover(old_path[i].handler, false) {
+      changed = true
+    }
+  }
+  for i in common..<new_path.length() {
+    if self.dispatch_hover(new_path[i].handler, true) {
+      changed = true
+    }
+  }
+  self.hover_path = new_path
+  changed
+}
+
+///|
 /// Hit test and dispatch. Returns true when a handler consumed the tap.
 pub fn[Model, Msg] CanvasApp::tap(
   self : CanvasApp[Model, Msg],
@@ -197,6 +330,10 @@ pub fn[Model, Msg] CanvasApp::tap(
       }
       Some(Handler::Text(f)) => {
         self.model = (self.update)(f(""), self.model)
+        return true
+      }
+      Some(Handler::Bool(f)) => {
+        self.model = (self.update)(f(true), self.model)
         return true
       }
       None => ()

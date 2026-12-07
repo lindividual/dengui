@@ -28,6 +28,8 @@ pub fn deng_output_ack(Int64, Int32) -> Unit
 
 pub fn deng_platform_info(String) -> Unit
 
+pub fn deng_pointer_move(Double, Double) -> Int32
+
 pub fn deng_semantic_input_focused() -> Unit
 
 pub fn deng_semantic_key(String) -> Unit

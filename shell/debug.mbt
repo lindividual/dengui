@@ -289,7 +289,8 @@ fn is_trace_recorded_command(cmd : String) -> Bool {
     | "input_focused"
     | "ui_tap"
     | "ui_input"
-    | "ui_submit" => true
+    | "ui_submit"
+    | "ui_hover" => true
     _ => false
   }
 }
@@ -517,6 +518,13 @@ fn dispatch_debug_inner(line : String) -> String {
         None => "{\"ok\":false,\"error\":\"missing text\"}"
       }
     "ui_submit" => ui_action_response(obj, "submit")
+    "ui_hover" => {
+      let payload = match obj.get("hovered") {
+        Some(False) => "false"
+        _ => "true"
+      }
+      ui_action_response(obj, "hover", payload~)
+    }
     "settle" => settle_json(settle_ready())
     "wait_settle" => settle_json(settle_ready())
     "wait_for" => wait_for_once_response(obj)

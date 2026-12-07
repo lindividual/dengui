@@ -324,6 +324,7 @@ fn event_from_name(name : String) -> @core.Event? {
     "click" => Some(@core.Event::Click)
     "input" => Some(@core.Event::Input)
     "submit" => Some(@core.Event::Submit)
+    "hover" => Some(@core.Event::Hover)
     _ => None
   }
 }
@@ -346,6 +347,8 @@ pub fn[Msg] SemanticShell::action(
   let msg = match handler {
     Some(@core.Handler::Simple(msg)) => Some(msg)
     Some(@core.Handler::Text(f)) => Some(f(payload))
+    Some(@core.Handler::Bool(f)) =>
+      Some(f(payload == "true" || payload == "1" || payload == ""))
     None => None
   }
   match msg {
@@ -384,6 +387,8 @@ pub fn[Msg] SemanticShell::event(
   let msg = match self.reconciler.handler(handler_id) {
     Some(@core.Handler::Simple(msg)) => Some(msg)
     Some(@core.Handler::Text(f)) => Some(f(payload))
+    Some(@core.Handler::Bool(f)) =>
+      Some(f(payload == "true" || payload == "1"))
     None => None
   }
   match msg {

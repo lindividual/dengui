@@ -1,8 +1,8 @@
 # 交互协议扩展计划：hover / drag / pinch
 
-现状：dengui 的事件协议只有 `click` / `input` / `submit` 三种（见 protocol-v0.1.md）。
-没有指针移动、拖拽、缩放的任何基建——canvas 端连 hover 命中测试都不存在，
-语义端原生控件内部处理掉的交互（按钮悬停态等）不经过 MoonBit。
+原始起点：dengui 的事件协议只有 `click` / `input` / `submit` 三种。当前
+hover v0 已落地（见下方状态），drag / pinch 仍没有基建；语义端原生控件
+内部处理掉的交互，只有节点显式 opt-in 的手势会穿透到 MoonBit。
 
 本文档是把这三类交互补进 core 的设计。实施顺序：hover → drag → pinch，
 每一步都是 core + CanvasApp + 全部宿主一遍过。
@@ -25,6 +25,11 @@ gesture recognizer 组装出同样语义的事件，app 代码两端一致。
 手势事件和 canvas 端 MoonBit 状态机组装出的必须同构。
 
 ## hover
+
+状态：v0 已落地 core、CanvasApp、semantic event round-trip、macOS/iOS
+canvas FFI、Apple semantic、Android Compose、web canvas/DOM 与 debug
+`ui_hover`。headless/JS/Android 编译面可验证；Apple real-pointer 验证仍
+需要 macOS/iOS 宿主运行验证。drag/pinch 仍未实现。
 
 最简单，用于验证事件通道基建。
 

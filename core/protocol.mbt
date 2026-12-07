@@ -116,6 +116,7 @@ pub fn event_name(e : Event) -> String {
     Click => "click"
     Input => "input"
     Submit => "submit"
+    Hover => "hover"
   }
 }
 

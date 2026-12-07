@@ -35,6 +35,12 @@ pub fn deng_wheel(x : Double, y : Double, delta_y : Double) -> Unit {
 }
 
 ///|
+#export_name("deng_pointer_move")
+pub fn deng_pointer_move(x : Double, y : Double) -> Int32 {
+  app.pointer_move(x, y)
+}
+
+///|
 /// Snake takes no text input — the shell only wires what the entry
 /// exports, so deng_input/deng_submit simply do not exist here.
 

@@ -452,6 +452,14 @@ func commonView(_ base: AnyView, _ node: MirrorNode, materialBackdrop: Bool = tr
     view = AnyView(view.background(background))
   }
 
+  if let handler = node.on["hover"] {
+    view = AnyView(
+      view.onHover { inside in
+        sendUIEvent(handler, inside ? "true" : "false")
+      }
+    )
+  }
+
   // Container clicks are semantic hit areas in their own right, independent
   // of whether the container happens to have a visible fill. Child controls
   // still win hit testing because they are closer to the hit point.

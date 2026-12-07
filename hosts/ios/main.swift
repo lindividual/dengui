@@ -156,6 +156,8 @@ final class DengView: UIView, UITextFieldDelegate {
     addSubview(input)
     let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
     addGestureRecognizer(tap)
+    let hover = UIHoverGestureRecognizer(target: self, action: #selector(hovered(_:)))
+    addGestureRecognizer(hover)
     // touch is the primary input on a phone: a swipe is the semantic
     // equivalent of an arrow key, and key events are how apps listen
     for dir: (UISwipeGestureRecognizer.Direction, String) in [
@@ -221,6 +223,14 @@ final class DengView: UIView, UITextFieldDelegate {
       input.isHidden = true
     }
     setNeedsDisplay()
+  }
+
+  @objc func hovered(_ gesture: UIHoverGestureRecognizer) {
+    let pt = gesture.location(in: self)
+    let inside = gesture.state != .ended && gesture.state != .cancelled && bounds.contains(pt)
+    let x = inside ? Double(pt.x) : -1.0
+    let y = inside ? Double(pt.y) : -1.0
+    if deng_pointer_move(x, y) != 0 { schedulePull() }
   }
 
   @objc func swiped(_ gesture: UISwipeGestureRecognizer) {

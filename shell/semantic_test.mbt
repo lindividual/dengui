@@ -5,6 +5,7 @@
 priv enum SemanticTestMsg {
   Edit(String)
   Submit
+  Hover(Bool)
 }
 
 ///|
@@ -12,6 +13,7 @@ priv struct SemanticFixture {
   draft : Ref[String]
   keys : Ref[Array[String]]
   focuses : Ref[Int32]
+  hovers : Ref[Array[Bool]]
 }
 
 ///|
@@ -19,6 +21,7 @@ fn semantic_fixture() -> SemanticFixture {
   let draft : Ref[String] = { val: "", }
   let keys : Ref[Array[String]] = { val: [], }
   let focuses : Ref[Int32] = { val: 0, }
+  let hovers : Ref[Array[Bool]] = { val: [], }
   ignore(
     @shell.register_semantic_app(
       fn() {
@@ -28,20 +31,23 @@ fn semantic_fixture() -> SemanticFixture {
             fn(s) { SemanticTestMsg::Edit(s) },
             on_submit=Some(SemanticTestMsg::Submit),
             key="composer",
-          ).test_id("composer"),
+          ).test_id("composer").on_hover(fn(inside) {
+            SemanticTestMsg::Hover(inside)
+          }),
         ]
       },
       fn(msg) {
         match msg {
           SemanticTestMsg::Edit(s) => draft.val = s
           SemanticTestMsg::Submit => draft.val = ""
+          SemanticTestMsg::Hover(inside) => hovers.val.push(inside)
         }
       },
       key=fn(name) { keys.val.push(name) },
       input_focused=fn() { focuses.val = focuses.val + 1 },
     ),
   )
-  { draft, keys, focuses, }
+  { draft, keys, focuses, hovers, }
 }
 
 ///|
@@ -124,7 +130,9 @@ test "debug ui_tree exposes semantic automation projection" {
   assert_true(response.contains("\"ok\":true"))
   assert_true(response.contains("\"backend\":\"semantic\""))
   assert_true(response.contains("\"test_id\":\"composer\""))
-  assert_true(response.contains("\"events\":[\"input\",\"submit\"]"))
+  assert_true(
+    response.contains("\"events\":[\"input\",\"submit\",\"hover\"]"),
+  )
   ignore(fixture)
 }
 
@@ -148,6 +156,7 @@ test "automation tree queries reuse the invalidation generation cache" {
         match msg {
           SemanticTestMsg::Edit(s) => draft.val = s
           SemanticTestMsg::Submit => draft.val = ""
+          SemanticTestMsg::Hover(_) => ()
         }
       },
     ),
@@ -197,6 +206,20 @@ test "canvas automation provider projects the same semantic tree" {
   assert_true(quiet_diff.contains("\"changes\":[]"))
   @shell.set_platform_info("{\"os\":\"test\",\"backend\":\"semantic\"}")
   ignore(CanvasAutomationMsg::Noop)
+}
+
+///|
+test "debug ui_hover drives typed enter and leave intent" {
+  let fixture = semantic_fixture()
+  let enter = @shell.handle_debug_command(
+    "{\"cmd\":\"ui_hover\",\"test_id\":\"composer\",\"hovered\":true}",
+  )
+  assert_true(enter.contains("\"ok\":true"))
+  let leave = @shell.handle_debug_command(
+    "{\"cmd\":\"ui_hover\",\"test_id\":\"composer\",\"hovered\":false}",
+  )
+  assert_true(leave.contains("\"ok\":true"))
+  assert_eq(fixture.hovers.val, [true, false])
 }
 
 ///|
