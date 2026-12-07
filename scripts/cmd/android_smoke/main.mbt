@@ -36,7 +36,7 @@ async fn main {
   if state2 == state {
     fail("tap did not change state")
   }
-  let shot = client.cmd({ "cmd": "screenshot" })
+  let shot = client.cmd_allow_failure({ "cmd": "screenshot" })
   println("screenshot supported: \{bool_field(shot, "ok")}")
   println("android smoke passed")
 }

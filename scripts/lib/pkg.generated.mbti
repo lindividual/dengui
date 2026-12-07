@@ -42,6 +42,7 @@ pub struct AgentClient {
 }
 pub fn AgentClient::close(Self) -> Unit
 pub async fn AgentClient::cmd(Self, @json.Json) -> @json.Json
+pub async fn AgentClient::cmd_allow_failure(Self, @json.Json) -> @json.Json
 
 // Type aliases
 

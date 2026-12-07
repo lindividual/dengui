@@ -63,7 +63,7 @@ pub async fn connect_agent(port : Int32) -> AgentClient {
 }
 
 ///|
-pub async fn AgentClient::cmd(self : AgentClient, request : Json) -> Json {
+async fn AgentClient::send(self : AgentClient, request : Json) -> Json {
   self.sock.write(@utf8.encode(request.stringify() + "\n"))
   guard @async.with_timeout_opt(30000, () => self.sock.read_until(b"\n"))
     is Some(Some(line_bytes)) else {
@@ -72,16 +72,29 @@ pub async fn AgentClient::cmd(self : AgentClient, request : Json) -> Json {
     )
   }
   let line = @utf8.decode_lossy(line_bytes)
-  let response = @json.parse(line) catch {
+  @json.parse(line) catch {
     err =>
       fail(
         "invalid response to \{string_field(request, "cmd")}: \{line} (\{err})",
       )
   }
+}
+
+///|
+pub async fn AgentClient::cmd(self : AgentClient, request : Json) -> Json {
+  let response = self.send(request)
   if !bool_field(response, "ok") {
     fail("\{string_field(request, "cmd")} failed: \{response.stringify()}")
   }
   response
+}
+
+///|
+pub async fn AgentClient::cmd_allow_failure(
+  self : AgentClient,
+  request : Json,
+) -> Json {
+  self.send(request)
 }
 
 ///|
