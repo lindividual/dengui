@@ -222,25 +222,6 @@ let faint : UInt32 = 0xffa09a89
 let sidebar_bg : UInt32 = 0xfff5f2ea
 
 ///|
-fn circle_button(
-  glyph : String,
-  size : Double,
-  msg : MusicMsg,
-  test_id : String,
-  bg~ : UInt32 = 0xffe8e4da,
-  fg~ : UInt32 = 0xff1d1b20,
-  font~ : Double = 14.0,
-) -> @core.Node[MusicMsg] {
-  circle_button_node(
-    @core.text(glyph, props=[@core.FontSize(font), @core.Color(fg)]),
-    size,
-    msg,
-    test_id,
-    bg~,
-  )
-}
-
-///|
 fn circle_button_node(
   inner : @core.Node[MusicMsg],
   size : Double,

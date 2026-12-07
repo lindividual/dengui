@@ -139,6 +139,8 @@ class MirrorStore {
         }
     }
 
+    fun geometryOutputSeq(): Long = lastFlushedSeq
+
     fun framesJson(density: Float): String {
         val arr = org.json.JSONArray()
         for ((testId, f) in frames) {

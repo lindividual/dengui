@@ -115,10 +115,11 @@ semantic intent (`ui_input`, `ui_submit`, `ui_tap`) or canvas input, and poll
 `wait_for`/`wait_settle` without blocking the UI/runtime owner thread:
 
 ```sh
-python3 scripts/agent-smoke.py mac-semantic todo
-python3 scripts/agent-smoke.py mac-semantic reminder
-python3 scripts/agent-smoke.py mac-canvas chat
-python3 scripts/agent-smoke.py ios-semantic todo --udid <simulator-udid>
+moon run -q --target native scripts/agent-smoke.mbtx mac-semantic todo
+moon run -q --target native scripts/agent-smoke.mbtx mac-semantic reminder
+moon run -q --target native scripts/agent-smoke.mbtx mac-canvas chat
+moon run -q --target native scripts/agent-smoke.mbtx ios-semantic todo --udid <simulator-udid>
+moon run -q --target native scripts/agent-smoke.mbtx android-compose todo
 ```
 
 The command schema is in `docs/agent-native-v0.md`; the layout subset is in
@@ -200,7 +201,7 @@ webdom/     the web DOM shell's MoonBit half + dengui-dom.js semantic mirror
 hosts/      native shells: shared Apple mirror/debug transport, macos, ios,
             android-compose (default Android backend), android (legacy WebView)
 demos/      snake, todo, chat, reminder, music — demos have the platform entries they exercise
-scripts/    build-web.sh, agent-smoke.py and friends
+scripts/    build-web.sh, agent-smoke.mbtx and friends
 ```
 
 ## Status and roadmap

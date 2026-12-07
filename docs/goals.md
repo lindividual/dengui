@@ -17,8 +17,8 @@ Done (2026-12-07, commit `78b32f8`):
   through the positional sweep (mirror-simulation property tests)
 - streaming wire encoders for frame/ops/automation JSON (3.5–7x encode),
   byte-equality pinned against the tree encoders
-- benchmark harness: `bench/`, `bench-core-report.py`, `bench-compare.py`,
-  `agent-perf.py`; scaling is linear everywhere at 1000→2000 rows
+- benchmark harness: `bench/`, `bench-core-report.mbtx`, `bench-compare.mbtx`,
+  `agent-perf.mbtx`; scaling is linear everywhere at 1000→2000 rows
 
 Remaining, in rough priority order:
 
@@ -75,9 +75,12 @@ button/text_input/spacer/image/custom — demo-grade, not product-grade.
 Current: macOS/iOS (canvas + semantic), web (canvas + DOM), Android
 Compose; host-owned audio v0 landing across all four.
 
+Done (2026-12-07): Android Compose agent smoke covers todo/chat and agent perf
+records emulator baselines through the same semantic test-id, settle, geometry,
+and capture path as the other native-mirror hosts.
+
 | item | value | cost | notes |
 |---|---|---|---|
-| M1 Android smoke/perf matrix | high | medium | newest host, zero empirical coverage in agent-smoke/bench today |
 | M2 web DOM mirror parity with native semantic | medium | medium | drift risk grows as the protocol evolves |
 | M3 platform capability truth table | medium | low | which prop/event works on which host, as a static document — app authors and agents both need it |
 | M4 XCUITest real-touch validation | medium | medium | simulator socket driving works; the real input pipeline is unvalidated (roadmap M4 leftover) |

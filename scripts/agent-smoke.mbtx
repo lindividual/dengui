@@ -1,0 +1,1027 @@
+---
+import {
+  "moonbitlang/core/argparse",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+}
+---
+
+///|
+struct AgentClient {
+  sock : @socket.Tcp
+}
+
+///|
+fn require(cond : Bool, message : String) -> Unit raise {
+  if !cond {
+    fail(message)
+  }
+}
+
+///|
+fn field(json : Json, key : String) -> Json {
+  match json {
+    Object(obj) => obj.get(key).unwrap_or(Json::null())
+    _ => Json::null()
+  }
+}
+
+///|
+fn bool_field(json : Json, key : String) -> Bool {
+  match field(json, key) {
+    True => true
+    _ => false
+  }
+}
+
+///|
+fn num_field(json : Json, key : String) -> Double {
+  match field(json, key) {
+    Number(n, ..) => n
+    _ => 0.0
+  }
+}
+
+///|
+fn string_field(json : Json, key : String) -> String {
+  match field(json, key) {
+    String(s) => s
+    _ => ""
+  }
+}
+
+///|
+fn array_field(json : Json, key : String) -> Array[Json] {
+  match field(json, key) {
+    Array(items) => items
+    _ => []
+  }
+}
+
+///|
+fn walk_nodes(node : Json, out : Array[Json]) -> Unit {
+  out.push(node)
+  for child in array_field(node, "children") {
+    walk_nodes(child, out)
+  }
+}
+
+///|
+async fn probe_connection(conn : @socket.Tcp) -> Bool {
+  let wrote = try conn.write(@utf8.encode("{\"cmd\":\"ping\"}\n")) catch {
+    _ => false
+  } noraise {
+    _ => true
+  }
+  if !wrote {
+    return false
+  }
+  let response = try
+    @async.with_timeout_opt(1500, () => conn.read_until(b"\n"))
+  catch {
+    _ => None
+  } noraise {
+    result => result
+  }
+  match response {
+    Some(Some(bytes)) => {
+      let parsed = try @json.parse(@utf8.decode_lossy(bytes)) catch {
+        _ => Json::null()
+      } noraise {
+        json => json
+      }
+      bool_field(parsed, "ok")
+    }
+    _ => false
+  }
+}
+
+///|
+async fn connect_agent(port : Int32) -> AgentClient {
+  let deadline = @async.now() + 8000L
+  while @async.now() < deadline {
+    let result = try
+      @socket.Tcp::connect_to_host(
+        "127.0.0.1",
+        port=port.to_uint16(),
+        protocol=@socket.IpProtocolPreference::OnlyV4,
+      )
+    catch {
+      _ => None
+    } noraise {
+      conn => Some(conn)
+    }
+    match result {
+      Some(conn) =>
+        if probe_connection(conn) {
+          return { sock: conn, }
+        } else {
+          conn.close()
+          @async.sleep(100)
+        }
+      None => @async.sleep(100)
+    }
+  }
+  fail("could not connect to debug port \{port}")
+}
+
+///|
+async fn AgentClient::cmd(self : AgentClient, request : Json) -> Json {
+  self.sock.write(@utf8.encode(request.stringify() + "\n"))
+  guard @async.with_timeout_opt(30000, () => self.sock.read_until(b"\n"))
+    is Some(Some(line_bytes)) else {
+    fail(
+      "debug socket closed or timed out while reading \{string_field(request, "cmd")}",
+    )
+  }
+  let line = @utf8.decode_lossy(line_bytes)
+  let response = @json.parse(line) catch {
+    err =>
+      fail(
+        "invalid response to \{string_field(request, "cmd")}: \{line} (\{err})",
+      )
+  }
+  if !bool_field(response, "ok") {
+    fail("\{string_field(request, "cmd")} failed: \{response.stringify()}")
+  }
+  response
+}
+
+///|
+fn AgentClient::close(self : AgentClient) -> Unit {
+  self.sock.close()
+}
+
+///|
+async fn free_port() -> Int32 {
+  let server = @socket.TcpServer::TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  let port = server.local_addr().port.to_int()
+  server.close()
+  port
+}
+
+///|
+fn root_dir() -> String {
+  let root = @env.current_dir().unwrap_or(".")
+  root
+}
+
+///|
+fn semantic_target(target : String) -> Bool {
+  target.has_suffix("semantic") || target == "android-compose"
+}
+
+///|
+fn expected_os(target : String) -> String {
+  if target.has_prefix("mac") {
+    "macos"
+  } else if target.has_prefix("ios") {
+    "ios"
+  } else {
+    "android"
+  }
+}
+
+///|
+fn mac_path(root : String, target : String, demo : String) -> String {
+  if target == "mac-semantic" {
+    root + "/dist/mac/" + demo + "-semantic"
+  } else {
+    root + "/dist/mac/" + demo
+  }
+}
+
+///|
+fn ios_path(root : String, target : String, demo : String) -> String {
+  if target == "ios-semantic" {
+    root + "/dist/ios/" + demo + "-semantic/dengui-demo.app"
+  } else {
+    root + "/dist/ios/" + demo + "/dengui-demo.app"
+  }
+}
+
+///|
+async fn run_capture(
+  program : String,
+  args : Array[String],
+  cwd : String,
+) -> String {
+  let result = @process.run(
+    program,
+    args,
+    stdout=Collect,
+    stderr=Collect,
+    cwd~,
+    accepted_exit_code=code => code == 0,
+  )
+  result.stdout_text()
+}
+
+///|
+async fn run_ok(program : String, args : Array[String], cwd : String) -> Unit {
+  @process.run(program, args, stdout=Discard, stderr=Discard, cwd~, accepted_exit_code=code => {
+    code == 0
+  })
+  |> ignore
+}
+
+///|
+async fn booted_simulator_udid(root : String) -> String {
+  let text = run_capture(
+    "xcrun",
+    ["simctl", "list", "devices", "booted", "-j"],
+    root,
+  )
+  let data = @json.parse(text)
+  let devices = []
+  match field(data, "devices") {
+    Object(runtimes) =>
+      for _, runtime_devices in runtimes.iter2() {
+        match runtime_devices {
+          Array(items) =>
+            for device in items {
+              if string_field(device, "state") == "Booted" {
+                devices.push(device)
+              }
+            }
+          _ => ()
+        }
+      }
+    _ => ()
+  }
+  require(
+    devices.length() == 1,
+    "expected exactly one booted simulator unless --udid is given",
+  )
+  string_field(devices[0], "udid")
+}
+
+///|
+async fn verify_android_file(adb : String, device_path : String) -> Unit {
+  let result = @process.run(
+    adb,
+    ["shell", "test", "-s", device_path],
+    stdout=Discard,
+    stderr=Discard,
+    accepted_exit_code=code => code == 0 || code == 1,
+  )
+  require(result.exit_code == 0, "capture missing on device: \{device_path}")
+}
+
+///|
+async fn verify_agent_infrastructure(
+  client : AgentClient,
+  target : String,
+  demo : String,
+  adb : String,
+) -> Unit {
+  let settle = client.cmd({ "cmd": "wait_settle", "timeout_ms": 1500 })
+  require(
+    bool_field(settle, "settled"),
+    "app did not settle: \{settle.stringify()}",
+  )
+  let expected_scope = if semantic_target(target) {
+    "dirty_plus_output_ack_plus_native_geometry"
+  } else {
+    "dirty_plus_output_ack"
+  }
+  require(
+    string_field(settle, "scope") == expected_scope,
+    "unexpected settle scope: \{settle.stringify()}",
+  )
+  if semantic_target(target) {
+    let geometry = field(settle, "native_geometry")
+    require(
+      bool_field(geometry, "tracked"),
+      "semantic geometry untracked: \{settle.stringify()}",
+    )
+    require(
+      num_field(geometry, "flushed_output_seq") >=
+      num_field(geometry, "latest_output_seq"),
+      "native geometry flush is behind output: \{settle.stringify()}",
+    )
+  }
+  require(
+    num_field(settle, "pending_output") == 0.0,
+    "output still pending: \{settle.stringify()}",
+  )
+  let output = field(settle, "output")
+  require(
+    num_field(output, "acknowledged") >= 1.0,
+    "no output commit acknowledged: \{settle.stringify()}",
+  )
+
+  let perf_response = client.cmd({ "cmd": "perf" })
+  let perf = field(perf_response, "perf")
+  let performance = field(perf, "performance")
+  require(
+    num_field(field(performance, "frame_pull_duration"), "count") >= 1.0,
+    "perf has no pull samples: \{perf.stringify()}",
+  )
+  require(
+    num_field(field(performance, "output_ack_latency"), "count") >= 1.0,
+    "perf has no ack samples: \{perf.stringify()}",
+  )
+  require(
+    field(performance, "payload_bytes") is Object(_),
+    "perf missing payload sizes: \{perf.stringify()}",
+  )
+  require(
+    field(performance, "output_items") is Object(_),
+    "perf missing output item counts: \{perf.stringify()}",
+  )
+  require(
+    !(field(perf, "events") is Array(_)),
+    "perf should stay low-token: \{perf.stringify()}",
+  )
+
+  if semantic_target(target) {
+    let missing = client.cmd({
+      "cmd": "ui_tree",
+      "test_id": "smoke.definitely.missing",
+    })
+    require(
+      array_field(field(missing, "ui_tree"), "tree").length() == 0,
+      "scoped ui_tree for missing id should be empty: \{missing.stringify()}",
+    )
+    let shallow = client.cmd({ "cmd": "ui_tree", "depth": 0 })
+    let shallow_tree = array_field(field(shallow, "ui_tree"), "tree")
+    require(
+      shallow_tree.length() > 0,
+      "depth-scoped ui_tree is empty: \{shallow.stringify()}",
+    )
+    for node in shallow_tree {
+      require(
+        field(node, "truncated_children") is Number(_, ..) ||
+        array_field(node, "children").length() == 0,
+        "depth 0 should cut or expose leaf roots only: \{node.stringify()}",
+      )
+    }
+    let first_diff = client.cmd({ "cmd": "ui_diff" })
+    require(
+      bool_field(first_diff, "ok"),
+      "ui_diff failed: \{first_diff.stringify()}",
+    )
+    let quiet_diff = client.cmd({ "cmd": "ui_diff" })
+    require(
+      array_field(field(quiet_diff, "diff"), "changes").length() == 0,
+      "ui_diff without intervening action should be empty: \{quiet_diff.stringify()}",
+    )
+  }
+
+  let layout_response = client.cmd({
+    "cmd": "layout",
+    "width": 640,
+    "height": 480,
+  })
+  let layout = field(layout_response, "layout")
+  require(
+    string_field(layout, "backend") == "semantic",
+    "unexpected layout backend: \{layout.stringify()}",
+  )
+  let viewport = field(layout, "viewport")
+  require(
+    num_field(viewport, "width") == 640.0 &&
+    num_field(viewport, "height") == 480.0,
+    "layout ignored requested viewport: \{layout.stringify()}",
+  )
+  let roots = array_field(layout, "tree")
+  require(roots.length() > 0, "layout tree is empty: \{layout.stringify()}")
+  let nodes = []
+  for root in roots {
+    walk_nodes(root, nodes)
+  }
+  require(
+    nodes
+    .iter()
+    .any(node => string_field(node, "test_id").has_prefix(demo + ".")),
+    "layout tree has no \{demo} test-id geometry",
+  )
+  let root = roots[0]
+  require(
+    num_field(root, "w") > 0.0 && num_field(root, "h") > 0.0,
+    "layout root has empty bounds: \{root.stringify()}",
+  )
+
+  if semantic_target(target) {
+    let native_response = client.cmd({ "cmd": "native_layout" })
+    let native = field(native_response, "native_layout")
+    require(
+      string_field(native, "coordinate_space") == "root_view_logical_points",
+      "unexpected native geometry coordinate space: \{native.stringify()}",
+    )
+    require(
+      num_field(native, "revision") >= 1.0,
+      "native geometry never flushed: \{native.stringify()}",
+    )
+    require(
+      array_field(native, "frames").length() > 0,
+      "native geometry has no test-id frames: \{native.stringify()}",
+    )
+  }
+
+  let capture = if target == "android-compose" {
+    client.cmd({ "cmd": "screenshot", "request_id": "smoke-capture" })
+  } else {
+    client.cmd({
+      "cmd": "screenshot",
+      "path": "/tmp/dengui-smoke-\{target}-\{demo}.png",
+      "request_id": "smoke-capture",
+    })
+  }
+  let capture_info = field(capture, "capture")
+  require(
+    string_field(capture, "request_id") == "smoke-capture",
+    "capture lost request id: \{capture.stringify()}",
+  )
+  require(
+    field(capture, "command_seq") is Number(_, ..),
+    "capture bypassed command ordering: \{capture.stringify()}",
+  )
+  require(
+    num_field(capture_info, "width") > 0.0 &&
+    num_field(capture_info, "height") > 0.0,
+    "capture has empty bounds: \{capture_info.stringify()}",
+  )
+  if target == "android-compose" {
+    verify_android_file(adb, string_field(capture_info, "path"))
+  } else {
+    let capture_path = "/tmp/dengui-smoke-\{target}-\{demo}.png"
+    require(@fs.exists(capture_path), "capture missing: \{capture_path}")
+    require(
+      @fs.file_size(capture_path) > 1000L,
+      "capture empty: \{capture_path}",
+    )
+  }
+}
+
+///|
+async fn run_smoke(
+  client : AgentClient,
+  target : String,
+  demo : String,
+  adb : String,
+) -> Unit {
+  let pong = client.cmd({ "cmd": "ping" })
+  require(
+    num_field(pong, "pong") == 1.0,
+    "bad ping response: \{pong.stringify()}",
+  )
+
+  let platform_response = client.cmd({ "cmd": "platform" })
+  let platform = field(platform_response, "platform")
+  require(
+    string_field(platform, "os") == expected_os(target),
+    "wrong platform os: \{platform.stringify()}",
+  )
+  require(
+    string_field(platform, "backend") ==
+    (if semantic_target(target) { "semantic" } else { "canvas" }),
+    "wrong backend: \{platform.stringify()}",
+  )
+
+  verify_agent_infrastructure(client, target, demo, adb)
+
+  if demo == "chat" {
+    run_chat_smoke(client)
+    return
+  }
+  if demo == "reminder" {
+    run_reminder_smoke(client, target)
+    return
+  }
+
+  let tree_response = client.cmd({ "cmd": "ui_tree" })
+  let tree_text = field(tree_response, "ui_tree").stringify()
+  for test_id in ["todo.composer.input", "todo.composer.add"] {
+    require(tree_text.contains(test_id), "ui_tree is missing \{test_id}")
+  }
+
+  let state = field(client.cmd({ "cmd": "state" }), "state")
+  require(
+    string_field(state, "demo") == "todo",
+    "unexpected initial state: \{state.stringify()}",
+  )
+  require(
+    num_field(state, "items") == 3.0,
+    "expected 3 initial items: \{state.stringify()}",
+  )
+
+  client.cmd({
+    "cmd": "ui_input",
+    "test_id": "todo.composer.input",
+    "text": "agent smoke submit",
+  })
+  |> ignore
+  if semantic_target(target) {
+    let typed_diff = client.cmd({ "cmd": "ui_diff" })
+    let changes = array_field(field(typed_diff, "diff"), "changes")
+    require(
+      changes
+      .iter()
+      .any(change => change.stringify().contains("agent smoke submit")),
+      "ui_diff did not surface the typed input: \{typed_diff.stringify()}",
+    )
+  }
+  let matched = client.cmd({
+    "cmd": "wait_for",
+    "test_id": "todo.composer.input",
+    "text": "agent smoke submit",
+    "timeout_ms": 1200,
+  })
+  require(
+    bool_field(matched, "matched"),
+    "composer input did not land: \{matched.stringify()}",
+  )
+  client.cmd({ "cmd": "ui_submit", "test_id": "todo.composer.input" }) |> ignore
+  let added = client.cmd({
+    "cmd": "wait_for",
+    "test_id": "todo.item.4.toggle",
+    "timeout_ms": 1500,
+  })
+  require(
+    bool_field(added, "matched"),
+    "submit did not create item 4: \{added.stringify()}",
+  )
+
+  client.cmd({
+    "cmd": "ui_input",
+    "test_id": "todo.composer.input",
+    "text": "agent smoke tap",
+  })
+  |> ignore
+  client.cmd({ "cmd": "ui_tap", "test_id": "todo.composer.add" }) |> ignore
+  let added = client.cmd({
+    "cmd": "wait_for",
+    "test_id": "todo.item.5.toggle",
+    "timeout_ms": 1500,
+  })
+  require(
+    bool_field(added, "matched"),
+    "button tap did not create item 5: \{added.stringify()}",
+  )
+
+  let state = field(client.cmd({ "cmd": "state" }), "state")
+  require(
+    num_field(state, "items") == 5.0,
+    "expected 5 items after actions: \{state.stringify()}",
+  )
+  require(
+    num_field(state, "draft_len") == 0.0,
+    "composer was not authoritatively reset: \{state.stringify()}",
+  )
+
+  if !semantic_target(target) {
+    let frame = field(client.cmd({ "cmd": "frame" }), "frame")
+    require(
+      array_field(frame, "commands").length() > 0,
+      "canvas frame has no draw commands",
+    )
+  }
+}
+
+///|
+async fn run_chat_smoke(client : AgentClient) -> Unit {
+  let tree_response = client.cmd({ "cmd": "ui_tree" })
+  let tree_text = field(tree_response, "ui_tree").stringify()
+  for test_id in ["chat.composer.input", "chat.composer.send"] {
+    require(tree_text.contains(test_id), "ui_tree is missing \{test_id}")
+  }
+
+  let settle = client.cmd({ "cmd": "wait_settle", "timeout_ms": 1500 })
+  require(
+    bool_field(settle, "settled"),
+    "app did not settle: \{settle.stringify()}",
+  )
+  let state = field(client.cmd({ "cmd": "state" }), "state")
+  require(
+    string_field(state, "demo") == "chat",
+    "unexpected initial state: \{state.stringify()}",
+  )
+  require(
+    num_field(state, "messages") == 2.0,
+    "expected 2 initial messages: \{state.stringify()}",
+  )
+
+  client.cmd({
+    "cmd": "ui_input",
+    "test_id": "chat.composer.input",
+    "text": "agent smoke chat",
+  })
+  |> ignore
+  let matched = client.cmd({
+    "cmd": "wait_for",
+    "test_id": "chat.composer.input",
+    "text": "agent smoke chat",
+    "timeout_ms": 1200,
+  })
+  require(
+    bool_field(matched, "matched"),
+    "chat input did not land: \{matched.stringify()}",
+  )
+  client.cmd({ "cmd": "ui_submit", "test_id": "chat.composer.input" }) |> ignore
+  let state = field(client.cmd({ "cmd": "state" }), "state")
+  require(
+    num_field(state, "messages") == 3.0,
+    "submit did not append chat message: \{state.stringify()}",
+  )
+  require(
+    num_field(state, "draft_len") == 0.0,
+    "chat composer was not reset: \{state.stringify()}",
+  )
+
+  client.cmd({
+    "cmd": "ui_input",
+    "test_id": "chat.composer.input",
+    "text": "agent smoke send tap",
+  })
+  |> ignore
+  client.cmd({ "cmd": "ui_tap", "test_id": "chat.composer.send" }) |> ignore
+  let state = field(client.cmd({ "cmd": "state" }), "state")
+  require(
+    num_field(state, "messages") == 4.0,
+    "send tap did not append chat message: \{state.stringify()}",
+  )
+  require(
+    num_field(state, "draft_len") == 0.0,
+    "chat composer was not reset after tap: \{state.stringify()}",
+  )
+}
+
+///|
+fn native_frames_by_id(native : Json) -> Map[String, Json] {
+  let frames = Map([])
+  for frame in array_field(native, "frames") {
+    frames[string_field(frame, "test_id")] = frame
+  }
+  frames
+}
+
+///|
+async fn run_reminder_smoke(client : AgentClient, target : String) -> Unit {
+  let tree_response = client.cmd({ "cmd": "ui_tree" })
+  let tree_text = field(tree_response, "ui_tree").stringify()
+  for
+    test_id in [
+      "reminder.sidebar.today", "reminder.sidebar.list.work", "reminder.composer.input",
+      "reminder.composer.add", "reminder.item.1.toggle",
+    ] {
+    require(tree_text.contains(test_id), "ui_tree is missing \{test_id}")
+  }
+  let tree_nodes = []
+  for root in array_field(field(tree_response, "ui_tree"), "tree") {
+    walk_nodes(root, tree_nodes)
+  }
+  require(
+    tree_nodes.iter().any(node => string_field(node, "role") == "button"),
+    "clickable sidebar/composer rows do not expose button roles",
+  )
+
+  let state = field(client.cmd({ "cmd": "state" }), "state")
+  require(
+    string_field(state, "demo") == "reminder",
+    "unexpected initial state: \{state.stringify()}",
+  )
+  require(
+    num_field(state, "reminders") == 5.0,
+    "expected 5 initial reminders: \{state.stringify()}",
+  )
+  require(
+    string_field(state, "selection") == "today",
+    "unexpected initial selection: \{state.stringify()}",
+  )
+
+  if semantic_target(target) {
+    let native = field(client.cmd({ "cmd": "native_layout" }), "native_layout")
+    let frames = native_frames_by_id(native)
+    let toggle = frames
+      .get("reminder.item.1.toggle")
+      .unwrap_or(Json::empty_object())
+    let title = frames
+      .get("reminder.item.1.title")
+      .unwrap_or(Json::empty_object())
+    let add = frames
+      .get("reminder.composer.add")
+      .unwrap_or(Json::empty_object())
+    let sidebar = frames.get("reminder.sidebar").unwrap_or(Json::empty_object())
+    require(
+      (num_field(toggle, "w") - 22.0).abs() < 1.0 &&
+      (num_field(toggle, "h") - 22.0).abs() < 1.0,
+      "done toggle is not the expected circular hit area: \{toggle.stringify()}",
+    )
+    require(
+      (num_field(toggle, "w") - num_field(toggle, "h")).abs() < 0.5,
+      "done toggle is not square: \{toggle.stringify()}",
+    )
+    require(
+      (num_field(toggle, "y") - num_field(title, "y")).abs() < 0.75,
+      "done toggle is not aligned to the title line",
+    )
+    require(
+      num_field(title, "x") > num_field(toggle, "x") + num_field(toggle, "w"),
+      "title does not start after the done toggle",
+    )
+    require(
+      (num_field(add, "w") - 34.0).abs() < 1.0 &&
+      (num_field(add, "h") - 34.0).abs() < 1.0,
+      "composer add button is not the expected circular hit area",
+    )
+    require(
+      (num_field(sidebar, "w") - 226.0).abs() < 1.5,
+      "sidebar width drifted: \{sidebar.stringify()}",
+    )
+  }
+
+  client.cmd({
+    "cmd": "ui_input",
+    "test_id": "reminder.composer.input",
+    "text": "Buy coffee beans",
+  })
+  |> ignore
+  let matched = client.cmd({
+    "cmd": "wait_for",
+    "test_id": "reminder.composer.input",
+    "text": "Buy coffee beans",
+    "timeout_ms": 1200,
+  })
+  require(
+    bool_field(matched, "matched"),
+    "reminder input did not land: \{matched.stringify()}",
+  )
+  client.cmd({ "cmd": "ui_submit", "test_id": "reminder.composer.input" })
+  |> ignore
+  let added = client.cmd({
+    "cmd": "wait_for",
+    "test_id": "reminder.item.6.toggle",
+    "timeout_ms": 1500,
+  })
+  require(
+    bool_field(added, "matched"),
+    "submit did not create reminder 6: \{added.stringify()}",
+  )
+
+  client.cmd({
+    "cmd": "ui_input",
+    "test_id": "reminder.composer.input",
+    "text": "Review launch checklist",
+  })
+  |> ignore
+  client.cmd({ "cmd": "ui_tap", "test_id": "reminder.composer.add" }) |> ignore
+  let added = client.cmd({
+    "cmd": "wait_for",
+    "test_id": "reminder.item.7.toggle",
+    "timeout_ms": 1500,
+  })
+  require(
+    bool_field(added, "matched"),
+    "add tap did not create reminder 7: \{added.stringify()}",
+  )
+
+  let before = field(client.cmd({ "cmd": "state" }), "state")
+  client.cmd({ "cmd": "ui_tap", "test_id": "reminder.item.1.toggle" }) |> ignore
+  let after_toggle = field(client.cmd({ "cmd": "state" }), "state")
+  require(
+    num_field(after_toggle, "done") == num_field(before, "done") + 1.0,
+    "toggle did not change done count: \{before.stringify()} -> \{after_toggle.stringify()}",
+  )
+
+  client.cmd({ "cmd": "ui_tap", "test_id": "reminder.item.2.flag" }) |> ignore
+  let after_flag = field(client.cmd({ "cmd": "state" }), "state")
+  require(
+    num_field(after_flag, "flagged") == num_field(after_toggle, "flagged") + 1.0,
+    "flag did not change flagged count",
+  )
+
+  client.cmd({ "cmd": "ui_tap", "test_id": "reminder.sidebar.list.work" })
+  |> ignore
+  let selected = field(client.cmd({ "cmd": "state" }), "state")
+  require(
+    string_field(selected, "selection") == "Work",
+    "sidebar selection did not land: \{selected.stringify()}",
+  )
+  let work_tree = field(client.cmd({ "cmd": "ui_tree" }), "ui_tree").stringify()
+  require(
+    work_tree.contains("Send quarterly invoice"),
+    "work list is missing work reminder",
+  )
+  require(
+    !work_tree.contains("Pick up milk"),
+    "work list still shows grocery reminder",
+  )
+}
+
+///|
+async fn run_mac(
+  root : String,
+  target : String,
+  demo : String,
+  port : Int32,
+  adb : String,
+) -> Unit {
+  let binary = mac_path(root, target, demo)
+  require(@fs.exists(binary), "missing \{binary}; build it first")
+  @async.with_task_group(group => {
+    let env = if demo == "reminder" {
+      Map([
+        ("DENGUI_DEBUG_PORT", port.to_string()),
+        ("DENGUI_TITLE", "dengui \{target} smoke"),
+        ("DENGUI_WIDTH", "980"),
+        ("DENGUI_HEIGHT", "680"),
+      ])
+    } else {
+      Map([
+        ("DENGUI_DEBUG_PORT", port.to_string()),
+        ("DENGUI_TITLE", "dengui \{target} smoke"),
+      ])
+    }
+    let process = @process.spawn(
+      group,
+      binary,
+      [],
+      extra_env=env,
+      cwd=root,
+      stdout=Discard,
+      stderr=Discard,
+      no_wait=true,
+    )
+    let client = connect_agent(port)
+    defer client.close()
+    run_smoke(client, target, demo, adb)
+    process.cancel()
+  })
+}
+
+///|
+async fn run_ios(
+  root : String,
+  target : String,
+  demo : String,
+  port : Int32,
+  udid_opt : String,
+  adb : String,
+) -> Unit {
+  let app = ios_path(root, target, demo)
+  require(@fs.exists(app), "missing \{app}; build it first")
+  let udid = if udid_opt != "" {
+    udid_opt
+  } else {
+    match @env.get_env_var("DENGUI_SIM") {
+      Some(value) => value
+      None => booted_simulator_udid(root)
+    }
+  }
+  run_ok("xcrun", ["simctl", "install", udid, app], root)
+  @process.run(
+    "xcrun",
+    ["simctl", "terminate", udid, "org.moonbit.dengui.demo"],
+    stdout=Discard,
+    stderr=Discard,
+    cwd=root,
+    accepted_exit_code=_ => true,
+  )
+  |> ignore
+  @process.run(
+    "xcrun",
+    ["simctl", "launch", udid, "org.moonbit.dengui.demo"],
+    extra_env=Map([("SIMCTL_CHILD_DENGUI_DEBUG_PORT", port.to_string())]),
+    stdout=Collect,
+    stderr=Collect,
+    cwd=root,
+  )
+  |> ignore
+  let client = connect_agent(port)
+  defer client.close()
+  run_smoke(client, target, demo, adb)
+  @process.run(
+    "xcrun",
+    ["simctl", "terminate", udid, "org.moonbit.dengui.demo"],
+    stdout=Discard,
+    stderr=Discard,
+    cwd=root,
+    accepted_exit_code=_ => true,
+  )
+  |> ignore
+}
+
+///|
+async fn choose_adb() -> String {
+  match @env.get_env_var("ANDROID_HOME") {
+    Some(home) => return home + "/platform-tools/adb"
+    None => ()
+  }
+  match @env.get_env_var("HOME") {
+    Some(home) => {
+      let linux = home + "/Android/Sdk/platform-tools/adb"
+      let mac = home + "/Library/Android/sdk/platform-tools/adb"
+      if @fs.exists(linux) {
+        linux
+      } else if @fs.exists(mac) {
+        mac
+      } else {
+        "adb"
+      }
+    }
+    None => "adb"
+  }
+}
+
+///|
+async fn run_android(root : String, demo : String, port : Int32) -> Unit {
+  let apk = root + "/dist/android-compose/" + demo + ".apk"
+  require(
+    @fs.exists(apk),
+    "missing \{apk}; build it first with hosts/android-compose/build.sh \{demo} build",
+  )
+  let adb = choose_adb()
+  run_ok(adb, ["wait-for-device"], root)
+  run_ok(adb, ["install", "-r", apk], root)
+  @process.run(
+    adb,
+    ["shell", "am", "force-stop", "ai.dengui.compose"],
+    stdout=Discard,
+    stderr=Discard,
+    cwd=root,
+    accepted_exit_code=_ => true,
+  )
+  |> ignore
+  run_ok(
+    adb,
+    ["shell", "am", "start", "-n", "ai.dengui.compose/.MainActivity"],
+    root,
+  )
+  run_ok(adb, ["forward", "tcp:\{port}", "tcp:9879"], root)
+  let client = connect_agent(port)
+  defer client.close()
+  run_smoke(client, "android-compose", demo, adb)
+  @process.run(
+    adb,
+    ["shell", "am", "force-stop", "ai.dengui.compose"],
+    stdout=Discard,
+    stderr=Discard,
+    cwd=root,
+    accepted_exit_code=_ => true,
+  )
+  |> ignore
+}
+
+///|
+fn one_value(matches : @argparse.Matches, name : String) -> String {
+  match matches.values.get(name) {
+    Some(values) if values.length() > 0 => values[0]
+    _ => ""
+  }
+}
+
+///|
+async fn main {
+  let command = @argparse.Command(
+    "agent-smoke",
+    options=[
+      @argparse.OptionArg("udid", long="udid"),
+      @argparse.OptionArg("port", long="port"),
+    ],
+    positionals=[@argparse.PositionArg("target"), @argparse.PositionArg("demo")],
+    about="End-to-end smoke test for dengui's loopback agent bridge",
+    arg_required_else_help=true,
+  )
+  let matches = command.parse()
+  let target = one_value(matches, "target")
+  let demo = one_value(matches, "demo")
+  let udid = one_value(matches, "udid")
+  let port_text = one_value(matches, "port")
+  require(
+    [
+      "mac-semantic", "mac-canvas", "ios-semantic", "ios-canvas", "android-compose",
+    ].contains(target),
+    "unsupported target \{target}",
+  )
+  require(
+    ["todo", "chat", "reminder"].contains(demo),
+    "unsupported demo \{demo}",
+  )
+  let root = root_dir()
+  require(
+    @fs.exists(root + "/core") && @fs.exists(root + "/hosts"),
+    "run from the dengui repository root",
+  )
+  let port = if port_text == "" {
+    free_port()
+  } else {
+    @string.parse_int(port_text)
+  }
+  let adb = choose_adb()
+  if target.has_prefix("mac") {
+    run_mac(root, target, demo, port, adb)
+  } else if target.has_prefix("ios") {
+    run_ios(root, target, demo, port, udid, adb)
+  } else {
+    run_android(root, demo, port)
+  }
+  println("agent smoke passed: \{target} \{demo}")
+}
