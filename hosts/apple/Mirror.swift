@@ -594,6 +594,7 @@ struct SemanticUITextField: UIViewRepresentable {
   let autoComplete: String
   let autoCorrect: Bool?
   let autoCapitalize: String
+  let caretHidden: Bool
   let focusDesired: Bool
   let focusToken: Int
   let onInput: (String) -> Void
@@ -660,6 +661,7 @@ struct SemanticUITextField: UIViewRepresentable {
     field.textContentType = uiTextContentTypeValue(autoComplete)
     field.autocorrectionType = autoCorrect.map { $0 ? .yes : .no } ?? .default
     field.autocapitalizationType = uiAutocapitalizationTypeValue(autoCapitalize)
+    field.tintColor = caretHidden ? .clear : nil
     let traits = UITraitCollection(preferredContentSizeCategory: uiContentSizeCategory(sizeCategory))
     let font = UIFont.systemFont(ofSize: baseSize)
     field.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: font, compatibleWith: traits)
@@ -734,6 +736,7 @@ struct SemanticTextField: View {
       .textFieldStyle(.plain)
       .font(.system(size: fontSize(node)))
       .foregroundStyle(node.colorProp("color").map(colorValue) ?? .primary)
+      .tint(node.boolProp("caret-hidden") ? Color.clear : nil)
       .focused($focused)
       .onAppear {
         text = node.text
@@ -764,6 +767,7 @@ struct SemanticTextField: View {
       autoComplete: node.stringProp("auto-complete"),
       autoCorrect: node.optionalBoolProp("auto-correct"),
       autoCapitalize: node.stringProp("auto-capitalize"),
+      caretHidden: node.boolProp("caret-hidden"),
       focusDesired: focusDesired,
       focusToken: focusToken,
       onInput: handleInput,

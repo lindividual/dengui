@@ -17,7 +17,7 @@ Dengui 的权威 UI 模型是 **semantic tree**。平台 shell 只镜像这棵�
 - `semantic-role`：语义角色，供 agent 与 accessibility 共用
 - `accessibility-label` / `accessibility-hint`：面向 assistive tooling 与自动化
 - `semantic-state`：业务状态投影，如 `selected`、`disabled`、`loading`
-- `props`：尺寸、颜色、placeholder、value、focused、anchor-bottom 等渲染/编辑属性；`backdrop-blur` 与 `fade-transition` 是呈现提示，backend 可用平台材质/原生 transition 实现，不能改变语义状态
+- `props`：尺寸、颜色、placeholder、value、focused、caret-hidden、anchor-bottom 等渲染/编辑属性；`backdrop-blur` 与 `fade-transition` 是呈现提示，backend 可用平台材质/原生 transition 实现，不能改变语义状态
 - `events`：`click`、`input`、`submit`
 
 `key` 与 `test-id` 不得混用：`key` 可随局部列表结构调整，`test-id` 必须跨重构稳定。
@@ -60,7 +60,7 @@ Dengui 的权威 UI 模型是 **semantic tree**。平台 shell 只镜像这棵�
    - acknowledgement：收到的 value 等于某个 in-flight echo 时，只确认该 echo（及更早 echo），不得重置用户后续输入；
    - reset/transform：收到的 value 不匹配任何 in-flight echo 时，本地 echo 队列失效，以权威值替换。
 4. `submit` 不清空本地文本；清空必须由 model update 产生新的 authoritative empty value。
-5. selection/cursor、IME composition/preedit、cut/copy/paste 不进入 v0.1 wire schema：semantic shell 使用平台原生 text editor，因此这些瞬态编辑行为由平台控件拥有。marked text 在提交前不得作为 `input` candidate 发给 MoonBit；若 authoritative reset 与 composition 冲突，reset 不得改写正在组合的 native editor，提交后的完整文本按新的 echo reconcile。
+5. selection/cursor 位置、IME composition/preedit、cut/copy/paste 不进入 v0.1 wire schema（caret 是否可见由 `caret-hidden` 呈现属性控制）：semantic shell 使用平台原生 text editor，因此这些瞬态编辑行为由平台控件拥有。marked text 在提交前不得作为 `input` candidate 发给 MoonBit；若 authoritative reset 与 composition 冲突，reset 不得改写正在组合的 native editor，提交后的完整文本按新的 echo reconcile。
 6. `focused` prop 是请求态，不是 backend 焦点事实。backend 尝试满足；真实焦点变化通过平台行为或后续 focus event 反映。
 
 ## Backend contract
