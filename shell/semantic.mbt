@@ -325,6 +325,7 @@ fn event_from_name(name : String) -> @core.Event? {
     "input" => Some(@core.Event::Input)
     "submit" => Some(@core.Event::Submit)
     "hover" => Some(@core.Event::Hover)
+    "scroll" => Some(@core.Event::Scroll)
     _ => None
   }
 }
@@ -349,6 +350,8 @@ pub fn[Msg] SemanticShell::action(
     Some(@core.Handler::Text(f)) => Some(f(payload))
     Some(@core.Handler::Bool(f)) =>
       Some(f(payload == "true" || payload == "1" || payload == ""))
+    Some(@core.Handler::Number(f)) =>
+      Some(f(@core.event_number_payload(payload)))
     None => None
   }
   match msg {
@@ -389,6 +392,8 @@ pub fn[Msg] SemanticShell::event(
     Some(@core.Handler::Text(f)) => Some(f(payload))
     Some(@core.Handler::Bool(f)) =>
       Some(f(payload == "true" || payload == "1"))
+    Some(@core.Handler::Number(f)) =>
+      Some(f(@core.event_number_payload(payload)))
     None => None
   }
   match msg {
