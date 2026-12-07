@@ -18,8 +18,41 @@ RTSRC="$HOME/.moon/lib/runtime"
 RTBUILD="_build/ios-runtime"
 mkdir -p "$RTBUILD"
 
+echo "== generating ios entry package =="
+# the ios entry is the mac composition root verbatim — only the cc-flags
+# differ. it is generated rather than checked in for two reasons: the sdk
+# path is machine-local, and a permanent ios-targeted package would break
+# `moon test` for the host (test binaries link the host runtime)
+ENTRY_DIR="demos/$DEMO/ios"
+rm -rf "$ENTRY_DIR"
+mkdir -p "$ENTRY_DIR"
+cp "demos/$DEMO/mac/entry.mbt" "$ENTRY_DIR/entry.mbt"
+cat > "$ENTRY_DIR/moon.pkg" <<EOF
+import {
+  "dengui/core",
+  "dengui/shell",
+  "dengui/demos/$DEMO",
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: {
+    "native": {
+      "cc-flags": "-target $TARGET -isysroot $SIM_SDK",
+    },
+  },
+  targets: {
+    "entry.mbt": [ "native" ],
+  },
+)
+
+warnings = "-unused_package"
+EOF
+
 echo "== moon build (native, ios cc-flags) =="
 moon build --target native "demos/$DEMO/ios" 2>&1 | grep -v Finished || true
+rm -rf "$ENTRY_DIR"
 
 LINK_OBJ=$(find "_build/native/debug/build/demos/$DEMO/ios/__moonbit_link_core__" -name '*.o' 2>/dev/null | head -1)
 if [ -z "$LINK_OBJ" ]; then

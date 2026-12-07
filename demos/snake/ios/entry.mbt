@@ -1,1 +1,0 @@
-../../snake/mac/entry.mbt

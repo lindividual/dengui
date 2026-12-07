@@ -1,1 +1,0 @@
-../../todo/mac/entry.mbt

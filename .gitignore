@@ -2,3 +2,4 @@ _build/
 .mooncakes/
 dist/
 .DS_Store
+demos/*/ios/
