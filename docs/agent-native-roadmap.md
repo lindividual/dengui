@@ -73,7 +73,7 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
 - [x] macOS agent-driven typing/submission regression script
 - [x] iOS simulator socket-driven semantic regression
 - [ ] iOS real-touch/software-keyboard validation through XCUITest or equivalent
-- [ ] accessibility-tree inspection (`tree --ax` equivalent) for semantic controls
+- [ ] accessibility-tree inspection (`tree --ax` equivalent) for semantic controls — Android smoke now validates the real tree externally through `uiautomator`; the cross-host agent channel is deliberate deferred
 - [x] screenshot capture command where the host can truthfully provide one (`kind:"view"`, explicitly not compositor proof)
 - [x] test-id-scoped native geometry probe on Apple semantic hosts (`native_layout`, settle-ordered through host-reported geometry flushes)
 
@@ -88,7 +88,7 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
 ### M6 — performance and batch protocol
 
 - [x] benchmark reconciliation + JSON serialization for large trees (`bench/`, `scripts/cmd/bench_core_report`, `scripts/cmd/bench_compare`)
-- [ ] compact/binary batch encoding evaluation — streaming JSON encoders landed first (3.5-7x encode speedup); revisit only if payload size still dominates after incremental frames
+- [ ] compact/binary batch encoding evaluation — **deliberate deferred**: streaming JSON encoders landed first (3.5-7x encode speedup); revisit only if payload size still dominates after incremental frames
 - [x] only-changes-travel audit for props, text, and handler tables: reconciliation now diffs props/text/event sets and emits no ops for unchanged nodes; keyed matching is O(n) and single-element reordering is one move. Layout/dirty-subtree incrementality remains the deferred architectural item
 - [x] frame health metrics: `perf` debug command reports pull duration, ack latency, payload bytes, output items, empty pulls
 - [x] agent query ergonomics: scoped `ui_tree` (test-id subtree, depth caps with explicit truncation) and incremental `ui_diff` — agents can ask "what changed" instead of re-scanning whole trees
@@ -102,19 +102,16 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
 
 ## Latest validation snapshot
 
-- `moon test --target native`: 91/91 passing, no diagnostics.
-- `moon check --target native`: clean.
-- Build matrix passing: macOS semantic todo/chat/reminder, iOS semantic
-  todo/chat, macOS canvas todo/chat/snake, iOS canvas todo/chat/snake,
-  Android Compose todo/chat, web bundles.
-- `scripts/cmd/agent_smoke` passing for macOS semantic/canvas and iOS
-  simulator semantic/canvas todo/chat, plus macOS semantic reminder. Smoke now
-  asserts structured settle v1, framework layout geometry, ordered screenshot
-  capture, native geometry frames, structural Reminders geometry, and stable
-  test-id interaction.
-- `scripts/cmd/agent_smoke android-compose todo/chat` passing on the Android
-  emulator; `scripts/cmd/agent_perf android-compose todo/chat` records ordered
-  end-to-end baselines with `dirty_plus_output_ack_plus_native_geometry`.
+- Current Linux validation after hover/scroll readback: `moon test --target native`
+  99/99 passing, `moon test --target js` 79/79 passing, both with `--deny-warn`.
+- Android Compose todo/reminder APK compilation passes on this VM;
+  `scripts/cmd/agent_smoke android-compose reminder` passes on the emulator and
+  validates test tags plus accessibility labels/hints in the real `uiautomator`
+  tree; chat smoke validates typed `ui_scroll` intent injection/readback state; native scroller-generated events still need real-scroll validation.
+- Earlier macOS/iOS semantic/canvas smoke matrices were green in their macOS
+  validation environment, but Apple changes on the current branch cannot be
+  compile-validated on this Linux VM. Hover/scroll Apple support remains
+  unverified until a macOS/iOS child session builds and drives the hosts.
 - Live visual screenshots were inspected for the macOS semantic todo vertical
   slice and the wide macOS semantic Reminders mock
   (`docs/screenshots/reminder-macos.png`).
@@ -123,11 +120,14 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
 ## Current iteration checklist
 
 1. Keep the M1/M2 vertical slice green for macOS/iOS semantic and canvas builds.
-2. M3 core ordering is now closed; next hardening is truthful presentation evidence, then M4 real-input/AX validation.
-3. Continue v0.1 hardening in parallel: dynamic platform facts, keyboard facts,
-   native geometry freshness/ordering, and command schema edge cases.
-4. Do not start M5 scheduler restructuring until M3 ordering semantics are
-   explicit.
+2. M3 core ordering is closed. Next hardening is Apple validation of the new
+   hover/scroll surface, truthful presentation evidence, then M4 real-input/AX
+   validation.
+3. P1 large-list virtualization is now unblocked at the protocol level by typed
+   scroll-position readback; implement it only with benchmark coverage.
+4. M5 scheduler restructuring is deliberate deferred: the M3 prerequisite is
+   explicit now, but the rewrite should wait for concrete ordering or frame
+   scheduling pain rather than happen speculatively.
 
 ## Non-goals for now
 

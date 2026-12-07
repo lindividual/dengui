@@ -380,6 +380,8 @@ choose a deterministic logical window size for visual iteration.
 {"cmd":"ui_tap","test_id":"todo.composer.add"}
 {"cmd":"ui_input","test_id":"todo.composer.input","text":"write the roadmap"}
 {"cmd":"ui_submit","test_id":"todo.composer.input"}
+{"cmd":"ui_hover","test_id":"todo.composer.add","hovered":true}
+{"cmd":"ui_scroll","test_id":"chat.messages","offset":120}
 ```
 
 These resolve `test_id + event` against the current pure semantic tree and
@@ -538,12 +540,13 @@ Current stable demo ids include:
 
 - todo: `todo.composer.input`, `todo.composer.add`, `todo.filter.all`,
   `todo.filter.active`, `todo.filter.done`, `todo.item.<id>.toggle`,
-  `todo.item.<id>.delete`
-- chat: `chat.composer.input`, `chat.composer.send`
+  `todo.item.<id>.delete`, `todo.items`
+- chat: `chat.composer.input`, `chat.composer.send`, `chat.messages`
 - reminder: `reminder.sidebar.today`, `reminder.sidebar.scheduled`,
   `reminder.sidebar.all`, `reminder.sidebar.flagged`,
   `reminder.sidebar.list.<name>`, `reminder.composer.input`,
   `reminder.composer.add`, `reminder.item.<id>.toggle`,
-  `reminder.item.<id>.flag`, `reminder.item.<id>.title`
+  `reminder.item.<id>.flag`, `reminder.item.<id>.title`,
+  `reminder.items`
 
 Treat these as automation contracts. Rename them only deliberately.

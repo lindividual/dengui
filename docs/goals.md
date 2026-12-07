@@ -26,10 +26,10 @@ Remaining, in rough priority order:
 
 | item | value | cost | notes |
 |---|---|---|---|
-| P1 large-list virtualization primitives | high | medium | scroll-viewport culling is the real answer for big lists; needs scroll position readback first |
+| P1 large-list virtualization primitives | high | medium | scroll-viewport culling is the real answer for big lists; typed scroll position readback now exists, so this is the next performance primitive |
 | P2 frame incrementality (dirty subtree / persistent layout) | medium | **high** | the one true architectural item. canvas is still O(tree) per frame. Deliberately deferred until a real workload hits the frame budget — even 8201-node stress is ~2.5ms |
 | P4 re-profile allocation after streaming encoders | medium | low | tree building itself may now dominate allocation; measure before acting |
-| P5 binary/compact batch encoding | low | high | payload is no longer the bottleneck; only revisit if IPC bandwidth becomes one |
+| P5 binary/compact batch encoding | low | high | **deliberate deferred**: payload is no longer the bottleneck; only revisit if IPC bandwidth becomes one |
 | P6 general LIS-minimal moves | low | medium | sweep is correct but not minimal for complex shuffles; naive skip-LIS is provably wrong with exact-index Move semantics |
 
 ## Goal 2 — agent-friendliness
@@ -68,7 +68,7 @@ button/text_input/spacer/image/custom — demo-grade, not product-grade.
 | E1 basic controls: toggle/slider/checkbox/picker/tabs | high | medium | cost is in the host matrix, not any single control |
 | E2 layout: grid/wrap, uniform weights, line-limit/truncation | high | medium | music/reminder-style UIs already press the boundary |
 | E3 rich text spans / font families | medium | medium | synced-lyrics highlighting in music already wants this |
-| E4 gestures & scroll: position readback, drag/swipe, wheel unification | medium | medium | typed hover and scroll-position readback exist; drag/pinch and deeper wheel unification remain; readback is the prerequisite for P1 virtualization |
+| E4 gestures & scroll: position readback, drag/swipe, wheel unification | medium | medium | typed hover and scroll-position readback exist; drag/pinch are **deliberate deferred** until real-input validation catches up; deeper wheel unification remains |
 | E5 declarative animation | medium | high | needs a host-driven vs framework-driven architectural stance, same family as host-owned services |
 | E6 focus traversal / keyboard shortcuts | medium | medium | required for desktop-grade products |
 | E7 image/asset pipeline | low-medium | medium | Image kind exists; cross-host asset loading has no unified story |
@@ -78,14 +78,15 @@ button/text_input/spacer/image/custom — demo-grade, not product-grade.
 Current: macOS/iOS (canvas + semantic), web (canvas + DOM), Android
 Compose; host-owned audio v0 landing across all four.
 
-Done (2026-12-07): Android Compose agent smoke covers todo/chat and agent perf
-records emulator baselines through the same semantic test-id, settle, geometry,
-and capture path as the other native-mirror hosts.
+Done (2026-12-07): Android Compose agent smoke covers todo/chat/reminder and
+agent perf records emulator baselines through the same semantic test-id, settle,
+geometry, and capture path as the other native-mirror hosts. The platform
+capability truth table lives in `capability-matrix-v0.md`; reminder smoke also
+validates accessibility labels/hints in Android's real `uiautomator` tree.
 
 | item | value | cost | notes |
 |---|---|---|---|
 | M2 web DOM mirror parity with native semantic | medium | medium | drift risk grows as the protocol evolves |
-| M3 platform capability truth table | medium | low | which prop/event works on which host, as a static document — app authors and agents both need it |
 | M4 XCUITest real-touch validation | medium | medium | simulator socket driving works; the real input pipeline is unvalidated (roadmap M4 leftover) |
 | M5 window resize / multi-window | low-medium | medium | desktop productization |
 | M6 host-owned service pattern generalization | medium | medium | audio is the first instance (intent export + host pushback); video/haptics/clipboard/notifications can share the shape |
@@ -110,6 +111,26 @@ MoonBit rather than being duplicated across shell implementations.
 | MB3 use MoonBit types to make protocol states explicit | medium-high | medium | reduce stringly-typed JSON/state inside core; serialize only at the host boundary |
 | MB4 native benchmark/profiling workflow as first-class evidence | medium | low | extend the existing bench harness; measure before optimization |
 | MB5 document MoonBit feature/toolchain constraints and patterns | medium | low | FFI ownership/refcounting, target capabilities, packaging; prevents host-specific workarounds becoming architecture |
+
+## Deliberate deferred
+
+These items are consciously deferred rather than forgotten:
+
+- P2 frame incrementality: wait for a real workload that misses frame budget;
+  current even-8201-node stress is still fast enough that the architecture cost
+  is not justified.
+- P5 binary/compact encoding: streaming JSON removed the measured bottleneck;
+  revisit only if IPC bandwidth becomes the limiting factor.
+- drag/pinch gestures: hover and scroll readback landed first; continuous
+  gestures need explicit cancellation, scroll-competition policy, and real
+  pointer/touch validation before they become protocol surface.
+- cross-host accessibility-tree inspection: Android's real tree is validated in
+  smoke through `uiautomator`, but a portable `tree --ax` channel needs host
+  AX APIs and should not be approximated by re-exporting dengui's own
+  automation projection.
+- M5 scheduler restructuring: the M3 ordering prerequisite is now explicit, but
+  the queue/vsync rewrite should still wait for a concrete ordering or frame
+  scheduling pain rather than happening as speculative architecture.
 
 ## Prioritization logic
 
