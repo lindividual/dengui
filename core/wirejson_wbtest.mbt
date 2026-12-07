@@ -3,6 +3,23 @@
 /// The reference below is the original Json-tree implementation.
 
 ///|
+///|
+fn[Msg] ref_inferred_role(node : Node[Msg]) -> String {
+  match string_prop(node.props, "semantic-role") {
+    Some(role) => role
+    None =>
+      match node.kind {
+        Button => "button"
+        TextInput => "text-input"
+        Text => "text"
+        Scroll => "scroll"
+        Image => "image"
+        _ => "container"
+      }
+  }
+}
+
+///|
 fn[Msg] ref_automation_node_json(node : Node[Msg], path : String) -> Json {
   let children : Array[Json] = []
   for i, child in node.children {
@@ -19,7 +36,7 @@ fn[Msg] ref_automation_node_json(node : Node[Msg], path : String) -> Json {
   {
     "path": path,
     "kind": kind_name(node.kind),
-    "role": inferred_role(node),
+    "role": ref_inferred_role(node),
     "key": node.key,
     "test_id": node_test_id(node),
     "label": automation_label(node),

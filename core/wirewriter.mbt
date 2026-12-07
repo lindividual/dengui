@@ -39,8 +39,27 @@ fn hex_digit(n : Int32) -> Char {
 /// JSON string escaping matching the stdlib stringify: unicode passes
 /// through raw, control characters below 0x20 escape as \u00XX except
 /// the named shortcuts.
+fn str_needs_json_escape(s : String) -> Bool {
+  for c in s {
+    let code = c.to_int()
+    if c == '"' || c == '\\' || code < 0x20 {
+      return true
+    }
+  }
+  false
+}
+
+///|
 fn WireWriter::json_string(self : WireWriter, s : String) -> Unit {
   self.buf.write_char('"')
+  // Fast path: most wire strings need no escaping at all, and one bulk
+  // write_string is dramatically cheaper than per-character builder
+  // calls — profiling showed the escaping loop dominating encode time.
+  if !str_needs_json_escape(s) {
+    self.buf.write_string(s)
+    self.buf.write_char('"')
+    return
+  }
   for c in s {
     let code = c.to_int()
     if c == '"' {

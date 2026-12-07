@@ -80,6 +80,7 @@ pub fn prop_json(p : Prop) -> Json {
     AccessibilityLabel(s) => { "type": "accessibility-label", "value": s }
     AccessibilityHint(s) => { "type": "accessibility-hint", "value": s }
     SemanticState(s) => { "type": "semantic-state", "value": s }
+    ShapeViewport(n) => { "type": "shape-viewport", "value": n }
   }
 }
 
@@ -100,6 +101,7 @@ pub fn kind_name(k : Kind) -> String {
     TextInput => "text-input"
     Image => "image"
     Spacer => "spacer"
+    Shape => "shape"
     Custom(name) => "custom:" + name
   }
 }
@@ -278,6 +280,10 @@ fn write_prop_json(out : WireWriter, p : Prop) -> Unit {
       out.raw("\"type\":\"semantic-state\",\"value\":")
       out.json_string(s)
     }
+    ShapeViewport(n) => {
+      out.raw("\"type\":\"shape-viewport\",\"value\":")
+      out.double(n)
+    }
   }
   out.chr('}')
 }
@@ -412,21 +418,6 @@ pub fn[Msg] node_test_id(node : Node[Msg]) -> String {
   }
 }
 
-///|
-fn[Msg] inferred_role(node : Node[Msg]) -> String {
-  match string_prop(node.props, "semantic-role") {
-    Some(role) => role
-    None =>
-      match node.kind {
-        Button => "button"
-        TextInput => "text-input"
-        Text => "text"
-        Scroll => "scroll"
-        Image => "image"
-        _ => "container"
-      }
-  }
-}
 
 ///|
 fn first_nonempty(values : Array[String]) -> String {
@@ -458,6 +449,44 @@ fn[Msg] automation_label(node : Node[Msg]) -> String {
 }
 
 ///|
+/// All automation-relevant props extracted in a single scan. The
+/// projection used to re-scan the same array once per field — up to
+/// seven passes per node — and profiling indicted string_prop directly.
+priv struct AutomationProps {
+  test_id : String
+  role : String
+  label : String
+  hint : String
+  state : String
+  placeholder : String
+  focused : Bool
+}
+
+///|
+fn automation_props(props : Array[Prop]) -> AutomationProps {
+  let mut test_id = ""
+  let mut role = ""
+  let mut label = ""
+  let mut hint = ""
+  let mut state = ""
+  let mut placeholder = ""
+  let mut focused = false
+  for p in props {
+    match p {
+      TestId(v) => test_id = v
+      SemanticRole(v) => role = v
+      AccessibilityLabel(v) => label = v
+      AccessibilityHint(v) => hint = v
+      SemanticState(v) => state = v
+      Placeholder(v) => placeholder = v
+      Focused(b) => focused = b
+      _ => ()
+    }
+  }
+  { test_id, role, label, hint, state, placeholder, focused }
+}
+
+///|
 /// Streaming twin of automation_node_json. Agents poll this projection
 /// interactively, so large trees must not pay the Json object tree cost
 /// on every query. Byte-identical output is pinned in wirejson tests.
@@ -469,32 +498,43 @@ fn[Msg] write_automation_node_json(
 ) -> Unit {
   out.raw("{\"path\":")
   out.json_string(path)
+  // One scan extracts every automation prop; re-scanning the array once
+  // per field cost several passes per node on every query.
+  let aprops = automation_props(node.props)
   out.raw(",\"kind\":")
   out.json_string(kind_name(node.kind))
   out.raw(",\"role\":")
-  out.json_string(inferred_role(node))
+  let role = if aprops.role != "" {
+    aprops.role
+  } else {
+    match node.kind {
+      Button => "button"
+      TextInput => "text-input"
+      Text => "text"
+      Scroll => "scroll"
+      Image => "image"
+      _ => "container"
+    }
+  }
+  out.json_string(role)
   out.raw(",\"key\":")
   out.json_string(node.key)
   out.raw(",\"test_id\":")
-  out.json_string(node_test_id(node))
+  out.json_string(aprops.test_id)
   out.raw(",\"label\":")
-  out.json_string(automation_label(node))
+  out.json_string(
+    first_nonempty([
+      aprops.label, node.text, aprops.placeholder, aprops.test_id, node.key,
+    ]),
+  )
   out.raw(",\"hint\":")
-  let hint = match string_prop(node.props, "accessibility-hint") {
-    Some(value) => value
-    None => ""
-  }
-  out.json_string(hint)
+  out.json_string(aprops.hint)
   out.raw(",\"state\":")
-  let state = match string_prop(node.props, "semantic-state") {
-    Some(value) => value
-    None => ""
-  }
-  out.json_string(state)
+  out.json_string(aprops.state)
   out.raw(",\"text\":")
   out.json_string(node.text)
   out.raw(",\"focused\":")
-  out.boolean(bool_prop(node.props, "focused"))
+  out.boolean(aprops.focused)
   out.raw(",\"events\":[")
   for i, pair in node.on {
     if i > 0 {

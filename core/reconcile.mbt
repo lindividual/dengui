@@ -89,6 +89,24 @@ fn[Msg] Reconciler::refresh_handlers(
   old_on : Array[(Event, Int32)],
   node : Node[Msg],
 ) -> Array[(Event, Int32)] {
+  // Fast path: an unchanged event sequence in the same order produces the
+  // same id array, so refresh closures in place and reuse the old array
+  // instead of allocating a new one per surviving node per frame.
+  if old_on.length() == node.on.length() {
+    let mut same_sequence = true
+    for i in 0..<old_on.length() {
+      if old_on[i].0 != node.on[i].0 {
+        same_sequence = false
+        break
+      }
+    }
+    if same_sequence {
+      for i in 0..<old_on.length() {
+        self.handlers[old_on[i].1] = node.on[i].1
+      }
+      return old_on
+    }
+  }
   let ids : Array[(Event, Int32)] = []
   for pair in node.on {
     let (event, handler) = pair
