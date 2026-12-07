@@ -104,8 +104,14 @@ every inner-frame positioning nuance. This is a known v0 approximation, not
 something callers should treat as pixel-perfect cross-backend equality.
 
 `native_layout` is preference-driven and can lag the current output commit.
-Its response therefore carries a revision and an explicit staleness warning;
-it is a measurement probe, not yet part of `wait_settle` ordering.
+On Apple semantic hosts, completed preference flushes are reported back into
+MoonBit with the output sequence and revision they belong to, so geometry
+freshness is part of `wait_settle` ordering there: settle remains false until
+the flush for the latest pulled output commit has completed. A bare
+`native_layout` response still carries its revision and output-sequence
+metadata so callers can detect staleness when they query outside a settled
+point. Canvas backends do not need this ordering extension because their
+framework layout already is raster hit-testing and painting truth.
 
 ## Backend note: web DOM
 
