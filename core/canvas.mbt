@@ -267,6 +267,23 @@ fn[Msg] hover_targets_outer_first(
 }
 
 ///|
+fn[Model, Msg] CanvasApp::dispatch_scroll(
+  self : CanvasApp[Model, Msg],
+  node : Node[Msg],
+  offset : Double,
+) -> Unit {
+  for pair in node.on {
+    if pair.0 is Scroll {
+      match pair.1 {
+        Handler::Number(f) =>
+          self.model = (self.update)(f(offset), self.model)
+        _ => ()
+      }
+    }
+  }
+}
+
+///|
 fn[Model, Msg] CanvasApp::dispatch_hover(
   self : CanvasApp[Model, Msg],
   handler : Handler[Msg],
@@ -348,6 +365,10 @@ pub fn[Model, Msg] CanvasApp::tap(
         self.model = (self.update)(f(true), self.model)
         return true
       }
+      Some(Handler::Number(f)) => {
+        self.model = (self.update)(f(0.0), self.model)
+        return true
+      }
       None => ()
     }
   }
@@ -416,6 +437,7 @@ pub fn[Model, Msg] CanvasApp::wheel(
         }
         if next != current {
           self.scroll_offsets[key] = next
+          self.dispatch_scroll(scroll_box.node, next)
         }
         return true
       }

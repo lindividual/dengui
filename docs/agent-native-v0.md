@@ -395,6 +395,7 @@ Current event mapping:
 | `ui_input` | `input` | `text` |
 | `ui_submit` | `submit` | none |
 | `ui_hover` | `hover` | optional `hovered` bool, default true |
+| `ui_scroll` | `scroll` | required numeric `offset` |
 
 ### Canvas input
 
@@ -520,7 +521,7 @@ timeout response preserves the last nonmatching result and adds
 Trace v1 records audit entries for input commands: original request,
 process `command_seq`, command name, and boolean dispatch outcome. Replay is
 intentionally narrower than recording: only semantic intent (`ui_tap`,
-`ui_input`, `ui_submit`, `ui_hover`) is replayed. Raw canvas coordinate/key/text commands
+`ui_input`, `ui_submit`, `ui_hover`, `ui_scroll`) is replayed. Raw canvas coordinate/key/text commands
 are preserved for audit but skipped, because coordinate replay is not stable
 across layout, viewport, or backend changes. The response is explicit:
 

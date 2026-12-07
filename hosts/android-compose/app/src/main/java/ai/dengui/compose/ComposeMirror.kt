@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInRoot
@@ -236,6 +237,13 @@ private fun RenderNode(
             val anchor = boolProp(node, "anchor-bottom")
             LaunchedEffect(anchor, revision) {
                 if (anchor) scroll.scrollTo(scroll.maxValue)
+            }
+            node.on["scroll"]?.let { handler ->
+                LaunchedEffect(handler) {
+                    snapshotFlow { scroll.value }.collect { value ->
+                        store.postUiEvent(handler, value.toString())
+                    }
+                }
             }
             Column(
                 modifier = base.verticalScroll(scroll),

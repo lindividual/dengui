@@ -274,6 +274,14 @@ struct GeometryFlushPreferenceKey: PreferenceKey {
   }
 }
 
+struct ScrollOffsetPreferenceKey: PreferenceKey {
+  static let defaultValue: [Int32: CGFloat] = [:]
+
+  static func reduce(value: inout [Int32: CGFloat], nextValue: () -> [Int32: CGFloat]) {
+    value.merge(nextValue()) { _, new in new }
+  }
+}
+
 // MARK: - Style decoding
 
 func colorValue(_ argb: Int32) -> Color {
@@ -848,20 +856,37 @@ struct MirrorNodeView: View {
       })
     case "scroll":
       let anchored = node.boolProp("anchor-bottom")
-      let scroll = ScrollView {
-        VStack(alignment: .leading, spacing: 0) {
-          // Bottom anchoring is meaningful both before and after overflow:
-          // the zero-length spacer hugs short content to the bottom, while
-          // defaultScrollAnchor keeps an overflowing scroller pinned there.
-          if anchored { Spacer(minLength: 0) }
-          MirrorChildren(node: node, revision: revision)
+      let scrollSpace = "denguiScroll\(node.id)"
+      var scroll = AnyView(
+        ScrollView {
+          VStack(alignment: .leading, spacing: 0) {
+            // Bottom anchoring is meaningful both before and after overflow:
+            // the zero-length spacer hugs short content to the bottom, while
+            // defaultScrollAnchor keeps an overflowing scroller pinned there.
+            if anchored { Spacer(minLength: 0) }
+            MirrorChildren(node: node, revision: revision)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .background(
+            GeometryReader { proxy in
+              Color.clear.preference(
+                key: ScrollOffsetPreferenceKey.self,
+                value: [node.id: max(0, -proxy.frame(in: .named(scrollSpace)).minY)]
+              )
+            }
+          )
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-      }
+        .coordinateSpace(name: scrollSpace)
+      )
       if anchored {
-        return AnyView(scroll.defaultScrollAnchor(.bottom))
+        scroll = AnyView(scroll.defaultScrollAnchor(.bottom))
       }
-      return AnyView(scroll)
+      return AnyView(
+        scroll.onPreferenceChange(ScrollOffsetPreferenceKey.self) { offsets in
+          guard let handler = node.on["scroll"], let offset = offsets[node.id] else { return }
+          sendUIEvent(handler, String(Double(offset)))
+        }
+      )
     case "text":
       return mirrorText(node, selectable: !interactive)
     case "button":

@@ -111,12 +111,22 @@ pub fn kind_name(k : Kind) -> String {
 }
 
 ///|
+///|
+/// Numeric event payloads cross the host boundary as decimal strings.
+/// Malformed or absent numeric input degrades to zero rather than crashing
+/// the owner thread; hosts should send canonical finite values.
+pub fn event_number_payload(payload : String) -> Double {
+  @string.parse_double(payload) catch { _ => 0.0 }
+}
+
+///|
 pub fn event_name(e : Event) -> String {
   match e {
     Click => "click"
     Input => "input"
     Submit => "submit"
     Hover => "hover"
+    Scroll => "scroll"
   }
 }
 
