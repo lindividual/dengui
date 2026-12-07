@@ -1,0 +1,1 @@
+../../chat/mac/entry.mbt

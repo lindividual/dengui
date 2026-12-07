@@ -259,7 +259,7 @@ fn hcentered(child : @core.Node[SnakeMsg]) -> @core.Node[SnakeMsg] {
 
 ///|
 pub fn snake_view(model : SnakeModel) -> Array[@core.Node[SnakeMsg]] {
-  let cellpx = 22.0
+  let cellpx = 19.0
   let gap = 2.0
   // deep-space board, neon snake — games earn their saturation
   let board_a = @core.rgb(21, 27, 43)

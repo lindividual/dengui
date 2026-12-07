@@ -1,0 +1,20 @@
+import {
+  "dengui/core",
+  "dengui/shell",
+  "dengui/demos/todo",
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: {
+    "native": {
+      "cc-flags": "-target arm64-apple-ios17.0-simulator -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk",
+    },
+  },
+  targets: {
+    "entry.mbt": [ "native" ],
+  },
+)
+
+warnings = "-unused_package"
