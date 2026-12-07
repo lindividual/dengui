@@ -106,3 +106,12 @@ something callers should treat as pixel-perfect cross-backend equality.
 `native_layout` is preference-driven and can lag the current output commit.
 Its response therefore carries a revision and an explicit staleness warning;
 it is a measurement probe, not yet part of `wait_settle` ordering.
+
+## Backend note: web DOM
+
+The web DOM backend (`webdom/`) maps this subset onto CSS: hstack/vstack to
+flexbox row/column, zstack to grid stacking (`grid-area: 1/1`), spacer and
+fill sizes to `flex-grow`/`align-self: stretch`, alignment props to
+`align-items`/`place-items`. As on every semantic backend, the platform
+(here the browser) is the layout truth; the mapping is deliberately small
+and exact rather than clever.

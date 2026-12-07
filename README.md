@@ -145,7 +145,8 @@ shells bit-for-bit.
 ```
 core/       widget tree, layout, canvas pipeline, frame protocol — no platform deps
 shell/      ShellApp trait, dirty-pull glue, semantic glue, agent command core
-webcanvas/  the web shell's MoonBit half + dengui.js canvas interpreter
+webcanvas/  the web canvas shell's MoonBit half + dengui.js canvas interpreter
+webdom/     the web DOM shell's MoonBit half + dengui-dom.js semantic mirror
 hosts/      native shells: shared Apple mirror/debug transport, macos, ios
 demos/      snake, todo, chat, reminder — demos have the platform entries they exercise
 scripts/    build-web.sh, agent-smoke.py and friends
@@ -153,7 +154,8 @@ scripts/    build-web.sh, agent-smoke.py and friends
 
 ## Status and roadmap
 
-- [x] Web (canvas 2d)
+- [x] Web canvas (canvas 2d, dumb-painter) and web DOM (semantic mirror —
+      selectable text, real inputs, browser accessibility tree)
 - [x] macOS canvas (AppKit) and semantic (SwiftUI/AppKit) shells
 - [x] iOS canvas (UIKit) and semantic (SwiftUI/UIKit) shells
 - [x] Agent-native loopback debug bridge v0

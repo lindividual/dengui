@@ -1,0 +1,13 @@
+import {
+  "dengui/webdom",
+  "dengui/demos/chat",
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: { "js": { "format": "esm" } },
+  targets: { "entry.mbt": [ "js" ] },
+)
+
+warnings = "-unused_package"

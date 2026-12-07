@@ -1,0 +1,391 @@
+// dengui web DOM shell — the dumb mirror.
+//
+// The DOM backend is the web's semantic backend, counterpart to the
+// SwiftUI mirror on Apple platforms and the Compose mirror on Android:
+// the MoonBit bundle reconciles the app's pure view tree into the shared
+// op protocol; this file applies those ops to real DOM nodes and forwards
+// events. It never decides anything semantic — no hit testing of its own,
+// no layout engine, no state.
+//
+// What the DOM backend buys over canvas: selectable text, the browser's
+// accessibility tree, real <input> with IME for free, copy/paste,
+// find-in-page, keyboard navigation. Layout truth is the browser's flex/
+// grid engine, the same way SwiftUI is layout truth on Apple — the
+// mapping from dengui's SwiftUI-inspired subset is documented in
+// docs/layout-contract-v0.md.
+
+const FONT_STACK = '-apple-system, system-ui, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+
+// ---------------------------------------------------------------------------
+// mirror store: id -> { kind, key, text, props, on, parent, index, el }
+// One mirror node maps to exactly one DOM element, so op indices translate
+// directly into child insertion positions.
+
+const nodes = new Map();
+const rootEl = document.getElementById('app');
+
+function cssColor(v) {
+  // props carry ARGB as a signed int32 reinterpreting the u32
+  const u = v >>> 0;
+  const a = (u >>> 24) & 0xff;
+  const r = (u >>> 16) & 0xff;
+  const g = (u >>> 8) & 0xff;
+  const b = u & 0xff;
+  if (a === 255) return `rgb(${r},${g},${b})`;
+  return `rgba(${r},${g},${b},${(a / 255).toFixed(3)})`;
+}
+
+function propList(rec) {
+  return Array.isArray(rec.props) ? rec.props : [];
+}
+
+function findProp(rec, type) {
+  for (const p of propList(rec)) {
+    if (p && p.type === type) return p;
+  }
+  return null;
+}
+
+function sizeOf(rec, type) {
+  const p = findProp(rec, type);
+  return p && p.size ? p.size : null;
+}
+
+function numProp(rec, type) {
+  const p = findProp(rec, type);
+  return p && typeof p.value === 'number' ? p.value : null;
+}
+
+function strProp(rec, type) {
+  const p = findProp(rec, type);
+  return p && typeof p.value === 'string' ? p.value : null;
+}
+
+function boolProp(rec, type) {
+  const p = findProp(rec, type);
+  return p ? p.value === true : false;
+}
+
+// ---------------------------------------------------------------------------
+// element construction: kind -> element with base styles. Props are applied
+// separately and reapplied wholesale on every update.
+
+function createElement(kind) {
+  switch (kind) {
+    case 'button': {
+      const el = document.createElement('button');
+      el.type = 'button';
+      return el;
+    }
+    case 'text-input':
+      return document.createElement('input');
+    case 'text':
+      return document.createElement('span');
+    default:
+      return document.createElement('div');
+  }
+}
+
+function baseStyles(el, rec) {
+  const s = el.style;
+  s.boxSizing = 'border-box';
+  s.margin = '0';
+  s.fontFamily = FONT_STACK;
+  switch (rec.kind) {
+    case 'column':
+      s.display = 'flex';
+      s.flexDirection = 'column';
+      break;
+    case 'row':
+      s.display = 'flex';
+      s.flexDirection = 'row';
+      break;
+    case 'overlay':
+      // CSS zstack: grid stacking sizes the container to the largest
+      // child and overlaps children in one cell.
+      s.display = 'grid';
+      break;
+    case 'scroll':
+      s.display = 'flex';
+      s.flexDirection = 'column';
+      s.overflowY = 'auto';
+      s.minHeight = '0';
+      break;
+    case 'spacer':
+      s.flexGrow = '1';
+      s.flexShrink = '1';
+      s.minWidth = '0';
+      s.minHeight = '0';
+      break;
+    case 'button':
+      s.border = 'none';
+      s.padding = '0';
+      s.cursor = 'pointer';
+      s.font = 'inherit';
+      break;
+    case 'text-input':
+      s.font = '15px ' + FONT_STACK;
+      break;
+    case 'text':
+      // spans are flex/grid items when their parent is flex/grid; nothing
+      // to do. white-space preserves intentional whitespace in source.
+      s.whiteSpace = 'pre-wrap';
+      break;
+  }
+  // overlay children share one grid cell
+  const parent = nodes.get(rec.parent);
+  if (parent && parent.kind === 'overlay') {
+    s.gridArea = '1 / 1';
+  }
+}
+
+// alignment mapping: dengui's SwiftUI-inspired alignment props -> flex/grid
+const V_ALIGN = { top: 'flex-start', center: 'center', bottom: 'flex-end' };
+const H_ALIGN = { leading: 'flex-start', center: 'center', trailing: 'flex-end' };
+const Z_ALIGN = {
+  topLeading: ['start', 'start'], top: ['start', 'center'], topTrailing: ['start', 'end'],
+  leading: ['center', 'start'], center: ['center', 'center'], trailing: ['center', 'end'],
+  bottomLeading: ['end', 'start'], bottom: ['end', 'center'], bottomTrailing: ['end', 'end'],
+};
+
+function applySizeProps(el, rec) {
+  const s = el.style;
+  const parent = nodes.get(rec.parent);
+  const parentKind = parent ? parent.kind : 'column';
+  const w = sizeOf(rec, 'width');
+  const h = sizeOf(rec, 'height');
+  // fill along a flex parent's main axis becomes flex-grow; on the cross
+  // axis it becomes self-stretch. Outside flex parents it is a percentage.
+  if (w) {
+    if (w.type === 'px') {
+      s.width = w.value + 'px';
+      s.flexShrink = '0';
+    } else if (w.type === 'fill') {
+      if (parentKind === 'row') {
+        s.flexGrow = '1';
+        s.minWidth = '0';
+      } else if (parentKind === 'column' || parentKind === 'scroll') {
+        s.alignSelf = 'stretch';
+      } else {
+        s.width = '100%';
+      }
+    }
+  }
+  if (h) {
+    if (h.type === 'px') {
+      s.height = h.value + 'px';
+      s.flexShrink = '0';
+    } else if (h.type === 'fill') {
+      if (parentKind === 'column' || parentKind === 'scroll') {
+        s.flexGrow = '1';
+        s.minHeight = '0';
+      } else if (parentKind === 'row') {
+        s.alignSelf = 'stretch';
+      } else {
+        s.height = '100%';
+      }
+    }
+  }
+}
+
+function applyProps(el, rec) {
+  // updates carry the complete prop set, so reset everything we own and
+  // reapply — the mirror never has to compute style diffs.
+  el.removeAttribute('style');
+  el.removeAttribute('data-testid');
+  el.removeAttribute('role');
+  el.removeAttribute('aria-label');
+  baseStyles(el, rec);
+  const s = el.style;
+  applySizeProps(el, rec);
+
+  const gap = numProp(rec, 'gap');
+  if (gap !== null) s.gap = gap + 'px';
+  const padding = numProp(rec, 'padding');
+  if (padding !== null) s.padding = padding + 'px';
+  const fontSize = numProp(rec, 'font-size');
+  if (fontSize !== null) s.fontSize = fontSize + 'px';
+  if (boolProp(rec, 'bold')) s.fontWeight = '600';
+  if (boolProp(rec, 'strikethrough')) s.textDecoration = 'line-through';
+  const fg = findProp(rec, 'color');
+  if (fg) s.color = cssColor(fg.value);
+  const bg = findProp(rec, 'background');
+  if (bg) s.background = cssColor(bg.value);
+  const radius = numProp(rec, 'corner-radius');
+  if (radius !== null) {
+    s.borderRadius = radius + 'px';
+    if (bg) s.overflow = 'hidden';
+  }
+  const blur = numProp(rec, 'backdrop-blur');
+  if (blur !== null) s.backdropFilter = `blur(${blur}px)`;
+  if (boolProp(rec, 'fade-transition')) s.transition = 'opacity 180ms ease-in-out';
+
+  // alignment props
+  const ha = findProp(rec, 'hstack-alignment');
+  if (ha && V_ALIGN[ha.value]) s.alignItems = V_ALIGN[ha.value];
+  const va = findProp(rec, 'vstack-alignment');
+  if (va && H_ALIGN[va.value]) s.alignItems = H_ALIGN[va.value];
+  const za = findProp(rec, 'zstack-alignment');
+  if (za && Z_ALIGN[za.value]) {
+    const [block, inline] = Z_ALIGN[za.value];
+    s.placeItems = `${block} ${inline}`;
+  }
+
+  // agent/affordance metadata
+  const testId = strProp(rec, 'test-id');
+  if (testId) el.setAttribute('data-testid', testId);
+  const role = strProp(rec, 'semantic-role');
+  if (role) el.setAttribute('role', role);
+  const aria = strProp(rec, 'accessibility-label');
+  if (aria) el.setAttribute('aria-label', aria);
+  const hint = strProp(rec, 'accessibility-hint');
+  if (hint) el.setAttribute('aria-description', hint);
+
+  // text content for leaf kinds
+  if (rec.kind === 'text' || rec.kind === 'button') {
+    if (el.textContent !== rec.text) el.textContent = rec.text;
+  }
+
+  // input specifics
+  if (rec.kind === 'text-input') {
+    const placeholder = strProp(rec, 'placeholder');
+    if (placeholder !== null) el.placeholder = placeholder;
+    // value sync without caret destruction: only write when the model's
+    // text differs from what the user currently sees.
+    if (el.value !== rec.text) el.value = rec.text;
+  }
+
+  // focus management: the model owns focus as a prop
+  if (boolProp(rec, 'focused') && document.activeElement !== el) {
+    el.focus();
+  }
+}
+
+function wireEvents(el, rec, api) {
+  el.onclick = null;
+  el.oninput = null;
+  el.onkeydown = null;
+  if (!Array.isArray(rec.on)) return;
+  for (const pair of rec.on) {
+    if (!Array.isArray(pair)) continue;
+    const [name, handler] = pair;
+    if (name === 'click') {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        api.deng_ui_event(handler, '');
+      };
+    } else if (name === 'input') {
+      el.oninput = () => api.deng_ui_event(handler, el.value);
+    } else if (name === 'submit') {
+      el.onkeydown = (e) => {
+        if (e.key === 'Enter') api.deng_ui_event(handler, '');
+      };
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// op application. Indices refer to the parent's ordered children; since the
+// mapping is 1:1, insertion is exact.
+
+function insertAt(parentEl, el, index) {
+  const children = parentEl.children;
+  if (index >= children.length) {
+    parentEl.appendChild(el);
+  } else {
+    parentEl.insertBefore(el, children[index]);
+  }
+}
+
+function parentElement(rec, parentId) {
+  if (parentId === 0) return rootEl;
+  const parent = nodes.get(parentId);
+  return parent ? parent.el : rootEl;
+}
+
+function applyOps(doc, api) {
+  if (!doc || !Array.isArray(doc.ops)) return;
+  const anchored = [];
+  for (const op of doc.ops) {
+    if (!op) continue;
+    switch (op.op) {
+      case 'create': {
+        const rec = {
+          id: op.id,
+          parent: op.parent,
+          index: op.index,
+          kind: op.kind,
+          key: op.key || '',
+          text: op.text || '',
+          props: op.props || [],
+          on: op.on || [],
+          el: null,
+        };
+        rec.el = createElement(rec.kind);
+        nodes.set(rec.id, rec);
+        applyProps(rec.el, rec);
+        wireEvents(rec.el, rec, api);
+        insertAt(parentElement(rec, rec.parent), rec.el, rec.index);
+        if (rec.kind === 'scroll' && boolProp(rec, 'anchor-bottom')) anchored.push(rec);
+        break;
+      }
+      case 'update': {
+        const rec = nodes.get(op.id);
+        if (!rec) break;
+        rec.props = op.props || [];
+        rec.text = op.text || '';
+        rec.on = op.on || [];
+        applyProps(rec.el, rec);
+        wireEvents(rec.el, rec, api);
+        if (rec.kind === 'scroll' && boolProp(rec, 'anchor-bottom')) anchored.push(rec);
+        break;
+      }
+      case 'move': {
+        const rec = nodes.get(op.id);
+        if (!rec) break;
+        rec.parent = op.parent;
+        rec.index = op.index;
+        insertAt(parentElement(rec, rec.parent), rec.el, rec.index);
+        break;
+      }
+      case 'remove': {
+        const rec = nodes.get(op.id);
+        if (!rec) break;
+        rec.el.remove();
+        // drop every record whose element is no longer connected
+        for (const [id, r] of nodes) {
+          if (!r.el.isConnected) nodes.delete(id);
+        }
+        break;
+      }
+    }
+  }
+  for (const rec of anchored) {
+    // bottom-anchored scroll: when content is short it hugs the bottom
+    // (margin-top:auto on the first child — flex-end would clip overflow);
+    // when it overflows we pin the viewport to the newest content.
+    const first = rec.el.firstElementChild;
+    if (first) first.style.marginTop = 'auto';
+    rec.el.scrollTop = rec.el.scrollHeight;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// main: load the bundle, pump ops while dirty. rAF is the right cadence —
+// the shell only repaints when visible, and events wake the pump naturally
+// because they dirty the tree synchronously.
+
+async function main() {
+  const api = await import('./bundle.js');
+
+  function pump() {
+    if (api.deng_dirty()) {
+      const doc = JSON.parse(api.deng_ops());
+      applyOps(doc, api);
+    }
+    requestAnimationFrame(pump);
+  }
+  pump();
+}
+
+main();

@@ -1,0 +1,9 @@
+import {
+  "dengui/core",
+}
+
+options(
+  targets: { "webdomapp.mbt": [ "js" ] },
+)
+
+warnings = "-unused_package"
