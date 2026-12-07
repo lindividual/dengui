@@ -129,6 +129,77 @@ test "debug ui_tree exposes semantic automation projection" {
 }
 
 ///|
+test "automation tree queries reuse the invalidation generation cache" {
+  let draft : Ref[String] = { val: "", }
+  let renders : Ref[Int32] = { val: 0, }
+  ignore(
+    @shell.register_semantic_app(
+      fn() {
+        renders.val = renders.val + 1
+        [
+          @core.text_input(
+            draft.val,
+            fn(s) { SemanticTestMsg::Edit(s) },
+            key="composer",
+          ).test_id("composer"),
+        ]
+      },
+      fn(msg) {
+        match msg {
+          SemanticTestMsg::Edit(s) => draft.val = s
+          SemanticTestMsg::Submit => draft.val = ""
+        }
+      },
+    ),
+  )
+  ignore(@shell.handle_debug_command("{\"cmd\":\"ui_tree\"}"))
+  assert_eq(renders.val, 1)
+  ignore(@shell.handle_debug_command("{\"cmd\":\"ui_tree\"}"))
+  ignore(
+    @shell.handle_debug_command(
+      "{\"cmd\":\"ui_tree\",\"test_id\":\"composer\",\"depth\":0}",
+    ),
+  )
+  assert_eq(renders.val, 1)
+  ignore(
+    @shell.handle_debug_command(
+      "{\"cmd\":\"ui_input\",\"test_id\":\"composer\",\"text\":\"fresh\"}",
+    ),
+  )
+  let response = @shell.handle_debug_command("{\"cmd\":\"ui_tree\"}")
+  assert_eq(renders.val, 2)
+  assert_true(response.contains("fresh"))
+}
+
+
+///|
+priv enum CanvasAutomationMsg {
+  Noop
+}
+
+///|
+test "canvas automation provider projects the same semantic tree" {
+  let app : @core.CanvasApp[Unit, CanvasAutomationMsg] = @core.CanvasApp::new(
+    (),
+    fn(_msg, model) { model },
+    fn(_model) {
+      [@core.text("canvas text").test_id("canvas.root").keyed("root")]
+    },
+  )
+  @shell.register_canvas_automation(app)
+  @shell.set_platform_info("{\"os\":\"test\",\"backend\":\"canvas\"}")
+  let response = @shell.handle_debug_command("{\"cmd\":\"ui_tree\"}")
+  assert_true(response.contains("\"backend\":\"canvas\""))
+  assert_true(response.contains("\"test_id\":\"canvas.root\""))
+  let first_diff = @shell.handle_debug_command("{\"cmd\":\"ui_diff\"}")
+  assert_true(first_diff.contains("\"change\":\"added\""))
+  let quiet_diff = @shell.handle_debug_command("{\"cmd\":\"ui_diff\"}")
+  assert_true(quiet_diff.contains("\"changes\":[]"))
+  @shell.set_platform_info("{\"os\":\"test\",\"backend\":\"semantic\"}")
+  ignore(CanvasAutomationMsg::Noop)
+}
+
+///|
 test "debug semantic input and submit drive app intent by test id" {
   let fixture = semantic_fixture()
   let input_response = @shell.handle_debug_command(

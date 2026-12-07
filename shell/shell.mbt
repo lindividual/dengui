@@ -179,3 +179,64 @@ pub fn handle_key(name : String) -> Unit {
 pub fn handle_input_focused() -> Unit {
   with_app("input_focused", fn(app) { app.input_focused() })
 }
+
+///|
+/// Register the backend-independent automation projection for a canvas app.
+/// The projection still comes from the same pure semantic node tree; the
+/// backend field is resolved from host-reported platform facts at query time.
+/// Registration is explicit because the type-erased ShellApp trait cannot
+/// recover the app's concrete message type.
+pub fn[Model, Msg] register_canvas_automation(
+  canvas : @core.CanvasApp[Model, Msg],
+) -> Unit {
+  let cache_generation : Ref[Int64] = { val: -1L, }
+  let cache_frame_seq : Ref[Int64] = { val: -1L, }
+  let cache_nodes : Ref[Array[@core.Node[Msg]]?] = { val: None, }
+  let cache_scoped_key : Ref[String] = { val: "", }
+  let cache_scoped_json : Ref[String?] = { val: None, }
+  fn current_nodes() -> Array[@core.Node[Msg]] {
+    if cache_generation.val != paint_probe.view_generation ||
+      cache_frame_seq.val != paint_probe.frame_seq {
+      cache_nodes.val = Some((canvas.view)(canvas.model))
+      cache_generation.val = paint_probe.view_generation
+      cache_frame_seq.val = paint_probe.frame_seq
+      cache_scoped_key.val = ""
+      cache_scoped_json.val = None
+    }
+    match cache_nodes.val {
+      Some(nodes) => nodes
+      None => []
+    }
+  }
+
+  register_ui_tree_provider(fn(test_id, depth) {
+    let nodes = current_nodes()
+    let cache_key = test_id + "\u0000" + depth.to_string()
+    if cache_scoped_key.val == cache_key {
+      match cache_scoped_json.val {
+        Some(json) => return json
+        None => ()
+      }
+    }
+    let json = @core.automation_tree_scoped_json(
+      nodes,
+      test_id~,
+      depth~,
+      backend=platform_backend_or("canvas"),
+    )
+    cache_scoped_key.val = cache_key
+    cache_scoped_json.val = Some(json)
+    json
+  })
+  let last_tree : Ref[Array[@core.Node[Msg]]?] = { val: None, }
+  register_ui_diff_provider(fn() {
+    let nodes = current_nodes()
+    let old = match last_tree.val {
+      Some(tree) => tree
+      None => []
+    }
+    let diff = @core.automation_diff_json(old, nodes)
+    last_tree.val = Some(nodes)
+    diff
+  })
+}

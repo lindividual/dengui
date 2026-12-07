@@ -599,6 +599,24 @@ pub fn set_platform_info(json : String) -> Unit {
 }
 
 ///|
+fn platform_backend_or(default : String) -> String {
+  let parsed = @json.parse(platform_info.val) catch { _ => return default }
+  if parsed is Object(obj) {
+    match obj.get("backend") {
+      Some(String(backend)) =>
+        if backend != "" {
+          backend
+        } else {
+          default
+        }
+      _ => default
+    }
+  } else {
+    default
+  }
+}
+
+///|
 let ui_tree_provider : Ref[((String, Int32) -> String)?] = { val: None, }
 
 ///|

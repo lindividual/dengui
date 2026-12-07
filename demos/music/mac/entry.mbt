@@ -87,6 +87,7 @@ pub fn deng_setup() -> Unit {
       fn(msg) { the_app.canvas.dispatch(msg) },
     ),
   )
+  @shell.register_canvas_automation(the_app.canvas)
 }
 
 ///|

@@ -499,6 +499,29 @@ test "automation diff reports additions and removals at subtree roots" {
 }
 
 ///|
+test "automation diff matches keyed and test-id siblings across insertion" {
+  let before : Array[@core.Node[TestMsg]] = [
+    @core.column([
+      @core.text("static").keyed("static"),
+      @core.text("changing").keyed("changing").test_id("changing"),
+    ]),
+  ]
+  let after : Array[@core.Node[TestMsg]] = [
+    @core.column([
+      @core.text("added").keyed("added"),
+      @core.text("static").keyed("static"),
+      @core.text("changing").keyed("changing").test_id("changing"),
+    ]),
+  ]
+  let diff = @core.automation_diff_json(before, after)
+  assert_true(diff.contains("\"change\":\"added\""))
+  assert_true(diff.contains("added"))
+  assert_false(diff.contains("\"change\":\"modified\""))
+  assert_false(diff.contains("static"))
+  assert_false(diff.contains("\"change\":\"removed\""))
+}
+
+///|
 test "automation diff reports kind replacement as remove plus add" {
   let before : Array[@core.Node[TestMsg]] = [
     @core.column([@core.text("x").keyed("slot")]),

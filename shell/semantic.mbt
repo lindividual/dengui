@@ -7,12 +7,18 @@
 /// backend handler ids back into typed messages, and routes those messages
 /// through the app-supplied dispatcher. It deliberately knows nothing about
 /// widgets beyond the core protocol.
-pub(all) struct SemanticShell[Msg] {
+pub struct SemanticShell[Msg] {
   view : () -> Array[@core.Node[Msg]]
   dispatch : (Msg) -> Unit
   key_handler : (String) -> Unit
   input_focus_handler : () -> Unit
   reconciler : @core.Reconciler[Msg]
+  priv mut automation_cache_generation : Int64
+  priv mut automation_cache_frame_seq : Int64
+  priv mut automation_cache_nodes : Array[@core.Node[Msg]]?
+  priv mut automation_cache_full_json : String?
+  priv mut automation_cache_scoped_key : String
+  priv mut automation_cache_scoped_json : String?
 }
 
 ///|
@@ -28,6 +34,12 @@ pub fn[Msg] SemanticShell::new(
     key_handler: key,
     input_focus_handler: input_focused,
     reconciler: @core.Reconciler::new(),
+    automation_cache_generation: -1L,
+    automation_cache_frame_seq: -1L,
+    automation_cache_nodes: None,
+    automation_cache_full_json: None,
+    automation_cache_scoped_key: "",
+    automation_cache_scoped_json: None,
   }
 }
 
@@ -70,7 +82,7 @@ pub fn[Msg] register_semantic(shell : SemanticShell[Msg]) -> Unit {
       // registration diffs against empty — everything is "added".
       let last_tree : Ref[Array[@core.Node[Msg]]?] = { val: None, }
       fn() {
-        let nodes = (shell.view)()
+        let nodes = shell.automation_nodes()
         let old = match last_tree.val {
           Some(tree) => tree
           None => []
@@ -145,10 +157,40 @@ pub fn semantic_ops_json() -> String {
 ///|
 /// Versioned, agent-facing semantic tree. Unlike the canvas frame query,
 /// this is independent of pixels, layout and backend rasterization.
+fn[Msg] SemanticShell::automation_nodes(
+  self : SemanticShell[Msg],
+) -> Array[@core.Node[Msg]] {
+  if self.automation_cache_generation != paint_probe.view_generation ||
+    self.automation_cache_frame_seq != paint_probe.frame_seq {
+    self.automation_cache_nodes = Some((self.view)())
+    self.automation_cache_generation = paint_probe.view_generation
+    self.automation_cache_frame_seq = paint_probe.frame_seq
+    self.automation_cache_full_json = None
+    self.automation_cache_scoped_key = ""
+    self.automation_cache_scoped_json = None
+  }
+  match self.automation_cache_nodes {
+    Some(nodes) => nodes
+    None => []
+  }
+}
+
+///|
 pub fn[Msg] SemanticShell::automation_tree_json(
   self : SemanticShell[Msg],
 ) -> String {
-  @core.automation_tree_json((self.view)())
+  let nodes = self.automation_nodes()
+  match self.automation_cache_full_json {
+    Some(json) => json
+    None => {
+      let json = @core.automation_tree_json(
+        nodes,
+        backend=platform_backend_or("semantic"),
+      )
+      self.automation_cache_full_json = Some(json)
+      json
+    }
+  }
 }
 
 ///|
@@ -157,7 +199,23 @@ pub fn[Msg] SemanticShell::automation_tree_scoped_json(
   test_id : String,
   depth : Int32,
 ) -> String {
-  @core.automation_tree_scoped_json((self.view)(), test_id~, depth~)
+  let nodes = self.automation_nodes()
+  let cache_key = test_id + "\u0000" + depth.to_string()
+  if self.automation_cache_scoped_key == cache_key {
+    match self.automation_cache_scoped_json {
+      Some(json) => return json
+      None => ()
+    }
+  }
+  let json = @core.automation_tree_scoped_json(
+    nodes,
+    test_id~,
+    depth~,
+    backend=platform_backend_or("semantic"),
+  )
+  self.automation_cache_scoped_key = cache_key
+  self.automation_cache_scoped_json = Some(json)
+  json
 }
 
 ///|
@@ -283,7 +341,7 @@ pub fn[Msg] SemanticShell::action(
     Some(event) => event
     None => return false
   }
-  let nodes = (self.view)()
+  let nodes = self.automation_nodes()
   let handler = @core.handler_for_test_id(nodes, test_id, event)
   let msg = match handler {
     Some(@core.Handler::Simple(msg)) => Some(msg)
