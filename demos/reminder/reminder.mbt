@@ -238,6 +238,27 @@ let card_bg : UInt32 = @core.rgb(250, 250, 252)
 let white : UInt32 = @core.rgb(255, 255, 255)
 
 ///|
+/// App-owned input styling: one helper, every text field in the product
+/// looks the same on all three platforms because the mirrors carry no
+/// chrome of their own.
+fn app_input(
+  value : String,
+  on_edit : (String) -> ReminderMsg,
+  placeholder~ : String,
+  on_submit~ : ReminderMsg? = None,
+  key~ : String = "",
+) -> @core.Node[ReminderMsg] {
+  @core.text_input(value, on_edit, on_submit~, key~, props=[
+    @core.Placeholder(placeholder),
+    @core.Width(@core.Size::Fill),
+    @core.Height(@core.Size::Px(34.0)),
+    @core.Background(@core.rgb(242, 242, 247)),
+    @core.CornerRadius(8.0),
+    @core.Padding(8.0),
+  ])
+}
+
+///|
 fn spacerw() -> @core.Node[ReminderMsg] {
   @core.Node::new(@core.Kind::Spacer, props=[@core.Width(@core.Size::Fill)])
 }
@@ -640,19 +661,12 @@ fn main_pane(model : ReminderModel) -> @core.Node[ReminderMsg] {
   )
   let composer = @core.hstack(
     [
-      @core.text_input(
+      app_input(
         model.draft,
         fn(text) { ReminderMsg::EditDraft(text) },
+        placeholder="New Reminder",
         on_submit=Some(ReminderMsg::AddReminder),
         key="composer",
-        props=[
-          @core.Placeholder("New Reminder"),
-          @core.Width(@core.Size::Fill),
-          @core.Height(@core.Size::Px(34.0)),
-          @core.Background(@core.rgb(242, 242, 247)),
-          @core.CornerRadius(8.0),
-          @core.Padding(8.0),
-        ],
       ).test_id("reminder.composer.input"),
       add_button,
     ],

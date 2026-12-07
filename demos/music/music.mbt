@@ -1,0 +1,375 @@
+///|
+/// Music: an Apple-Music-shaped player demo. It exercises a master-detail
+/// playlist, transport controls, a position-driven progress bar, and
+/// time-synced lyrics — the framework's first tick-driven semantic demo.
+
+///|
+pub(all) struct Lyric {
+  t : Double
+  text : String
+}
+
+///|
+pub(all) struct Track {
+  id : Int32
+  title : String
+  artist : String
+  duration : Double
+  hue : UInt32
+  lyrics : Array[Lyric]
+}
+
+///|
+pub(all) struct MusicModel {
+  tracks : Array[Track]
+  current : Int32
+  playing : Bool
+  position : Double
+}
+
+///|
+pub(all) enum MusicMsg {
+  TogglePlay
+  NextTrack
+  PrevTrack
+  SelectTrack(Int32)
+  Tick
+}
+
+///|
+fn lyric(t : Double, text : String) -> Lyric {
+  { t, text }
+}
+
+///|
+pub fn MusicModel::new() -> MusicModel {
+  {
+    tracks: [
+      {
+        id: 1,
+        title: "Neon Skyline",
+        artist: "Midnight Arcade",
+        duration: 30.0,
+        hue: 0xff5e5ce6,
+        lyrics: [
+          lyric(0.0, "City lights are waking up"),
+          lyric(6.0, "Neon rivers down the boulevard"),
+          lyric(12.0, "We drive until the signs dissolve"),
+          lyric(18.0, "Every heartbeat synchronized"),
+          lyric(24.0, "The skyline hums in violet blue"),
+        ],
+      },
+      {
+        id: 2,
+        title: "Paper Boats",
+        artist: "Elin Marr",
+        duration: 24.0,
+        hue: 0xff30b0c7,
+        lyrics: [
+          lyric(0.0, "Fold the map into a sail"),
+          lyric(6.0, "Rivers know where paper goes"),
+          lyric(12.0, "If the current turns too fast"),
+          lyric(18.0, "I will meet you downstream, love"),
+        ],
+      },
+      {
+        id: 3,
+        title: "Gravity Wells",
+        artist: "Kepler Union",
+        duration: 36.0,
+        hue: 0xffff9f0a,
+        lyrics: [
+          lyric(0.0, "Orbiting a hollow sun"),
+          lyric(9.0, "Gravity is just a habit"),
+          lyric(18.0, "Let the ellipse carry you"),
+          lyric(27.0, "Falling is a kind of flight"),
+        ],
+      },
+    ],
+    current: 0,
+    playing: false,
+    position: 0.0,
+  }
+}
+
+///|
+pub fn music_update(msg : MusicMsg, model : MusicModel) -> MusicModel {
+  match msg {
+    TogglePlay => { ..model, playing: !model.playing }
+    NextTrack => {
+      let next = (model.current + 1) % model.tracks.length()
+      { ..model, current: next, position: 0.0 }
+    }
+    PrevTrack => {
+      let n = model.tracks.length()
+      let prev = if model.position > 3.0 {
+        model.current
+      } else {
+        (model.current + n - 1) % n
+      }
+      { ..model, current: prev, position: 0.0 }
+    }
+    SelectTrack(i) => { ..model, current: i, position: 0.0, playing: true }
+    Tick => {
+      if !model.playing {
+        return model
+      }
+      let track = model.tracks[model.current]
+      let next = model.position + 0.5
+      if next >= track.duration {
+        { ..model, position: track.duration, playing: false }
+      } else {
+        { ..model, position: next }
+      }
+    }
+  }
+}
+
+///|
+/// Index of the lyric line active at the track position: the last line
+/// whose timestamp is not ahead of the playback head.
+pub fn active_lyric(track : Track, position : Double) -> Int32 {
+  let mut active = 0
+  for i, line in track.lyrics {
+    if line.t <= position {
+      active = i
+    }
+  }
+  active
+}
+
+///|
+fn fmt_time(secs : Double) -> String {
+  let total = secs.to_int()
+  let m = total / 60
+  let s = total % 60
+  m.to_string() + ":" + (if s < 10 { "0" } else { "" }) + s.to_string()
+}
+
+///|
+let ink : UInt32 = 0xff1d1b20
+
+///|
+let dim : UInt32 = 0xff6f6a75
+
+///|
+let faint : UInt32 = 0xffa09a89
+
+///|
+let sidebar_bg : UInt32 = 0xfff5f2ea
+
+///|
+fn circle_button(
+  glyph : String,
+  size : Double,
+  msg : MusicMsg,
+  test_id : String,
+  bg~ : UInt32 = 0xffe8e4da,
+  fg~ : UInt32 = 0xff1d1b20,
+  font~ : Double = 14.0,
+) -> @core.Node[MusicMsg] {
+  @core.zstack(
+    [@core.text(glyph, props=[@core.FontSize(font), @core.Color(fg)])],
+    alignment=@core.Alignment::Center,
+    props=[
+      @core.Width(@core.Size::Px(size)),
+      @core.Height(@core.Size::Px(size)),
+      @core.CornerRadius(size / 2.0),
+      @core.Background(bg),
+    ],
+  )
+  .on_click(msg)
+  .test_id(test_id)
+}
+
+///|
+fn track_row(model : MusicModel, track : Track, index : Int32) -> @core.Node[MusicMsg] {
+  let selected = index == model.current
+  @core.hstack(
+    alignment=@core.VerticalAlignment::Center,
+    [
+      @core.vstack(
+        alignment=@core.HorizontalAlignment::Leading,
+        [
+          @core.text(track.title, props=[
+            @core.FontSize(13.0),
+            @core.Color(ink),
+            @core.Width(@core.Size::Fill),
+            @core.FrameAlignment(@core.Alignment::Leading),
+          ]),
+          @core.text(track.artist, props=[
+            @core.FontSize(11.0),
+            @core.Color(dim),
+            @core.Width(@core.Size::Fill),
+            @core.FrameAlignment(@core.Alignment::Leading),
+          ]),
+        ],
+        props=[@core.Gap(1.0), @core.Width(@core.Size::Fill)],
+      ),
+      @core.text(fmt_time(track.duration), props=[
+        @core.FontSize(11.0),
+        @core.Color(faint),
+      ]),
+    ],
+    spacing=8.0,
+    props=[
+      @core.Width(@core.Size::Fill),
+      @core.Padding(8.0),
+      @core.CornerRadius(6.0),
+      @core.Background(if selected { 0x1a000000 } else { 0x00000000 }),
+    ],
+  )
+  .on_click(SelectTrack(index))
+  .test_id("music.track." + index.to_string())
+}
+
+///|
+pub fn music_view(model : MusicModel) -> Array[@core.Node[MusicMsg]] {
+  let track = model.tracks[model.current]
+  let accent = track.hue
+  // sidebar: playlist
+  let rows : Array[@core.Node[MusicMsg]] = []
+  for i, t in model.tracks {
+    rows.push(track_row(model, t, i))
+  }
+  let sidebar = @core.vstack(
+    alignment=@core.HorizontalAlignment::Leading,
+    [
+      @core.text("Library", props=[
+        @core.FontSize(20.0),
+        @core.Bold(true),
+        @core.Color(ink),
+      ]).test_id("music.library.title"),
+      @core.text("Recently Added", props=[
+        @core.FontSize(11.0),
+        @core.Color(faint),
+      ]),
+      @core.vstack(
+        rows,
+        alignment=@core.HorizontalAlignment::Leading,
+        props=[@core.Gap(2.0), @core.Width(@core.Size::Fill)],
+      ).test_id("music.playlist"),
+    ],
+    props=[
+      @core.Width(@core.Size::Px(220.0)),
+      @core.Height(@core.Size::Fill),
+      @core.Padding(16.0),
+      @core.Gap(10.0),
+      @core.Background(sidebar_bg),
+    ],
+  ).test_id("music.sidebar")
+  // progress bar: fixed 360pt track, fill proportional to position
+  let bar_width = 360.0
+  let frac = if track.duration > 0.0 { model.position / track.duration } else { 0.0 }
+  let fill_width = if frac < 0.02 { 2.0 } else { bar_width * frac }
+  let progress = @core.zstack(
+    alignment=@core.Alignment::Leading,
+    [
+      @core.Node::new(@core.Kind::Column, props=[
+        @core.Width(@core.Size::Px(bar_width)),
+        @core.Height(@core.Size::Px(4.0)),
+        @core.CornerRadius(2.0),
+        @core.Background(0xffe2ded4),
+      ]),
+      @core.Node::new(@core.Kind::Column, props=[
+        @core.Width(@core.Size::Px(fill_width)),
+        @core.Height(@core.Size::Px(4.0)),
+        @core.CornerRadius(2.0),
+        @core.Background(accent),
+      ]).test_id("music.progress.fill"),
+    ],
+    props=[@core.Width(@core.Size::Px(bar_width)), @core.Height(@core.Size::Px(4.0))],
+  ).test_id("music.progress")
+  let times = @core.hstack(
+    [
+      @core.text(fmt_time(model.position), props=[
+        @core.FontSize(10.0),
+        @core.Color(dim),
+      ]).test_id("music.position"),
+      @core.spacer(),
+      @core.text("-" + fmt_time(track.duration - model.position), props=[
+        @core.FontSize(10.0),
+        @core.Color(dim),
+      ]),
+    ],
+    props=[@core.Width(@core.Size::Px(bar_width))],
+  )
+  let controls = @core.hstack(
+    alignment=@core.VerticalAlignment::Center,
+    [
+      circle_button("⏮", 32.0, PrevTrack, "music.prev", font=12.0),
+      circle_button(
+        if model.playing { "⏸" } else { "▶" },
+        44.0,
+        TogglePlay,
+        "music.playpause",
+        bg=accent,
+        fg=0xffffffff,
+        font=16.0,
+      ),
+      circle_button("⏭", 32.0, NextTrack, "music.next", font=12.0),
+    ],
+    spacing=16.0,
+  ).test_id("music.controls")
+  // lyrics: highlight the active line
+  let active = active_lyric(track, model.position)
+  let lyric_nodes : Array[@core.Node[MusicMsg]] = []
+  for i, line in track.lyrics {
+    let is_active = i == active && model.position > 0.0
+    lyric_nodes.push(
+      @core.text(line.text, props=[
+        @core.FontSize(if is_active { 15.0 } else { 13.0 }),
+        @core.Bold(is_active),
+        @core.Color(if is_active { accent } else { faint }),
+        @core.Width(@core.Size::Fill),
+        @core.FrameAlignment(@core.Alignment::Leading),
+      ]).test_id("music.lyric." + i.to_string()),
+    )
+  }
+  let lyrics = @core.scroll(
+    @core.vstack(
+      lyric_nodes,
+      alignment=@core.HorizontalAlignment::Leading,
+      props=[@core.Gap(8.0), @core.Width(@core.Size::Fill)],
+    ),
+    props=[@core.Width(@core.Size::Fill), @core.Height(@core.Size::Fill)],
+  ).test_id("music.lyrics")
+  let main = @core.vstack(
+    alignment=@core.HorizontalAlignment::Leading,
+    [
+      // album art: hue block with a note glyph
+      @core.zstack(
+        [@core.text("♪", props=[@core.FontSize(56.0), @core.Color(0xffffffff)])],
+        alignment=@core.Alignment::Center,
+        props=[
+          @core.Width(@core.Size::Px(140.0)),
+          @core.Height(@core.Size::Px(140.0)),
+          @core.CornerRadius(10.0),
+          @core.Background(accent),
+        ],
+      ).test_id("music.artwork"),
+      @core.text(track.title, props=[
+        @core.FontSize(20.0),
+        @core.Bold(true),
+        @core.Color(ink),
+      ]).test_id("music.title"),
+      @core.text(track.artist, props=[
+        @core.FontSize(13.0),
+        @core.Color(accent),
+      ]).test_id("music.artist"),
+      progress, times, controls, lyrics,
+    ],
+    props=[
+      @core.Width(@core.Size::Fill),
+      @core.Height(@core.Size::Fill),
+      @core.Padding(20.0),
+      @core.Gap(8.0),
+    ],
+  ).test_id("music.main")
+  [
+    @core.hstack([sidebar, main], props=[
+      @core.Width(@core.Size::Fill),
+      @core.Height(@core.Size::Fill),
+    ]).test_id("music.root"),
+  ]
+}
