@@ -44,7 +44,7 @@ pub fn prop_json(Prop) -> @json.Json
 
 pub fn props_json(Array[Prop]) -> @json.Json
 
-pub fn[Msg] render_frame(Array[Box[Msg]]) -> Frame
+pub fn[Msg] render_frame(Array[Box[Msg]], (String, Double, Bool, Double) -> (Double, Double)) -> Frame
 
 pub fn rgb(Int32, Int32, Int32) -> UInt32
 

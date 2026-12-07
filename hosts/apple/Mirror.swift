@@ -754,14 +754,16 @@ struct MirrorNodeView: View {
       let explicit = node.colorProp("background")
       let transparent = explicit.map { colorAlpha($0) == 0 } ?? false
       let background = explicit.flatMap { colorAlpha($0) > 0 ? colorValue($0) : nil } ?? Color.accentColor
+      let fontSize = node.numberProp("font-size", default: 14)
+      let foreground = node.colorProp("color").map(colorValue) ?? (transparent ? Color.primary : Color.white)
       #if os(macOS)
       return AnyView(
         Button(node.text) {
           if let handler = node.on["click"] { sendUIEvent(handler, "") }
         }
         .buttonStyle(.plain)
-        .font(.system(size: 14))
-        .foregroundStyle(transparent ? Color.primary : Color.white)
+        .font(.system(size: fontSize))
+        .foregroundStyle(foreground)
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
         .background(transparent ? Color.clear : background)
@@ -773,8 +775,8 @@ struct MirrorNodeView: View {
           if let handler = node.on["click"] { sendUIEvent(handler, "") }
         }
         .buttonStyle(.plain)
-        .semanticFont(size: 14, weight: .medium)
-        .foregroundStyle(transparent ? Color.primary : Color.white)
+        .semanticFont(size: fontSize, weight: .medium)
+        .foregroundStyle(foreground)
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(minHeight: 44)

@@ -67,7 +67,7 @@ pub fn[Model, Msg] CanvasApp::render(
     apply_scroll_offsets(b, self.scroll_offsets)
   }
   self.boxes = boxes
-  self.frame = render_frame(boxes)
+  self.frame = render_frame(boxes, measure)
   self.frame
 }
 

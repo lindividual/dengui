@@ -318,6 +318,7 @@ fn primary_button(label : String, msg : MadolumoMsg) -> @core.Node[MadolumoMsg] 
   @core.button(label, msg, props=[
     @core.Width(@core.Size::Fill),
     @core.Height(@core.Size::Px(50.0)),
+    @core.FontSize(17.0),
     @core.Background(brand_green),
     @core.CornerRadius(25.0),
   ])
@@ -566,6 +567,8 @@ fn me_home() -> @core.Node[MadolumoMsg] {
       @core.button("退出登录", MadolumoMsg::SignOut, props=[
         @core.Width(@core.Size::Fill),
         @core.Height(@core.Size::Px(48.0)),
+        @core.FontSize(16.0),
+        @core.Color(@core.rgb(255, 59, 48)),
         @core.Background(@core.argb(0, 0, 0, 0)),
       ]).test_id("madolumo.signout"),
     ],
@@ -688,6 +691,8 @@ fn chat_header(thread : Thread) -> @core.Node[MadolumoMsg] {
       @core.button("‹", MadolumoMsg::CloseThread, props=[
         @core.Width(@core.Size::Px(44.0)),
         @core.Height(@core.Size::Px(44.0)),
+        @core.FontSize(22.0),
+        @core.Color(brand_green),
         @core.Background(@core.argb(0, 0, 0, 0)),
       ])
       .test_id("madolumo.chat.back")
@@ -761,6 +766,7 @@ fn chat_view_for(
           ).test_id("madolumo.chat.composer"),
           @core.button("发送", MadolumoMsg::Send, props=[
             @core.Height(@core.Size::Px(40.0)),
+            @core.FontSize(16.0),
             @core.Background(brand_green),
             @core.CornerRadius(20.0),
           ]).test_id("madolumo.chat.send"),

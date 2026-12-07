@@ -92,11 +92,14 @@ fn prop_string(props : Array[Prop], which : String) -> String? {
 
 ///|
 /// Walk a laid-out box tree and emit the frame.
-pub fn[Msg] render_frame(boxes : Array[Box[Msg]]) -> Frame {
+pub fn[Msg] render_frame(
+  boxes : Array[Box[Msg]],
+  measure : (String, Double, Bool, Double) -> (Double, Double),
+) -> Frame {
   let commands : Array[DrawCmd] = []
   let mut input : InputOverlay? = None
   for b in boxes {
-    emit_box(b, commands, fn(o) { input = o })
+    emit_box(b, commands, fn(o) { input = o }, measure)
   }
   { commands, input, }
 }
@@ -106,6 +109,7 @@ fn[Msg] emit_box(
   b : Box[Msg],
   commands : Array[DrawCmd],
   set_input : (InputOverlay?) -> Unit,
+  measure : (String, Double, Bool, Double) -> (Double, Double),
 ) -> Unit {
   // background first
   match prop_color(b.node.props, "background") {
@@ -154,21 +158,43 @@ fn[Msg] emit_box(
       )
     }
     Button => {
+      let explicit_bg = prop_color(b.node.props, "background")
       // buttons get a chrome rect even without explicit background
-      if prop_color(b.node.props, "background") is None {
+      if explicit_bg is None {
         commands.push(
           Rect(x=b.x, y=b.y, w=b.w, h=b.h, color=rgb(10, 132, 255), radius=8.0),
         )
       }
-      let size = 14.0
+      let transparent_bg = match explicit_bg {
+        Some(c) => ((c >> 24) & 0xffU) == 0U
+        None => false
+      }
+      let size = match prop_double_opt(b.node.props, "font-size") {
+        Some(s) => s
+        None => 14.0
+      }
+      let color = match prop_color(b.node.props, "color") {
+        Some(c) => c
+        None =>
+          if transparent_bg {
+            rgb(28, 28, 30)
+          } else {
+            rgb(255, 255, 255)
+          }
+      }
+      let max_text_w = if b.w > 24.0 { b.w - 24.0 } else { b.w }
+      let (text_w, text_h) = measure(b.node.text, size, false, max_text_w)
+      let centered_x = b.x + (b.w - text_w) / 2.0
+      let text_x = if centered_x > b.x { centered_x } else { b.x }
+      let text_y = b.y + (b.h - text_h) / 2.0
       commands.push(
         TextCmd(
-          x=b.x + 12.0,
-          y=b.y + 8.0,
+          x=text_x,
+          y=if text_y > b.y { text_y } else { b.y },
           text=b.node.text,
           size~,
           bold=false,
-          color=rgb(255, 255, 255),
+          color~,
           max_w=b.w,
         ),
       )
@@ -188,7 +214,15 @@ fn[Msg] emit_box(
         v
       }
       commands.push(
-        ShapeCmd(x=b.x, y=b.y, w=b.w, h=b.h, path=b.node.text, viewport~, color~),
+        ShapeCmd(
+          x=b.x,
+          y=b.y,
+          w=b.w,
+          h=b.h,
+          path=b.node.text,
+          viewport~,
+          color~,
+        ),
       )
     }
     TextInput =>
@@ -217,7 +251,7 @@ fn[Msg] emit_box(
     Scroll => {
       commands.push(ClipPush(x=b.x, y=b.y, w=b.w, h=b.h))
       for child in b.children {
-        emit_box(child, commands, set_input)
+        emit_box(child, commands, set_input, measure)
       }
       commands.push(ClipPop)
       // scrollbar thumb, only when content overflows. Position and size
@@ -255,6 +289,6 @@ fn[Msg] emit_box(
     _ => ()
   }
   for child in b.children {
-    emit_box(child, commands, set_input)
+    emit_box(child, commands, set_input, measure)
   }
 }

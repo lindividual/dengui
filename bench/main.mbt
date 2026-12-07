@@ -271,7 +271,7 @@ fn run_suite(rows : Int32, iterations : Int32, inner : Int32) -> Unit {
   })
 
   let laid_out = @core.layout(tree, 0.0, 0.0, 800.0, deterministic_measure)
-  let frame = @core.render_frame([laid_out])
+  let frame = @core.render_frame([laid_out], deterministic_measure)
   let frame_wire = @core.frame_json(frame, seq=0L)
   let frame_meta = {
     ..base_meta,
@@ -283,7 +283,7 @@ fn run_suite(rows : Int32, iterations : Int32, inner : Int32) -> Unit {
     ignore(@core.layout(tree, 0.0, 0.0, 800.0, deterministic_measure))
   })
   run_case("display_list_render", rows, iterations, inner, frame_meta, fn() {
-    ignore(@core.render_frame([laid_out]))
+    ignore(@core.render_frame([laid_out], deterministic_measure))
   })
   run_case("frame_json_encode", rows, iterations, inner, frame_meta, fn() {
     ignore(@core.frame_json(frame, seq=0L))
@@ -293,7 +293,7 @@ fn run_suite(rows : Int32, iterations : Int32, inner : Int32) -> Unit {
     let next_layout = @core.layout(
       next_tree, 0.0, 0.0, 800.0, deterministic_measure,
     )
-    let next_frame = @core.render_frame([next_layout])
+    let next_frame = @core.render_frame([next_layout], deterministic_measure)
     ignore(@core.frame_json(next_frame, seq=0L))
   })
 
