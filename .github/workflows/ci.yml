@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  moonbit-native:
+    name: MoonBit native gate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: MoonBit version
+        run: moon version --all
+
+      - name: Check native packages
+        run: moon check --target native --deny-warn
+
+      - name: Run native tests
+        run: moon test --target native --deny-warn
+
+      - name: Build agent command packages
+        run: |
+          set -euo pipefail
+          for pkg in \
+            scripts/cmd/agent_smoke \
+            scripts/cmd/agent_perf \
+            scripts/cmd/android_smoke \
+            scripts/cmd/bench_compare \
+            scripts/cmd/bench_core_report
+          do
+            moon run -q --target native --build-only "$pkg"
+          done
+
+      - name: Resolve benchmark comparison base
+        id: bench_base
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          base=""
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            base="$PR_BASE_SHA"
+          elif [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            base="$PUSH_BEFORE"
+          fi
+          if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "sha=$base" >> "$GITHUB_OUTPUT"
+          else
+            echo "no usable benchmark base; skipping regression comparison"
+          fi
+
+      - name: Run core benchmark regression gate
+        if: steps.bench_base.outputs.sha != ''
+        env:
+          BASE_SHA: ${{ steps.bench_base.outputs.sha }}
+        run: |
+          set -euo pipefail
+          candidate_dir="$RUNNER_TEMP/bench-candidate"
+          base_dir="$RUNNER_TEMP/bench-base"
+          base_src="$RUNNER_TEMP/dengui-base"
+          candidate_summary="$RUNNER_TEMP/candidate-summary.json"
+          base_summary="$RUNNER_TEMP/base-summary.json"
+
+          moon run -q --target native scripts/cmd/bench_core_report \
+            --rows 100 1000 --iterations 15 --inner 3 \
+            --out "$candidate_dir" --json > "$candidate_summary"
+
+          git worktree add --detach "$base_src" "$BASE_SHA"
+          cleanup() {
+            git worktree remove --force "$base_src" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          (
+            cd "$base_src"
+            moon run -q --target native scripts/cmd/bench_core_report \
+              --rows 100 1000 --iterations 15 --inner 3 \
+              --out "$base_dir" --json > "$base_summary"
+          )
+
+          moon run -q --target native scripts/cmd/bench_compare \
+            "$base_summary" "$candidate_summary" --threshold 2.0

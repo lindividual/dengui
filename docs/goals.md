@@ -19,6 +19,8 @@ Done (2026-12-07, commit `78b32f8`):
   byte-equality pinned against the tree encoders
 - benchmark harness: `bench/`, `scripts/cmd/bench_core_report`, `scripts/cmd/bench_compare`,
   `scripts/cmd/agent_perf`; scaling is linear everywhere at 1000→2000 rows
+- CI regression gate: native `moon check`/`moon test`, command-package builds,
+  and same-runner base-vs-candidate core benchmark comparison
 
 Remaining, in rough priority order:
 
@@ -26,7 +28,6 @@ Remaining, in rough priority order:
 |---|---|---|---|
 | P1 large-list virtualization primitives | high | medium | scroll-viewport culling is the real answer for big lists; needs scroll position readback first |
 | P2 frame incrementality (dirty subtree / persistent layout) | medium | **high** | the one true architectural item. canvas is still O(tree) per frame. Deliberately deferred until a real workload hits the frame budget — even 8201-node stress is ~2.5ms |
-| P3 CI regression gate | medium | low | bench-compare already exits nonzero on regression; needs a reference-machine baseline and CI wiring |
 | P4 re-profile allocation after streaming encoders | medium | low | tree building itself may now dominate allocation; measure before acting |
 | P5 binary/compact batch encoding | low | high | payload is no longer the bottleneck; only revisit if IPC bandwidth becomes one |
 | P6 general LIS-minimal moves | low | medium | sweep is correct but not minimal for complex shuffles; naive skip-LIS is provably wrong with exact-index Move semantics |
