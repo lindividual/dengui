@@ -681,7 +681,8 @@ fn[Msg] write_diff_nodes(
   out : WireWriter,
   old : Array[Node[Msg]],
   new : Array[Node[Msg]],
-  path : String,
+  old_path : String,
+  new_path : String,
   first~ : Bool,
 ) -> Bool {
   let mut first = first
@@ -763,13 +764,15 @@ fn[Msg] write_diff_nodes(
   }
 
   for new_index, node in new {
-    let child_path = path + "/" + new_index.to_string()
+    let child_new_path = new_path + "/" + new_index.to_string()
     if used_new[new_index] && old_for_new[new_index] >= 0 {
+      let old_index = old_for_new[new_index]
       first = write_diff_node(
         out,
-        old[old_for_new[new_index]],
+        old[old_index],
         node,
-        child_path,
+        old_path + "/" + old_index.to_string(),
+        child_new_path,
         first~,
       )
     } else {
@@ -778,7 +781,7 @@ fn[Msg] write_diff_nodes(
       }
       first = false
       out.raw("{\"change\":\"added\",")
-      write_node_summary_body(out, node, child_path)
+      write_node_summary_body(out, node, child_new_path)
       out.chr('}')
     }
   }
@@ -788,9 +791,9 @@ fn[Msg] write_diff_nodes(
         out.chr(',')
       }
       first = false
-      let child_path = path + "/" + old_index.to_string()
+      let child_old_path = old_path + "/" + old_index.to_string()
       out.raw("{\"change\":\"removed\",")
-      write_node_summary_body(out, node, child_path)
+      write_node_summary_body(out, node, child_old_path)
       out.chr('}')
     }
   }
@@ -818,7 +821,8 @@ fn[Msg] write_diff_node(
   out : WireWriter,
   old : Node[Msg],
   new : Node[Msg],
-  path : String,
+  old_path : String,
+  new_path : String,
   first~ : Bool,
 ) -> Bool {
   let mut first = first
@@ -829,9 +833,9 @@ fn[Msg] write_diff_node(
     }
     first = false
     out.raw("{\"change\":\"removed\",")
-    write_node_summary_body(out, old, path)
+    write_node_summary_body(out, old, old_path)
     out.raw("},{\"change\":\"added\",")
-    write_node_summary_body(out, new, path)
+    write_node_summary_body(out, new, new_path)
     out.chr('}')
     return first
   }
@@ -870,7 +874,7 @@ fn[Msg] write_diff_node(
     }
     first = false
     out.raw("{\"change\":\"modified\",")
-    write_node_summary_body(out, new, path)
+    write_node_summary_body(out, new, new_path)
     out.raw(",\"fields\":{")
     for i, field in fields {
       if i > 0 {
@@ -886,7 +890,14 @@ fn[Msg] write_diff_node(
     }
     out.raw("}}")
   }
-  write_diff_nodes(out, old.children, new.children, path, first~)
+  write_diff_nodes(
+    out,
+    old.children,
+    new.children,
+    old_path,
+    new_path,
+    first~,
+  )
 }
 
 ///|
@@ -901,7 +912,7 @@ pub fn[Msg] automation_diff_json(
 ) -> String {
   let out = WireWriter::new()
   out.raw("{\"version\":1,\"changes\":[")
-  ignore(write_diff_nodes(out, old, new, "", first=true))
+  ignore(write_diff_nodes(out, old, new, "", "", first=true))
   out.raw("]}")
   out.finish()
 }

@@ -522,6 +522,28 @@ test "automation diff matches keyed and test-id siblings across insertion" {
 }
 
 ///|
+test "automation diff removal path uses old tree when parent shifts" {
+  let moving_before = @core.row([
+    @core.text("stale").keyed("stale"),
+    @core.text("kept").keyed("kept"),
+  ]).keyed("moving")
+  let moving_after = @core.row([
+    @core.text("kept").keyed("kept"),
+  ]).keyed("moving")
+  let before : Array[@core.Node[TestMsg]] = [@core.column([moving_before])]
+  let after : Array[@core.Node[TestMsg]] = [
+    @core.column([
+      @core.text("inserted").keyed("inserted"),
+      moving_after,
+    ]),
+  ]
+  let diff = @core.automation_diff_json(before, after)
+  assert_true(diff.contains("\"change\":\"added\""))
+  assert_true(diff.contains("\"path\":\"/0/0/0\""))
+  assert_false(diff.contains("\"path\":\"/0/1/0\",\"kind\":\"text\",\"test_id\":\"\",\"label\":\"stale\""))
+}
+
+///|
 test "automation diff reports kind replacement as remove plus add" {
   let before : Array[@core.Node[TestMsg]] = [
     @core.column([@core.text("x").keyed("slot")]),
