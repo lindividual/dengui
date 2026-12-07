@@ -530,7 +530,7 @@ struct SemanticUITextField: UIViewRepresentable {
 
   func makeUIView(context: Context) -> UITextField {
     let field = UITextField()
-    field.borderStyle = .roundedRect
+    field.borderStyle = .none
     field.delegate = context.coordinator
     field.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
     field.adjustsFontForContentSizeCategory = true
@@ -612,10 +612,9 @@ struct SemanticTextField: View {
   var body: some View {
     #if os(macOS)
     TextField(node.stringProp("placeholder"), text: $text)
-      .textFieldStyle(.roundedBorder)
+      .textFieldStyle(.plain)
       .font(.system(size: fontSize(node)))
       .focused($focused)
-      .frame(height: 36)
       .onAppear {
         text = node.text
         focused = node.boolProp("focused")
