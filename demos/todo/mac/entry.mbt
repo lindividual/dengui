@@ -1,0 +1,131 @@
+///|
+/// The todo demo's macOS entry: composition root for the native shell.
+/// Framework owns mechanism (the shell package's registry, dirty
+/// tracking, measure injection); this file owns policy — what keys
+/// mean, how fast the game ticks.
+
+///|
+priv struct TodoShellApp {
+  canvas : @core.CanvasApp[@todo.TodoModel, @todo.TodoMsg]
+}
+
+///|
+fn TodoShellApp::new() -> TodoShellApp {
+  {
+    canvas: @core.CanvasApp::new(
+      @todo.TodoModel::new(),
+      @todo.todo_update,
+      @todo.todo_view,
+    ),
+  }
+}
+
+///|
+impl @shell.ShellApp for TodoShellApp with fn tap(self, x, y) {
+  ignore(self.canvas.tap(x, y))
+}
+
+///|
+impl @shell.ShellApp for TodoShellApp with fn wheel(self, x, y, delta_y) {
+  ignore(self.canvas.wheel(x, y, delta_y))
+}
+
+///|
+impl @shell.ShellApp for TodoShellApp with fn input(self, text) {
+  self.canvas.dispatch(@todo.TodoMsg::EditDraft(text))
+}
+
+///|
+impl @shell.ShellApp for TodoShellApp with fn submit(self) {
+  self.canvas.dispatch(@todo.TodoMsg::Add)
+}
+
+///|
+impl @shell.ShellApp for TodoShellApp with fn key(_self, _name) {
+
+}
+
+///|
+impl @shell.ShellApp for TodoShellApp with fn input_focused(_self) {
+
+}
+
+///|
+impl @shell.ShellApp for TodoShellApp with fn render(
+  self,
+  width,
+  height,
+  measure
+) {
+  self.canvas.render(width, measure, height~)
+}
+
+///|
+// the instance the tick path shares with the registered app
+let the_app : TodoShellApp = TodoShellApp::new()
+
+///|
+#export_name("deng_setup")
+pub fn deng_setup() -> Unit {
+  @shell.register(the_app)
+}
+
+///|
+#export_name("deng_frame")
+pub fn deng_frame(width : Double, height : Double) -> String {
+  @shell.handle_frame(width, height)
+}
+
+///|
+#export_name("deng_dirty")
+pub fn deng_dirty() -> Int32 {
+  @shell.is_dirty()
+}
+
+///|
+#export_name("deng_tap")
+pub fn deng_tap(x : Double, y : Double) -> Unit {
+  @shell.handle_tap(x, y)
+}
+
+///|
+#export_name("deng_wheel")
+pub fn deng_wheel(x : Double, y : Double, delta_y : Double) -> Unit {
+  @shell.handle_wheel(x, y, delta_y)
+}
+
+///|
+#export_name("deng_input")
+pub fn deng_input(text : String) -> Unit {
+  @shell.handle_input(text)
+}
+
+///|
+#export_name("deng_submit")
+pub fn deng_submit() -> Unit {
+  @shell.handle_submit()
+}
+
+///|
+#export_name("deng_key")
+pub fn deng_key(name : String) -> Unit {
+  @shell.handle_key(name)
+}
+
+///|
+#export_name("deng_input_focused")
+pub fn deng_input_focused() -> Unit {
+  @shell.handle_input_focused()
+}
+
+///|
+#export_name("deng_tick")
+pub fn deng_tick() -> Unit {
+
+}
+
+///|
+#export_name("deng_tick_interval_ms")
+pub fn deng_tick_interval_ms() -> Int32 {
+  0
+}

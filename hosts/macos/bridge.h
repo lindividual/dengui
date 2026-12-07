@@ -1,0 +1,27 @@
+#pragma once
+#include <stdint.h>
+
+void moonbit_init(void);
+
+// MoonBit runtime: strings are refcounted objects with an 8-byte header
+// (rc + meta) before the UTF-16 data; meta holds the length in units.
+// Never pass a raw UTF-16 buffer where a MoonBit string is expected.
+typedef uint16_t *moonbit_string_t;
+moonbit_string_t moonbit_make_string_raw(int32_t size);
+void moonbit_incref(void *obj);
+void moonbit_decref(void *obj);
+
+// The entry's FFI surface. Frames are JSON display lists pulled when
+// dirty; events return nothing. The returned frame pointer is a
+// MoonBit string: copy it out and decref it immediately, do not retain.
+void deng_setup(void);
+const uint16_t *deng_frame(double width, double height);
+int32_t deng_dirty(void);
+void deng_tap(double x, double y);
+void deng_wheel(double x, double y, double delta_y);
+void deng_input(const uint16_t *text);
+void deng_submit(void);
+void deng_key(const uint16_t *name);
+void deng_input_focused(void);
+void deng_tick(void);
+int32_t deng_tick_interval_ms(void);

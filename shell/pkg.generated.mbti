@@ -1,0 +1,58 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/shell"
+
+import {
+  "dengui/core",
+}
+
+// Values
+pub fn draw_ack(Int64) -> Unit
+
+pub fn handle_frame(Double, Double) -> String
+
+pub fn handle_input(String) -> Unit
+
+pub fn handle_input_focused() -> Unit
+
+pub fn handle_key(String) -> Unit
+
+pub fn handle_submit() -> Unit
+
+pub fn handle_tap(Double, Double) -> Unit
+
+pub fn handle_wheel(Double, Double, Double) -> Unit
+
+pub fn invalidate() -> Unit
+
+pub fn is_dirty() -> Int32
+
+pub fn paint_mark(String) -> Unit
+
+pub fn paint_report() -> String
+
+pub fn register(&ShellApp) -> Unit
+
+pub fn register_state_provider(() -> String) -> Unit
+
+pub fn render_frame_cached() -> String
+
+pub fn reset_paint_probe() -> Unit
+
+pub async fn serve_debug(Int32) -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
+pub(open) trait ShellApp {
+  fn tap(Self, Double, Double) -> Unit
+  fn wheel(Self, Double, Double, Double) -> Unit
+  fn input(Self, String) -> Unit
+  fn submit(Self) -> Unit
+  fn key(Self, String) -> Unit
+  fn input_focused(Self) -> Unit
+  fn render(Self, Double, Double, (String, Double, Bool, Double) -> (Double, Double)) -> @core.Frame
+}

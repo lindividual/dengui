@@ -1,0 +1,22 @@
+import {
+  "dengui/core",
+  "moonbitlang/core/json",
+  "moonbitlang/async/socket",
+  "moonbitlang/async",
+}
+
+options(
+  "native-stub": [ "measure_stub.c" ],
+  targets: {
+    "shell.mbt": [ "native" ],
+    "debug.mbt": [ "native" ],
+    "paint_probe.mbt": [ "native" ],
+    "paint_probe_test.mbt": [ "native" ],
+  },
+)
+
+pkgtype(kind: "library")
+
+// Files in this package are target-gated; their imports are
+// consumed only on the matching target, so unused_package is structural.
+warnings = "-unused_package"

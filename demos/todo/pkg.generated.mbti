@@ -1,0 +1,47 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/demos/todo"
+
+import {
+  "dengui/core",
+}
+
+// Values
+pub fn todo_update(TodoMsg, TodoModel) -> TodoModel
+
+pub fn todo_view(TodoModel) -> Array[@core.Node[TodoMsg]]
+
+// Errors
+
+// Types and methods
+#derive(Eq)
+pub(all) enum Filter {
+  All
+  Active
+  Done
+}
+
+pub(all) struct TodoItem {
+  id : Int32
+  title : String
+  done : Bool
+}
+
+pub(all) struct TodoModel {
+  items : Array[TodoItem]
+  draft : String
+  filter : Filter
+  mut next_id : Int32
+}
+pub fn TodoModel::new() -> Self
+
+pub(all) enum TodoMsg {
+  EditDraft(String)
+  Add
+  Toggle(Int32)
+  Delete(Int32)
+  SetFilter(Filter)
+}
+
+// Type aliases
+
+// Traits
