@@ -1,0 +1,220 @@
+///|
+/// The Madolumo demo's macOS entry: composition root for the native shell.
+/// Framework owns mechanism (the shell package's registry, dirty
+/// tracking, measure injection); this file owns policy — what keys
+/// mean, how fast the game ticks.
+
+///|
+priv struct MadolumoShellApp {
+  canvas : @core.CanvasApp[@madolumo.MadolumoModel, @madolumo.MadolumoMsg]
+}
+
+///|
+fn MadolumoShellApp::new() -> MadolumoShellApp {
+  {
+    canvas: @core.CanvasApp::new(
+      @madolumo.MadolumoModel::new(),
+      @madolumo.madolumo_update,
+      @madolumo.madolumo_view,
+    ),
+  }
+}
+
+///|
+impl @shell.ShellApp for MadolumoShellApp with fn tap(self, x, y) {
+  ignore(self.canvas.tap(x, y))
+}
+
+///|
+impl @shell.ShellApp for MadolumoShellApp with fn wheel(self, x, y, delta_y) {
+  ignore(self.canvas.wheel(x, y, delta_y))
+}
+
+///|
+impl @shell.ShellApp for MadolumoShellApp with fn input(self, text) {
+  self.canvas.dispatch(@madolumo.MadolumoMsg::EditDraft(text))
+}
+
+///|
+impl @shell.ShellApp for MadolumoShellApp with fn submit(self) {
+  self.canvas.dispatch(@madolumo.MadolumoMsg::Send)
+  self.canvas.scroll_to_bottom("messages")
+}
+
+///|
+impl @shell.ShellApp for MadolumoShellApp with fn key(_self, _name) {
+
+}
+
+///|
+impl @shell.ShellApp for MadolumoShellApp with fn input_focused(_self) {
+
+}
+
+///|
+impl @shell.ShellApp for MadolumoShellApp with fn render(
+  self,
+  width,
+  height,
+  measure,
+) {
+  self.canvas.render(width, measure, height~)
+}
+
+///|
+// the instance the tick path shares with the registered app
+let the_app : MadolumoShellApp = MadolumoShellApp::new()
+
+///|
+#export_name("deng_setup")
+pub fn deng_setup() -> Unit {
+  @shell.register(the_app)
+  @shell.register_state_provider(fn() {
+    let m = the_app.canvas.get_model()
+    let mut messages = 0
+    for thread in m.threads {
+      messages = messages + thread.messages.length()
+    }
+    "{\"version\":1,\"demo\":\"madolumo\",\"threads\":" +
+    m.threads.length().to_string() +
+    ",\"messages\":" +
+    messages.to_string() +
+    ",\"draft_len\":" +
+    m.draft.length().to_string() +
+    "}"
+  })
+  ignore(
+    @shell.register_semantic_app(
+      fn() { @madolumo.madolumo_view(the_app.canvas.get_model()) },
+      fn(msg) { the_app.canvas.dispatch(msg) },
+    ),
+  )
+}
+
+///|
+#export_name("deng_ops")
+pub fn deng_ops() -> String {
+  @shell.semantic_ops_json()
+}
+
+///|
+#export_name("deng_ui_event")
+pub fn deng_ui_event(handler_id : Int32, payload : String) -> Unit {
+  @shell.semantic_event(handler_id, payload)
+}
+
+///|
+#export_name("deng_semantic_key")
+pub fn deng_semantic_key(name : String) -> Unit {
+  @shell.semantic_key(name)
+}
+
+///|
+#export_name("deng_semantic_input_focused")
+pub fn deng_semantic_input_focused() -> Unit {
+  @shell.semantic_input_focused()
+}
+
+///|
+#export_name("deng_draw_ack")
+pub fn deng_draw_ack(seq : Int64) -> Unit {
+  @shell.draw_ack(seq)
+}
+
+///|
+#export_name("deng_output_ack")
+pub fn deng_output_ack(seq : Int64, stage : Int32) -> Unit {
+  @shell.output_ack_stage(seq, stage)
+}
+
+///|
+#export_name("deng_geometry_flush")
+pub fn deng_geometry_flush(output_seq : Int64, revision : Int64) -> Unit {
+  @shell.note_native_geometry_flush(output_seq, revision)
+}
+
+///|
+#export_name("deng_debug_command")
+pub fn deng_debug_command(line : String) -> String {
+  @shell.handle_debug_command(line)
+}
+
+///|
+#export_name("deng_platform_info")
+pub fn deng_platform_info(json : String) -> Unit {
+  @shell.set_platform_info(json)
+}
+
+///|
+#export_name("deng_frame")
+pub fn deng_frame(width : Double, height : Double) -> String {
+  @shell.handle_frame(width, height)
+}
+
+///|
+#export_name("deng_dirty")
+pub fn deng_dirty() -> Int32 {
+  @shell.is_dirty()
+}
+
+///|
+#export_name("deng_tap")
+pub fn deng_tap(x : Double, y : Double) -> Unit {
+  @shell.handle_tap(x, y)
+}
+
+///|
+#export_name("deng_wheel")
+pub fn deng_wheel(x : Double, y : Double, delta_y : Double) -> Unit {
+  @shell.handle_wheel(x, y, delta_y)
+}
+
+///|
+#export_name("deng_input")
+pub fn deng_input(text : String) -> Unit {
+  @shell.handle_input(text)
+}
+
+///|
+#export_name("deng_submit")
+pub fn deng_submit() -> Unit {
+  @shell.handle_submit()
+}
+
+///|
+#export_name("deng_key")
+pub fn deng_key(name : String) -> Unit {
+  @shell.handle_key(name)
+}
+
+///|
+#export_name("deng_input_focused")
+pub fn deng_input_focused() -> Unit {
+  @shell.handle_input_focused()
+}
+
+///|
+#export_name("deng_tick")
+pub fn deng_tick() -> Unit {
+
+}
+
+///|
+#export_name("deng_tick_interval_ms")
+pub fn deng_tick_interval_ms() -> Int32 {
+  0
+}
+
+///|
+// No audio in this demo: the empty intent disables the host audio service,
+// which is the same opt-out shape as deng_tick_interval_ms returning zero.
+#export_name("deng_audio_intent")
+pub fn deng_audio_intent() -> String {
+  ""
+}
+
+///|
+#export_name("deng_audio_position")
+pub fn deng_audio_position(_position : Double) -> Unit {
+
+}

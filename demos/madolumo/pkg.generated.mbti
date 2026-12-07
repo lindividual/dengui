@@ -1,0 +1,72 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/demos/madolumo"
+
+import {
+  "dengui/core",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn madolumo_update(MadolumoMsg, MadolumoModel) -> MadolumoModel
+
+pub fn madolumo_view(MadolumoModel) -> Array[@core.Node[MadolumoMsg]]
+
+// Errors
+
+// Types and methods
+pub(all) struct ChatMessage {
+  id : Int32
+  author : String
+  body : String
+  outgoing : Bool
+  time : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HomeTab {
+  Chats
+  Me
+}
+
+pub(all) struct MadolumoModel {
+  stage : Stage
+  tab : HomeTab
+  open_peer : String?
+  draft : String
+  threads : Array[Thread]
+  mut next_message_id : Int32
+}
+pub fn MadolumoModel::new() -> Self
+
+pub(all) enum MadolumoMsg {
+  SignInDemo
+  SignOut
+  SelectTab(HomeTab)
+  OpenThread(String)
+  CloseThread
+  EditDraft(String)
+  Send
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Stage {
+  SignedOut
+  SignedIn
+}
+
+pub(all) struct Thread {
+  peer : String
+  name : String
+  subtitle : String
+  initial : String
+  tint : UInt32
+  last : String
+  time : String
+  unread : Int32
+  bot : Bool
+  messages : Array[ChatMessage]
+}
+
+// Type aliases
+
+// Traits

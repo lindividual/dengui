@@ -6,6 +6,7 @@ Usage:
   python3 scripts/agent-smoke.py mac-semantic reminder
   python3 scripts/agent-smoke.py mac-canvas todo
   python3 scripts/agent-smoke.py ios-semantic todo [--udid <simulator-udid>]
+  python3 scripts/agent-smoke.py ios-semantic madolumo [--udid <simulator-udid>]
   python3 scripts/agent-smoke.py ios-canvas todo [--udid <simulator-udid>]
 
 The script expects the target app to be built already. It starts a fresh app
@@ -228,6 +229,9 @@ def run_smoke(client, target, demo):
     if demo == "reminder":
         run_reminder_smoke(client, target)
         return
+    if demo == "madolumo":
+        run_madolumo_smoke(client)
+        return
 
     tree_response = client.cmd(cmd="ui_tree")
     tree_text = json.dumps(tree_response.get("ui_tree", {}), ensure_ascii=False)
@@ -401,6 +405,50 @@ def run_chat_smoke(client):
 
 
 
+def run_madolumo_smoke(client):
+    tree_response = client.cmd(cmd="ui_tree")
+    tree_text = json.dumps(tree_response.get("ui_tree", {}), ensure_ascii=False)
+    require(
+        "madolumo.signin.demo" in tree_text,
+        "ui_tree is missing madolumo.signin.demo",
+    )
+
+    state = client.cmd(cmd="state").get("state", {})
+    require(state.get("demo") == "madolumo", f"unexpected initial state: {state}")
+    require(state.get("threads") == 3, f"expected 3 initial threads: {state}")
+    require(state.get("messages") == 8, f"expected 8 initial messages: {state}")
+
+    client.cmd(cmd="ui_tap", test_id="madolumo.signin.demo")
+    opened = client.cmd(cmd="wait_for", test_id="madolumo.thread.bot_lumo", timeout_ms=1500)
+    require(opened.get("matched") is True, f"sign in did not reach home: {opened}")
+
+    client.cmd(cmd="ui_tap", test_id="madolumo.thread.bot_lumo")
+    composer = client.cmd(cmd="wait_for", test_id="madolumo.chat.composer", timeout_ms=1500)
+    require(composer.get("matched") is True, f"thread did not open composer: {composer}")
+
+    client.cmd(cmd="ui_input", test_id="madolumo.chat.composer", text="agent smoke madolumo")
+    matched = client.cmd(
+        cmd="wait_for",
+        test_id="madolumo.chat.composer",
+        text="agent smoke madolumo",
+        timeout_ms=1200,
+    )
+    require(matched.get("matched") is True, f"madolumo input did not land: {matched}")
+    client.cmd(cmd="ui_submit", test_id="madolumo.chat.composer")
+    state = client.cmd(cmd="state").get("state", {})
+    require(state.get("messages") == 9, f"submit did not append message: {state}")
+    require(state.get("draft_len") == 0, f"composer was not reset: {state}")
+
+    client.cmd(cmd="ui_tap", test_id="madolumo.chat.back")
+    home = client.cmd(cmd="wait_for", test_id="madolumo.thread.bot_lumo", timeout_ms=1500)
+    require(home.get("matched") is True, f"back did not return home: {home}")
+
+    client.cmd(cmd="ui_tap", test_id="madolumo.tab.me")
+    profile = client.cmd(cmd="wait_for", test_id="madolumo.signout", timeout_ms=1500)
+    require(profile.get("matched") is True, f"me tab did not open: {profile}")
+
+
+
 def run_mac(target, demo, port):
     binary = mac_path(target, demo)
     if not binary.exists():
@@ -462,7 +510,7 @@ def run_ios(target, demo, port, udid):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("target", choices=["mac-semantic", "mac-canvas", "ios-semantic", "ios-canvas"])
-    parser.add_argument("demo", choices=["todo", "chat", "reminder"])
+    parser.add_argument("demo", choices=["todo", "chat", "reminder", "madolumo"])
     parser.add_argument("--udid", help="simulator UDID for iOS targets")
     parser.add_argument("--port", type=int, help="debug port; default chooses a free port")
     args = parser.parse_args()

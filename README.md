@@ -59,6 +59,7 @@ The demo apps ship in `demos/`:
 | `snake` | keyboard control, tick-driven game loop, overlay panels      |
 | `todo`  | text input, filtering, persistent-feeling interactive lists  |
 | `chat`  | scrollable message flow, bubbles, input row                  |
+| `madolumo` | Madolumo iOS vertical slice: sign-in, chat home, conversation |
 | `reminder` | macOS Reminders-style split view, cards, flags, completion |
 | `music` | transport controls, host-owned audio clock, synced lyrics    |
 
@@ -119,6 +120,7 @@ python3 scripts/agent-smoke.py mac-semantic todo
 python3 scripts/agent-smoke.py mac-semantic reminder
 python3 scripts/agent-smoke.py mac-canvas chat
 python3 scripts/agent-smoke.py ios-semantic todo --udid <simulator-udid>
+python3 scripts/agent-smoke.py ios-semantic madolumo --udid <simulator-udid>
 ```
 
 The command schema is in `docs/agent-native-v0.md`; the layout subset is in
