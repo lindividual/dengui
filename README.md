@@ -44,6 +44,12 @@ rendering logic lives in shared MoonBit code.
 
 ## Demos
 
+<p>
+  <img src="docs/screenshots/snake-web.png" width="260" alt="snake on web">
+  <img src="docs/screenshots/todo-macos.png" width="260" alt="todo on macOS">
+  <img src="docs/screenshots/snake-ios.png" width="120" alt="snake on iOS">
+</p>
+
 Three complete apps ship in `demos/`:
 
 | demo    | shows off                                                    |
