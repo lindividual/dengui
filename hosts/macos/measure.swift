@@ -1,4 +1,5 @@
 import CoreText
+import QuartzCore
 import CoreFoundation
 import AppKit
 
@@ -53,4 +54,14 @@ private func measureText(_ text: String, size: Double, bold: Bool, maxW: Double)
   )
   let w = text.isEmpty ? 0 : Double(rect.width)
   return (w, Double(rect.height))
+}
+
+// Presentation-clock implementation for the paint probe's repaint
+// observability, overriding the weak monotonic fallback in shell's
+// measure_stub.c. CACurrentMediaTime is the mach timebase — the same
+// domain the audio service schedules in, so probe timestamps and audio
+// positions are directly comparable.
+@_cdecl("deng_paint_clock_ns")
+public func deng_paint_clock_ns() -> Int64 {
+  Int64((CACurrentMediaTime() * 1_000_000_000).rounded(.down))
 }

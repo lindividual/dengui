@@ -1,0 +1,183 @@
+import SwiftUI
+
+// SVG path data parsing for vector shapes. The framework encodes shapes
+// as the SVG `d` attribute — the same format web Path2D and Compose
+// PathParser consume natively — so this parser is the Apple-side
+// equivalent. Covers the command set icon authoring actually uses:
+// M/L/H/V/C/Q/Z, absolute and relative, with implicit repetition.
+
+private enum PathToken {
+  case command(Character)
+  case number(Double)
+}
+
+private func tokenizePathData(_ data: String) -> [PathToken] {
+  var tokens: [PathToken] = []
+  var current = ""
+  func flush() {
+    if !current.isEmpty, let value = Double(current) {
+      tokens.append(.number(value))
+    }
+    current = ""
+  }
+  for c in data {
+    if c.isLetter {
+      flush()
+      tokens.append(.command(c))
+    } else if c == "," || c == " " || c == "\t" || c == "\n" {
+      flush()
+    } else if c == "-" {
+      // a sign starts a new number even without a separator ("10-5")
+      flush()
+      current.append(c)
+    } else {
+      current.append(c)
+    }
+  }
+  flush()
+  return tokens
+}
+
+/// Path construction commands in the data's own coordinates — the
+/// backend-neutral parse result. SwiftUI and AppKit painters each walk
+/// the verbs with their own path type.
+enum VectorVerb {
+  case move(CGPoint)
+  case line(CGPoint)
+  case curve(CGPoint, CGPoint, CGPoint)
+  case quad(CGPoint, CGPoint)
+  case close
+}
+
+/// Parse SVG path data into verbs in the data's own coordinates.
+/// Unknown or unsupported commands (arcs) end parsing rather than
+/// corrupting the figure — a partial icon beats a wrong one.
+func parseVectorVerbs(_ data: String) -> [VectorVerb] {
+  let tokens = tokenizePathData(data)
+  var verbs: [VectorVerb] = []
+  var i = 0
+  var cur = CGPoint.zero
+  var start = CGPoint.zero
+  var cmd: Character = "M"
+  func number() -> Double? {
+    guard i < tokens.count, case .number(let n) = tokens[i] else { return nil }
+    i += 1
+    return n
+  }
+  func point(_ relative: Bool) -> CGPoint? {
+    guard let x = number(), let y = number() else { return nil }
+    let p = CGPoint(x: x, y: y)
+    return relative ? CGPoint(x: cur.x + p.x, y: cur.y + p.y) : p
+  }
+  while i < tokens.count {
+    if case .command(let c) = tokens[i] {
+      cmd = c
+      i += 1
+    }
+    let rel = cmd.isLowercase
+    switch Character(cmd.uppercased()) {
+    case "M":
+      guard let p = point(rel) else { return verbs }
+      verbs.append(.move(p))
+      cur = p
+      start = p
+      // subsequent coordinate pairs are implicit lines
+      cmd = rel ? "l" : "L"
+    case "L":
+      guard let p = point(rel) else { return verbs }
+      verbs.append(.line(p))
+      cur = p
+    case "H":
+      guard let x = number() else { return verbs }
+      let nx = rel ? cur.x + x : x
+      cur = CGPoint(x: nx, y: cur.y)
+      verbs.append(.line(cur))
+    case "V":
+      guard let y = number() else { return verbs }
+      let ny = rel ? cur.y + y : y
+      cur = CGPoint(x: cur.x, y: ny)
+      verbs.append(.line(cur))
+    case "C":
+      guard let c1 = point(rel), let c2 = point(rel), let p = point(rel) else { return verbs }
+      verbs.append(.curve(c1, c2, p))
+      cur = p
+    case "Q":
+      guard let c1 = point(rel), let p = point(rel) else { return verbs }
+      verbs.append(.quad(c1, p))
+      cur = p
+    case "Z":
+      verbs.append(.close)
+      cur = start
+    default:
+      return verbs
+    }
+  }
+  return verbs
+}
+
+/// Parse SVG path data into a SwiftUI Path in the data's own coordinates.
+func parseVectorPath(_ data: String) -> Path {
+  var path = Path()
+  for verb in parseVectorVerbs(data) {
+    switch verb {
+    case .move(let p): path.move(to: p)
+    case .line(let p): path.addLine(to: p)
+    case .curve(let c1, let c2, let p): path.addCurve(to: p, control1: c1, control2: c2)
+    case .quad(let c1, let p): path.addQuadCurve(to: p, control: c1)
+    case .close: path.closeSubpath()
+    }
+  }
+  return path
+}
+
+#if os(macOS)
+import AppKit
+
+/// AppKit canvas-shell interpreter: verbs scaled from the square
+/// authoring viewport into the target rect, in the view's flipped
+/// coordinates (the shell paints MoonBit coordinates directly).
+func vectorBezierPath(_ data: String, viewport: Double, in rect: NSRect) -> NSBezierPath {
+  let bezier = NSBezierPath()
+  guard viewport > 0 else { return bezier }
+  let sx = rect.width / viewport
+  let sy = rect.height / viewport
+  func scale(_ p: CGPoint) -> CGPoint {
+    CGPoint(x: rect.minX + p.x * sx, y: rect.minY + p.y * sy)
+  }
+  for verb in parseVectorVerbs(data) {
+    switch verb {
+    case .move(let p): bezier.move(to: scale(p))
+    case .line(let p): bezier.line(to: scale(p))
+    case .curve(let c1, let c2, let p):
+      bezier.curve(to: scale(p), controlPoint1: scale(c1), controlPoint2: scale(c2))
+    case .quad(let c1, let p):
+      // NSBezierPath has no quadratic primitive; elevate to cubic —
+      // exact for degree-2 curves: c1' = p0 + 2/3(c-p0), c2' = p1 + 2/3(c-p1)
+      let end = scale(p)
+      let control = scale(c1)
+      let start = bezier.currentPoint
+      let k: CGFloat = 2.0 / 3.0
+      let cc1 = CGPoint(x: start.x + k * (control.x - start.x), y: start.y + k * (control.y - start.y))
+      let cc2 = CGPoint(x: end.x + k * (control.x - end.x), y: end.y + k * (control.y - end.y))
+      bezier.curve(to: end, controlPoint1: cc1, controlPoint2: cc2)
+    case .close: bezier.close()
+    }
+  }
+  return bezier
+}
+#endif
+
+/// A Shape that renders SVG path data scaled uniformly from its square
+/// authoring viewport into the target rect.
+struct VectorShape: Shape {
+  let pathData: String
+  let viewport: CGFloat
+
+  func path(in rect: CGRect) -> Path {
+    guard viewport > 0 else { return Path() }
+    let parsed = parseVectorPath(pathData)
+    let scale = CGAffineTransform(scaleX: rect.width / viewport, y: rect.height / viewport)
+    let shift = CGAffineTransform(translationX: rect.minX, y: rect.minY)
+    return parsed.applying(scale.concatenating(shift))
+  }
+}

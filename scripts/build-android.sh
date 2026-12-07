@@ -23,7 +23,7 @@ fi
 
 rm -rf "$OUT"
 mkdir -p "$OUT/assets/www" "$OUT/classes" "$OUT/dex"
-cp dist/"$demo"/index.html dist/"$demo"/dengui.js dist/"$demo"/bundle.js "$OUT/assets/www/"
+cp dist/"$demo"/index.html dist/"$demo"/dengui.js dist/"$demo"/audio.js dist/"$demo"/bundle.js "$OUT/assets/www/"
 
 echo "[android] compiling java"
 javac -source 11 -target 11 \

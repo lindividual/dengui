@@ -10,12 +10,17 @@ func sendUIEvent(_ handler: Int32, _ payload: String) {
   guard let text = makeMoonbitString(payload) else { return }
   deng_ui_event(handler, text)
   moonbit_decref(text)
+  // Same immediate reconcile as the web shell's post-event audio.sync():
+  // without it a pause tap would only reach the service on its next 80ms
+  // tick, and the host clock would keep advancing meanwhile.
+  semanticDelegate.audioService?.sync()
 }
 
 func sendKey(_ name: String) {
   guard let text = makeMoonbitString(name) else { return }
   deng_semantic_key(text)
   moonbit_decref(text)
+  semanticDelegate.audioService?.sync()
 }
 
 func sendInputFocused() {
@@ -32,14 +37,19 @@ func callDebugCommand(_ line: String) -> String {
 }
 
 func debugCommandOnMain(_ line: String) -> String {
-  let execute = {
+  let execute = { () -> String in
+    let response: String
     if let nativeLine = nativeLayoutCommandLine(line, store: semanticDelegate.store) {
-      return callDebugCommand(nativeLine)
+      response = callDebugCommand(nativeLine)
+    } else if let captureLine = hostCaptureCommandLine(line, view: firstCaptureView()) {
+      response = callDebugCommand(captureLine)
+    } else {
+      response = callDebugCommand(line)
     }
-    if let captureLine = hostCaptureCommandLine(line, view: firstCaptureView()) {
-      return callDebugCommand(captureLine)
-    }
-    return callDebugCommand(line)
+    // Debug-driven ui_tap/ui_input bypass the mirror's sendUIEvent path, so
+    // they reconcile the audio service here instead — same post-event shape.
+    semanticDelegate.audioService?.sync()
+    return response
   }
   if Thread.isMainThread { return execute() }
   var response = ""
@@ -106,6 +116,7 @@ final class SemanticMacDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
   var window: NSWindow?
   var hosting: NSHostingView<SemanticRootView>?
   var dirtyTimer: Timer?
+  var audioService: DengAudioService?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     moonbit_init()
@@ -150,10 +161,26 @@ final class SemanticMacDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     // the first presented window already contains the complete mirror tree.
     pullSemanticOps()
 
+    // Host-owned audio: when the entry exports a valid audio intent the
+    // service owns playback positions, and the tick fallback must not run —
+    // both driving position would double-advance playback. Non-audio demos
+    // export an empty intent and keep whatever tick they had.
+    let audioActive = DengAudioService.contractPresent {
+      takeMoonbitString(deng_audio_intent())
+    }
+    if audioActive {
+      let service = DengAudioService(
+        readIntent: { takeMoonbitString(deng_audio_intent()) },
+        pushPosition: { position in deng_audio_position(position) }
+      )
+      service.start()
+      audioService = service
+    }
+
     // Tick is app policy: the entry exports its interval, the host provides
     // only the mechanism. Todo/chat currently export zero; snake remains canvas.
     let tickMs = deng_tick_interval_ms()
-    if tickMs > 0 {
+    if tickMs > 0 && !audioActive {
       Timer.scheduledTimer(withTimeInterval: Double(tickMs) / 1000.0, repeats: true) { _ in
         deng_tick()
       }

@@ -1,4 +1,5 @@
 import UIKit
+import QuartzCore
 
 // Text measurement for the framework's layout engine, iOS edition.
 // Same contract and same discipline as the macOS shell: measure and
@@ -37,4 +38,14 @@ public func deng_measure_text(
   let wi = Int64((w * 64).rounded(.up)) & 0xffffffff
   let hi = Int64((Double(rect.height) * 64).rounded(.up)) & 0xffffffff
   return (wi << 32) | hi
+}
+
+// Presentation-clock implementation for the paint probe's repaint
+// observability, overriding the weak monotonic fallback in shell's
+// measure_stub.c. CACurrentMediaTime is the mach timebase — the same
+// domain the audio service schedules in, so probe timestamps and audio
+// positions are directly comparable.
+@_cdecl("deng_paint_clock_ns")
+public func deng_paint_clock_ns() -> Int64 {
+  Int64((CACurrentMediaTime() * 1_000_000_000).rounded(.down))
 }

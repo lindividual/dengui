@@ -31,12 +31,12 @@ impl @shell.ShellApp for MusicShellApp with fn wheel(self, x, y, delta_y) {
 }
 
 ///|
-impl @shell.ShellApp for MusicShellApp with fn input(self, text) {
+impl @shell.ShellApp for MusicShellApp with fn input(_self, text) {
   ignore(text)
 }
 
 ///|
-impl @shell.ShellApp for MusicShellApp with fn submit(self) {
+impl @shell.ShellApp for MusicShellApp with fn submit(_self) {
 
 }
 
@@ -77,7 +77,9 @@ pub fn deng_setup() -> Unit {
     (if m.playing { "true" } else { "false" }) +
     ",\"position\":" +
     m.position.to_string() +
-    ",\"title\":\"" + t.title + "\"}"
+    ",\"title\":\"" +
+    t.title +
+    "\"}"
   })
   ignore(
     @shell.register_semantic_app(
@@ -193,6 +195,23 @@ pub fn deng_input_focused() -> Unit {
 #export_name("deng_tick")
 pub fn deng_tick() -> Unit {
   the_app.canvas.dispatch(@music.MusicMsg::Tick)
+  @shell.invalidate()
+}
+
+///|
+// Host-owned audio contract: the host reads the desired transport and
+// pushes authoritative positions back. Hosts with a real audio service
+// (web/macOS/iOS/Android) suppress the tick fallback above; the contract
+// positions are continuous rather than half-second steps.
+#export_name("deng_audio_intent")
+pub fn deng_audio_intent() -> String {
+  @music.music_audio_intent(the_app.canvas.get_model())
+}
+
+///|
+#export_name("deng_audio_position")
+pub fn deng_audio_position(position : Double) -> Unit {
+  the_app.canvas.dispatch(@music.MusicMsg::PositionMirrored(position))
   @shell.invalidate()
 }
 

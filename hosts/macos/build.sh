@@ -22,14 +22,14 @@ RT_A=_build/native/debug/build/libruntime.a
 if [ ! -f "$RT_A" ]; then
   ar rcs "$RT_A" _build/native/debug/build/runtime-*.o
 fi
-DEP_AS=$(find _build/native/debug/build -name '*.a' ! -name 'libruntime.a' 2>/dev/null | tr '\n' ' ')
+DEP_AS="$(find _build/native/debug/build -name '*.a' ! -name 'libruntime.a' 2>/dev/null | grep -v '/demos/' | tr '\n' ' ') $(find "_build/native/debug/build/demos/$DEMO" -name '*.a' 2>/dev/null | tr '\n' ' ')"
 
 OUT="dist/mac"
 mkdir -p "$OUT"
 
 echo "== swiftc link =="
 swiftc -O \
-  hosts/apple/DebugServer.swift hosts/apple/Capture.swift hosts/macos/main.swift hosts/macos/measure.swift \
+  hosts/apple/DebugServer.swift hosts/apple/Capture.swift hosts/apple/VectorPath.swift hosts/macos/main.swift hosts/macos/measure.swift \
   -import-objc-header hosts/macos/bridge.h \
   $OBJS "$RT_A" $DEP_AS "$HOME/.moon/lib/libmoonbitrun.o" \
   -lm "$HOME/.moon/lib/libbacktrace.a" \

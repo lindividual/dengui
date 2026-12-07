@@ -222,6 +222,7 @@ fn[Msg] intrinsic_height(
       max_h + 2.0 * padding
     }
     Spacer => 0.0
+    Shape => 24.0
     Image => 40.0
     Custom(_) => 80.0
   }
@@ -252,6 +253,7 @@ fn[Msg] intrinsic_width(
     }
     TextInput => 160.0
     Spacer => 0.0
+    Shape => 24.0
     Column | Scroll | Overlay => {
       // a stack is as wide as its widest child, plus its own padding
       let mut max_w = 0.0
@@ -374,11 +376,15 @@ pub fn[Msg] layout(
             heights.push(n)
             auto_total = auto_total + n
           }
-          _ => {
-            let h = intrinsic_height(child, widths[i], measure)
-            heights.push(h)
-            auto_total = auto_total + h
-          }
+          _ =>
+            if child.kind is Spacer {
+              fill_count = fill_count + 1
+              heights.push(-1.0)
+            } else {
+              let h = intrinsic_height(child, widths[i], measure)
+              heights.push(h)
+              auto_total = auto_total + h
+            }
         }
       }
       let gaps_total = if node.children.length() > 1 {
@@ -472,11 +478,15 @@ pub fn[Msg] layout(
             widths.push(n)
             auto_total = auto_total + n
           }
-          _ => {
-            let w = intrinsic_width(child, measure)
-            widths.push(w)
-            auto_total = auto_total + w
-          }
+          _ =>
+            if child.kind is Spacer {
+              fill_count = fill_count + 1
+              widths.push(-1.0)
+            } else {
+              let w = intrinsic_width(child, measure)
+              widths.push(w)
+              auto_total = auto_total + w
+            }
         }
       }
       let fill_share = if fill_count > 0 {
@@ -599,6 +609,17 @@ pub fn[Msg] layout(
     }
     Spacer => {
       let h = if height_override > 0.0 { height_override } else { 0.0 }
+      { node, x, y, w: width, h, children: [], content_h: h, scrolled_by: 0.0, }
+    }
+    Shape => {
+      let h = if height_override > 0.0 {
+        height_override
+      } else {
+        match prop_size(node.props, "height") {
+          Some(Px(n)) => n
+          _ => 24.0
+        }
+      }
       { node, x, y, w: width, h, children: [], content_h: h, scrolled_by: 0.0, }
     }
     Image => {

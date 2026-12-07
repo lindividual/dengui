@@ -17,6 +17,7 @@ struct DrawCmd {
   let size: Double
   let bold: Bool
   let maxW: Double
+  let viewport: Double
 }
 
 struct OverlaySpec {
@@ -118,7 +119,8 @@ func parseFrame(_ json: String) -> ([DrawCmd], OverlaySpec?, Int64) {
       text: s(c["text"]),
       size: d(c["size"]),
       bold: (c["bold"] as? NSNumber)?.boolValue ?? false,
-      maxW: d(c["maxW"])
+      maxW: d(c["maxW"]),
+      viewport: d(c["viewport"])
     )
   }
   var overlay: OverlaySpec? = nil
@@ -305,6 +307,13 @@ final class DengView: NSView, NSTextFieldDelegate {
           options: [.usesLineFragmentOrigin],
           attributes: attrs
         )
+      case "shape":
+        nsColor(cmd.color).setFill()
+        vectorBezierPath(
+          cmd.text,
+          viewport: cmd.viewport > 0 ? cmd.viewport : 24,
+          in: NSRect(x: cmd.x, y: cmd.y, width: cmd.w, height: cmd.h)
+        ).fill()
       case "clipPush":
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(rect: NSRect(x: cmd.x, y: cmd.y, width: cmd.w, height: cmd.h)).addClip()

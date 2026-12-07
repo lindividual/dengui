@@ -41,12 +41,15 @@ void deng_geometry_flush(int64_t output_seq, int64_t revision);
 void deng_tick(void);
 int32_t deng_tick_interval_ms(void);
 moonbit_string_t deng_debug_command(const uint16_t *line);
+moonbit_string_t deng_audio_intent(void);
+void deng_audio_position(double position);
 
 static JavaVM *g_vm;
 static jobject g_host;
 static jmethodID m_poll_event;
 static jmethodID m_on_ops;
 static jmethodID m_on_debug_response;
+static jmethodID m_on_audio_intent;
 static jmethodID m_int_value;
 static jmethodID m_long_value;
 static int g_started = 0;
@@ -139,6 +142,22 @@ static void dispatch_event_array(JNIEnv *env, jobjectArray arr) {
     moonbit_string_t response = deng_debug_command(line);
     moonbit_decref(line);
     push_moonbit_string(env, response, m_on_debug_response);
+  } else if (type == 8) {
+    moonbit_string_t intent = deng_audio_intent();
+    push_moonbit_string(env, intent, m_on_audio_intent);
+  } else if (type == 9) {
+    const jchar *chars = payload
+        ? (*env)->GetStringChars(env, payload, NULL) : NULL;
+    if (chars) {
+      // payload is UTF-16; positions are ascii, so a narrow copy parses fine
+      char narrow[48];
+      jsize n = (*env)->GetStringLength(env, payload);
+      if (n > 40) n = 40;
+      for (jsize i = 0; i < n; i++) narrow[i] = (char)chars[i];
+      narrow[n] = 0;
+      (*env)->ReleaseStringChars(env, payload, chars);
+      deng_audio_position(strtod(narrow, NULL));
+    }
   }
   delete_local(env, (jobject)payload);
   delete_local(env, (jobject)arr);
@@ -161,6 +180,13 @@ static void *core_main(void *unused) {
   moonbit_init();
   deng_setup();
   int32_t tick_ms = deng_tick_interval_ms();
+  moonbit_string_t audio_probe = deng_audio_intent();
+  int has_audio = audio_probe && moonbit_string_len(audio_probe) > 0;
+  if (audio_probe) moonbit_decref((void *)audio_probe);
+  if (has_audio && tick_ms > 0) {
+    LOGI("audio contract present; tick fallback suppressed");
+    tick_ms = 0;
+  }
   long next_tick = tick_ms > 0 ? monotonic_ms() + tick_ms : 0;
   LOGI("core running (tick_ms=%d)", (int)tick_ms);
 
@@ -208,6 +234,7 @@ JNIEXPORT void JNICALL Java_ai_dengui_compose_DengCore_nativeStart(
   m_poll_event = (*env)->GetMethodID(env, cls, "pollEvent", "(J)[Ljava/lang/Object;");
   m_on_ops = (*env)->GetMethodID(env, cls, "onOps", "(Ljava/lang/String;)V");
   m_on_debug_response = (*env)->GetMethodID(env, cls, "onDebugResponse", "(Ljava/lang/String;)V");
+  m_on_audio_intent = (*env)->GetMethodID(env, cls, "onAudioIntent", "(Ljava/lang/String;)V");
   jclass integer_cls = (*env)->FindClass(env, "java/lang/Integer");
   jclass long_cls = (*env)->FindClass(env, "java/lang/Long");
   m_int_value = (*env)->GetMethodID(env, integer_cls, "intValue", "()I");

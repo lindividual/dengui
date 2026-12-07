@@ -52,7 +52,7 @@ rendering logic lives in shared MoonBit code.
   <img src="docs/screenshots/reminder-macos.png" width="360" alt="macOS Reminders mock in dengui">
 </p>
 
-Three complete apps ship in `demos/`:
+The demo apps ship in `demos/`:
 
 | demo    | shows off                                                    |
 |---------|--------------------------------------------------------------|
@@ -60,6 +60,7 @@ Three complete apps ship in `demos/`:
 | `todo`  | text input, filtering, persistent-feeling interactive lists  |
 | `chat`  | scrollable message flow, bubbles, input row                  |
 | `reminder` | macOS Reminders-style split view, cards, flags, completion |
+| `music` | transport controls, host-owned audio clock, synced lyrics    |
 
 Each demo is a platform-agnostic MoonBit package (`demos/<x>/<x>.mbt`)
 plus tiny per-shell entry packages (`web/`, `mac/`, `ios/`) that compose
@@ -73,7 +74,7 @@ You need the [MoonBit toolchain](https://www.moonbitlang.com/download/)
 ### Web
 
 ```sh
-./scripts/build-web.sh          # assembles dist/{chat,snake,todo}
+./scripts/build-web.sh          # assembles dist/{chat,music,reminder,snake,todo}
 npx serve dist/snake            # any static server works
 ```
 
@@ -140,6 +141,55 @@ A dengui app implements `shell/ShellApp` — look at
 There is no platform `#if`: the same `snake.mbt` runs on all three
 shells bit-for-bit.
 
+## Vector shapes
+
+`@core.shape(path)` renders SVG path data (the `d` attribute — M/L/H/V/C/Q/Z)
+filled with the `Color` prop, scaled uniformly from a square authoring
+viewport (`ShapeViewport`, default 24) into the node's box. This is the
+portable answer to icon fonts: every host consumes the same wire format —
+web `Path2D` and Compose `PathParser` parse it natively, Apple hosts use
+`hosts/apple/VectorPath.swift` (verbs shared between the SwiftUI semantic
+mirror and the AppKit canvas painter). The music demo's transport controls
+are the reference usage. Font glyphs are platform-dependent (coverage and
+emoji-presentation vary — U+23F8 renders as a color emoji tile on Android)
+and should not carry essential UI.
+
+## Host-owned services: audio v0
+
+Every semantic shell includes a reference audio service. An app opts in by
+exporting two functions from its entry package:
+
+- `deng_audio_intent() -> String`: JSON desired transport state
+  (`version`, `track`, `playing`, `position`, `position_revision`, `duration`).
+  An empty string means "no audio", the same opt-out shape as
+  `deng_tick_interval_ms` returning zero.
+- `deng_audio_position(position: Double)`: pushes the host clock back into
+  the app as an explicit model update
+
+The host reconciles desired state with real playback and owns the clock
+(`AudioContext.currentTime` on web, the mach timebase on Apple hosts,
+`System.nanoTime` on Android). MoonBit mirrors the positions it is handed;
+it does not integrate playback time itself. `position` is therefore not a
+seek command by itself: the app increments `position_revision` only for an
+explicit reset/seek, and the host applies an exact position only when that
+revision or the track changes. Pause never rewinds to a stale mirror.
+
+When a valid intent contract is present the host suppresses the entry's
+tick fallback entirely — both driving position would double-advance
+playback — so positions on an audio-capable host are continuous rather than
+half-second steps. Hosts reconcile the service immediately after
+model-changing events (taps, keys, debug commands), not only on their poll
+tick, which is what makes pause freeze at the tap instead of up to one tick
+later.
+
+All four reference services (web, macOS, iOS, Android) render the same
+procedural synth arrangement because the demo ships no recorded assets;
+sound production is a host implementation detail outside the contract. The
+web service schedules per-note oscillators; the Apple and Android services
+instead evaluate the mix analytically — every voice is a pure function of
+song position — rendering PCM chunks onto a single `AVAudioPlayerNode` /
+streaming `AudioTrack`.
+
 ## Repository layout
 
 ```
@@ -147,8 +197,9 @@ core/       widget tree, layout, canvas pipeline, frame protocol — no platform
 shell/      ShellApp trait, dirty-pull glue, semantic glue, agent command core
 webcanvas/  the web canvas shell's MoonBit half + dengui.js canvas interpreter
 webdom/     the web DOM shell's MoonBit half + dengui-dom.js semantic mirror
-hosts/      native shells: shared Apple mirror/debug transport, macos, ios
-demos/      snake, todo, chat, reminder — demos have the platform entries they exercise
+hosts/      native shells: shared Apple mirror/debug transport, macos, ios,
+            android-compose (default Android backend), android (legacy WebView)
+demos/      snake, todo, chat, reminder, music — demos have the platform entries they exercise
 scripts/    build-web.sh, agent-smoke.py and friends
 ```
 
@@ -159,11 +210,15 @@ scripts/    build-web.sh, agent-smoke.py and friends
 - [x] macOS canvas (AppKit) and semantic (SwiftUI/AppKit) shells
 - [x] iOS canvas (UIKit) and semantic (SwiftUI/UIKit) shells
 - [x] Agent-native loopback debug bridge v0
-- [x] Android v0 — a dependency-free WebView shell (`hosts/android`, pure
-      Java + aapt2/d8, no gradle) runs the same web bundle inside an Android
-      process. Rendering, taps and text input verified on the emulator.
-- [ ] Android native canvas shell — cross-compiling the MoonBit runtime
-      with the NDK and writing a Kotlin/JNI painter. Contributions welcome.
+- [x] Android semantic shell (`hosts/android-compose`) — the MoonBit core
+      cross-compiled with the NDK, bridged over JNI and mirrored into
+      Jetpack Compose. This is the default Android backend; build with
+      `hosts/android-compose/build.sh <demo> build`.
+- [x] Android WebView shell (`hosts/android`, pure Java + aapt2/d8, no
+      gradle) — legacy canvas fallback that runs the web bundle inside an
+      Android process. Kept for reference; prefer the Compose backend.
+- [ ] Android native canvas shell — a Kotlin/JNI painter for the canvas
+      protocol. Contributions welcome.
 - [ ] IME / composition input, clipboard, product-grade accessibility tree
 
 This framework was extracted from a production codebase. It is young;

@@ -30,10 +30,12 @@ class DengCore(private val store: MirrorStore) {
 
     fun postUiEvent(handler: Int, payload: String) {
         events.offer(Event(0, handler, payload, 0))
+        onEventPosted?.invoke()
     }
 
     fun postKey(name: String) {
         events.offer(Event(1, 0, name, 0))
+        onEventPosted?.invoke()
     }
 
     fun postInputFocused() {
@@ -62,9 +64,11 @@ class DengCore(private val store: MirrorStore) {
             debugResponse = slot
             events.offer(Event(6, 0, line, 0))
             return try {
-                slot.poll(10, TimeUnit.SECONDS) ?: "{\"ok\":false,\"error\":\"debug command timed out\"}"
+                slot.poll(10, TimeUnit.SECONDS)
+                    ?: "{\"ok\":false,\"error\":\"debug command timed out\"}"
             } finally {
                 debugResponse = null
+                onEventPosted?.invoke()
             }
         }
     }
@@ -73,6 +77,39 @@ class DengCore(private val store: MirrorStore) {
     private fun onDebugResponse(json: String) {
         debugResponse?.offer(json)
     }
+
+    // Audio transport bridge. Positions flow in fire-and-forget; the intent
+    // read is a blocking round-trip like debugCommand, called only from the
+    // audio service's own thread. FIFO ordering means an intent read queued
+    // after a ui event always observes the updated model.
+    private val audioLock = Object()
+    private var audioResponse: ArrayBlockingQueue<String>? = null
+
+    fun audioIntent(): String {
+        synchronized(audioLock) {
+            val slot = ArrayBlockingQueue<String>(1)
+            audioResponse = slot
+            events.offer(Event(8, 0, "", 0))
+            return try {
+                slot.poll(2, TimeUnit.SECONDS) ?: ""
+            } finally {
+                audioResponse = null
+            }
+        }
+    }
+
+    fun postAudioPosition(position: Double) {
+        events.offer(Event(9, 0, position.toString(), 0))
+    }
+
+    @Suppress("unused")
+    private fun onAudioIntent(json: String) {
+        audioResponse?.offer(json)
+    }
+
+    // Lets the audio service reconcile immediately after model-changing
+    // events instead of waiting for its next poll tick.
+    var onEventPosted: (() -> Unit)? = null
 
     private fun postDrawAck(seq: Long) {
         events.offer(Event(3, 0, "", seq))

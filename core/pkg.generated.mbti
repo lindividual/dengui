@@ -52,6 +52,8 @@ pub fn[Msg] row(Array[Node[Msg]], props? : Array[Prop]) -> Node[Msg]
 
 pub fn[Msg] scroll(Node[Msg], key? : String, props? : Array[Prop]) -> Node[Msg]
 
+pub fn[Msg] shape(String, viewport? : Double, props? : Array[Prop]) -> Node[Msg]
+
 pub fn size_json(Size) -> @json.Json
 
 pub fn[Msg] spacer() -> Node[Msg]
@@ -116,6 +118,7 @@ pub(all) enum DrawCmd {
   TextCmd(x~ : Double, y~ : Double, text~ : String, size~ : Double, bold~ : Bool, color~ : UInt32, max_w~ : Double)
   ClipPush(x~ : Double, y~ : Double, w~ : Double, h~ : Double)
   ClipPop
+  ShapeCmd(x~ : Double, y~ : Double, w~ : Double, h~ : Double, path~ : String, viewport~ : Double, color~ : UInt32)
 }
 
 #derive(Eq)
@@ -177,6 +180,7 @@ pub(all) enum Kind {
   TextInput
   Image
   Spacer
+  Shape
   Custom(String)
 }
 pub fn Kind::equal(Self, Self) -> Bool
@@ -233,6 +237,7 @@ pub(all) enum Prop {
   AccessibilityLabel(String)
   AccessibilityHint(String)
   SemanticState(String)
+  ShapeViewport(Double)
 }
 pub fn Prop::equal(Self, Self) -> Bool
 pub fn Prop::not_equal(Self, Self) -> Bool

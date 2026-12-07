@@ -22,7 +22,14 @@ pub fn[Model, Msg] WebDomApp::new(
   update : (Msg, Model) -> Model,
   view : (Model) -> Array[@core.Node[Msg]],
 ) -> WebDomApp[Model, Msg] {
-  { model, update, view, reconciler: @core.Reconciler::new(), dirty: true, seq: 0L }
+  {
+    model,
+    update,
+    view,
+    reconciler: @core.Reconciler::new(),
+    dirty: true,
+    seq: 0L,
+  }
 }
 
 ///|
@@ -76,7 +83,10 @@ pub fn[Model, Msg] WebDomApp::event(
 
 ///|
 /// Direct dispatch for entry-owned events (keyboard shortcuts, ticks).
-pub fn[Model, Msg] WebDomApp::dispatch(self : WebDomApp[Model, Msg], msg : Msg) -> Unit {
+pub fn[Model, Msg] WebDomApp::dispatch(
+  self : WebDomApp[Model, Msg],
+  msg : Msg,
+) -> Unit {
   self.model = (self.update)(msg, self.model)
   self.invalidate()
 }

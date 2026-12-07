@@ -1,22 +1,24 @@
 #!/bin/bash
 # Build every demo's web bundle and assemble dist/<demo>/ as a static
-# site: index.html + dengui.js (the shell) + bundle.js (the app).
+# site: index.html + dengui.js/audio.js (the shell) + bundle.js (the app).
 set -e
 cd "$(dirname "$0")/.."
 moon build --target js 2>&1 | grep -v Finished || true
-for demo in chat reminder snake todo; do
+for demo in chat music reminder snake todo; do
   src="_build/js/debug/build/demos/$demo/web"
   [ -f "$src/web.js" ] || continue
   out="dist/$demo"
   mkdir -p "$out"
   cp "$src/web.js" "$out/bundle.js"
   cp webcanvas/dengui.js "$out/dengui.js"
+  cp webcanvas/audio.js "$out/audio.js"
   cat > "$out/index.html" <<'HTML'
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<link rel="icon" href="data:,">
 <title>dengui</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #f5f5f7; }

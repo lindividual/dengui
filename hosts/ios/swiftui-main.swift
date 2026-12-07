@@ -18,6 +18,8 @@ enum ShellCommand {
   case debug(String, (String) -> Void)
   case platformInfo(String)
   case geometryFlush(Int64, Int64)
+  case audioIntent((String) -> Void)
+  case audioPosition(Double)
 }
 
 final class MoonbitRuntime: @unchecked Sendable {
@@ -45,12 +47,58 @@ final class MoonbitRuntime: @unchecked Sendable {
     Thread.detachNewThread {
       moonbit_init()
       deng_setup()
-      let tickMs = deng_tick_interval_ms()
+      // Host-owned audio: a valid intent means the audio service drives
+      // positions, so the tick fallback must not run — both advancing
+      // position would double-drive playback. This read is legal here
+      // because start() already runs on the runtime thread.
+      let audioContract = DengAudioService.contractPresent {
+        takeMoonbitString(deng_audio_intent())
+      }
+      if audioContract {
+        DispatchQueue.main.async {
+          self.startAudioService()
+        }
+      }
+      let tickMs = audioContract ? 0 : deng_tick_interval_ms()
       if tickMs > 0 {
         self.nextTickAt = Date().addingTimeInterval(Double(tickMs) / 1000.0)
       }
       self.runLoop(tickMs: tickMs)
     }
+  }
+
+  // Owned here rather than by the app struct: the runtime singleton is the
+  // one object every event path (mirror taps, keys, debug commands) can
+  // already reach, and every one of those paths must reconcile the service.
+  private(set) var audioService: DengAudioService?
+
+  private func startAudioService() {
+    guard audioService == nil else { return }
+    let service = DengAudioService(
+      readIntent: { [weak self] in
+        self?.audioIntentSync() ?? ""
+      },
+      pushPosition: { [weak self] position in
+        self?.enqueue(.audioPosition(position))
+      }
+    )
+    service.start()
+    audioService = service
+  }
+
+  // Synchronous intent read for the audio service: same semaphore shape as
+  // debugCommandSync. Command order is FIFO, so an intent read enqueued
+  // after a uiEvent always observes the updated model. Only ever called
+  // from the service's main-thread timer.
+  func audioIntentSync() -> String {
+    let semaphore = DispatchSemaphore(value: 0)
+    let box = DebugResponseBox()
+    enqueue(.audioIntent { response in
+      box.store(response)
+      semaphore.signal()
+    })
+    semaphore.wait()
+    return box.load()
   }
 
   private func runLoop(tickMs: Int32) {
@@ -174,6 +222,10 @@ final class MoonbitRuntime: @unchecked Sendable {
       moonbit_decref(text)
     case .geometryFlush(let outputSeq, let revision):
       deng_geometry_flush(outputSeq, revision)
+    case .audioIntent(let completion):
+      completion(takeMoonbitString(deng_audio_intent()))
+    case .audioPosition(let position):
+      deng_audio_position(position)
     }
   }
 
@@ -208,7 +260,9 @@ final class MoonbitRuntime: @unchecked Sendable {
       semaphore.signal()
     })
     semaphore.wait()
-    return box.load()
+    let response = box.load()
+    nudgeAudioService()
+    return response
   }
 
   func sendPlatformInfo(_ json: String) {
@@ -233,12 +287,24 @@ final class DebugResponseBox: @unchecked Sendable {
   }
 }
 
+// Post-event audio reconcile, same shape as the web shell's post-event
+// audio.sync(): without it a pause tap would only reach the service on its
+// next 80ms tick while the host clock kept advancing. The nudge is async on
+// main; correctness comes from the runtime queue being FIFO, not timing.
+func nudgeAudioService() {
+  DispatchQueue.main.async {
+    MoonbitRuntime.shared.audioService?.sync()
+  }
+}
+
 func sendUIEvent(_ handler: Int32, _ payload: String) {
   MoonbitRuntime.shared.enqueue(.uiEvent(handler, payload))
+  nudgeAudioService()
 }
 
 func sendKey(_ name: String) {
   MoonbitRuntime.shared.enqueue(.key(name))
+  nudgeAudioService()
 }
 
 func sendInputFocused() {

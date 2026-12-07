@@ -226,3 +226,28 @@ test "vstack default matches swiftui center alignment while legacy column stays 
   let leading = @core.layout(legacy_tree, 0.0, 0.0, 100.0, mock_measure)
   assert_eq(leading.children[0].x, 0.0)
 }
+
+///|
+test "spacer expands on the column main axis" {
+  let tree : @core.Node[LMsg] = @core.vstack(
+    [@core.text("aaa"), @core.spacer(), @core.text("bbb")],
+    props=[@core.Height(@core.Size::Px(100.0))],
+  )
+  let b = @core.layout(tree, 0.0, 0.0, 100.0, mock_measure)
+  assert_eq(b.children[0].h, 18.0)
+  assert_eq(b.children[1].h, 64.0)
+  assert_eq(b.children[2].y, 82.0)
+}
+
+///|
+test "spacer expands on the row main axis" {
+  let tree : @core.Node[LMsg] = @core.hstack([
+    @core.text("aaa"),
+    @core.spacer(),
+    @core.text("bbb"),
+  ])
+  let b = @core.layout(tree, 0.0, 0.0, 100.0, mock_measure)
+  assert_eq(b.children[0].w, 22.5)
+  assert_eq(b.children[1].w, 55.0)
+  assert_eq(b.children[2].x, 77.5)
+}

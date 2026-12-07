@@ -24,6 +24,7 @@ import org.json.JSONObject
 class MainActivity : ComponentActivity() {
     private lateinit var core: DengCore
     private lateinit var store: MirrorStore
+    private var audio: DengAudioService? = null
     private var latestInsets: WindowInsetsCompat? = null
     private var fallbackKeyboardVisible = false
     private var fallbackKeyboardBottomPx = 0
@@ -42,6 +43,14 @@ class MainActivity : ComponentActivity() {
         if (!home.exists()) home.mkdirs()
         val debugPort = if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) 9879 else -1
         core.start(home.absolutePath, debugPort)
+        // Host-owned audio service: same contract as the web and Apple
+        // shells. It self-disables when the demo exports no audio intent.
+        // Event posts nudge an immediate reconcile so a pause tap is not
+        // only discovered on the next poll tick.
+        val audioService = DengAudioService(core)
+        core.onEventPosted = { audioService.nudge() }
+        audioService.start()
+        audio = audioService
         // Declare native-geometry tracking capability before the first
         // output pull: output_seq 0 closes the settle gate until the first
         // real layout flush arrives (same contract as the Apple hosts).
@@ -90,6 +99,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         })
+    }
+
+    override fun onDestroy() {
+        audio?.stop()
+        super.onDestroy()
     }
 
     override fun onResume() {

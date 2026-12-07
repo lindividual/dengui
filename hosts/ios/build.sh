@@ -96,7 +96,7 @@ ar rcs "$RTBUILD/libruntime-ios.a" $RT_OBJS
 echo "== swiftc link (iOS) =="
 if [ "$BACKEND" = "semantic" ]; then
   OUT="dist/ios/$DEMO-semantic"
-  SWIFT_INPUTS="hosts/apple/Mirror.swift hosts/apple/DebugServer.swift hosts/apple/Capture.swift hosts/apple/NativeLayout.swift hosts/ios/swiftui-main.swift hosts/ios/measure.swift"
+  SWIFT_INPUTS="hosts/apple/AudioService.swift hosts/apple/Mirror.swift hosts/apple/VectorPath.swift hosts/apple/DebugServer.swift hosts/apple/Capture.swift hosts/apple/NativeLayout.swift hosts/ios/swiftui-main.swift hosts/ios/measure.swift"
 else
   OUT="dist/ios/$DEMO"
   SWIFT_INPUTS="hosts/apple/DebugServer.swift hosts/apple/Capture.swift hosts/ios/main.swift hosts/ios/measure.swift"

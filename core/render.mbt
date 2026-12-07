@@ -22,6 +22,17 @@ pub(all) enum DrawCmd {
   )
   ClipPush(x~ : Double, y~ : Double, w~ : Double, h~ : Double)
   ClipPop
+  /// Filled vector shape: SVG path data scaled uniformly from a square
+  /// `viewport` × `viewport` authoring space into the target rect.
+  ShapeCmd(
+    x~ : Double,
+    y~ : Double,
+    w~ : Double,
+    h~ : Double,
+    path~ : String,
+    viewport~ : Double,
+    color~ : UInt32,
+  )
 }
 
 ///|
@@ -160,6 +171,24 @@ fn[Msg] emit_box(
           color=rgb(255, 255, 255),
           max_w=b.w,
         ),
+      )
+    }
+    Shape => {
+      let color = match prop_color(b.node.props, "color") {
+        Some(c) => c
+        None => rgb(0, 0, 0)
+      }
+      let viewport = {
+        let mut v = 24.0
+        for p in b.node.props {
+          if p is ShapeViewport(n) {
+            v = n
+          }
+        }
+        v
+      }
+      commands.push(
+        ShapeCmd(x=b.x, y=b.y, w=b.w, h=b.h, path=b.node.text, viewport~, color~),
       )
     }
     TextInput =>

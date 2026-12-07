@@ -25,6 +25,7 @@ pub(all) struct MusicModel {
   current : Int32
   playing : Bool
   position : Double
+  position_revision : Int32
 }
 
 ///|
@@ -33,12 +34,13 @@ pub(all) enum MusicMsg {
   NextTrack
   PrevTrack
   SelectTrack(Int32)
+  PositionMirrored(Double)
   Tick
 }
 
 ///|
 fn lyric(t : Double, text : String) -> Lyric {
-  { t, text }
+  { t, text, }
 }
 
 ///|
@@ -89,16 +91,35 @@ pub fn MusicModel::new() -> MusicModel {
     current: 0,
     playing: false,
     position: 0.0,
+    position_revision: 0,
   }
 }
 
 ///|
 pub fn music_update(msg : MusicMsg, model : MusicModel) -> MusicModel {
   match msg {
-    TogglePlay => { ..model, playing: !model.playing }
+    TogglePlay =>
+      if model.playing {
+        { ..model, playing: false, }
+      } else {
+        let track = model.tracks[model.current]
+        let restarting = model.position >= track.duration
+        let position = if restarting { 0.0 } else { model.position }
+        let position_revision = if restarting {
+          model.position_revision + 1
+        } else {
+          model.position_revision
+        }
+        { ..model, playing: true, position, position_revision, }
+      }
     NextTrack => {
       let next = (model.current + 1) % model.tracks.length()
-      { ..model, current: next, position: 0.0 }
+      {
+        ..model,
+        current: next,
+        position: 0.0,
+        position_revision: model.position_revision + 1,
+      }
     }
     PrevTrack => {
       let n = model.tracks.length()
@@ -107,9 +128,36 @@ pub fn music_update(msg : MusicMsg, model : MusicModel) -> MusicModel {
       } else {
         (model.current + n - 1) % n
       }
-      { ..model, current: prev, position: 0.0 }
+      {
+        ..model,
+        current: prev,
+        position: 0.0,
+        position_revision: model.position_revision + 1,
+      }
     }
-    SelectTrack(i) => { ..model, current: i, position: 0.0, playing: true }
+    SelectTrack(i) =>
+      {
+        ..model,
+        current: i,
+        position: 0.0,
+        playing: true,
+        position_revision: model.position_revision + 1,
+      }
+    PositionMirrored(position) => {
+      let track = model.tracks[model.current]
+      let clamped = if position < 0.0 {
+        0.0
+      } else if position > track.duration {
+        track.duration
+      } else {
+        position
+      }
+      if clamped >= track.duration {
+        { ..model, position: track.duration, playing: false, }
+      } else {
+        { ..model, position: clamped, }
+      }
+    }
     Tick => {
       if !model.playing {
         return model
@@ -117,12 +165,27 @@ pub fn music_update(msg : MusicMsg, model : MusicModel) -> MusicModel {
       let track = model.tracks[model.current]
       let next = model.position + 0.5
       if next >= track.duration {
-        { ..model, position: track.duration, playing: false }
+        { ..model, position: track.duration, playing: false, }
       } else {
-        { ..model, position: next }
+        { ..model, position: next, }
       }
     }
   }
+}
+
+///|
+/// The transport intent a host audio service reconciles against. The host
+/// owns the real clock; the model only mirrors positions it is handed.
+pub fn music_audio_intent(model : MusicModel) -> String {
+  let track = model.tracks[model.current]
+  @json.Json::object({
+    "version": 1,
+    "track": track.id,
+    "playing": model.playing,
+    "position": model.position,
+    "position_revision": model.position_revision,
+    "duration": track.duration,
+  }).stringify()
 }
 
 ///|
@@ -168,22 +231,77 @@ fn circle_button(
   fg~ : UInt32 = 0xff1d1b20,
   font~ : Double = 14.0,
 ) -> @core.Node[MusicMsg] {
-  @core.zstack(
-    [@core.text(glyph, props=[@core.FontSize(font), @core.Color(fg)])],
-    alignment=@core.Alignment::Center,
-    props=[
-      @core.Width(@core.Size::Px(size)),
-      @core.Height(@core.Size::Px(size)),
-      @core.CornerRadius(size / 2.0),
-      @core.Background(bg),
-    ],
+  circle_button_node(
+    @core.text(glyph, props=[@core.FontSize(font), @core.Color(fg)]),
+    size,
+    msg,
+    test_id,
+    bg~,
   )
+}
+
+///|
+fn circle_button_node(
+  inner : @core.Node[MusicMsg],
+  size : Double,
+  msg : MusicMsg,
+  test_id : String,
+  bg~ : UInt32 = 0xffe8e4da,
+) -> @core.Node[MusicMsg] {
+  @core.zstack([inner], alignment=@core.Alignment::Center, props=[
+    @core.Width(@core.Size::Px(size)),
+    @core.Height(@core.Size::Px(size)),
+    @core.CornerRadius(size / 2.0),
+    @core.Background(bg),
+  ])
   .on_click(msg)
   .test_id(test_id)
 }
 
 ///|
-fn track_row(model : MusicModel, track : Track, index : Int32) -> @core.Node[MusicMsg] {
+/// Transport icons as vector shapes (Material icon paths, 24 viewport).
+/// Font glyphs were the portability bug: coverage varies by platform and
+/// U+23F8 is emoji-presentation by default, so Android painted a color
+/// emoji tile. Vector paths render identically everywhere.
+fn icon(path : String, size : Double, fg : UInt32) -> @core.Node[MusicMsg] {
+  @core.shape(path, props=[
+    @core.Width(@core.Size::Px(size)),
+    @core.Height(@core.Size::Px(size)),
+    @core.Color(fg),
+  ])
+}
+
+///|
+let icon_play = "M8 5v14l11-7z"
+
+///|
+let icon_pause = "M6 19h4V5H6v14zm8-14v14h4V5h-4z"
+
+///|
+let icon_prev = "M6 6h2v12H6zm3.5 6l8.5 6V6z"
+
+///|
+let icon_next = "M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"
+
+///|
+fn icon_button(
+  path : String,
+  icon_size : Double,
+  size : Double,
+  msg : MusicMsg,
+  test_id : String,
+  bg~ : UInt32 = 0xffe8e4da,
+  fg~ : UInt32 = 0xff1d1b20,
+) -> @core.Node[MusicMsg] {
+  circle_button_node(icon(path, icon_size, fg), size, msg, test_id, bg~)
+}
+
+///|
+fn track_row(
+  model : MusicModel,
+  track : Track,
+  index : Int32,
+) -> @core.Node[MusicMsg] {
   let selected = index == model.current
   @core.hstack(
     alignment=@core.VerticalAlignment::Center,
@@ -244,11 +362,11 @@ pub fn music_view(model : MusicModel) -> Array[@core.Node[MusicMsg]] {
         @core.FontSize(11.0),
         @core.Color(faint),
       ]),
-      @core.vstack(
-        rows,
-        alignment=@core.HorizontalAlignment::Leading,
-        props=[@core.Gap(2.0), @core.Width(@core.Size::Fill)],
-      ).test_id("music.playlist"),
+      @core.vstack(rows, alignment=@core.HorizontalAlignment::Leading, props=[
+        @core.Gap(2.0),
+        @core.Width(@core.Size::Fill),
+      ]).test_id("music.playlist"),
+      @core.spacer(),
     ],
     props=[
       @core.Width(@core.Size::Px(220.0)),
@@ -260,7 +378,11 @@ pub fn music_view(model : MusicModel) -> Array[@core.Node[MusicMsg]] {
   ).test_id("music.sidebar")
   // progress bar: fixed 360pt track, fill proportional to position
   let bar_width = 360.0
-  let frac = if track.duration > 0.0 { model.position / track.duration } else { 0.0 }
+  let frac = if track.duration > 0.0 {
+    model.position / track.duration
+  } else {
+    0.0
+  }
   let fill_width = if frac < 0.02 { 2.0 } else { bar_width * frac }
   let progress = @core.zstack(
     alignment=@core.Alignment::Leading,
@@ -278,7 +400,10 @@ pub fn music_view(model : MusicModel) -> Array[@core.Node[MusicMsg]] {
         @core.Background(accent),
       ]).test_id("music.progress.fill"),
     ],
-    props=[@core.Width(@core.Size::Px(bar_width)), @core.Height(@core.Size::Px(4.0))],
+    props=[
+      @core.Width(@core.Size::Px(bar_width)),
+      @core.Height(@core.Size::Px(4.0)),
+    ],
   ).test_id("music.progress")
   let times = @core.hstack(
     [
@@ -297,17 +422,22 @@ pub fn music_view(model : MusicModel) -> Array[@core.Node[MusicMsg]] {
   let controls = @core.hstack(
     alignment=@core.VerticalAlignment::Center,
     [
-      circle_button("⏮", 32.0, PrevTrack, "music.prev", font=12.0),
-      circle_button(
-        if model.playing { "⏸" } else { "▶" },
-        44.0,
-        TogglePlay,
-        "music.playpause",
-        bg=accent,
-        fg=0xffffffff,
-        font=16.0,
-      ),
-      circle_button("⏭", 32.0, NextTrack, "music.next", font=12.0),
+      icon_button(icon_prev, 14.0, 32.0, PrevTrack, "music.prev"),
+      if model.playing {
+        circle_button_node(
+          icon(icon_pause, 18.0, 0xffffffff),
+          44.0,
+          TogglePlay,
+          "music.playpause",
+          bg=accent,
+        )
+      } else {
+        icon_button(
+          icon_play, 18.0, 44.0, TogglePlay, "music.playpause",
+          bg=accent, fg=0xffffffff,
+        )
+      },
+      icon_button(icon_next, 14.0, 32.0, NextTrack, "music.next"),
     ],
     spacing=16.0,
   ).test_id("music.controls")
@@ -327,11 +457,10 @@ pub fn music_view(model : MusicModel) -> Array[@core.Node[MusicMsg]] {
     )
   }
   let lyrics = @core.scroll(
-    @core.vstack(
-      lyric_nodes,
-      alignment=@core.HorizontalAlignment::Leading,
-      props=[@core.Gap(8.0), @core.Width(@core.Size::Fill)],
-    ),
+    @core.vstack(lyric_nodes, alignment=@core.HorizontalAlignment::Leading, props=[
+      @core.Gap(8.0),
+      @core.Width(@core.Size::Fill),
+    ]),
     props=[@core.Width(@core.Size::Fill), @core.Height(@core.Size::Fill)],
   ).test_id("music.lyrics")
   let main = @core.vstack(
@@ -339,7 +468,12 @@ pub fn music_view(model : MusicModel) -> Array[@core.Node[MusicMsg]] {
     [
       // album art: hue block with a note glyph
       @core.zstack(
-        [@core.text("♪", props=[@core.FontSize(56.0), @core.Color(0xffffffff)])],
+        [
+          @core.text("♪", props=[
+            @core.FontSize(56.0),
+            @core.Color(0xffffffff),
+          ]),
+        ],
         alignment=@core.Alignment::Center,
         props=[
           @core.Width(@core.Size::Px(140.0)),
@@ -353,11 +487,13 @@ pub fn music_view(model : MusicModel) -> Array[@core.Node[MusicMsg]] {
         @core.Bold(true),
         @core.Color(ink),
       ]).test_id("music.title"),
-      @core.text(track.artist, props=[
-        @core.FontSize(13.0),
-        @core.Color(accent),
-      ]).test_id("music.artist"),
-      progress, times, controls, lyrics,
+      @core.text(track.artist, props=[@core.FontSize(13.0), @core.Color(accent)]).test_id(
+        "music.artist",
+      ),
+      progress,
+      times,
+      controls,
+      lyrics,
     ],
     props=[
       @core.Width(@core.Size::Fill),

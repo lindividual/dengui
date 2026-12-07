@@ -1,5 +1,6 @@
 package ai.dengui.compose
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +40,11 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -228,6 +233,29 @@ private fun RenderNode(
         "text" -> SemanticText(node, base)
         "button" -> SemanticButton(store, node, base)
         "text-input" -> SemanticInput(store, node, base)
+        "shape" -> {
+            // Vector shape: SVG path data authored in a square viewport,
+            // scaled into the node's box. PathParser is the same SVG `d`
+            // format the framework emits, so icons render identically to
+            // every other host.
+            val viewport = numberProp(node, "shape-viewport", 24f).coerceAtLeast(1f)
+            val fill = colorProp(node, "color") ?: Color.Black
+            val pathData = node.text
+            val vectorPath = remember(pathData) {
+                runCatching { PathParser().parsePathString(pathData).toPath() }.getOrNull()
+            }
+            if (vectorPath != null) {
+                Canvas(base) {
+                    withTransform({
+                        scale(size.width / viewport, size.height / viewport, pivot = Offset.Zero)
+                    }) {
+                        drawPath(vectorPath, color = fill)
+                    }
+                }
+            } else {
+                Box(base)
+            }
+        }
         "spacer" -> Spacer(base)
         "image" -> Box(base)
         else -> Text(node.text.ifEmpty { node.kind }, modifier = base, color = Color.Gray)

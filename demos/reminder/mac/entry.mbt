@@ -215,3 +215,17 @@ pub fn deng_tick() -> Unit {
 pub fn deng_tick_interval_ms() -> Int32 {
   0
 }
+
+///|
+// No audio in this demo: the empty intent disables the host audio service,
+// which is the same opt-out shape as deng_tick_interval_ms returning zero.
+#export_name("deng_audio_intent")
+pub fn deng_audio_intent() -> String {
+  ""
+}
+
+///|
+#export_name("deng_audio_position")
+pub fn deng_audio_position(_position : Double) -> Unit {
+
+}

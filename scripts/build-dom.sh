@@ -17,6 +17,7 @@ for demo in chat reminder todo; do
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<link rel="icon" href="data:,">
 <title>dengui dom</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #f5f5f7; }

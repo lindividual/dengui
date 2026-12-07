@@ -34,3 +34,5 @@ const uint16_t *deng_debug_command(const uint16_t *line);
 void deng_platform_info(const uint16_t *json);
 void deng_tick(void);
 int32_t deng_tick_interval_ms(void);
+const uint16_t *deng_audio_intent(void);
+void deng_audio_position(double position);

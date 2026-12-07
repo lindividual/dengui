@@ -33,16 +33,13 @@ pub fn deng_wheel(x : Double, y : Double, delta_y : Double) -> Unit {
 }
 
 ///|
-
-
-///|
-#export_name("deng_tick")
-pub fn deng_tick() -> Unit {
-  app.dispatch(@music.MusicMsg::Tick)
+#export_name("deng_audio_intent")
+pub fn deng_audio_intent() -> String {
+  @music.music_audio_intent(app.get_model())
 }
 
 ///|
-#export_name("deng_tick_interval_ms")
-pub fn deng_tick_interval_ms() -> Int32 {
-  500
+#export_name("deng_audio_position")
+pub fn deng_audio_position(position : Double) -> Unit {
+  app.dispatch(@music.MusicMsg::PositionMirrored(position))
 }

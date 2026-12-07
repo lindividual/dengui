@@ -2,6 +2,10 @@
 package "dengui/demos/reminder/mac"
 
 // Values
+pub fn deng_audio_intent() -> String
+
+pub fn deng_audio_position(Double) -> Unit
+
 pub fn deng_debug_command(String) -> String
 
 pub fn deng_dirty() -> Int32

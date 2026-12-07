@@ -15,6 +15,12 @@ pub(all) enum Kind {
   TextInput
   Image
   Spacer
+  /// Vector shape: SVG path data in the node's `text` slot, authored in
+  /// a square viewport of `ShapeViewport` units (default 24) and scaled
+  /// into the node's box. Filled with the `Color` prop. Icons, transport
+  /// glyphs and simple vector graphics live here — the portable answer
+  /// to font glyphs, which depend on platform font coverage.
+  Shape
   Custom(String)
 }
 
@@ -120,6 +126,9 @@ pub(all) enum Prop {
   /// Application-defined semantic state token (examples: `expanded`,
   /// `selected`, `busy`, `invalid`). Keep values stable and lowercase.
   SemanticState(String)
+  /// Square viewport edge the path data of a Shape node is authored in.
+  /// The shape scales uniformly into the node's box.
+  ShapeViewport(Double)
 }
 
 ///|
@@ -225,6 +234,22 @@ pub fn[Msg] zstack(
 ///|
 pub fn[Msg] spacer() -> Node[Msg] {
   Node::new(Spacer)
+}
+
+///|
+/// A vector shape filled with the `Color` prop. `path` is SVG path data
+/// (the `d` attribute: M/L/H/V/C/Q/Z commands), authored in a square
+/// `viewport` × `viewport` coordinate space and scaled into the node's
+/// box. Size comes from `Width`/`Height` props, defaulting to 24×24 —
+/// the icon grid the viewport convention matches.
+pub fn[Msg] shape(
+  path : String,
+  viewport~ : Double = 24.0,
+  props~ : Array[Prop] = [],
+) -> Node[Msg] {
+  let all = props.copy()
+  all.push(ShapeViewport(viewport))
+  Node::new(Shape, props=all, text=path)
 }
 
 ///|

@@ -10,6 +10,8 @@
 //
 // The shell never hit-tests, never measures layout, never decides.
 
+import { createAudioService } from './audio.js';
+
 // ---------------------------------------------------------------------------
 // measure: canvas 2D measureText + explicit line wrapping.
 // Widths come from the canvas; heights are line-count × line-height.
@@ -127,6 +129,7 @@ async function main() {
   // install measure before the bundle evaluates: extern "js" bindings
   // resolve their host references at module load time
   const api = await import('./bundle.js');
+  const audio = createAudioService(api, () => pull());
 
   const ctx = canvas.getContext('2d');
   let dpr = 1;
@@ -161,6 +164,22 @@ async function main() {
           for (let i = 0; i < lines.length; i++) {
             ctx.fillText(lines[i], cmd.x, cmd.y + i * lh);
           }
+          break;
+        }
+        case 'shape': {
+          // Vector shape: SVG path data in a square authoring viewport,
+          // scaled into the target rect. Path2D parses the same `d` format
+          // the framework emits, so the web needs no parser of its own.
+          const viewport = cmd.viewport || 24;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(cmd.x, cmd.y, cmd.w, cmd.h);
+          ctx.clip();
+          ctx.translate(cmd.x, cmd.y);
+          ctx.scale(cmd.w / viewport, cmd.h / viewport);
+          ctx.fillStyle = cssColor(cmd.color);
+          ctx.fill(new Path2D(cmd.path));
+          ctx.restore();
           break;
         }
         case 'clipPush':
@@ -209,6 +228,7 @@ async function main() {
     const [x, y] = point(e);
     if (document.activeElement === input) input.blur();
     api.deng_tap(x, y);
+    if (audio) audio.sync();
     pull();
   });
 
@@ -216,17 +236,20 @@ async function main() {
     e.preventDefault();
     const [x, y] = point(e);
     api.deng_wheel(x, y, e.deltaY);
+    if (audio) audio.sync();
     pull();
   }, { passive: false });
 
   input.addEventListener('input', () => {
     api.deng_input(input.value);
+    if (audio) audio.sync();
     pull();
   });
 
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter' && api.deng_submit) {
       api.deng_submit();
+      if (audio) audio.sync();
       pull();
       e.preventDefault();
     }
@@ -251,6 +274,7 @@ async function main() {
     if (!name) return;
     if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault();
     api.deng_key(name);
+    if (audio) audio.sync();
     pull();
   });
 
@@ -263,6 +287,7 @@ async function main() {
     if (ms > 0) {
       setInterval(() => {
         api.deng_tick();
+        if (audio) audio.sync();
         pull();
       }, ms);
     }

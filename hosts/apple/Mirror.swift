@@ -421,6 +421,7 @@ func commonView(_ base: AnyView, _ node: MirrorNode, materialBackdrop: Bool = tr
       view
         .contentShape(Rectangle())
         .onTapGesture { sendUIEvent(handler, "") }
+        .environment(\.denguiInteractive, true)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { sendUIEvent(handler, "") }
@@ -451,6 +452,24 @@ func commonView(_ base: AnyView, _ node: MirrorNode, materialBackdrop: Bool = tr
 }
 
 // MARK: - SwiftUI mirror renderer
+
+// Interactive-region context: text inside a click-handled subtree must not
+// be selection-hit-testable. On macOS a selection-enabled Text swallows
+// clicks entirely (it hit-tests for drag-selection), which makes glyphs
+// stacked inside tap areas — the music transport controls — unclickable
+// with a real mouse even though the debug bridge's ui_tap still reaches the
+// handler. Buttons in browsers behave the same way: their labels are not
+// selectable text.
+private struct DenguiInteractiveKey: EnvironmentKey {
+  static let defaultValue = false
+}
+
+extension EnvironmentValues {
+  var denguiInteractive: Bool {
+    get { self[DenguiInteractiveKey.self] }
+    set { self[DenguiInteractiveKey.self] = newValue }
+  }
+}
 
 struct MirrorChildren: View {
   let node: MirrorNode
@@ -668,10 +687,32 @@ struct SemanticTextField: View {
   }
 }
 
+// The styled text mirror. Selection is a parameter rather than a chained
+// modifier because Swift's selectability types are distinct generic
+// instances — `.textSelection(.enabled)` cannot be conditional in-line.
+func mirrorText(_ node: MirrorNode, selectable: Bool) -> AnyView {
+  #if os(macOS)
+  let styled = Text(node.text)
+    .font(.system(size: fontSize(node), weight: node.boolProp("bold") ? .semibold : .regular))
+    .strikethrough(node.boolProp("strikethrough"))
+    .foregroundStyle(node.colorProp("color").map(colorValue) ?? .primary)
+    .fixedSize(horizontal: false, vertical: true)
+  #else
+  let styled = Text(node.text)
+    .semanticFont(size: fontSize(node), weight: node.boolProp("bold") ? .semibold : .regular)
+    .strikethrough(node.boolProp("strikethrough"))
+    .foregroundStyle(node.colorProp("color").map(colorValue) ?? .primary)
+    .fixedSize(horizontal: false, vertical: true)
+  #endif
+  if selectable { return AnyView(styled.textSelection(.enabled)) }
+  return AnyView(styled)
+}
+
 struct MirrorNodeView: View {
   let node: MirrorNode
   let revision: Int
   var materialBackdrop = true
+  @Environment(\.denguiInteractive) private var interactive
 
   private var content: AnyView {
     switch node.kind {
@@ -708,25 +749,7 @@ struct MirrorNodeView: View {
       }
       return AnyView(scroll)
     case "text":
-      #if os(macOS)
-      return AnyView(
-        Text(node.text)
-          .font(.system(size: fontSize(node), weight: node.boolProp("bold") ? .semibold : .regular))
-          .strikethrough(node.boolProp("strikethrough"))
-          .foregroundStyle(node.colorProp("color").map(colorValue) ?? .primary)
-          .textSelection(.enabled)
-          .fixedSize(horizontal: false, vertical: true)
-      )
-      #else
-      return AnyView(
-        Text(node.text)
-          .semanticFont(size: fontSize(node), weight: node.boolProp("bold") ? .semibold : .regular)
-          .strikethrough(node.boolProp("strikethrough"))
-          .foregroundStyle(node.colorProp("color").map(colorValue) ?? .primary)
-          .textSelection(.enabled)
-          .fixedSize(horizontal: false, vertical: true)
-      )
-      #endif
+      return mirrorText(node, selectable: !interactive)
     case "button":
       let explicit = node.colorProp("background")
       let transparent = explicit.map { colorAlpha($0) == 0 } ?? false
@@ -761,6 +784,13 @@ struct MirrorNodeView: View {
       #endif
     case "text-input":
       return AnyView(SemanticTextField(node: node, revision: revision))
+    case "shape":
+      let viewport = CGFloat(node.numberProp("shape-viewport", default: 24))
+      let fill = node.colorProp("color").map(colorValue) ?? Color.primary
+      return AnyView(
+        VectorShape(pathData: node.text, viewport: viewport)
+          .fill(fill)
+      )
     case "spacer":
       return AnyView(Spacer())
     case "image":

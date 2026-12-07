@@ -56,6 +56,23 @@ fn write_cmd(out : WireWriter, cmd : DrawCmd) -> Unit {
       out.chr('}')
     }
     ClipPop => out.raw("{\"cmd\":\"clipPop\"}")
+    ShapeCmd(x~, y~, w~, h~, path~, viewport~, color~) => {
+      out.raw("{\"cmd\":\"shape\",\"x\":")
+      out.double(x)
+      out.raw(",\"y\":")
+      out.double(y)
+      out.raw(",\"w\":")
+      out.double(w)
+      out.raw(",\"h\":")
+      out.double(h)
+      out.raw(",\"path\":")
+      out.json_string(path)
+      out.raw(",\"viewport\":")
+      out.double(viewport)
+      out.raw(",\"color\":")
+      out.int(color.reinterpret_as_int())
+      out.chr('}')
+    }
   }
 }
 

@@ -31,6 +31,17 @@ fn ref_cmd_json(cmd : @core.DrawCmd) -> Json {
     @core.DrawCmd::ClipPush(x~, y~, w~, h~) =>
       { "cmd": "clipPush", "x": x, "y": y, "w": w, "h": h }
     @core.DrawCmd::ClipPop => { "cmd": "clipPop" }
+    @core.DrawCmd::ShapeCmd(x~, y~, w~, h~, path~, viewport~, color~) =>
+      {
+        "cmd": "shape",
+        "x": x,
+        "y": y,
+        "w": w,
+        "h": h,
+        "path": path,
+        "viewport": viewport,
+        "color": color.reinterpret_as_int(),
+      }
   }
 }
 
@@ -78,6 +89,15 @@ test "streaming frame_json is byte-identical to the tree encoding" {
     ),
     @core.DrawCmd::ClipPush(x=1.5, y=2.5, w=3.5, h=4.5),
     @core.DrawCmd::ClipPop,
+    @core.DrawCmd::ShapeCmd(
+      x=5.0,
+      y=6.0,
+      w=24.0,
+      h=24.0,
+      path="M12 3v18 M3 12h18",
+      viewport=24.0,
+      color=@core.rgb(255, 255, 255),
+    ),
     @core.DrawCmd::TextCmd(
       x=7.0,
       y=8.0,
