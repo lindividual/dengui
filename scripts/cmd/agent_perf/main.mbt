@@ -1,140 +1,14 @@
----
-import {
-  "moonbitlang/core/argparse",
-  "moonbitlang/core/async",
-  "moonbitlang/core/async/fs",
-  "moonbitlang/core/async/process",
-  "moonbitlang/core/async/socket",
-  "moonbitlang/core/encoding/utf8",
-  "moonbitlang/core/env",
-  "moonbitlang/core/json",
-  "moonbitlang/core/path",
-  "moonbitlang/core/string",
-}
----
-
 ///|
-struct AgentClient {
-  sock : @socket.Tcp
-}
-
-///|
-fn require(cond : Bool, message : String) -> Unit raise {
-  if !cond {
-    fail(message)
-  }
-}
-
-///|
-fn field(json : Json, key : String) -> Json {
-  match json {
-    Object(obj) => obj.get(key).unwrap_or(Json::null())
-    _ => Json::null()
-  }
-}
-
-///|
-fn bool_field(json : Json, key : String) -> Bool {
-  match field(json, key) {
-    True => true
-    _ => false
-  }
-}
-
-///|
-fn string_field(json : Json, key : String) -> String {
-  match field(json, key) {
-    String(s) => s
-    _ => ""
-  }
-}
-
-///|
-async fn probe_connection(conn : @socket.Tcp) -> Bool {
-  let wrote = try conn.write(@utf8.encode("{\"cmd\":\"ping\"}\n")) catch {
-    _ => false
-  } noraise {
-    _ => true
-  }
-  if !wrote {
-    return false
-  }
-  let response = try
-    @async.with_timeout_opt(1500, () => conn.read_until(b"\n"))
-  catch {
-    _ => None
-  } noraise {
-    result => result
-  }
-  match response {
-    Some(Some(bytes)) => {
-      let parsed = try @json.parse(@utf8.decode_lossy(bytes)) catch {
-        _ => Json::null()
-      } noraise {
-        json => json
-      }
-      bool_field(parsed, "ok")
-    }
-    _ => false
-  }
-}
-
-///|
-async fn connect_agent(port : Int32) -> AgentClient {
-  let deadline = @async.now() + 8000L
-  while @async.now() < deadline {
-    let result = try
-      @socket.Tcp::connect_to_host(
-        "127.0.0.1",
-        port=port.to_uint16(),
-        protocol=@socket.IpProtocolPreference::OnlyV4,
-      )
-    catch {
-      _ => None
-    } noraise {
-      conn => Some(conn)
-    }
-    match result {
-      Some(conn) =>
-        if probe_connection(conn) {
-          return { sock: conn, }
-        } else {
-          conn.close()
-          @async.sleep(100)
-        }
-      None => @async.sleep(100)
-    }
-  }
-  fail("could not connect to debug port \{port}")
-}
-
-///|
-async fn AgentClient::cmd(self : AgentClient, request : Json) -> Json {
-  self.sock.write(@utf8.encode(request.stringify() + "\n"))
-  guard @async.with_timeout_opt(30000, () => self.sock.read_until(b"\n"))
-    is Some(Some(line_bytes)) else {
-    fail(
-      "debug socket closed or timed out while reading \{string_field(request, "cmd")}",
-    )
-  }
-  let response = @json.parse(@utf8.decode_lossy(line_bytes))
-  if !bool_field(response, "ok") {
-    fail("\{string_field(request, "cmd")} failed: \{response.stringify()}")
-  }
-  response
-}
-
-///|
-fn AgentClient::close(self : AgentClient) -> Unit {
-  self.sock.close()
-}
-
-///|
-async fn free_port() -> Int32 {
-  let server = @socket.TcpServer::TcpServer(@socket.Addr::parse("127.0.0.1:0"))
-  let port = server.local_addr().port.to_int()
-  server.close()
-  port
+using @lib {
+  type AgentClient,
+  require,
+  field,
+  bool_field,
+  string_field,
+  connect_agent,
+  free_port,
+  run_ok,
+  choose_adb,
 }
 
 ///|
@@ -221,36 +95,6 @@ fn mac_path(root : String, target : String, demo : String) -> String {
     root + "/dist/mac/" + demo + "-semantic"
   } else {
     root + "/dist/mac/" + demo
-  }
-}
-
-///|
-async fn run_ok(program : String, args : Array[String], cwd : String) -> Unit {
-  @process.run(program, args, stdout=Discard, stderr=Discard, cwd~, accepted_exit_code=code => {
-    code == 0
-  })
-  |> ignore
-}
-
-///|
-async fn choose_adb() -> String {
-  match @env.get_env_var("ANDROID_HOME") {
-    Some(home) => return home + "/platform-tools/adb"
-    None => ()
-  }
-  match @env.get_env_var("HOME") {
-    Some(home) => {
-      let linux = home + "/Android/Sdk/platform-tools/adb"
-      let mac = home + "/Library/Android/sdk/platform-tools/adb"
-      if @fs.exists(linux) {
-        linux
-      } else if @fs.exists(mac) {
-        mac
-      } else {
-        "adb"
-      }
-    }
-    None => "adb"
   }
 }
 

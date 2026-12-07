@@ -1,52 +1,11 @@
----
-import {
-  "moonbitlang/core/async/fs",
-  "moonbitlang/core/async/process",
-  "moonbitlang/core/env",
-  "moonbitlang/core/json",
-  "moonbitlang/core/string",
-}
----
-
 ///|
-fn field(json : Json, key : String) -> Json {
-  match json {
-    Object(obj) => obj.get(key).unwrap_or(Json::null())
-    _ => Json::null()
-  }
-}
-
-///|
-fn string_field(json : Json, key : String) -> String {
-  match field(json, key) {
-    String(s) => s
-    _ => ""
-  }
-}
-
-///|
-fn num_field(json : Json, key : String) -> Double {
-  match field(json, key) {
-    Number(n, ..) => n
-    _ => 0.0
-  }
-}
-
-///|
-fn fixed(value : Double, digits : Int32) -> String {
-  let mut scale = 1
-  for _ in 0..<digits {
-    scale = scale * 10
-  }
-  let scaled = (value * scale.to_double() + 0.5).to_int64()
-  let scale64 = scale.to_int64()
-  let whole = scaled / scale64
-  let frac = scaled % scale64
-  let mut frac_text = frac.to_string()
-  while frac_text.length() < digits {
-    frac_text = "0" + frac_text
-  }
-  whole.to_string() + "." + frac_text
+using @lib {
+  field,
+  string_field,
+  num_field,
+  fixed,
+  run_capture,
+  run_capture_allow_failure,
 }
 
 ///|
@@ -113,39 +72,6 @@ fn parse_args(args : Array[String]) -> BenchArgs raise {
     }
   }
   { rows, iterations, inner, out, json_output, }
-}
-
-///|
-async fn run_capture(
-  program : String,
-  args : Array[String],
-  cwd : String,
-) -> String {
-  let result = @process.run(
-    program,
-    args,
-    stdout=Collect,
-    stderr=Collect,
-    cwd~,
-    accepted_exit_code=code => code == 0,
-  )
-  result.stdout_text()
-}
-
-///|
-async fn run_capture_allow_failure(
-  program : String,
-  args : Array[String],
-  cwd : String,
-) -> String {
-  let result = try
-    @process.run(program, args, stdout=Collect, stderr=Collect, cwd~)
-  catch {
-    _ => return "unknown"
-  } noraise {
-    value => value
-  }
-  result.stdout_text().trim().to_owned()
 }
 
 ///|

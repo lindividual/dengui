@@ -87,7 +87,7 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
 
 ### M6 — performance and batch protocol
 
-- [x] benchmark reconciliation + JSON serialization for large trees (`bench/`, `scripts/bench-core-report.mbtx`, `bench-compare.mbtx`)
+- [x] benchmark reconciliation + JSON serialization for large trees (`bench/`, `scripts/cmd/bench_core_report`, `scripts/cmd/bench_compare`)
 - [ ] compact/binary batch encoding evaluation — streaming JSON encoders landed first (3.5-7x encode speedup); revisit only if payload size still dominates after incremental frames
 - [x] only-changes-travel audit for props, text, and handler tables: reconciliation now diffs props/text/event sets and emits no ops for unchanged nodes; keyed matching is O(n) and single-element reordering is one move. Layout/dirty-subtree incrementality remains the deferred architectural item
 - [x] frame health metrics: `perf` debug command reports pull duration, ack latency, payload bytes, output items, empty pulls
@@ -107,13 +107,13 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
 - Build matrix passing: macOS semantic todo/chat/reminder, iOS semantic
   todo/chat, macOS canvas todo/chat/snake, iOS canvas todo/chat/snake,
   Android Compose todo/chat, web bundles.
-- `scripts/agent-smoke.mbtx` passing for macOS semantic/canvas and iOS
+- `scripts/cmd/agent_smoke` passing for macOS semantic/canvas and iOS
   simulator semantic/canvas todo/chat, plus macOS semantic reminder. Smoke now
   asserts structured settle v1, framework layout geometry, ordered screenshot
   capture, native geometry frames, structural Reminders geometry, and stable
   test-id interaction.
-- `scripts/agent-smoke.mbtx android-compose todo/chat` passing on the Android
-  emulator; `scripts/agent-perf.mbtx android-compose todo/chat` records ordered
+- `scripts/cmd/agent_smoke android-compose todo/chat` passing on the Android
+  emulator; `scripts/cmd/agent_perf android-compose todo/chat` records ordered
   end-to-end baselines with `dirty_plus_output_ack_plus_native_geometry`.
 - Live visual screenshots were inspected for the macOS semantic todo vertical
   slice and the wide macOS semantic Reminders mock

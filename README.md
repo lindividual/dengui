@@ -115,12 +115,16 @@ semantic intent (`ui_input`, `ui_submit`, `ui_tap`) or canvas input, and poll
 `wait_for`/`wait_settle` without blocking the UI/runtime owner thread:
 
 ```sh
-moon run -q --target native scripts/agent-smoke.mbtx mac-semantic todo
-moon run -q --target native scripts/agent-smoke.mbtx mac-semantic reminder
-moon run -q --target native scripts/agent-smoke.mbtx mac-canvas chat
-moon run -q --target native scripts/agent-smoke.mbtx ios-semantic todo --udid <simulator-udid>
-moon run -q --target native scripts/agent-smoke.mbtx android-compose todo
+moon run -q --target native scripts/cmd/agent_smoke mac-semantic todo
+moon run -q --target native scripts/cmd/agent_smoke mac-semantic reminder
+moon run -q --target native scripts/cmd/agent_smoke mac-canvas chat
+moon run -q --target native scripts/cmd/agent_smoke ios-semantic todo --udid <simulator-udid>
+moon run -q --target native scripts/cmd/agent_smoke android-compose todo
 ```
+
+Automation entrypoints are ordinary executable MoonBit packages under
+`scripts/cmd/`; they share socket/process/JSON helpers through the same-module
+`dengui/scripts/lib` package rather than duplicating standalone `.mbtx` code.
 
 The command schema is in `docs/agent-native-v0.md`; the layout subset is in
 `docs/layout-contract-v0.md`; the iteration plan is in `docs/agent-native-roadmap.md`. The bridge supports semantic test-id driving,
@@ -201,7 +205,7 @@ webdom/     the web DOM shell's MoonBit half + dengui-dom.js semantic mirror
 hosts/      native shells: shared Apple mirror/debug transport, macos, ios,
             android-compose (default Android backend), android (legacy WebView)
 demos/      snake, todo, chat, reminder, music — demos have the platform entries they exercise
-scripts/    build-web.sh, agent-smoke.mbtx and friends
+scripts/    build-web.sh plus MoonBit command packages in cmd/ and shared helpers in lib/
 ```
 
 ## Status and roadmap

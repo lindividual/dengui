@@ -287,21 +287,21 @@ Use two complementary measurements before optimizing:
 ./scripts/bench-core.sh --rows 1000 --iterations 25 --inner 3
 
 # Size-scaling report with raw JSONL and a machine-readable summary.
-moon run -q --target native scripts/bench-core-report.mbtx --rows 100 500 1000 2000
+moon run -q --target native scripts/cmd/bench_core_report --rows 100 500 1000 2000
 
 # Regression check against a saved baseline summary (exit 1 on regression).
-moon run -q --target native scripts/bench-compare.mbtx dist/bench/baseline-summary.json \
+moon run -q --target native scripts/cmd/bench_compare dist/bench/baseline-summary.json \
   dist/bench/core-<stamp>-summary.json
 
 # Real host path through the agent bridge. Non-burst mode waits for
 # settle after every intent; burst mode verifies invalidation coalescing.
-moon run -q --target native scripts/agent-perf.mbtx mac-canvas todo --actions 20
-moon run -q --target native scripts/agent-perf.mbtx mac-semantic todo --actions 20
-moon run -q --target native scripts/agent-perf.mbtx mac-canvas todo --actions 100 --burst
-moon run -q --target native scripts/agent-perf.mbtx android-compose todo --actions 20
+moon run -q --target native scripts/cmd/agent_perf mac-canvas todo --actions 20
+moon run -q --target native scripts/cmd/agent_perf mac-semantic todo --actions 20
+moon run -q --target native scripts/cmd/agent_perf mac-canvas todo --actions 100 --burst
+moon run -q --target native scripts/cmd/agent_perf android-compose todo --actions 20
 ```
 
-`agent-perf.mbtx` prints one JSON object and can append it to a JSONL file with
+`scripts/cmd/agent_perf` prints one JSON object and can append it to a JSONL file with
 `--out`. The current macOS host build scripts link debug MoonBit artifacts, so
 treat host numbers as end-to-end/ordering evidence rather than release-quality
 absolute performance; `bench-core.sh` itself runs a release native build. The
