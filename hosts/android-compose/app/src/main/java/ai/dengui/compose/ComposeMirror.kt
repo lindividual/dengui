@@ -48,6 +48,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -621,6 +622,7 @@ private fun SemanticInput(store: MirrorStore, node: MirrorStore.MirrorNode, modi
             fontSize = numberProp(node, "font-size", 14f).sp,
         ),
         singleLine = true,
+        cursorBrush = SolidColor(if (boolProp(node, "caret-hidden")) Color.Transparent else textColor),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = {
             node.on["submit"]?.let { handler -> store.postUiEvent(handler, "") }

@@ -87,6 +87,7 @@ pub fn prop_json(p : Prop) -> Json {
     AutoComplete(s) => { "type": "auto-complete", "value": s }
     AutoCorrect(b) => { "type": "auto-correct", "value": b }
     AutoCapitalize(s) => { "type": "auto-capitalize", "value": s }
+    CaretHidden(b) => { "type": "caret-hidden", "value": b }
     CornerRadius(n) => { "type": "corner-radius", "value": n }
     BackdropBlur(n) => { "type": "backdrop-blur", "value": n }
     FadeTransition(b) => { "type": "fade-transition", "value": b }
@@ -347,6 +348,10 @@ fn write_prop_json(out : WireWriter, p : Prop) -> Unit {
     AutoCapitalize(s) => {
       out.raw("\"type\":\"auto-capitalize\",\"value\":")
       out.json_string(s)
+    }
+    CaretHidden(b) => {
+      out.raw("\"type\":\"caret-hidden\",\"value\":")
+      out.boolean(b)
     }
     CornerRadius(n) => {
       out.raw("\"type\":\"corner-radius\",\"value\":")
