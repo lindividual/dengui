@@ -34,6 +34,41 @@ func makeMoonbitString(_ s: String) -> moonbit_string_t? {
   return ptr
 }
 
+// MARK: - Bundle images
+
+func imageResourceCandidates(_ name: String) -> [(base: String, ext: String)] {
+  let ns = name as NSString
+  let ext = ns.pathExtension
+  if !ext.isEmpty {
+    return [(ns.deletingPathExtension, ext)]
+  }
+  return ["png", "jpg", "jpeg", "heic"].map { (name, $0) }
+}
+
+#if os(macOS)
+func mirrorBundleImage(named name: String) -> NSImage? {
+  if let image = NSImage(named: name) { return image }
+  for candidate in imageResourceCandidates(name) {
+    if let path = Bundle.main.path(forResource: candidate.base, ofType: candidate.ext),
+       let image = NSImage(contentsOfFile: path) {
+      return image
+    }
+  }
+  return nil
+}
+#else
+func mirrorBundleImage(named name: String) -> UIImage? {
+  if let image = UIImage(named: name) { return image }
+  for candidate in imageResourceCandidates(name) {
+    if let path = Bundle.main.path(forResource: candidate.base, ofType: candidate.ext),
+       let image = UIImage(contentsOfFile: path) {
+      return image
+    }
+  }
+  return nil
+}
+#endif
+
 // MARK: - Mirror tree
 
 // Mirror objects are mutable by design because they decode incremental op
@@ -866,7 +901,7 @@ struct MirrorNodeView: View {
       return AnyView(Spacer())
     case "image":
       #if os(macOS)
-      if let image = NSImage(named: node.text) {
+      if let image = mirrorBundleImage(named: node.text) {
         return AnyView(GeometryReader { proxy in
           Image(nsImage: image)
             .resizable()
@@ -876,7 +911,7 @@ struct MirrorNodeView: View {
         })
       }
       #else
-      if let image = UIImage(named: node.text) {
+      if let image = mirrorBundleImage(named: node.text) {
         return AnyView(GeometryReader { proxy in
           Image(uiImage: image)
             .resizable()
