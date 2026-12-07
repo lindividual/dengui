@@ -124,7 +124,18 @@ function baseStyles(el, rec) {
       s.font = 'inherit';
       break;
     case 'text-input':
+      // chrome belongs to props, same contract as the Apple .plain style
+      // and the Android BasicTextField: strip the browser default border,
+      // background and padding. The focus outline stays — focus indication
+      // is behavior, not chrome, and removing it would hurt keyboard users.
+      s.border = 'none';
+      s.background = 'transparent';
+      s.padding = '0';
+      s.margin = '0';
+      s.minWidth = '0';
+      s.boxSizing = 'border-box';
       s.font = '15px ' + FONT_STACK;
+      s.fontFamily = 'inherit';
       break;
     case 'text':
       // spans are flex/grid items when their parent is flex/grid; nothing
