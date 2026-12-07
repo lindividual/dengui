@@ -1,169 +1,18 @@
----
-import {
-  "moonbitlang/core/argparse",
-  "moonbitlang/core/async",
-  "moonbitlang/core/async/fs",
-  "moonbitlang/core/async/process",
-  "moonbitlang/core/async/socket",
-  "moonbitlang/core/encoding/utf8",
-  "moonbitlang/core/env",
-  "moonbitlang/core/json",
-  "moonbitlang/core/string",
-}
----
-
 ///|
-struct AgentClient {
-  sock : @socket.Tcp
-}
-
-///|
-fn require(cond : Bool, message : String) -> Unit raise {
-  if !cond {
-    fail(message)
-  }
-}
-
-///|
-fn field(json : Json, key : String) -> Json {
-  match json {
-    Object(obj) => obj.get(key).unwrap_or(Json::null())
-    _ => Json::null()
-  }
-}
-
-///|
-fn bool_field(json : Json, key : String) -> Bool {
-  match field(json, key) {
-    True => true
-    _ => false
-  }
-}
-
-///|
-fn num_field(json : Json, key : String) -> Double {
-  match field(json, key) {
-    Number(n, ..) => n
-    _ => 0.0
-  }
-}
-
-///|
-fn string_field(json : Json, key : String) -> String {
-  match field(json, key) {
-    String(s) => s
-    _ => ""
-  }
-}
-
-///|
-fn array_field(json : Json, key : String) -> Array[Json] {
-  match field(json, key) {
-    Array(items) => items
-    _ => []
-  }
-}
-
-///|
-fn walk_nodes(node : Json, out : Array[Json]) -> Unit {
-  out.push(node)
-  for child in array_field(node, "children") {
-    walk_nodes(child, out)
-  }
-}
-
-///|
-async fn probe_connection(conn : @socket.Tcp) -> Bool {
-  let wrote = try conn.write(@utf8.encode("{\"cmd\":\"ping\"}\n")) catch {
-    _ => false
-  } noraise {
-    _ => true
-  }
-  if !wrote {
-    return false
-  }
-  let response = try
-    @async.with_timeout_opt(1500, () => conn.read_until(b"\n"))
-  catch {
-    _ => None
-  } noraise {
-    result => result
-  }
-  match response {
-    Some(Some(bytes)) => {
-      let parsed = try @json.parse(@utf8.decode_lossy(bytes)) catch {
-        _ => Json::null()
-      } noraise {
-        json => json
-      }
-      bool_field(parsed, "ok")
-    }
-    _ => false
-  }
-}
-
-///|
-async fn connect_agent(port : Int32) -> AgentClient {
-  let deadline = @async.now() + 8000L
-  while @async.now() < deadline {
-    let result = try
-      @socket.Tcp::connect_to_host(
-        "127.0.0.1",
-        port=port.to_uint16(),
-        protocol=@socket.IpProtocolPreference::OnlyV4,
-      )
-    catch {
-      _ => None
-    } noraise {
-      conn => Some(conn)
-    }
-    match result {
-      Some(conn) =>
-        if probe_connection(conn) {
-          return { sock: conn, }
-        } else {
-          conn.close()
-          @async.sleep(100)
-        }
-      None => @async.sleep(100)
-    }
-  }
-  fail("could not connect to debug port \{port}")
-}
-
-///|
-async fn AgentClient::cmd(self : AgentClient, request : Json) -> Json {
-  self.sock.write(@utf8.encode(request.stringify() + "\n"))
-  guard @async.with_timeout_opt(30000, () => self.sock.read_until(b"\n"))
-    is Some(Some(line_bytes)) else {
-    fail(
-      "debug socket closed or timed out while reading \{string_field(request, "cmd")}",
-    )
-  }
-  let line = @utf8.decode_lossy(line_bytes)
-  let response = @json.parse(line) catch {
-    err =>
-      fail(
-        "invalid response to \{string_field(request, "cmd")}: \{line} (\{err})",
-      )
-  }
-  if !bool_field(response, "ok") {
-    fail("\{string_field(request, "cmd")} failed: \{response.stringify()}")
-  }
-  response
-}
-
-///|
-fn AgentClient::close(self : AgentClient) -> Unit {
-  self.sock.close()
-}
-
-///|
-async fn free_port() -> Int32 {
-  let server = @socket.TcpServer::TcpServer(@socket.Addr::parse("127.0.0.1:0"))
-  let port = server.local_addr().port.to_int()
-  server.close()
-  port
+using @lib {
+  type AgentClient,
+  require,
+  field,
+  bool_field,
+  num_field,
+  string_field,
+  array_field,
+  walk_nodes,
+  connect_agent,
+  free_port,
+  run_capture,
+  run_ok,
+  choose_adb,
 }
 
 ///|
@@ -204,31 +53,6 @@ fn ios_path(root : String, target : String, demo : String) -> String {
   } else {
     root + "/dist/ios/" + demo + "/dengui-demo.app"
   }
-}
-
-///|
-async fn run_capture(
-  program : String,
-  args : Array[String],
-  cwd : String,
-) -> String {
-  let result = @process.run(
-    program,
-    args,
-    stdout=Collect,
-    stderr=Collect,
-    cwd~,
-    accepted_exit_code=code => code == 0,
-  )
-  result.stdout_text()
-}
-
-///|
-async fn run_ok(program : String, args : Array[String], cwd : String) -> Unit {
-  @process.run(program, args, stdout=Discard, stderr=Discard, cwd~, accepted_exit_code=code => {
-    code == 0
-  })
-  |> ignore
 }
 
 ///|
@@ -907,28 +731,6 @@ async fn run_ios(
     accepted_exit_code=_ => true,
   )
   |> ignore
-}
-
-///|
-async fn choose_adb() -> String {
-  match @env.get_env_var("ANDROID_HOME") {
-    Some(home) => return home + "/platform-tools/adb"
-    None => ()
-  }
-  match @env.get_env_var("HOME") {
-    Some(home) => {
-      let linux = home + "/Android/Sdk/platform-tools/adb"
-      let mac = home + "/Library/Android/sdk/platform-tools/adb"
-      if @fs.exists(linux) {
-        linux
-      } else if @fs.exists(mac) {
-        mac
-      } else {
-        "adb"
-      }
-    }
-    None => "adb"
-  }
 }
 
 ///|

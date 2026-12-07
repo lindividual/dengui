@@ -1,0 +1,48 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/scripts/lib"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn array_field(@json.Json, String) -> Array[@json.Json]
+
+pub fn bool_field(@json.Json, String) -> Bool
+
+pub async fn choose_adb() -> String
+
+pub async fn connect_agent(Int32) -> AgentClient
+
+pub fn field(@json.Json, String) -> @json.Json
+
+pub fn fixed(Double, Int32) -> String
+
+pub async fn free_port() -> Int32
+
+pub fn num_field(@json.Json, String) -> Double
+
+pub fn require(Bool, String) -> Unit raise
+
+pub async fn run_capture(String, Array[String], String) -> String
+
+pub async fn run_capture_allow_failure(String, Array[String], String) -> String
+
+pub async fn run_ok(String, Array[String], String) -> Unit
+
+pub fn string_field(@json.Json, String) -> String
+
+pub fn walk_nodes(@json.Json, Array[@json.Json]) -> Unit
+
+// Errors
+
+// Types and methods
+pub struct AgentClient {
+  // private fields
+}
+pub fn AgentClient::close(Self) -> Unit
+pub async fn AgentClient::cmd(Self, @json.Json) -> @json.Json
+
+// Type aliases
+
+// Traits

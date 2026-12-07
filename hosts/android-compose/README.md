@@ -23,7 +23,7 @@ as the Apple hosts). Reach it from the host machine:
 
 ```sh
 adb forward tcp:45879 tcp:9879
-moon run -q --target native scripts/agent-smoke.mbtx android-compose todo
+moon run -q --target native scripts/cmd/agent_smoke android-compose todo
 ```
 
 ## Architecture notes

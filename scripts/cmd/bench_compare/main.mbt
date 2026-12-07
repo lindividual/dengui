@@ -1,20 +1,5 @@
----
-import {
-  "moonbitlang/core/argparse",
-  "moonbitlang/core/async/fs",
-  "moonbitlang/core/env",
-  "moonbitlang/core/json",
-  "moonbitlang/core/string",
-}
----
-
 ///|
-fn field(json : Json, key : String) -> Json {
-  match json {
-    Object(obj) => obj.get(key).unwrap_or(Json::null())
-    _ => Json::null()
-  }
-}
+using @lib {field, fixed}
 
 ///|
 fn num_value(json : Json) -> Double? {
@@ -28,23 +13,6 @@ fn num_value(json : Json) -> Double? {
 fn p50(summary : Json, case_name : String, rows : Int32) -> Double? {
   let item = field(field(field(summary, "cases"), case_name), rows.to_string())
   num_value(field(item, "p50_ms"))
-}
-
-///|
-fn fixed(value : Double, digits : Int32) -> String {
-  let mut scale = 1
-  for _ in 0..<digits {
-    scale = scale * 10
-  }
-  let scaled = (value * scale.to_double() + 0.5).to_int64()
-  let scale64 = scale.to_int64()
-  let whole = scaled / scale64
-  let frac = scaled % scale64
-  let mut frac_text = frac.to_string()
-  while frac_text.length() < digits {
-    frac_text = "0" + frac_text
-  }
-  whole.to_string() + "." + frac_text
 }
 
 ///|

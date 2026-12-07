@@ -17,8 +17,8 @@ Done (2026-12-07, commit `78b32f8`):
   through the positional sweep (mirror-simulation property tests)
 - streaming wire encoders for frame/ops/automation JSON (3.5–7x encode),
   byte-equality pinned against the tree encoders
-- benchmark harness: `bench/`, `bench-core-report.mbtx`, `bench-compare.mbtx`,
-  `agent-perf.mbtx`; scaling is linear everywhere at 1000→2000 rows
+- benchmark harness: `bench/`, `scripts/cmd/bench_core_report`, `scripts/cmd/bench_compare`,
+  `scripts/cmd/agent_perf`; scaling is linear everywhere at 1000→2000 rows
 
 Remaining, in rough priority order:
 
