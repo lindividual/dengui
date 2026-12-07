@@ -285,6 +285,15 @@ pub fn[Msg] scroll(
 }
 
 ///|
+/// A named image resource. The text slot is the host bundle/asset key (for
+/// example an Apple asset or loose bundle resource name); hosts that cannot
+/// resolve it show their placeholder rather than failing the tree. Sizing and
+/// cropping come from the node's normal Width/Height frame.
+pub fn[Msg] image(name : String, props~ : Array[Prop] = []) -> Node[Msg] {
+  Node::new(Image, props~, text=name)
+}
+
+///|
 pub fn[Msg] text(content : String, props~ : Array[Prop] = []) -> Node[Msg] {
   Node::new(Text, props~, text=content)
 }

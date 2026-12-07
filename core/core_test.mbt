@@ -511,3 +511,14 @@ test "automation diff reports kind replacement as remove plus add" {
   assert_true(diff.contains("\"change\":\"added\""))
   assert_false(diff.contains("\"modified\""))
 }
+
+///|
+test "image constructor emits image kind and resource name" {
+  let reconciler : @core.Reconciler[TestMsg] = @core.Reconciler::new()
+  let ops : Array[@core.Op] = []
+  reconciler.render([@core.image("CityBand")], 0, ops)
+  guard ops[0] is @core.Create(kind=@core.Image, text~, ..) else {
+    fail("first op must create the image")
+  }
+  assert_eq(text, "CityBand")
+}

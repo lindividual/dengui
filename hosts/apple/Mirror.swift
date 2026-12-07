@@ -865,6 +865,27 @@ struct MirrorNodeView: View {
     case "spacer":
       return AnyView(Spacer())
     case "image":
+      #if os(macOS)
+      if let image = NSImage(named: node.text) {
+        return AnyView(GeometryReader { proxy in
+          Image(nsImage: image)
+            .resizable()
+            .scaledToFill()
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .clipped()
+        })
+      }
+      #else
+      if let image = UIImage(named: node.text) {
+        return AnyView(GeometryReader { proxy in
+          Image(uiImage: image)
+            .resizable()
+            .scaledToFill()
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .clipped()
+        })
+      }
+      #endif
       return AnyView(Image(systemName: "photo").frame(width: 40, height: 40))
     default:
       return AnyView(
