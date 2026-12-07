@@ -84,6 +84,27 @@ Compose; host-owned audio v0 landing across all four.
 | M5 window resize / multi-window | low-medium | medium | desktop productization |
 | M6 host-owned service pattern generalization | medium | medium | audio is the first instance (intent export + host pushback); video/haptics/clipboard/notifications can share the shape |
 
+## Goal 5 — MoonBit-native core and toolchain
+
+Dengui's default implementation location should be shared MoonBit code.
+Hosts stay thin platform adapters: windows/surfaces, OS input/IME/focus,
+accessibility lifecycle, rendering/controls, and platform service primitives.
+Whenever a decision can be represented in pure MoonBit, it should live there
+exactly once so it is portable, testable with `moon test --target native`,
+benchmarkable with the native toolchain, and inspectable by agents.
+
+This is not a purge of host code: OS integration and platform-native controls
+remain host-owned. The goal is that portable policy and semantics live in
+MoonBit rather than being duplicated across shell implementations.
+
+| item | value | cost | notes |
+|---|---|---|---|
+| MB1 move platform-neutral policy/state machines from shells into shared MoonBit | high | medium-high | input/gesture/effect ordering, layout, protocol validation; hosts own only OS facts and capabilities |
+| MB2 make native `moon test` the canonical correctness gate | high | low-medium | prefer headless pure tests; use property tests where ordering/reconciliation invariants matter |
+| MB3 use MoonBit types to make protocol states explicit | medium-high | medium | reduce stringly-typed JSON/state inside core; serialize only at the host boundary |
+| MB4 native benchmark/profiling workflow as first-class evidence | medium | low | extend the existing bench harness; measure before optimization |
+| MB5 document MoonBit feature/toolchain constraints and patterns | medium | low | FFI ownership/refcounting, target capabilities, packaging; prevents host-specific workarounds becoming architecture |
+
 ## Prioritization logic
 
 1. Evidence over intuition: benchmark/profile first, optimize what the
