@@ -70,6 +70,10 @@ final class MirrorNode: Identifiable {
     (prop(type)?["value"] as? NSNumber)?.boolValue ?? false
   }
 
+  func optionalBoolProp(_ type: String) -> Bool? {
+    (prop(type)?["value"] as? NSNumber)?.boolValue
+  }
+
   func stringProp(_ type: String) -> String {
     (prop(type)?["value"] as? String) ?? ""
   }
@@ -505,10 +509,56 @@ func backdropBlur(above index: Int, in children: [MirrorNode]) -> CGFloat {
 #endif
 
 #if os(iOS)
+func uiColorValue(_ argb: Int32) -> UIColor {
+  let bits = UInt32(bitPattern: argb)
+  return UIColor(
+    red: CGFloat((bits >> 16) & 0xff) / 255,
+    green: CGFloat((bits >> 8) & 0xff) / 255,
+    blue: CGFloat(bits & 0xff) / 255,
+    alpha: CGFloat((bits >> 24) & 0xff) / 255
+  )
+}
+
+func uiKeyboardTypeValue(_ token: String) -> UIKeyboardType {
+  switch token {
+  case "email": return .emailAddress
+  case "numeric": return .numberPad
+  case "decimal": return .decimalPad
+  case "tel", "phone": return .phonePad
+  case "url": return .URL
+  default: return .default
+  }
+}
+
+func uiTextContentTypeValue(_ token: String) -> UITextContentType? {
+  switch token {
+  case "email": return .emailAddress
+  case "username": return .username
+  case "one-time-code": return .oneTimeCode
+  case "current-password": return .password
+  case "new-password": return .newPassword
+  default: return nil
+  }
+}
+
+func uiAutocapitalizationTypeValue(_ token: String) -> UITextAutocapitalizationType {
+  switch token {
+  case "none": return .none
+  case "words": return .words
+  case "characters": return .allCharacters
+  default: return .sentences
+  }
+}
+
 struct SemanticUITextField: UIViewRepresentable {
   @Binding var text: String
   let placeholder: String
   let baseSize: CGFloat
+  let textColor: Int32?
+  let inputMode: String
+  let autoComplete: String
+  let autoCorrect: Bool?
+  let autoCapitalize: String
   let focusDesired: Bool
   let focusToken: Int
   let onInput: (String) -> Void
@@ -559,7 +609,22 @@ struct SemanticUITextField: UIViewRepresentable {
 
   func updateUIView(_ field: UITextField, context: Context) {
     context.coordinator.parent = self
-    field.placeholder = placeholder
+    if let textColor {
+      let color = uiColorValue(textColor)
+      field.textColor = color
+      field.attributedPlaceholder = NSAttributedString(
+        string: placeholder,
+        attributes: [.foregroundColor: color.withAlphaComponent(CGFloat(colorAlpha(textColor)) * 0.55)]
+      )
+    } else {
+      field.textColor = nil
+      field.attributedPlaceholder = nil
+      field.placeholder = placeholder
+    }
+    field.keyboardType = uiKeyboardTypeValue(inputMode)
+    field.textContentType = uiTextContentTypeValue(autoComplete)
+    field.autocorrectionType = autoCorrect.map { $0 ? .yes : .no } ?? .default
+    field.autocapitalizationType = uiAutocapitalizationTypeValue(autoCapitalize)
     let traits = UITraitCollection(preferredContentSizeCategory: uiContentSizeCategory(sizeCategory))
     let font = UIFont.systemFont(ofSize: baseSize)
     field.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: font, compatibleWith: traits)
@@ -633,6 +698,7 @@ struct SemanticTextField: View {
     TextField(node.stringProp("placeholder"), text: $text)
       .textFieldStyle(.plain)
       .font(.system(size: fontSize(node)))
+      .foregroundStyle(node.colorProp("color").map(colorValue) ?? .primary)
       .focused($focused)
       .onAppear {
         text = node.text
@@ -658,6 +724,11 @@ struct SemanticTextField: View {
       text: $text,
       placeholder: node.stringProp("placeholder"),
       baseSize: fontSize(node),
+      textColor: node.colorProp("color"),
+      inputMode: node.stringProp("input-mode"),
+      autoComplete: node.stringProp("auto-complete"),
+      autoCorrect: node.optionalBoolProp("auto-correct"),
+      autoCapitalize: node.stringProp("auto-capitalize"),
       focusDesired: focusDesired,
       focusToken: focusToken,
       onInput: handleInput,
@@ -829,6 +900,19 @@ struct MirrorNodeView: View {
 struct SemanticRootView: View {
   @ObservedObject var store: MirrorStore
 
+  private var rootBackground: Color {
+    for root in store.roots {
+      if let background = root.colorProp("background"), colorAlpha(background) > 0 {
+        return colorValue(background)
+      }
+    }
+    #if os(macOS)
+    return Color(nsColor: .windowBackgroundColor)
+    #else
+    return Color(uiColor: .systemBackground)
+    #endif
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       ForEach(store.roots) { node in
@@ -850,9 +934,12 @@ struct SemanticRootView: View {
       }
     }
     #if os(macOS)
-    .background(Color(nsColor: .windowBackgroundColor))
+    .background(rootBackground)
     #else
-    .background(Color(uiColor: .systemBackground))
+    // The content itself remains inside the safe area; only the root fill
+    // extends underneath system bars. Without this split an opaque app fill
+    // letterboxes differently in light and dark appearances.
+    .background(rootBackground.ignoresSafeArea())
     #endif
     .onKeyPress(.escape) {
       sendKey("escape")

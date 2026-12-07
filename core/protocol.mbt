@@ -62,6 +62,10 @@ pub fn prop_json(p : Prop) -> Json {
     Background(c) => { "type": "background", "value": c.reinterpret_as_int() }
     Placeholder(s) => { "type": "placeholder", "value": s }
     Value(s) => { "type": "value", "value": s }
+    InputMode(s) => { "type": "input-mode", "value": s }
+    AutoComplete(s) => { "type": "auto-complete", "value": s }
+    AutoCorrect(b) => { "type": "auto-correct", "value": b }
+    AutoCapitalize(s) => { "type": "auto-capitalize", "value": s }
     CornerRadius(n) => { "type": "corner-radius", "value": n }
     BackdropBlur(n) => { "type": "backdrop-blur", "value": n }
     FadeTransition(b) => { "type": "fade-transition", "value": b }
@@ -222,6 +226,22 @@ fn write_prop_json(out : WireWriter, p : Prop) -> Unit {
     }
     Value(s) => {
       out.raw("\"type\":\"value\",\"value\":")
+      out.json_string(s)
+    }
+    InputMode(s) => {
+      out.raw("\"type\":\"input-mode\",\"value\":")
+      out.json_string(s)
+    }
+    AutoComplete(s) => {
+      out.raw("\"type\":\"auto-complete\",\"value\":")
+      out.json_string(s)
+    }
+    AutoCorrect(b) => {
+      out.raw("\"type\":\"auto-correct\",\"value\":")
+      out.boolean(b)
+    }
+    AutoCapitalize(s) => {
+      out.raw("\"type\":\"auto-capitalize\",\"value\":")
       out.json_string(s)
     }
     CornerRadius(n) => {

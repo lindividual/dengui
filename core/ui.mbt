@@ -86,6 +86,20 @@ pub(all) enum Prop {
   Background(UInt32)
   Placeholder(String)
   Value(String)
+  /// Portable input keyboard/entry mode. Values use HTML-like lowercase
+  /// tokens (`text`, `email`, `numeric`, `decimal`, `tel`, `url`); hosts map
+  /// what they support and treat unknown values as plain text.
+  InputMode(String)
+  /// Portable autocomplete/content semantic (`email`, `username`,
+  /// `one-time-code`, `current-password`, `new-password`). Hosts map it to
+  /// their native text-content/autofill systems when available.
+  AutoComplete(String)
+  /// Whether the platform should autocorrect committed text. Default is
+  /// host-native behavior; explicit false matters for codes and addresses.
+  AutoCorrect(Bool)
+  /// HTML-like autocapitalization token: `none`, `sentences`, `words`, or
+  /// `characters`. Hosts without the concept may ignore it.
+  AutoCapitalize(String)
   CornerRadius(Double)
   /// Strength hint for blurring content behind this node's background.
   /// Backends may map the continuous value to a platform material when
