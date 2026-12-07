@@ -41,6 +41,8 @@ priv struct SemanticRegistration {
   key : (String) -> Unit
   input_focused : () -> Unit
   automation_tree_json : () -> String
+  automation_tree_scoped_json : (String, Int32) -> String
+  automation_diff_json : () -> String
   layout_json : (Double, Double) -> String
   action : (String, String, String) -> Bool
 }
@@ -59,12 +61,34 @@ pub fn[Msg] register_semantic(shell : SemanticShell[Msg]) -> Unit {
     key: fn(name) { shell.key(name) },
     input_focused: fn() { shell.input_focused() },
     automation_tree_json: fn() { shell.automation_tree_json() },
+    automation_tree_scoped_json: fn(test_id, depth) {
+      shell.automation_tree_scoped_json(test_id, depth)
+    },
+    automation_diff_json: {
+      // Stateful baseline: each diff compares against the tree the
+      // previous diff query saw, then advances. The first query after
+      // registration diffs against empty — everything is "added".
+      let last_tree : Ref[Array[@core.Node[Msg]]?] = { val: None, }
+      fn() {
+        let nodes = (shell.view)()
+        let old = match last_tree.val {
+          Some(tree) => tree
+          None => []
+        }
+        let diff = @core.automation_diff_json(old, nodes)
+        last_tree.val = Some(nodes)
+        diff
+      }
+    },
     layout_json: fn(width, height) { shell.layout_json(width, height) },
     action: fn(test_id, event, payload) {
       shell.action(test_id, event, payload)
     },
   })
-  register_ui_tree_provider(fn() { semantic_automation_tree_json() })
+  register_ui_tree_provider(fn(test_id, depth) {
+    semantic_automation_tree_scoped_json(test_id, depth)
+  })
+  register_ui_diff_provider(fn() { semantic_automation_diff_json() })
   register_ui_layout_provider(fn(width, height) {
     semantic_layout_json(width, height)
   })
@@ -128,10 +152,38 @@ pub fn[Msg] SemanticShell::automation_tree_json(
 }
 
 ///|
+pub fn[Msg] SemanticShell::automation_tree_scoped_json(
+  self : SemanticShell[Msg],
+  test_id : String,
+  depth : Int32,
+) -> String {
+  @core.automation_tree_scoped_json((self.view)(), test_id~, depth~)
+}
+
+///|
 pub fn semantic_automation_tree_json() -> String {
   match semantic_current.val {
     Some(current) => (current.automation_tree_json)()
     None => "{\"version\":1,\"backend\":\"semantic\",\"tree\":[]}"
+  }
+}
+
+///|
+pub fn semantic_automation_tree_scoped_json(
+  test_id : String,
+  depth : Int32,
+) -> String {
+  match semantic_current.val {
+    Some(current) => (current.automation_tree_scoped_json)(test_id, depth)
+    None => "{\"version\":1,\"backend\":\"semantic\",\"tree\":[]}"
+  }
+}
+
+///|
+pub fn semantic_automation_diff_json() -> String {
+  match semantic_current.val {
+    Some(current) => (current.automation_diff_json)()
+    None => "{\"version\":1,\"changes\":[]}"
   }
 }
 

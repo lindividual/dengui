@@ -259,3 +259,46 @@ test "debug native layout host fact is exposed with explicit staleness" {
   assert_true(response.contains("preference_revision_reported"))
   assert_true(response.contains("\"test_id\":\"composer\""))
 }
+
+///|
+test "ui_tree supports test id scoping and depth limits" {
+  let fixture = semantic_fixture()
+  ignore(fixture)
+  let full = @shell.handle_debug_command("{\"cmd\":\"ui_tree\"}")
+  assert_true(full.contains("composer"))
+  let scoped = @shell.handle_debug_command(
+    "{\"cmd\":\"ui_tree\",\"test_id\":\"composer\"}",
+  )
+  assert_true(scoped.contains("\"ok\":true"))
+  assert_true(scoped.contains("composer"))
+  let missing = @shell.handle_debug_command(
+    "{\"cmd\":\"ui_tree\",\"test_id\":\"absent\"}",
+  )
+  assert_true(missing.contains("\"tree\":[]"))
+  let shallow = @shell.handle_debug_command("{\"cmd\":\"ui_tree\",\"depth\":0}")
+  assert_true(shallow.contains("\"ok\":true"))
+}
+
+///|
+test "ui_diff answers what changed since the previous diff query" {
+  let fixture = semantic_fixture()
+  let first = @shell.handle_debug_command("{\"cmd\":\"ui_diff\"}")
+  assert_true(first.contains("\"ok\":true"))
+  // First diff after registration: everything is newly added.
+  assert_true(first.contains("\"change\":\"added\""))
+  // No intervening action: the next diff is empty.
+  let quiet = @shell.handle_debug_command("{\"cmd\":\"ui_diff\"}")
+  assert_true(quiet.contains("\"changes\":[]"))
+  // Type into the composer: exactly the input text change surfaces.
+  let initial = @shell.semantic_ops_json()
+  @shell.draw_ack(semantic_output_seq(initial))
+  let input_id = input_event_id_from_json(initial)
+  @shell.semantic_event(input_id, "draft text")
+  let pulled = @shell.semantic_ops_json()
+  @shell.draw_ack(semantic_output_seq(pulled))
+  assert_true(fixture.draft.val == "draft text")
+  let changed = @shell.handle_debug_command("{\"cmd\":\"ui_diff\"}")
+  assert_true(changed.contains("\"change\":\"modified\""))
+  assert_true(changed.contains("draft text"))
+  assert_false(changed.contains("\"change\":\"added\""))
+}

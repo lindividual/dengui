@@ -52,9 +52,11 @@ pub fn register_state_provider(() -> String) -> Unit
 
 pub fn register_ui_action_handler((String, String, String) -> Bool) -> Unit
 
+pub fn register_ui_diff_provider(() -> String) -> Unit
+
 pub fn register_ui_layout_provider((Double, Double) -> String) -> Unit
 
-pub fn register_ui_tree_provider(() -> String) -> Unit
+pub fn register_ui_tree_provider((String, Int32) -> String) -> Unit
 
 pub fn render_frame_cached() -> String
 
@@ -62,7 +64,11 @@ pub fn reset_paint_probe() -> Unit
 
 pub fn semantic_action(String, String, String) -> Bool
 
+pub fn semantic_automation_diff_json() -> String
+
 pub fn semantic_automation_tree_json() -> String
+
+pub fn semantic_automation_tree_scoped_json(String, Int32) -> String
 
 pub fn semantic_event(Int32, String) -> Unit
 
@@ -90,6 +96,7 @@ pub(all) struct SemanticShell[Msg] {
 }
 pub fn[Msg] SemanticShell::action(Self[Msg], String, String, String) -> Bool
 pub fn[Msg] SemanticShell::automation_tree_json(Self[Msg]) -> String
+pub fn[Msg] SemanticShell::automation_tree_scoped_json(Self[Msg], String, Int32) -> String
 pub fn[Msg] SemanticShell::event(Self[Msg], Int32, String) -> Unit
 pub fn[Msg] SemanticShell::input_focused(Self[Msg]) -> Unit
 pub fn[Msg] SemanticShell::key(Self[Msg], String) -> Unit

@@ -2,7 +2,8 @@
 
 This document is the iteration tracker for dengui's agent-native runtime and
 debug surface. It is intentionally operational: every item should be small
-enough to verify in one coding pass.
+enough to verify in one coding pass. `goals.md` tracks the higher-level
+product goals and optimization backlog that this roadmap feeds.
 
 ## Architectural direction
 
@@ -90,6 +91,7 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
 - [ ] compact/binary batch encoding evaluation — streaming JSON encoders landed first (3.5-7x encode speedup); revisit only if payload size still dominates after incremental frames
 - [x] only-changes-travel audit for props, text, and handler tables: reconciliation now diffs props/text/event sets and emits no ops for unchanged nodes; keyed matching is O(n) and single-element reordering is one move. Layout/dirty-subtree incrementality remains the deferred architectural item
 - [x] frame health metrics: `perf` debug command reports pull duration, ack latency, payload bytes, output items, empty pulls
+- [x] agent query ergonomics: scoped `ui_tree` (test-id subtree, depth caps with explicit truncation) and incremental `ui_diff` — agents can ask "what changed" instead of re-scanning whole trees
 
 ### M7 — product-grade accessibility
 

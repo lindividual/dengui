@@ -409,3 +409,105 @@ test "reorder mixed with removal converges" {
   let order = mirror.map(fn(id) { key_of_id.get_or_default(id, -1) })
   assert_eq(order, [4, 2, 0])
 }
+
+///|
+test "scoped automation tree limits depth and marks truncation" {
+  let tree : Array[@core.Node[TestMsg]] = [
+    @core.column([
+      @core.row([@core.text("deep").keyed("deep")]).test_id("row1"),
+      @core.text("leaf"),
+    ]),
+  ]
+  let depth0 = @core.automation_tree_scoped_json(tree, depth=0)
+  assert_true(depth0.contains("\"truncated_children\":2"))
+  assert_false(depth0.contains("deep"))
+  let depth1 = @core.automation_tree_scoped_json(tree, depth=1)
+  assert_true(depth1.contains("row1"))
+  assert_false(depth1.contains("deep"))
+  let full = @core.automation_tree_scoped_json(tree, depth=-1)
+  assert_true(full.contains("deep"))
+  assert_false(full.contains("truncated_children"))
+}
+
+///|
+test "scoped automation tree selects subtree by test id" {
+  let tree : Array[@core.Node[TestMsg]] = [
+    @core.column([
+      @core.text("outside"),
+      @core.row([@core.text("inside")]).test_id("picker"),
+    ]),
+  ]
+  let scoped = @core.automation_tree_scoped_json(tree, test_id="picker")
+  assert_true(scoped.contains("inside"))
+  assert_false(scoped.contains("outside"))
+  let missing = @core.automation_tree_scoped_json(tree, test_id="nope")
+  assert_true(missing.contains("\"tree\":[]"))
+  // Unscoped output is the same document as the unspecialized projection.
+  assert_eq(
+    @core.automation_tree_scoped_json(tree),
+    @core.automation_tree_json(tree),
+  )
+}
+
+///|
+fn diff_fixture(
+  text : String,
+  extra~ : Bool = false,
+) -> Array[@core.Node[TestMsg]] {
+  let children : Array[@core.Node[TestMsg]] = [
+    @core.text("static").keyed("static"),
+    @core.text(text).keyed("changing").test_id("changing"),
+  ]
+  if extra {
+    children.push(@core.button("added", TestMsg::Inc).keyed("added"))
+  }
+  [@core.column(children)]
+}
+
+///|
+test "automation diff is empty for identical trees" {
+  let diff = @core.automation_diff_json(diff_fixture("a"), diff_fixture("a"))
+  assert_eq(diff, "{\"version\":1,\"changes\":[]}")
+}
+
+///|
+test "automation diff reports text modification with before and after" {
+  let diff = @core.automation_diff_json(
+    diff_fixture("before"),
+    diff_fixture("after"),
+  )
+  assert_true(diff.contains("\"change\":\"modified\""))
+  assert_true(diff.contains("\"text\":[\"before\",\"after\"]"))
+  assert_true(diff.contains("\"test_id\":\"changing\""))
+  // unchanged sibling never appears
+  assert_false(diff.contains("static"))
+}
+
+///|
+test "automation diff reports additions and removals at subtree roots" {
+  let added = @core.automation_diff_json(
+    diff_fixture("x"),
+    diff_fixture("x", extra=true),
+  )
+  assert_true(added.contains("\"change\":\"added\""))
+  assert_true(added.contains("added"))
+  let removed = @core.automation_diff_json(
+    diff_fixture("x", extra=true),
+    diff_fixture("x"),
+  )
+  assert_true(removed.contains("\"change\":\"removed\""))
+}
+
+///|
+test "automation diff reports kind replacement as remove plus add" {
+  let before : Array[@core.Node[TestMsg]] = [
+    @core.column([@core.text("x").keyed("slot")]),
+  ]
+  let after : Array[@core.Node[TestMsg]] = [
+    @core.column([@core.button("x", TestMsg::Inc).keyed("slot")]),
+  ]
+  let diff = @core.automation_diff_json(before, after)
+  assert_true(diff.contains("\"change\":\"removed\""))
+  assert_true(diff.contains("\"change\":\"added\""))
+  assert_false(diff.contains("\"modified\""))
+}

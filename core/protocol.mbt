@@ -465,6 +465,7 @@ fn[Msg] write_automation_node_json(
   out : WireWriter,
   node : Node[Msg],
   path : String,
+  depth_left : Int32,
 ) -> Unit {
   out.raw("{\"path\":")
   out.json_string(path)
@@ -502,13 +503,58 @@ fn[Msg] write_automation_node_json(
     out.json_string(event_name(pair.0))
   }
   out.raw("],\"children\":[")
+  if depth_left == 0 && node.children.length() > 0 {
+    // A scoped query cut the tree here: say so explicitly instead of
+    // letting an empty children array look like a leaf.
+    out.raw("],\"truncated_children\":")
+    out.int(node.children.length())
+    out.chr('}')
+    return
+  }
   for i, child in node.children {
     if i > 0 {
       out.chr(',')
     }
-    write_automation_node_json(out, child, path + "/" + i.to_string())
+    write_automation_node_json(
+      out,
+      child,
+      path + "/" + i.to_string(),
+      depth_left - 1,
+    )
   }
   out.raw("]}")
+}
+
+///|
+/// Scoped agent-facing projection: `test_id` selects one subtree (empty
+/// string keeps the whole forest), `depth` caps how many levels of
+/// children are included — nodes cut by the depth limit carry an explicit
+/// `truncated_children` count so agents can tell a cut from a leaf. Both
+/// dimensions exist because interactive agents should ask for the slice
+/// they need rather than paying tokens and serialization for the whole
+/// tree on every query.
+pub fn[Msg] automation_tree_scoped_json(
+  nodes : Array[Node[Msg]],
+  test_id~ : String = "",
+  depth~ : Int32 = -1,
+) -> String {
+  let out = WireWriter::new()
+  out.raw("{\"version\":1,\"backend\":\"semantic\",\"tree\":[")
+  if test_id == "" {
+    for i, node in nodes {
+      if i > 0 {
+        out.chr(',')
+      }
+      write_automation_node_json(out, node, "/" + i.to_string(), depth)
+    }
+  } else {
+    match find_test_id(nodes, test_id) {
+      Some(node) => write_automation_node_json(out, node, "", depth)
+      None => ()
+    }
+  }
+  out.raw("]}")
+  out.finish()
 }
 
 ///|
@@ -520,8 +566,177 @@ pub fn[Msg] automation_tree_json(nodes : Array[Node[Msg]]) -> String {
     if i > 0 {
       out.chr(',')
     }
-    write_automation_node_json(out, node, "/" + i.to_string())
+    write_automation_node_json(out, node, "/" + i.to_string(), -1)
   }
+  out.raw("]}")
+  out.finish()
+}
+
+///|
+fn[Msg] events_summary(on : Array[(Event, Handler[Msg])]) -> String {
+  let mut result = ""
+  for pair in on {
+    if result != "" {
+      result = result + ","
+    }
+    result = result + event_name(pair.0)
+  }
+  result
+}
+
+///|
+/// Recursive structural diff over two automation projections. Children
+/// match index-wise; a subtree insertion or removal is reported at its
+/// root only — agents that need detail can issue a scoped ui_tree query
+/// for exactly that subtree instead of receiving the whole subtree in
+/// every diff. Scalar fields are the same ones the automation projection
+/// exposes: the diff answers "what did the user/agent change" rather than
+/// re-serializing what stayed the same.
+fn[Msg] write_diff_nodes(
+  out : WireWriter,
+  old : Array[Node[Msg]],
+  new : Array[Node[Msg]],
+  path : String,
+  first~ : Bool,
+) -> Bool {
+  let mut first = first
+  let shared = if old.length() < new.length() {
+    old.length()
+  } else {
+    new.length()
+  }
+  for i in 0..<shared {
+    let child_path = path + "/" + i.to_string()
+    first = write_diff_node(out, old[i], new[i], child_path, first~)
+  }
+  for i in shared..<new.length() {
+    if !first {
+      out.chr(',')
+    }
+    first = false
+    let child_path = path + "/" + i.to_string()
+    out.raw("{\"change\":\"added\",")
+    write_node_summary_body(out, new[i], child_path)
+    out.chr('}')
+  }
+  for i in shared..<old.length() {
+    if !first {
+      out.chr(',')
+    }
+    first = false
+    let child_path = path + "/" + i.to_string()
+    out.raw("{\"change\":\"removed\",")
+    write_node_summary_body(out, old[i], child_path)
+    out.chr('}')
+  }
+  first
+}
+
+///|
+fn[Msg] write_node_summary_body(
+  out : WireWriter,
+  node : Node[Msg],
+  path : String,
+) -> Unit {
+  out.raw("\"path\":")
+  out.json_string(path)
+  out.raw(",\"kind\":")
+  out.json_string(kind_name(node.kind))
+  out.raw(",\"test_id\":")
+  out.json_string(node_test_id(node))
+  out.raw(",\"label\":")
+  out.json_string(automation_label(node))
+}
+
+///|
+fn[Msg] write_diff_node(
+  out : WireWriter,
+  old : Node[Msg],
+  new : Node[Msg],
+  path : String,
+  first~ : Bool,
+) -> Bool {
+  let mut first = first
+  // Kind or identity change is a remove+add pair, not a scalar edit.
+  if kind_name(old.kind) != kind_name(new.kind) {
+    if !first {
+      out.chr(',')
+    }
+    first = false
+    out.raw("{\"change\":\"removed\",")
+    write_node_summary_body(out, old, path)
+    out.raw("},{\"change\":\"added\",")
+    write_node_summary_body(out, new, path)
+    out.chr('}')
+    return first
+  }
+  // Scalar field comparison emits one entry only when something differs.
+  let fields : Array[(String, String, String)] = []
+  if node_test_id(old) != node_test_id(new) {
+    fields.push(("test_id", node_test_id(old), node_test_id(new)))
+  }
+  if automation_label(old) != automation_label(new) {
+    fields.push(("label", automation_label(old), automation_label(new)))
+  }
+  let old_hint = string_prop(old.props, "accessibility-hint").unwrap_or("")
+  let new_hint = string_prop(new.props, "accessibility-hint").unwrap_or("")
+  if old_hint != new_hint {
+    fields.push(("hint", old_hint, new_hint))
+  }
+  let old_state = string_prop(old.props, "semantic-state").unwrap_or("")
+  let new_state = string_prop(new.props, "semantic-state").unwrap_or("")
+  if old_state != new_state {
+    fields.push(("state", old_state, new_state))
+  }
+  if old.text != new.text {
+    fields.push(("text", old.text, new.text))
+  }
+  let old_focused = bool_prop(old.props, "focused").to_string()
+  let new_focused = bool_prop(new.props, "focused").to_string()
+  if old_focused != new_focused {
+    fields.push(("focused", old_focused, new_focused))
+  }
+  if events_summary(old.on) != events_summary(new.on) {
+    fields.push(("events", events_summary(old.on), events_summary(new.on)))
+  }
+  if fields.length() > 0 {
+    if !first {
+      out.chr(',')
+    }
+    first = false
+    out.raw("{\"change\":\"modified\",")
+    write_node_summary_body(out, new, path)
+    out.raw(",\"fields\":{")
+    for i, field in fields {
+      if i > 0 {
+        out.chr(',')
+      }
+      let (name, before, after) = field
+      out.json_string(name)
+      out.raw(":[")
+      out.json_string(before)
+      out.chr(',')
+      out.json_string(after)
+      out.chr(']')
+    }
+    out.raw("}}")
+  }
+  write_diff_nodes(out, old.children, new.children, path, first~)
+}
+
+///|
+/// Semantic diff between two automation trees: added/removed/modified
+/// entries in document order. An empty result means nothing observable
+/// changed. This is the agent-facing answer to "what did my last action
+/// do" — much cheaper to scan than a full tree, and truthful because it
+/// derives from the same view trees the framework rendered.
+pub fn[Msg] automation_diff_json(
+  old : Array[Node[Msg]],
+  new : Array[Node[Msg]],
+) -> String {
+  let out = WireWriter::new()
+  out.raw("{\"version\":1,\"changes\":[")
+  ignore(write_diff_nodes(out, old, new, "", first=true))
   out.raw("]}")
   out.finish()
 }

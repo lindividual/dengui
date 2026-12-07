@@ -117,7 +117,7 @@ fn current_wait_node(
 ) -> Json? {
   match ui_tree_provider.val {
     Some(f) => {
-      let tree = @json.parse(f()) catch { _ => return None }
+      let tree = @json.parse(f("", -1)) catch { _ => return None }
       if tree is Object(obj) {
         match obj.get("tree") {
           Some(Array(roots)) => {
@@ -485,8 +485,20 @@ fn dispatch_debug_inner(line : String) -> String {
       }
     "ui_tree" =>
       match ui_tree_provider.val {
-        Some(f) => "{\"ok\":true,\"ui_tree\":" + f() + "}"
+        Some(f) => {
+          let test_id = json_string_field(obj, "test_id")
+          let depth = match json_num(obj, "depth") {
+            Some(n) => n.to_int()
+            None => -1
+          }
+          "{\"ok\":true,\"ui_tree\":" + f(test_id, depth) + "}"
+        }
         None => "{\"ok\":false,\"error\":\"no ui tree provider\"}"
+      }
+    "ui_diff" =>
+      match ui_diff_provider.val {
+        Some(f) => "{\"ok\":true,\"diff\":" + f() + "}"
+        None => "{\"ok\":false,\"error\":\"no ui diff provider\"}"
       }
     "layout" =>
       match ui_layout_provider.val {
@@ -587,7 +599,10 @@ pub fn set_platform_info(json : String) -> Unit {
 }
 
 ///|
-let ui_tree_provider : Ref[(() -> String)?] = { val: None, }
+let ui_tree_provider : Ref[((String, Int32) -> String)?] = { val: None, }
+
+///|
+let ui_diff_provider : Ref[(() -> String)?] = { val: None, }
 
 ///|
 let ui_action_handler : Ref[((String, String, String) -> Bool)?] = {
@@ -607,8 +622,13 @@ let trace_active : Ref[Bool] = { val: false, }
 let trace_events : Ref[Array[Json]] = { val: [], }
 
 ///|
-pub fn register_ui_tree_provider(f : () -> String) -> Unit {
+pub fn register_ui_tree_provider(f : (String, Int32) -> String) -> Unit {
   ui_tree_provider.val = Some(f)
+}
+
+///|
+pub fn register_ui_diff_provider(f : () -> String) -> Unit {
+  ui_diff_provider.val = Some(f)
 }
 
 ///|

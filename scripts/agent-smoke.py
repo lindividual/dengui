@@ -143,6 +143,27 @@ def verify_agent_infrastructure(client, target, demo):
     require("output_items" in performance, f"perf missing output item counts: {perf}")
     require("events" not in perf_response.get("perf", {}), f"perf should stay low-token: {perf}")
 
+    if target.endswith("semantic"):
+        missing = client.cmd(cmd="ui_tree", test_id="smoke.definitely.missing")
+        require(
+            missing.get("ui_tree", {}).get("tree") == [],
+            f"scoped ui_tree for missing id should be empty: {missing}",
+        )
+        shallow = client.cmd(cmd="ui_tree", depth=0)
+        shallow_tree = shallow.get("ui_tree", {}).get("tree", [])
+        require(shallow_tree, f"depth-scoped ui_tree is empty: {shallow}")
+        require(
+            all("truncated_children" in n or not n.get("children") for n in shallow_tree),
+            f"depth 0 should cut or expose leaf roots only: {shallow_tree}",
+        )
+        first_diff = client.cmd(cmd="ui_diff")
+        require(first_diff.get("ok") is True, f"ui_diff failed: {first_diff}")
+        quiet_diff = client.cmd(cmd="ui_diff")
+        require(
+            quiet_diff.get("diff", {}).get("changes") == [],
+            f"ui_diff without intervening action should be empty: {quiet_diff}",
+        )
+
     layout_response = client.cmd(cmd="layout", width=640, height=480)
     layout = layout_response.get("layout", {})
     require(layout.get("backend") == "semantic", f"unexpected layout backend: {layout}")
@@ -218,6 +239,13 @@ def run_smoke(client, target, demo):
     require(state.get("items") == 3, f"expected 3 initial items: {state}")
 
     client.cmd(cmd="ui_input", test_id="todo.composer.input", text="agent smoke submit")
+    if target.endswith("semantic"):
+        typed_diff = client.cmd(cmd="ui_diff")
+        changes = typed_diff.get("diff", {}).get("changes", [])
+        require(
+            any("agent smoke submit" in json.dumps(c) for c in changes),
+            f"ui_diff did not surface the typed input: {typed_diff}",
+        )
     matched = client.cmd(
         cmd="wait_for",
         test_id="todo.composer.input",

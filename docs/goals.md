@@ -1,0 +1,97 @@
+# Dengui goals and optimization backlog
+
+This is the goal-level companion to `agent-native-roadmap.md`. The roadmap
+tracks milestone-sized correctness/architecture items; this document tracks
+the four product goals, what is done under each, and what optimization
+opportunities remain. Items are re-prioritized by evidence: benchmarks,
+profiles, and whatever real apps actually hit.
+
+## Goal 1 — performance
+
+Done (2026-12-07, commit `78b32f8`):
+
+- diff-aware reconciliation: unchanged frames emit zero ops
+  (1.35MB → 30 bytes at 8201 nodes; one-text-change → 156 bytes)
+- keyed child matching is O(n), no longer O(n²)
+- single-element reorder costs one Move; arbitrary permutations converge
+  through the positional sweep (mirror-simulation property tests)
+- streaming wire encoders for frame/ops/automation JSON (3.5–7x encode),
+  byte-equality pinned against the tree encoders
+- benchmark harness: `bench/`, `bench-core-report.py`, `bench-compare.py`,
+  `agent-perf.py`; scaling is linear everywhere at 1000→2000 rows
+
+Remaining, in rough priority order:
+
+| item | value | cost | notes |
+|---|---|---|---|
+| P1 large-list virtualization primitives | high | medium | scroll-viewport culling is the real answer for big lists; needs scroll position readback first |
+| P2 frame incrementality (dirty subtree / persistent layout) | medium | **high** | the one true architectural item. canvas is still O(tree) per frame. Deliberately deferred until a real workload hits the frame budget — even 8201-node stress is ~2.5ms |
+| P3 CI regression gate | medium | low | bench-compare already exits nonzero on regression; needs a reference-machine baseline and CI wiring |
+| P4 re-profile allocation after streaming encoders | medium | low | tree building itself may now dominate allocation; measure before acting |
+| P5 binary/compact batch encoding | low | high | payload is no longer the bottleneck; only revisit if IPC bandwidth becomes one |
+| P6 general LIS-minimal moves | low | medium | sweep is correct but not minimal for complex shuffles; naive skip-LIS is provably wrong with exact-index Move semantics |
+
+## Goal 2 — agent-friendliness
+
+Done:
+
+- structured `perf` endpoint: pull/ack latency percentiles, payload bytes,
+  output cardinality, empty pulls — low-token by design
+- settle truthfulness layers: dirty / output ack / native geometry,
+  explicitly not compositor proof
+- scoped `ui_tree` (test-id subtree, depth caps with `truncated_children`)
+- `ui_diff`: incremental semantic deltas instead of whole-tree rescans
+- test-id-first driving, screenshots, `native_layout`, trace, smoke/perf
+  scripts; macOS semantic/canvas smoke matrix green
+
+Remaining:
+
+| item | value | cost | notes |
+|---|---|---|---|
+| A1 diff matching by test-id/key | medium | medium | index-wise matching makes mid-list insertions noisy; dominant cases (text/state, tail edits) already work |
+| A2 automation tree cache keyed by frame seq | medium | low | repeated queries within one frame become free |
+| A3 canvas backend tree/diff providers | medium | medium | ui_tree/ui_diff are semantic-only today; canvas shells can project the same semantic tree |
+| A4 trace replay as regression substrate | medium | medium | record real interaction once, replay headless in CI; replay is audit-only today |
+| A5 compositor presentation truth | medium | high | nothing proves a frame actually presented; needs platform-specific presentation callbacks |
+| A6 accessibility-tree inspection | medium | medium | second channel for agents to understand screen state (roadmap M4 leftover) |
+
+## Goal 3 — expressiveness
+
+Current widget set: column/row/hstack/vstack/zstack/overlay/scroll/text/
+button/text_input/spacer/image/custom — demo-grade, not product-grade.
+
+| item | value | cost | notes |
+|---|---|---|---|
+| E1 basic controls: toggle/slider/checkbox/picker/tabs | high | medium | cost is in the host matrix, not any single control |
+| E2 layout: grid/wrap, uniform weights, line-limit/truncation | high | medium | music/reminder-style UIs already press the boundary |
+| E3 rich text spans / font families | medium | medium | synced-lyrics highlighting in music already wants this |
+| E4 gestures & scroll: position readback, drag/swipe, wheel unification | medium | medium | only click/input/submit events exist today; also the prerequisite for P1 virtualization |
+| E5 declarative animation | medium | high | needs a host-driven vs framework-driven architectural stance, same family as host-owned services |
+| E6 focus traversal / keyboard shortcuts | medium | medium | required for desktop-grade products |
+| E7 image/asset pipeline | low-medium | medium | Image kind exists; cross-host asset loading has no unified story |
+
+## Goal 4 — multi-platform support
+
+Current: macOS/iOS (canvas + semantic), web (canvas + DOM), Android
+Compose; host-owned audio v0 landing across all four.
+
+| item | value | cost | notes |
+|---|---|---|---|
+| M1 Android smoke/perf matrix | high | medium | newest host, zero empirical coverage in agent-smoke/bench today |
+| M2 web DOM mirror parity with native semantic | medium | medium | drift risk grows as the protocol evolves |
+| M3 platform capability truth table | medium | low | which prop/event works on which host, as a static document — app authors and agents both need it |
+| M4 XCUITest real-touch validation | medium | medium | simulator socket driving works; the real input pipeline is unvalidated (roadmap M4 leftover) |
+| M5 window resize / multi-window | low-medium | medium | desktop productization |
+| M6 host-owned service pattern generalization | medium | medium | audio is the first instance (intent export + host pushback); video/haptics/clipboard/notifications can share the shape |
+
+## Prioritization logic
+
+1. Evidence over intuition: benchmark/profile first, optimize what the
+   data indicts. The benchmark harness and `perf` endpoint exist so every
+   optimization decision can be verified rather than guessed.
+2. Cheap compounding wins first: agent query ergonomics and CI wiring
+   accelerate everything after them.
+3. Defer architecture-scale work until measured pain: frame incrementality
+   (P2) stays deferred while even stress workloads fit the frame budget.
+4. Real apps pull features: what the music/reminder demos actually need
+   outranks abstract completeness.

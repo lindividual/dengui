@@ -91,16 +91,53 @@ Returns the app-registered model summary. This is intentionally application
 policy: the framework cannot know which model fields are meaningful or safe
 to expose.
 
-### `ui_tree`
+### `ui_tree` / `ui_diff`
 
 ```json
 {"cmd":"ui_tree"}
+{"cmd":"ui_tree","test_id":"composer","depth":2}
+{"cmd":"ui_diff"}
 ```
 
 Returns the semantic automation projection. Nodes include `path`, `kind`,
 `role`, `key`, `test_id`, `label`, `hint`, `state`, `text`, `focused`,
 `events`, and `children`. Agents should address stable `test_id`s, never
 screen coordinates, when a semantic target exists.
+
+`ui_tree` accepts two optional scope parameters because interactive agents
+should ask for the slice they need instead of paying tokens and
+serialization for the whole tree on every query:
+
+- `test_id`: project only the subtree rooted at that test id. The response
+  tree is empty when the id does not exist.
+- `depth`: maximum child levels to include. Nodes cut by the limit carry
+  `truncated_children` with the hidden child count, so a depth cut never
+  looks like a leaf.
+
+`ui_diff` is the cheaper way to answer "what did my last action change".
+Each call compares the current semantic tree against the tree the previous
+`ui_diff` call saw and returns only the delta:
+
+```json
+{
+  "ok": true,
+  "diff": {
+    "version": 1,
+    "changes": [
+      {"change":"modified","path":"/0/1","kind":"text-input","test_id":"composer","label":"draft","fields":{"text":["","hello"]}},
+      {"change":"added","path":"/0/3","kind":"text","test_id":"","label":"new item"}
+    ]
+  }
+}
+```
+
+Entries are `added`, `removed`, or `modified`. Subtree insertions and
+removals are reported at the subtree root only; query that subtree with a
+scoped `ui_tree` for detail. A kind replacement is a `removed`+`added`
+pair, never a `modified`. The first `ui_diff` after app start diffs
+against empty, so everything reports as added; an empty `changes` array
+means nothing observable changed. The baseline is per-process state: it
+answers incremental questions and is not a cursor for concurrent agents.
 
 ### `layout`
 
