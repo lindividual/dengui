@@ -296,7 +296,7 @@ pub fn todo_view(model : TodoModel) -> Array[@core.Node[TodoMsg]] {
         @core.column([list_child], props=[@core.Width(@core.Size::Fill)]),
         key="todos",
         props=[@core.Height(@core.Size::Fill), @core.Width(@core.Size::Fill)],
-      ),
+      ).test_id("todo.items"),
       composer,
     ],
     props=[
