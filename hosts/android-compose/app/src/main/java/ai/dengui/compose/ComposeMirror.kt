@@ -17,13 +17,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -144,12 +144,15 @@ private fun layoutModifier(
             if (description.isNotEmpty()) contentDescription = description
         }
     }
-    val padding = numberProp(node, "padding")
-    if (padding > 0f) modifier = modifier.padding(padding.dp)
     val background = colorProp(node, "background")
     if (background != null) {
         modifier = modifier.background(background, androidx.compose.foundation.shape.RoundedCornerShape(numberProp(node, "corner-radius").dp))
     }
+    // padding sits inside the background, mirroring the SwiftUI mirror's
+    // .padding().background() chain — reversed here because in Compose the
+    // earlier modifier is the outer one.
+    val padding = numberProp(node, "padding")
+    if (padding > 0f) modifier = modifier.padding(padding.dp)
     return modifier
 }
 
@@ -245,7 +248,7 @@ private fun ColumnScope.ColumnChildren(store: MirrorStore, parentId: Int, inScro
 private fun RowScope.RowChildren(store: MirrorStore, parentId: Int, inScroll: Boolean) {
     store.childrenOf(parentId).forEach { child ->
         key(child.id) {
-            val weighted = !inScroll && (child.kind == "spacer" || sizeType(child, "width") == "fill")
+            val weighted = child.kind == "spacer" || sizeType(child, "width") == "fill"
             RenderNode(store, child, if (weighted) Modifier.weight(1f) else Modifier, inScroll)
         }
     }
@@ -319,7 +322,9 @@ private fun SemanticInput(store: MirrorStore, node: MirrorStore.MirrorNode, modi
     LaunchedEffect(focused) {
         if (focused) focusRequester.requestFocus()
     }
-    TextField(
+    val textColor = colorProp(node, "color") ?: Color(0xff1d1b20)
+    val placeholder = stringProp(node, "placeholder")
+    BasicTextField(
         value = localValue,
         onValueChange = { value ->
             val textChanged = value.text != localValue.text
@@ -335,11 +340,24 @@ private fun SemanticInput(store: MirrorStore, node: MirrorStore.MirrorNode, modi
         modifier = modifier
             .focusRequester(focusRequester)
             .onFocusChanged { state -> if (state.isFocused) store.postInputFocused() },
-        placeholder = { Text(stringProp(node, "placeholder")) },
+        textStyle = androidx.compose.ui.text.TextStyle(
+            color = textColor,
+            fontSize = numberProp(node, "font-size", 14f).sp,
+        ),
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = {
             node.on["submit"]?.let { handler -> store.postUiEvent(handler, "") }
         }),
+        decorationBox = { inner ->
+            if (localValue.text.isEmpty() && placeholder.isNotEmpty()) {
+                Text(
+                    placeholder,
+                    color = Color(0xff8a8578),
+                    fontSize = numberProp(node, "font-size", 14f).sp,
+                )
+            }
+            inner()
+        },
     )
 }
