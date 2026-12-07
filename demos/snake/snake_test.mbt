@@ -46,7 +46,7 @@ test "eating grows and scores" {
   let head = base.body[0]
   let m = {
     ..base,
-    food: { x: head.x + 2, y: head.y },
+    food: { x: head.x + 2, y: head.y, },
     phase: @snake.Phase::Running,
   }
   let m1 = @snake.snake_update(@snake.SnakeMsg::Tick, m)
@@ -66,7 +66,7 @@ test "eating grows and scores" {
 ///|
 test "restart preserves best score" {
   let base = @snake.SnakeModel::new()
-  let m = { ..base, phase: @snake.Phase::Over, score: 5, best: 5 }
+  let m = { ..base, phase: @snake.Phase::Over, score: 5, best: 5, }
   let m2 = @snake.snake_update(@snake.SnakeMsg::Restart, m)
   assert_eq(m2.phase is @snake.Phase::Running, true)
   assert_eq(m2.score, 0)

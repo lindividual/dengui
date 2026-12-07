@@ -48,11 +48,64 @@ func makeMoonbitString(_ s: String) -> moonbit_string_t? {
   return ptr
 }
 
-func parseFrame(_ json: String) -> ([DrawCmd], OverlaySpec?) {
+func callDebugCommand(_ line: String) -> String {
+  guard let input = makeMoonbitString(line) else {
+    return "{\"ok\":false,\"error\":\"string allocation failed\"}"
+  }
+  let output = deng_debug_command(input)
+  moonbit_decref(input)
+  return takeMoonbitString(output)
+}
+
+func debugCommandOnMain(_ line: String) -> String {
+  let execute = {
+    if let captureLine = hostCaptureCommandLine(line, view: firstCaptureView()) {
+      return callDebugCommand(captureLine)
+    }
+    return callDebugCommand(line)
+  }
+  if Thread.isMainThread { return execute() }
+  var response = ""
+  DispatchQueue.main.sync {
+    response = execute()
+  }
+  return response
+}
+
+func sendPlatformInfo(_ json: String) {
+  guard let text = makeMoonbitString(json) else { return }
+  deng_platform_info(text)
+  moonbit_decref(text)
+}
+
+func configuredWindowSize(defaultWidth: Double = 520, defaultHeight: Double = 720) -> (Double, Double) {
+  let env = ProcessInfo.processInfo.environment
+  let width = env["DENGUI_WIDTH"].flatMap(Double.init) ?? defaultWidth
+  let height = env["DENGUI_HEIGHT"].flatMap(Double.init) ?? defaultHeight
+  return (max(320, width), max(320, height))
+}
+
+func canvasPlatformInfoJSON(window: NSWindow) -> String {
+  let frame = window.contentView?.bounds ?? .zero
+  let object: [String: Any] = [
+    "os": "macos",
+    "backend": "canvas",
+    "host": "appkit",
+    "viewport_width": Double(frame.width),
+    "viewport_height": Double(frame.height),
+    "scale": Double(window.backingScaleFactor),
+    "lifecycle": "active",
+  ]
+  guard let data = try? JSONSerialization.data(withJSONObject: object),
+        let json = String(data: data, encoding: .utf8) else { return "{}" }
+  return json
+}
+
+func parseFrame(_ json: String) -> ([DrawCmd], OverlaySpec?, Int64) {
   guard let data = json.data(using: .utf8),
         let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
         let cmds = root["commands"] as? [[String: Any]] else {
-    return ([], nil)
+    return ([], nil, 0)
   }
   func d(_ v: Any?) -> Double { (v as? NSNumber)?.doubleValue ?? 0 }
   func s(_ v: Any?) -> String { (v as? String) ?? "" }
@@ -76,7 +129,7 @@ func parseFrame(_ json: String) -> ([DrawCmd], OverlaySpec?) {
       focused: (o["focused"] as? NSNumber)?.boolValue ?? false
     )
   }
-  return (parsed, overlay)
+  return (parsed, overlay, (root["seq"] as? NSNumber)?.int64Value ?? 0)
 }
 
 func nsColor(_ argb: Int) -> NSColor {
@@ -93,6 +146,7 @@ func nsColor(_ argb: Int) -> NSColor {
 
 final class DengView: NSView, NSTextFieldDelegate {
   var commands: [DrawCmd] = []
+  private var frameSeq: Int64 = 0
   let input = NSTextField()
   var inputEditing = false
 
@@ -127,8 +181,9 @@ final class DengView: NSView, NSTextFieldDelegate {
   }
 
   func applyFrame(_ json: String) {
-    let (cmds, overlay) = parseFrame(json)
+    let (cmds, overlay, seq) = parseFrame(json)
     commands = cmds
+    frameSeq = seq
     if let o = overlay {
       input.isHidden = false
       input.frame = NSRect(x: o.x, y: o.y, width: o.w, height: o.h)
@@ -265,12 +320,13 @@ final class DengView: NSView, NSTextFieldDelegate {
       NSGraphicsContext.restoreGraphicsState()
       clipDepth -= 1
     }
+    if frameSeq > 0 { deng_output_ack(frameSeq, 2) }
   }
 }
 
 // MARK: - App bootstrap
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   var window: NSWindow!
   var dengView: DengView!
   var dirtyTimer: Timer?
@@ -279,7 +335,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     moonbit_init()
     deng_setup()
     window = NSWindow(
-      contentRect: NSRect(x: 200, y: 200, width: 520, height: 720),
+      contentRect: NSRect(x: 200, y: 200, width: configuredWindowSize().0, height: configuredWindowSize().1),
       styleMask: [.titled, .closable, .miniaturizable, .resizable],
       backing: .buffered,
       defer: false
@@ -288,9 +344,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     dengView = DengView(frame: window.contentView!.bounds)
     dengView.autoresizingMask = [.width, .height]
     window.contentView!.addSubview(dengView)
+    window.delegate = self
     window.makeKeyAndOrderFront(nil)
     dengView.pull()
     NSApp.activate(ignoringOtherApps: true)
+    sendPlatformInfo(canvasPlatformInfoJSON(window: window))
+    DebugServer.startIfRequested { line in
+      debugCommandOnMain(line)
+    }
 
     // tick is app policy: the entry exports its interval, the host
     // only provides the mechanism
@@ -305,6 +366,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     dirtyTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
       self?.dengView.pullIfDirty()
     }
+  }
+
+  func windowDidResize(_ notification: Notification) {
+    sendPlatformInfo(canvasPlatformInfoJSON(window: window))
   }
 
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

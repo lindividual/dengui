@@ -84,3 +84,145 @@ test "canvas tap dispatches click on button" {
   ]
   ignore(tree)
 }
+
+///|
+test "hstack centers children on the cross axis" {
+  let tall = @core.column([], props=[
+    @core.Width(@core.Size::Px(20.0)),
+    @core.Height(@core.Size::Px(50.0)),
+  ])
+  let tree : @core.Node[LMsg] = @core.hstack(
+    [@core.text("aaa"), tall],
+    alignment=@core.VerticalAlignment::Center,
+  )
+  let b = @core.layout(tree, 0.0, 0.0, 100.0, mock_measure)
+  assert_eq(b.h, 50.0)
+  assert_eq(b.children[0].y, 16.0)
+  assert_eq(b.children[1].y, 0.0)
+}
+
+///|
+test "vstack centers children on the cross axis" {
+  let tree : @core.Node[LMsg] = @core.vstack(
+    [@core.text("aaa")],
+    alignment=@core.HorizontalAlignment::Center,
+    props=[@core.Width(@core.Size::Px(100.0))],
+  )
+  let b = @core.layout(tree, 0.0, 0.0, 100.0, mock_measure)
+  // "aaa" is 3 * 7.5 = 22.5 wide, leaving 77.5 / 2 on the leading side.
+  assert_eq(b.children[0].x, 38.75)
+  assert_eq(b.children[0].w, 22.5)
+}
+
+///|
+test "zstack centers fixed-size content" {
+  let dot = @core.column([], props=[
+    @core.Width(@core.Size::Px(10.0)),
+    @core.Height(@core.Size::Px(10.0)),
+  ])
+  let tree : @core.Node[LMsg] = @core.zstack(
+    [dot],
+    alignment=@core.Alignment::Center,
+    props=[
+      @core.Width(@core.Size::Px(50.0)),
+      @core.Height(@core.Size::Px(50.0)),
+    ],
+  )
+  let b = @core.layout(tree, 0.0, 0.0, 50.0, mock_measure)
+  assert_eq(b.children[0].x, 20.0)
+  assert_eq(b.children[0].y, 20.0)
+}
+
+///|
+test "hstack top and bottom cross-axis alignment" {
+  let tall = @core.column([], props=[
+    @core.Width(@core.Size::Px(20.0)),
+    @core.Height(@core.Size::Px(50.0)),
+  ])
+  let top_tree : @core.Node[LMsg] = @core.hstack(
+    [@core.text("aaa"), tall],
+    alignment=@core.VerticalAlignment::Top,
+  )
+  let top = @core.layout(top_tree, 0.0, 0.0, 100.0, mock_measure)
+  assert_eq(top.children[0].y, 0.0)
+
+  let bottom_tree : @core.Node[LMsg] = @core.hstack(
+    [@core.text("aaa"), tall],
+    alignment=@core.VerticalAlignment::Bottom,
+  )
+  let bottom = @core.layout(bottom_tree, 0.0, 0.0, 100.0, mock_measure)
+  assert_eq(bottom.children[0].y, 32.0)
+}
+
+///|
+test "vstack trailing cross-axis alignment" {
+  let tree : @core.Node[LMsg] = @core.vstack(
+    [@core.text("aaa")],
+    alignment=@core.HorizontalAlignment::Trailing,
+    props=[@core.Width(@core.Size::Px(100.0))],
+  )
+  let b = @core.layout(tree, 0.0, 0.0, 100.0, mock_measure)
+  // text width is 22.5, so trailing x is 100 - 22.5.
+  assert_eq(b.children[0].x, 77.5)
+}
+
+///|
+test "zstack bottom trailing alignment" {
+  let dot = @core.column([], props=[
+    @core.Width(@core.Size::Px(10.0)),
+    @core.Height(@core.Size::Px(10.0)),
+  ])
+  let tree : @core.Node[LMsg] = @core.zstack(
+    [dot],
+    alignment=@core.Alignment::BottomTrailing,
+    props=[
+      @core.Width(@core.Size::Px(50.0)),
+      @core.Height(@core.Size::Px(50.0)),
+    ],
+  )
+  let b = @core.layout(tree, 0.0, 0.0, 50.0, mock_measure)
+  assert_eq(b.children[0].x, 40.0)
+  assert_eq(b.children[0].y, 40.0)
+}
+
+///|
+test "hstack explicit height participates in cross-axis centering" {
+  let tree : @core.Node[LMsg] = @core.hstack(
+    [@core.text("aaa")],
+    alignment=@core.VerticalAlignment::Center,
+    props=[@core.Height(@core.Size::Px(80.0))],
+  )
+  let b = @core.layout(tree, 0.0, 0.0, 100.0, mock_measure)
+  assert_eq(b.h, 80.0)
+  // text is 18 high, so vertical centering leaves 31 above it.
+  assert_eq(b.children[0].y, 31.0)
+}
+
+///|
+test "explicit fixed height is authoritative for leaf nodes" {
+  let tree : @core.Node[LMsg] = @core.vstack(
+    [
+      @core.text("aaa", props=[@core.Height(@core.Size::Px(40.0))]),
+      @core.text("bbb"),
+    ],
+    spacing=2.0,
+  )
+  let b = @core.layout(tree, 0.0, 0.0, 100.0, mock_measure)
+  assert_eq(b.children[0].h, 40.0)
+  assert_eq(b.children[1].y, 42.0)
+}
+
+///|
+test "vstack default matches swiftui center alignment while legacy column stays leading" {
+  let swiftui_tree : @core.Node[LMsg] = @core.vstack([@core.text("aaa")], props=[
+    @core.Width(@core.Size::Px(100.0)),
+  ])
+  let centered = @core.layout(swiftui_tree, 0.0, 0.0, 100.0, mock_measure)
+  assert_eq(centered.children[0].x, 38.75)
+
+  let legacy_tree : @core.Node[LMsg] = @core.column([@core.text("aaa")], props=[
+    @core.Width(@core.Size::Px(100.0)),
+  ])
+  let leading = @core.layout(legacy_tree, 0.0, 0.0, 100.0, mock_measure)
+  assert_eq(leading.children[0].x, 0.0)
+}

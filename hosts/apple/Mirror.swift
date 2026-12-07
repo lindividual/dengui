@@ -1,0 +1,840 @@
+import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+
+// Shared Apple semantic mirror. The backend consumes core/protocol-v0.1
+// ops and mirrors them as native SwiftUI controls; MoonBit remains the
+// owner of model, update, effects and handler identity.
+//
+// Platform hosts provide sendUIEvent/sendKey/sendInputFocused. macOS calls
+// the FFI directly on the main thread; iOS marshals them to its runtime
+// thread. Everything below those functions is platform-independent.
+
+// MARK: - MoonBit string interop
+
+func utf16String(_ ptr: UnsafePointer<UInt16>?) -> String {
+  guard let ptr else { return "" }
+  return String(utf16CodeUnits: ptr, count: moonbitStringLen(ptr))
+}
+
+func takeMoonbitString(_ ptr: UnsafePointer<UInt16>?) -> String {
+  guard let ptr else { return "" }
+  let s = utf16String(ptr)
+  moonbit_decref(UnsafeMutablePointer(mutating: ptr))
+  return s
+}
+
+func makeMoonbitString(_ s: String) -> moonbit_string_t? {
+  let units = Array(s.utf16)
+  guard let ptr = moonbit_make_string_raw(Int32(units.count)) else { return nil }
+  for (i, u) in units.enumerated() { ptr[i] = u }
+  return ptr
+}
+
+// MARK: - Mirror tree
+
+// Mirror objects are mutable by design because they decode incremental op
+// batches. They are only read and mutated on the main thread.
+final class MirrorNode: Identifiable {
+  let id: Int32
+  var parentId: Int32
+  var kind: String
+  var key: String
+  var props: [[String: Any]]
+  var text: String
+  var on: [String: Int32]
+  var children: [MirrorNode] = []
+
+  init(id: Int32, parentId: Int32, kind: String, key: String, props: [[String: Any]], text: String, on: [String: Int32]) {
+    self.id = id
+    self.parentId = parentId
+    self.kind = kind
+    self.key = key
+    self.props = props
+    self.text = text
+    self.on = on
+  }
+
+  func prop(_ type: String) -> [String: Any]? {
+    props.first { ($0["type"] as? String) == type }
+  }
+
+  func numberProp(_ type: String, default fallback: Double = 0) -> Double {
+    (prop(type)?["value"] as? NSNumber)?.doubleValue ?? fallback
+  }
+
+  func boolProp(_ type: String) -> Bool {
+    (prop(type)?["value"] as? NSNumber)?.boolValue ?? false
+  }
+
+  func stringProp(_ type: String) -> String {
+    (prop(type)?["value"] as? String) ?? ""
+  }
+
+  func colorProp(_ type: String) -> Int32? {
+    (prop(type)?["value"] as? NSNumber)?.int32Value
+  }
+
+  func sizeProp(_ type: String) -> (String, Double)? {
+    guard let size = prop(type)?["size"] as? [String: Any],
+          let kind = size["type"] as? String else { return nil }
+    return (kind, (size["value"] as? NSNumber)?.doubleValue ?? 0)
+  }
+}
+
+// Apply/pull closures cross the iOS runtime boundary before dispatching back
+// to the main thread; all MirrorStore state itself remains main-thread confined.
+final class MirrorStore: ObservableObject, @unchecked Sendable {
+  @Published var revision = 0
+  var roots: [MirrorNode] = []
+  var nodes: [Int32: MirrorNode] = [:]
+  var nativeFrames: [String: CGRect] = [:]
+  var nativeFrameRevision = 0
+  var nativeFramesViewRevision = 0
+  var geometryViewRevision = 0
+  var geometryFlushedOutputSeq: Int64 = 0
+  var revisionOutputSeqs: [Int: Int64] = [:]
+  var onGeometryFlush: ((Int64, Int64) -> Void)?
+
+  private func parseEvents(_ value: Any?) -> [String: Int32] {
+    var events: [String: Int32] = [:]
+    guard let pairs = value as? [Any] else { return events }
+    for pair in pairs {
+      guard let parts = pair as? [Any], parts.count == 2,
+            let name = parts[0] as? String,
+            let id = (parts[1] as? NSNumber)?.int32Value else { continue }
+      events[name] = id
+    }
+    return events
+  }
+
+  private func removeSubtree(_ node: MirrorNode) {
+    for child in node.children { removeSubtree(child) }
+    nodes[node.id] = nil
+  }
+
+  private func fadeEnabled(_ props: [[String: Any]]) -> Bool {
+    props.contains {
+      ($0["type"] as? String) == "fade-transition" &&
+        (($0["value"] as? NSNumber)?.boolValue ?? false)
+    }
+  }
+
+  @discardableResult
+  func apply(_ json: String) -> Int64 {
+    guard let data = json.data(using: .utf8),
+          let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let ops = root["ops"] as? [[String: Any]] else { return 0 }
+    guard (root["version"] as? NSNumber)?.intValue == 1 else { return 0 }
+
+    var animatesFade = false
+    for op in ops {
+      guard let kind = op["op"] as? String,
+            let id = (op["id"] as? NSNumber)?.int32Value else { continue }
+      switch kind {
+      case "create":
+        let parentId = (op["parent"] as? NSNumber)?.int32Value ?? 0
+        let index = max(0, (op["index"] as? NSNumber)?.intValue ?? 0)
+        let node = MirrorNode(
+          id: id,
+          parentId: parentId,
+          kind: (op["kind"] as? String) ?? "column",
+          key: (op["key"] as? String) ?? "",
+          props: (op["props"] as? [[String: Any]]) ?? [],
+          text: (op["text"] as? String) ?? "",
+          on: parseEvents(op["on"])
+        )
+        nodes[id] = node
+        animatesFade = animatesFade || fadeEnabled(node.props)
+        if parentId == 0 {
+          roots.insert(node, at: min(index, roots.count))
+        } else if let parent = nodes[parentId] {
+          parent.children.insert(node, at: min(index, parent.children.count))
+        }
+      case "update":
+        guard let node = nodes[id] else { continue }
+        node.props = (op["props"] as? [[String: Any]]) ?? []
+        animatesFade = animatesFade || fadeEnabled(node.props)
+        node.text = (op["text"] as? String) ?? ""
+        node.on = parseEvents(op["on"])
+      case "remove":
+        guard let node = nodes[id] else { continue }
+        animatesFade = animatesFade || fadeEnabled(node.props)
+        if node.parentId == 0 {
+          roots.removeAll { $0.id == id }
+        } else if let parent = nodes[node.parentId] {
+          parent.children.removeAll { $0.id == id }
+        }
+        removeSubtree(node)
+      case "move":
+        guard let node = nodes[id] else { continue }
+        let parentId = (op["parent"] as? NSNumber)?.int32Value ?? node.parentId
+        let index = max(0, (op["index"] as? NSNumber)?.intValue ?? 0)
+        if node.parentId == 0 {
+          roots.removeAll { $0.id == id }
+        } else if let oldParent = nodes[node.parentId] {
+          oldParent.children.removeAll { $0.id == id }
+        }
+        node.parentId = parentId
+        if parentId == 0 {
+          roots.insert(node, at: min(index, roots.count))
+        } else if let parent = nodes[parentId] {
+          parent.children.insert(node, at: min(index, parent.children.count))
+        }
+      default:
+        // Backend contract: unknown ops are ignored, never fatal.
+        break
+      }
+    }
+    if animatesFade {
+      withAnimation(.easeInOut(duration: 0.18)) {
+        revision += 1
+      }
+    } else {
+      revision += 1
+    }
+    let seq = (root["seq"] as? NSNumber)?.int64Value ?? 0
+    revisionOutputSeqs[revision] = seq
+    for oldRevision in revisionOutputSeqs.keys where oldRevision < revision - 32 {
+      revisionOutputSeqs[oldRevision] = nil
+    }
+    return seq
+  }
+
+  func noteGeometryViewRevision(_ viewRevision: Int) {
+    guard viewRevision > 0 else { return }
+    geometryViewRevision = max(geometryViewRevision, viewRevision)
+    guard let outputSeq = revisionOutputSeqs[viewRevision],
+          outputSeq > geometryFlushedOutputSeq else { return }
+    geometryFlushedOutputSeq = outputSeq
+    onGeometryFlush?(outputSeq, Int64(nativeFrameRevision))
+  }
+}
+
+struct TestIDFrameSnapshot: Equatable {
+  let revision: Int
+  let frame: CGRect
+}
+
+struct TestIDFramePreferenceKey: PreferenceKey {
+  static let defaultValue: [String: TestIDFrameSnapshot] = [:]
+
+  static func reduce(value: inout [String: TestIDFrameSnapshot], nextValue: () -> [String: TestIDFrameSnapshot]) {
+    value.merge(nextValue()) { _, new in new }
+  }
+}
+
+struct GeometryFlushPreferenceKey: PreferenceKey {
+  static let defaultValue = 0
+
+  static func reduce(value: inout Int, nextValue: () -> Int) {
+    value = max(value, nextValue())
+  }
+}
+
+// MARK: - Style decoding
+
+func colorValue(_ argb: Int32) -> Color {
+  let bits = UInt32(bitPattern: argb)
+  return Color(
+    .sRGB,
+    red: Double((bits >> 16) & 0xff) / 255,
+    green: Double((bits >> 8) & 0xff) / 255,
+    blue: Double(bits & 0xff) / 255,
+    opacity: Double((bits >> 24) & 0xff) / 255
+  )
+}
+
+func colorAlpha(_ argb: Int32) -> Double {
+  Double((UInt32(bitPattern: argb) >> 24) & 0xff) / 255
+}
+
+func fontSize(_ node: MirrorNode, default fallback: Double = 15) -> CGFloat {
+  CGFloat(node.numberProp("font-size", default: fallback))
+}
+
+#if os(macOS)
+func materialForBlur(_ radius: Double) -> Material {
+  if radius < 8 { return .ultraThinMaterial }
+  if radius < 16 { return .thinMaterial }
+  if radius < 28 { return .regularMaterial }
+  return .thickMaterial
+}
+#else
+func uiContentSizeCategory(_ category: ContentSizeCategory) -> UIContentSizeCategory {
+  switch category {
+  case .extraSmall: return .extraSmall
+  case .small: return .small
+  case .medium: return .medium
+  case .large: return .large
+  case .extraLarge: return .extraLarge
+  case .extraExtraLarge: return .extraExtraLarge
+  case .extraExtraExtraLarge: return .extraExtraExtraLarge
+  case .accessibilityMedium: return .accessibilityMedium
+  case .accessibilityLarge: return .accessibilityLarge
+  case .accessibilityExtraLarge: return .accessibilityExtraLarge
+  case .accessibilityExtraExtraLarge: return .accessibilityExtraExtraLarge
+  case .accessibilityExtraExtraExtraLarge: return .accessibilityExtraExtraExtraLarge
+  default: return .large
+  }
+}
+
+struct SemanticFont: ViewModifier {
+  @Environment(\.sizeCategory) private var sizeCategory
+  let baseSize: CGFloat
+  let weight: Font.Weight
+
+  func body(content: Content) -> some View {
+    let traits = UITraitCollection(preferredContentSizeCategory: uiContentSizeCategory(sizeCategory))
+    let size = UIFontMetrics(forTextStyle: .body).scaledValue(for: baseSize, compatibleWith: traits)
+    content.font(.system(size: size, weight: weight))
+  }
+}
+
+extension View {
+  func semanticFont(size: CGFloat, weight: Font.Weight = .regular) -> some View {
+    modifier(SemanticFont(baseSize: size, weight: weight))
+  }
+}
+#endif
+
+func horizontalAlignmentValue(_ node: MirrorNode) -> HorizontalAlignment {
+  switch node.stringProp("vstack-alignment") {
+  case "center": return .center
+  case "trailing": return .trailing
+  default: return .leading
+  }
+}
+
+func verticalAlignmentValue(_ node: MirrorNode) -> VerticalAlignment {
+  switch node.stringProp("hstack-alignment") {
+  case "top": return .top
+  case "bottom": return .bottom
+  default: return .center
+  }
+}
+
+func alignmentValue(_ value: String, default fallback: Alignment) -> Alignment {
+  switch value {
+  case "topLeading": return .topLeading
+  case "top": return .top
+  case "topTrailing": return .topTrailing
+  case "leading": return .leading
+  case "center": return .center
+  case "trailing": return .trailing
+  case "bottomLeading": return .bottomLeading
+  case "bottom": return .bottom
+  case "bottomTrailing": return .bottomTrailing
+  default: return fallback
+  }
+}
+
+func zstackAlignmentValue(_ node: MirrorNode) -> Alignment {
+  alignmentValue(node.stringProp("zstack-alignment"), default: .center)
+}
+
+func frameAlignmentValue(_ node: MirrorNode) -> Alignment {
+  alignmentValue(node.stringProp("frame-alignment"), default: .center)
+}
+
+func semanticRole(_ node: MirrorNode) -> String {
+  let explicit = node.stringProp("semantic-role")
+  if !explicit.isEmpty { return explicit }
+  switch node.kind {
+  case "button": return "button"
+  case "text-input": return "text-input"
+  case "text": return "text"
+  case "scroll": return "scroll"
+  case "image": return "image"
+  default: return "container"
+  }
+}
+
+func commonView(_ base: AnyView, _ node: MirrorNode, materialBackdrop: Bool = true) -> AnyView {
+  var view = base
+  let padding = node.numberProp("padding")
+  if padding > 0 {
+    view = AnyView(view.padding(CGFloat(padding)))
+  }
+
+  var width: CGFloat? = nil
+  var height: CGFloat? = nil
+  var maxWidth: CGFloat? = nil
+  var maxHeight: CGFloat? = nil
+  if let (kind, value) = node.sizeProp("width") {
+    if kind == "px" { width = CGFloat(value) }
+    if kind == "fill" { maxWidth = .infinity }
+  }
+  if let (kind, value) = node.sizeProp("height") {
+    if kind == "px" { height = CGFloat(value) }
+    if kind == "fill" { maxHeight = .infinity }
+  }
+  if width != nil || height != nil {
+    view = AnyView(view.frame(width: width, height: height, alignment: frameAlignmentValue(node)))
+  }
+  if maxWidth != nil || maxHeight != nil {
+    view = AnyView(view.frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: frameAlignmentValue(node)))
+  }
+
+  #if os(macOS)
+  // Inside an overlay the siblings behind are blurred directly (see
+  // OverlayChildren); a Material would wash them out to flat gray.
+  let blurRadius = materialBackdrop ? node.numberProp("backdrop-blur") : 0
+  #else
+  let blurRadius = 0.0
+  #endif
+  let explicitBackground = node.colorProp("background").flatMap { colorAlpha($0) > 0 ? $0 : nil }
+  if blurRadius > 0 || explicitBackground != nil {
+    let radius = CGFloat(node.numberProp("corner-radius"))
+    let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+    var layers: [AnyView] = []
+    #if os(macOS)
+    if blurRadius > 0 {
+      layers.append(AnyView(shape.fill(materialForBlur(blurRadius))))
+    }
+    #endif
+    if let bg = explicitBackground {
+      layers.append(AnyView(shape.fill(colorValue(bg))))
+    }
+    let background: AnyView
+    if layers.count == 1 {
+      background = layers[0]
+    } else if layers.count > 1 {
+      background = AnyView(ZStack {
+        layers[0]
+        layers[1]
+      })
+    } else {
+      background = AnyView(EmptyView())
+    }
+    view = AnyView(view.background(background))
+  }
+
+  // Container clicks are semantic hit areas in their own right, independent
+  // of whether the container happens to have a visible fill. Child controls
+  // still win hit testing because they are closer to the hit point.
+  if node.kind != "button", let handler = node.on["click"] {
+    view = AnyView(
+      view
+        .contentShape(Rectangle())
+        .onTapGesture { sendUIEvent(handler, "") }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { sendUIEvent(handler, "") }
+    )
+  }
+
+  let role = semanticRole(node)
+  if role == "header" {
+    view = AnyView(view.accessibilityAddTraits(.isHeader))
+  }
+  if node.stringProp("semantic-state") == "selected" {
+    view = AnyView(view.accessibilityAddTraits(.isSelected))
+  }
+
+  let testId = node.stringProp("test-id")
+  if !testId.isEmpty {
+    view = AnyView(view.accessibilityIdentifier(testId))
+  }
+  let label = node.stringProp("accessibility-label")
+  if !label.isEmpty {
+    view = AnyView(view.accessibilityLabel(Text(label)))
+  }
+  let hint = node.stringProp("accessibility-hint")
+  if !hint.isEmpty {
+    view = AnyView(view.accessibilityHint(Text(hint)))
+  }
+  return view
+}
+
+// MARK: - SwiftUI mirror renderer
+
+struct MirrorChildren: View {
+  let node: MirrorNode
+  let revision: Int
+
+  var body: some View {
+    ForEach(node.children) { child in
+      MirrorNodeView(node: child, revision: revision)
+    }
+  }
+}
+
+#if os(macOS)
+/// Overlay layers stack back to front; a layer with `backdrop-blur`
+/// blurs every layer behind it, so the strength is the real radius.
+struct OverlayChildren: View {
+  let node: MirrorNode
+  let revision: Int
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+  var body: some View {
+    let children = node.children
+    ForEach(Array(children.enumerated()), id: \.element.id) { index, child in
+      MirrorNodeView(node: child, revision: revision, materialBackdrop: index == 0)
+        .blur(radius: reduceTransparency ? 0 : backdropBlur(above: index, in: children))
+    }
+  }
+}
+
+func backdropBlur(above index: Int, in children: [MirrorNode]) -> CGFloat {
+  CGFloat(children[(index + 1)...].map { $0.numberProp("backdrop-blur") }.max() ?? 0)
+}
+#endif
+
+#if os(iOS)
+struct SemanticUITextField: UIViewRepresentable {
+  @Binding var text: String
+  let placeholder: String
+  let baseSize: CGFloat
+  let focusDesired: Bool
+  let focusToken: Int
+  let onInput: (String) -> Void
+  let onSubmit: () -> Void
+  let onFocus: () -> Void
+  @Environment(\.sizeCategory) private var sizeCategory
+
+  final class Coordinator: NSObject, UITextFieldDelegate {
+    var parent: SemanticUITextField
+    var appliedFocusToken = -1
+
+    init(_ parent: SemanticUITextField) {
+      self.parent = parent
+    }
+
+    @objc func editingChanged(_ field: UITextField) {
+      // Marked text is transient IME state owned by UITextField. It must not
+      // cross the semantic bridge as if it were committed user input.
+      guard field.markedTextRange == nil else { return }
+      let value = field.text ?? ""
+      if parent.text != value { parent.text = value }
+      parent.onInput(value)
+    }
+
+    func textFieldDidBeginEditing(_ field: UITextField) {
+      parent.onFocus()
+    }
+
+    func textFieldShouldReturn(_ field: UITextField) -> Bool {
+      parent.onSubmit()
+      return false
+    }
+  }
+
+  func makeCoordinator() -> Coordinator {
+    Coordinator(self)
+  }
+
+  func makeUIView(context: Context) -> UITextField {
+    let field = UITextField()
+    field.borderStyle = .roundedRect
+    field.delegate = context.coordinator
+    field.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
+    field.adjustsFontForContentSizeCategory = true
+    field.setContentCompressionResistancePriority(.required, for: .vertical)
+    return field
+  }
+
+  func updateUIView(_ field: UITextField, context: Context) {
+    context.coordinator.parent = self
+    field.placeholder = placeholder
+    let traits = UITraitCollection(preferredContentSizeCategory: uiContentSizeCategory(sizeCategory))
+    let font = UIFont.systemFont(ofSize: baseSize)
+    field.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: font, compatibleWith: traits)
+
+    // Never rewrite a composition in progress. If an authoritative reset
+    // arrives while IME marked text is active, the next committed value is
+    // treated as fresh user input and reconciled through the normal echo path.
+    if field.markedTextRange == nil, field.text != text {
+      field.text = text
+    }
+
+    if context.coordinator.appliedFocusToken != focusToken {
+      context.coordinator.appliedFocusToken = focusToken
+      applyFocus(field, desired: focusDesired, retries: 20)
+    }
+  }
+
+  private func applyFocus(_ field: UITextField, desired: Bool, retries: Int) {
+    DispatchQueue.main.async {
+      if desired == field.isFirstResponder { return }
+      if desired && field.window == nil && retries > 0 {
+        applyFocus(field, desired: desired, retries: retries - 1)
+        return
+      }
+      if desired {
+        field.becomeFirstResponder()
+      } else {
+        field.resignFirstResponder()
+      }
+    }
+  }
+}
+#endif
+
+struct SemanticTextField: View {
+  let node: MirrorNode
+  let revision: Int
+  @State private var text = ""
+  @State private var pendingEchoes: [String] = []
+  #if os(macOS)
+  @FocusState private var focused: Bool
+  #else
+  @State private var focusDesired = false
+  @State private var focusToken = 0
+  #endif
+
+  private func handleInput(_ value: String) {
+    if value != node.text, let handler = node.on["input"] {
+      pendingEchoes.append(value)
+      sendUIEvent(handler, value)
+    }
+  }
+
+  private func syncAuthoritativeValue() {
+    // node.text is mutable class state, so keying onChange directly to it is
+    // unreliable. Each applied op batch is the authoritative sync point.
+    let value = node.text
+    if let echoIndex = pendingEchoes.lastIndex(of: value) {
+      // Acknowledged echo: discard it and every older in-flight echo.
+      pendingEchoes.removeFirst(echoIndex + 1)
+    } else if value != text {
+      // Not an acknowledgement of local echo, so this is an authoritative
+      // reset/transform. Local typing is only echo until MoonBit accepts it.
+      pendingEchoes.removeAll()
+      text = value
+    }
+  }
+
+  var body: some View {
+    #if os(macOS)
+    TextField(node.stringProp("placeholder"), text: $text)
+      .textFieldStyle(.roundedBorder)
+      .font(.system(size: fontSize(node)))
+      .focused($focused)
+      .frame(height: 36)
+      .onAppear {
+        text = node.text
+        focused = node.boolProp("focused")
+      }
+      .onSubmit {
+        if let handler = node.on["submit"] { sendUIEvent(handler, "") }
+      }
+      .onChange(of: text) { _, value in
+        handleInput(value)
+      }
+      .onChange(of: revision) { _, _ in
+        syncAuthoritativeValue()
+      }
+      .onChange(of: node.boolProp("focused")) { _, desired in
+        if desired != focused { focused = desired }
+      }
+      .onChange(of: focused) { _, isFocused in
+        if isFocused { sendInputFocused() }
+      }
+    #else
+    SemanticUITextField(
+      text: $text,
+      placeholder: node.stringProp("placeholder"),
+      baseSize: fontSize(node),
+      focusDesired: focusDesired,
+      focusToken: focusToken,
+      onInput: handleInput,
+      onSubmit: {
+        if let handler = node.on["submit"] { sendUIEvent(handler, "") }
+      },
+      onFocus: sendInputFocused
+    )
+    .frame(minHeight: 44)
+    // UITextField is vertically flexible as a representable; without an
+    // ideal-size constraint SwiftUI may give it the composer row's leftover
+    // height instead of its native one-line height.
+    .fixedSize(horizontal: false, vertical: true)
+    .onAppear {
+      text = node.text
+      focusDesired = node.boolProp("focused")
+      focusToken += 1
+    }
+    .onChange(of: revision) { _, _ in
+      syncAuthoritativeValue()
+    }
+    .onChange(of: node.boolProp("focused")) { _, desired in
+      focusDesired = desired
+      focusToken += 1
+    }
+    #endif
+  }
+}
+
+struct MirrorNodeView: View {
+  let node: MirrorNode
+  let revision: Int
+  var materialBackdrop = true
+
+  private var content: AnyView {
+    switch node.kind {
+    case "column":
+      return AnyView(VStack(alignment: horizontalAlignmentValue(node), spacing: CGFloat(node.numberProp("gap"))) {
+        MirrorChildren(node: node, revision: revision)
+      })
+    case "row":
+      return AnyView(HStack(alignment: verticalAlignmentValue(node), spacing: CGFloat(node.numberProp("gap"))) {
+        MirrorChildren(node: node, revision: revision)
+      })
+    case "overlay":
+      return AnyView(ZStack(alignment: zstackAlignmentValue(node)) {
+        #if os(macOS)
+        OverlayChildren(node: node, revision: revision)
+        #else
+        MirrorChildren(node: node, revision: revision)
+        #endif
+      })
+    case "scroll":
+      let anchored = node.boolProp("anchor-bottom")
+      let scroll = ScrollView {
+        VStack(alignment: .leading, spacing: 0) {
+          // Bottom anchoring is meaningful both before and after overflow:
+          // the zero-length spacer hugs short content to the bottom, while
+          // defaultScrollAnchor keeps an overflowing scroller pinned there.
+          if anchored { Spacer(minLength: 0) }
+          MirrorChildren(node: node, revision: revision)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      if anchored {
+        return AnyView(scroll.defaultScrollAnchor(.bottom))
+      }
+      return AnyView(scroll)
+    case "text":
+      #if os(macOS)
+      return AnyView(
+        Text(node.text)
+          .font(.system(size: fontSize(node), weight: node.boolProp("bold") ? .semibold : .regular))
+          .strikethrough(node.boolProp("strikethrough"))
+          .foregroundStyle(node.colorProp("color").map(colorValue) ?? .primary)
+          .textSelection(.enabled)
+          .fixedSize(horizontal: false, vertical: true)
+      )
+      #else
+      return AnyView(
+        Text(node.text)
+          .semanticFont(size: fontSize(node), weight: node.boolProp("bold") ? .semibold : .regular)
+          .strikethrough(node.boolProp("strikethrough"))
+          .foregroundStyle(node.colorProp("color").map(colorValue) ?? .primary)
+          .textSelection(.enabled)
+          .fixedSize(horizontal: false, vertical: true)
+      )
+      #endif
+    case "button":
+      let explicit = node.colorProp("background")
+      let transparent = explicit.map { colorAlpha($0) == 0 } ?? false
+      let background = explicit.flatMap { colorAlpha($0) > 0 ? colorValue($0) : nil } ?? Color.accentColor
+      #if os(macOS)
+      return AnyView(
+        Button(node.text) {
+          if let handler = node.on["click"] { sendUIEvent(handler, "") }
+        }
+        .buttonStyle(.plain)
+        .font(.system(size: 14))
+        .foregroundStyle(transparent ? Color.primary : Color.white)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(transparent ? Color.clear : background)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+      )
+      #else
+      return AnyView(
+        Button(node.text) {
+          if let handler = node.on["click"] { sendUIEvent(handler, "") }
+        }
+        .buttonStyle(.plain)
+        .semanticFont(size: 14, weight: .medium)
+        .foregroundStyle(transparent ? Color.primary : Color.white)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(minHeight: 44)
+        .background(transparent ? Color.clear : background)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+      )
+      #endif
+    case "text-input":
+      return AnyView(SemanticTextField(node: node, revision: revision))
+    case "spacer":
+      return AnyView(Spacer())
+    case "image":
+      return AnyView(Image(systemName: "photo").frame(width: 40, height: 40))
+    default:
+      return AnyView(
+        Text(node.text.isEmpty ? node.kind : node.text)
+          .foregroundStyle(.secondary)
+          .frame(maxWidth: .infinity, minHeight: 40)
+      )
+    }
+  }
+
+  var body: some View {
+    var view = commonView(content, node, materialBackdrop: materialBackdrop)
+    if node.boolProp("fade-transition") {
+      view = AnyView(view.transition(.opacity))
+    }
+    let testId = node.stringProp("test-id")
+    if !testId.isEmpty {
+      view = AnyView(
+        view.background(
+          GeometryReader { proxy in
+            Color.clear.preference(
+              key: TestIDFramePreferenceKey.self,
+              value: [testId: TestIDFrameSnapshot(revision: revision, frame: proxy.frame(in: .named("denguiRoot")))]
+            )
+          }
+        )
+      )
+    }
+    return view
+  }
+}
+
+struct SemanticRootView: View {
+  @ObservedObject var store: MirrorStore
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      ForEach(store.roots) { node in
+        MirrorNodeView(node: node, revision: store.revision)
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .coordinateSpace(name: "denguiRoot")
+    .preference(key: GeometryFlushPreferenceKey.self, value: store.revision)
+    .onPreferenceChange(GeometryFlushPreferenceKey.self) { viewRevision in
+      store.noteGeometryViewRevision(viewRevision)
+    }
+    .onPreferenceChange(TestIDFramePreferenceKey.self) { frames in
+      store.nativeFrames = frames.mapValues { $0.frame }
+      store.nativeFrameRevision += 1
+      if let viewRevision = frames.values.map({ $0.revision }).max() {
+        store.nativeFramesViewRevision = max(store.nativeFramesViewRevision, viewRevision)
+        store.noteGeometryViewRevision(viewRevision)
+      }
+    }
+    #if os(macOS)
+    .background(Color(nsColor: .windowBackgroundColor))
+    #else
+    .background(Color(uiColor: .systemBackground))
+    #endif
+    .onKeyPress(.escape) {
+      sendKey("escape")
+      return .handled
+    }
+    .onKeyPress(phases: .down) { press in
+      if press.key == KeyEquivalent("k") && press.modifiers.contains(.command) {
+        sendKey("cmd+k")
+        return .handled
+      }
+      return .ignored
+    }
+  }
+}

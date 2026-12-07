@@ -90,7 +90,7 @@ fn spawn_food(
     let x = (state % cols.reinterpret_as_uint()).reinterpret_as_int()
     state = next_rng(state)
     let y = (state % rows.reinterpret_as_uint()).reinterpret_as_int()
-    let p = { x, y }
+    let p = { x, y, }
     let mut on_body = false
     for seg in body {
       if pos_eq(seg, p) {
@@ -101,14 +101,14 @@ fn spawn_food(
       return (p, state)
     }
   }
-  ({ x: 0, y: 0 }, state)
+  ({ x: 0, y: 0, }, state)
 }
 
 ///|
 pub fn SnakeModel::new(cols~ : Int32 = 17, rows~ : Int32 = 17) -> SnakeModel {
   let cx = cols / 2
   let cy = rows / 2
-  let body = [{ x: cx, y: cy }, { x: cx - 1, y: cy }, { x: cx - 2, y: cy }]
+  let body = [{ x: cx, y: cy, }, { x: cx - 1, y: cy, }, { x: cx - 2, y: cy, }]
   let (food, rng) = spawn_food(cols, rows, body, 0x9e3779b9U)
   {
     cols,
@@ -141,9 +141,9 @@ fn step(model : SnakeModel) -> SnakeModel {
   let nx = head.x + dx
   let ny = head.y + dy
   if nx < 0 || ny < 0 || nx >= model.cols || ny >= model.rows {
-    return { ..model, phase: Over, dir, pending_dir: None }
+    return { ..model, phase: Over, dir, pending_dir: None, }
   }
-  let next_head = { x: nx, y: ny }
+  let next_head = { x: nx, y: ny, }
   let eating = pos_eq(next_head, model.food)
   // the tail cell vacates this step unless eating — collision with it
   // is escape, not death
@@ -154,7 +154,7 @@ fn step(model : SnakeModel) -> SnakeModel {
   }
   for i in 0..<tail_len {
     if pos_eq(model.body[i], next_head) {
-      return { ..model, phase: Over, dir, pending_dir: None }
+      return { ..model, phase: Over, dir, pending_dir: None, }
     }
   }
   let body : Array[Pos] = [next_head]
@@ -203,15 +203,15 @@ pub fn snake_update(msg : SnakeMsg, model : SnakeModel) -> SnakeModel {
         // ready screen promises, so a key must never be wasted
         Ready =>
           if !d.opposite(model.dir) {
-            { ..model, phase: Running, dir: d }
+            { ..model, phase: Running, dir: d, }
           } else {
-            { ..model, phase: Running }
+            { ..model, phase: Running, }
           }
         Running =>
           // rejecting reversals is what keeps the snake alive for the
           // player; one queued turn per tick keeps control crisp
           if !d.opposite(model.dir) {
-            { ..model, pending_dir: Some(d) }
+            { ..model, pending_dir: Some(d), }
           } else {
             model
           }
@@ -221,7 +221,7 @@ pub fn snake_update(msg : SnakeMsg, model : SnakeModel) -> SnakeModel {
       match model.phase {
         Over => {
           let fresh = SnakeModel::new(cols=model.cols, rows=model.rows)
-          { ..fresh, best: model.best, phase: Running }
+          { ..fresh, best: model.best, phase: Running, }
         }
         _ => model
       }
@@ -232,7 +232,11 @@ pub fn snake_update(msg : SnakeMsg, model : SnakeModel) -> SnakeModel {
 // view
 
 ///|
-fn cell(size : Double, color : UInt32, radius~ : Double = 5.0) -> @core.Node[SnakeMsg] {
+fn cell(
+  size : Double,
+  color : UInt32,
+  radius~ : Double = 5.0,
+) -> @core.Node[SnakeMsg] {
   @core.Node::new(@core.Kind::Column, props=[
     @core.Width(@core.Size::Px(size)),
     @core.Height(@core.Size::Px(size)),
@@ -272,7 +276,7 @@ pub fn snake_view(model : SnakeModel) -> Array[@core.Node[SnakeMsg]] {
   for y in 0..<model.rows {
     let cells : Array[@core.Node[SnakeMsg]] = []
     for x in 0..<model.cols {
-      let p = { x, y }
+      let p = { x, y, }
       let mut color = if (x + y) % 2 == 0 { board_a } else { board_b }
       let mut radius = 5.0
       if pos_eq(p, model.food) {
@@ -384,25 +388,20 @@ pub fn snake_view(model : SnakeModel) -> Array[@core.Node[SnakeMsg]] {
     stage[0]
   }
   let middle = @core.column(
-    [hcentered(board_layer), hcentered(
-      @core.text(hint, props=[@core.FontSize(12.0), @core.Color(dim)]),
-    )],
+    [
+      hcentered(board_layer),
+      hcentered(
+        @core.text(hint, props=[@core.FontSize(12.0), @core.Color(dim)]),
+      ),
+    ],
     props=[@core.Gap(12.0)],
   )
-  let page = @core.column(
-    [
-      title,
-      spacerh(),
-      middle,
-      spacerh(),
-    ],
-    props=[
-      @core.Width(@core.Size::Fill),
-      @core.Height(@core.Size::Fill),
-      @core.Gap(14.0),
-      @core.Padding(20.0),
-      @core.Background(@core.rgb(10, 13, 22)),
-    ],
-  )
+  let page = @core.column([title, spacerh(), middle, spacerh()], props=[
+    @core.Width(@core.Size::Fill),
+    @core.Height(@core.Size::Fill),
+    @core.Gap(14.0),
+    @core.Padding(20.0),
+    @core.Background(@core.rgb(10, 13, 22)),
+  ])
   [page]
 }

@@ -45,11 +45,62 @@ func makeMoonbitString(_ s: String) -> moonbit_string_t? {
   return ptr
 }
 
-func parseFrame(_ json: String) -> ([DrawCmd], OverlaySpec?) {
+func callDebugCommand(_ line: String) -> String {
+  guard let input = makeMoonbitString(line) else {
+    return "{\"ok\":false,\"error\":\"string allocation failed\"}"
+  }
+  let output = deng_debug_command(input)
+  moonbit_decref(input)
+  return takeMoonbitString(output)
+}
+
+func debugCommandOnMain(_ line: String) -> String {
+  let execute = {
+    if let captureLine = hostCaptureCommandLine(line, view: firstCaptureView()) {
+      return callDebugCommand(captureLine)
+    }
+    return callDebugCommand(line)
+  }
+  if Thread.isMainThread { return execute() }
+  var response = ""
+  DispatchQueue.main.sync {
+    response = execute()
+  }
+  return response
+}
+
+func sendPlatformInfo(_ json: String) {
+  guard let text = makeMoonbitString(json) else { return }
+  deng_platform_info(text)
+  moonbit_decref(text)
+}
+
+func canvasPlatformInfoJSON(window: UIWindow) -> String {
+  let frame = window.bounds
+  let safe = window.safeAreaInsets
+  let object: [String: Any] = [
+    "os": "ios",
+    "backend": "canvas",
+    "host": "uikit",
+    "viewport_width": Double(frame.width),
+    "viewport_height": Double(frame.height),
+    "scale": Double(UIScreen.main.scale),
+    "safe_area_top": Double(safe.top),
+    "safe_area_bottom": Double(safe.bottom),
+    "safe_area_leading": Double(safe.left),
+    "safe_area_trailing": Double(safe.right),
+    "lifecycle": "active",
+  ]
+  guard let data = try? JSONSerialization.data(withJSONObject: object),
+        let json = String(data: data, encoding: .utf8) else { return "{}" }
+  return json
+}
+
+func parseFrame(_ json: String) -> ([DrawCmd], OverlaySpec?, Int64) {
   guard let data = json.data(using: .utf8),
         let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
         let cmds = root["commands"] as? [[String: Any]] else {
-    return ([], nil)
+    return ([], nil, 0)
   }
   func d(_ v: Any?) -> Double { (v as? NSNumber)?.doubleValue ?? 0 }
   func s(_ v: Any?) -> String { (v as? String) ?? "" }
@@ -73,7 +124,7 @@ func parseFrame(_ json: String) -> ([DrawCmd], OverlaySpec?) {
       focused: (o["focused"] as? NSNumber)?.boolValue ?? false
     )
   }
-  return (parsed, overlay)
+  return (parsed, overlay, (root["seq"] as? NSNumber)?.int64Value ?? 0)
 }
 
 func uiColor(_ argb: Int) -> UIColor {
@@ -89,6 +140,7 @@ func uiColor(_ argb: Int) -> UIColor {
 
 final class DengView: UIView, UITextFieldDelegate {
   var commands: [DrawCmd] = []
+  private var frameSeq: Int64 = 0
   let input = UITextField()
   private var pullWorkItem: DispatchWorkItem?
 
@@ -141,8 +193,9 @@ final class DengView: UIView, UITextFieldDelegate {
   var rootColor: UIColor?
 
   func applyFrame(_ json: String) {
-    let (cmds, overlay) = parseFrame(json)
+    let (cmds, overlay, seq) = parseFrame(json)
     commands = cmds
+    frameSeq = seq
     // the page's own background, extended into the unsafe areas:
     // the first full-width rect of the frame is the root background
     // by every dengui app's layout convention
@@ -285,6 +338,7 @@ final class DengView: UIView, UITextFieldDelegate {
         break
       }
     }
+    if frameSeq > 0 { deng_output_ack(frameSeq, 2) }
   }
 }
 
@@ -318,6 +372,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     dengView = view
     view.becomeFirstResponder()
     view.pull()
+    sendPlatformInfo(canvasPlatformInfoJSON(window: window!))
+    DebugServer.startIfRequested { line in
+      debugCommandOnMain(line)
+    }
 
     let tickMs = deng_tick_interval_ms()
     if tickMs > 0 {

@@ -28,6 +28,39 @@ pub(all) enum Size {
 }
 
 ///|
+/// SwiftUI-style horizontal alignment for vertical stacks.
+#derive(Eq)
+pub(all) enum HorizontalAlignment {
+  Leading
+  Center
+  Trailing
+}
+
+///|
+/// SwiftUI-style vertical alignment for horizontal stacks.
+#derive(Eq)
+pub(all) enum VerticalAlignment {
+  Top
+  Center
+  Bottom
+}
+
+///|
+/// Two-dimensional alignment for z-stacks and frame content.
+#derive(Eq)
+pub(all) enum Alignment {
+  TopLeading
+  Top
+  TopTrailing
+  Leading
+  Center
+  Trailing
+  BottomLeading
+  Bottom
+  BottomTrailing
+}
+
+///|
 /// Typed properties. Nodes carry an array of these; backends read
 /// what they understand. Colors are ARGB (0xAARRGGBB); use `rgb(r, g, b)`
 /// for opaque colors — a bare 0xRRGGBB literal has alpha zero and
@@ -40,11 +73,21 @@ pub(all) enum Prop {
   Padding(Double)
   FontSize(Double)
   Bold(Bool)
+  /// Text decoration for completed/inactive content. Backends that cannot
+  /// decorate glyph runs may ignore it; it is never the sole carrier of state.
+  Strikethrough(Bool)
   Color(UInt32)
   Background(UInt32)
   Placeholder(String)
   Value(String)
   CornerRadius(Double)
+  /// Strength hint for blurring content behind this node's background.
+  /// Backends may map the continuous value to a platform material when
+  /// exact radius control is not available.
+  BackdropBlur(Double)
+  /// Opts insertion and removal of this node into a short opacity fade.
+  /// This is presentation metadata, not model state.
+  FadeTransition(Bool)
   /// Declarative focus: the view derives it from the model, the shell
   /// applies it to the native overlay. Idempotent by construction.
   Focused(Bool)
@@ -53,6 +96,30 @@ pub(all) enum Prop {
   /// hugs the bottom instead of floating at the top; when longer,
   /// normal scrolling applies.
   AnchorBottom(Bool)
+  /// Cross-axis alignment for horizontal stacks (SwiftUI HStack alignment).
+  HStackAlignment(VerticalAlignment)
+  /// Cross-axis alignment for vertical stacks (SwiftUI VStack alignment).
+  VStackAlignment(HorizontalAlignment)
+  /// Two-dimensional alignment for overlay/z-stack children.
+  ZStackAlignment(Alignment)
+  /// Alignment of content inside a fixed or expanded frame.
+  FrameAlignment(Alignment)
+  /// Stable automation identity. Unlike `key`, this is not a
+  /// reconciliation hint: once shipped, it is a contract for agents,
+  /// tests and assistive tooling.
+  TestId(String)
+  /// Optional semantic role override. Backends normally infer role from
+  /// `kind`; use this for custom widgets whose visual container is not
+  /// their semantic role.
+  SemanticRole(String)
+  /// Human-meaningful accessible name. If absent, backends and agents
+  /// fall back to visible text/placeholder/test id.
+  AccessibilityLabel(String)
+  /// Short interaction hint for assistive technology and agents.
+  AccessibilityHint(String)
+  /// Application-defined semantic state token (examples: `expanded`,
+  /// `selected`, `busy`, `invalid`). Keep values stable and lowercase.
+  SemanticState(String)
 }
 
 ///|
@@ -102,7 +169,12 @@ pub fn[Msg] column(
   children : Array[Node[Msg]],
   props~ : Array[Prop] = [],
 ) -> Node[Msg] {
-  Node::new(Column, props~, children~)
+  // Legacy compatibility: column() predates the SwiftUI-style vocabulary and
+  // historically behaved as a leading-aligned vertical container. New code
+  // should use vstack(), whose default alignment matches SwiftUI.
+  let all = props.copy()
+  all.push(VStackAlignment(HorizontalAlignment::Leading))
+  Node::new(Column, props=all, children~)
 }
 
 ///|
@@ -111,6 +183,48 @@ pub fn[Msg] row(
   props~ : Array[Prop] = [],
 ) -> Node[Msg] {
   Node::new(Row, props~, children~)
+}
+
+///|
+pub fn[Msg] hstack(
+  children : Array[Node[Msg]],
+  alignment~ : VerticalAlignment = VerticalAlignment::Center,
+  spacing~ : Double = 0.0,
+  props~ : Array[Prop] = [],
+) -> Node[Msg] {
+  let all = props.copy()
+  all.push(Gap(spacing))
+  all.push(HStackAlignment(alignment))
+  Node::new(Row, props=all, children~)
+}
+
+///|
+pub fn[Msg] vstack(
+  children : Array[Node[Msg]],
+  alignment~ : HorizontalAlignment = HorizontalAlignment::Center,
+  spacing~ : Double = 0.0,
+  props~ : Array[Prop] = [],
+) -> Node[Msg] {
+  let all = props.copy()
+  all.push(Gap(spacing))
+  all.push(VStackAlignment(alignment))
+  Node::new(Column, props=all, children~)
+}
+
+///|
+pub fn[Msg] zstack(
+  children : Array[Node[Msg]],
+  alignment~ : Alignment = Alignment::Center,
+  props~ : Array[Prop] = [],
+) -> Node[Msg] {
+  let all = props.copy()
+  all.push(ZStackAlignment(alignment))
+  Node::new(Overlay, props=all, children~)
+}
+
+///|
+pub fn[Msg] spacer() -> Node[Msg] {
+  Node::new(Spacer)
 }
 
 ///|
@@ -169,6 +283,46 @@ pub fn[Msg] Node::keyed(self : Node[Msg], key : String) -> Node[Msg] {
 }
 
 ///|
+/// Return a copy with one additional property. Helpers stay additive so
+/// existing constructors remain small and backwards compatible.
+pub fn[Msg] Node::with_prop(self : Node[Msg], prop : Prop) -> Node[Msg] {
+  let props = self.props.copy()
+  props.push(prop)
+  { ..self, props, }
+}
+
+///|
+pub fn[Msg] Node::on_click(self : Node[Msg], msg : Msg) -> Node[Msg] {
+  let on = self.on.copy()
+  on.push((Click, Handler::Simple(msg)))
+  { ..self, on, }
+}
+
+///|
+pub fn[Msg] Node::test_id(self : Node[Msg], id : String) -> Node[Msg] {
+  self.with_prop(Prop::TestId(id))
+}
+
+///|
+pub fn[Msg] Node::accessibility(
+  self : Node[Msg],
+  label~ : String,
+  hint~ : String = "",
+) -> Node[Msg] {
+  let node = self.with_prop(Prop::AccessibilityLabel(label))
+  if hint == "" {
+    node
+  } else {
+    node.with_prop(Prop::AccessibilityHint(hint))
+  }
+}
+
+///|
+pub fn[Msg] Node::semantic_state(self : Node[Msg], state : String) -> Node[Msg] {
+  self.with_prop(Prop::SemanticState(state))
+}
+
+///|
 /// Opaque color from RGB components.
 pub fn rgb(r : Int32, g : Int32, b : Int32) -> UInt32 {
   (0xffU << 24) |
@@ -191,6 +345,15 @@ pub extend Kind with Eq::{equal, not_equal}
 
 ///|
 pub extend Size with Eq::{equal, not_equal}
+
+///|
+pub extend HorizontalAlignment with Eq::{equal, not_equal}
+
+///|
+pub extend VerticalAlignment with Eq::{equal, not_equal}
+
+///|
+pub extend Alignment with Eq::{equal, not_equal}
 
 ///|
 pub extend Prop with Eq::{equal, not_equal}

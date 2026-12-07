@@ -4,12 +4,10 @@ import {
 }
 
 options(
-  targets: {
-    "webapp.mbt": [ "js" ],
-    "measure.mbt": [ "js" ],
-  },
+  targets: { "webapp.mbt": [ "js" ], "measure.mbt": [ "js" ] },
 )
 
 // Files in this package are target-gated; their imports are
 // consumed only on the matching target, so unused_package is structural.
+
 warnings = "-unused_package"

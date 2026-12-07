@@ -18,7 +18,7 @@ pub fn[Model, Msg] WebApp::new(
   update : (Msg, Model) -> Model,
   view : (Model) -> Array[@core.Node[Msg]],
 ) -> WebApp[Model, Msg] {
-  { app: @core.CanvasApp::new(model, update, view), dirty: true }
+  { app: @core.CanvasApp::new(model, update, view), dirty: true, }
 }
 
 ///|

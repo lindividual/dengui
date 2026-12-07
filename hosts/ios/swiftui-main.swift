@@ -1,0 +1,310 @@
+import UIKit
+import SwiftUI
+import Combine
+
+// iOS semantic shell. UIKit/SwiftUI owns the main thread; MoonBit runs on a
+// dedicated runtime thread. Every FFI call is marshalled through the command
+// queue below — the hard-won part of the wei spike is preserved, while the
+// event loop itself is dengui's pull model rather than wei's wei_run loop.
+
+// MARK: - Runtime-thread command bridge
+
+enum ShellCommand {
+  case uiEvent(Int32, String)
+  case key(String)
+  case inputFocused
+  case pull((String) -> Void)
+  case ack(Int64)
+  case debug(String, (String) -> Void)
+  case platformInfo(String)
+  case geometryFlush(Int64, Int64)
+}
+
+final class MoonbitRuntime: @unchecked Sendable {
+  // Queue and wake flags are protected by `condition`. SwiftUI object
+  // references crossing this boundary are always dispatched back to main.
+  static let shared = MoonbitRuntime()
+
+  private let condition = NSCondition()
+  private var commands: [ShellCommand] = []
+  private var wakePending = false
+  private var pullPending = false
+  private var started = false
+  private var store: MirrorStore?
+  private var nextTickAt: Date?
+
+  func start() {
+    condition.lock()
+    if started {
+      condition.unlock()
+      return
+    }
+    started = true
+    condition.unlock()
+
+    Thread.detachNewThread {
+      moonbit_init()
+      deng_setup()
+      let tickMs = deng_tick_interval_ms()
+      if tickMs > 0 {
+        self.nextTickAt = Date().addingTimeInterval(Double(tickMs) / 1000.0)
+      }
+      self.runLoop(tickMs: tickMs)
+    }
+  }
+
+  private func runLoop(tickMs: Int32) {
+    while true {
+      autoreleasepool {
+        let timeoutMs: Int32
+        if tickMs > 0 {
+          timeoutMs = min(20, tickMs)
+        } else {
+          timeoutMs = 20
+        }
+        let pending = waitForCommands(timeoutMs: timeoutMs)
+        for command in pending {
+          execute(command)
+        }
+        if tickMs > 0, let due = nextTickAt, Date() >= due {
+          deng_tick()
+          nextTickAt = Date().addingTimeInterval(Double(tickMs) / 1000.0)
+        }
+      }
+    }
+  }
+
+  func attach(_ store: MirrorStore) {
+    condition.lock()
+    self.store = store
+    condition.unlock()
+    requestPull()
+  }
+
+  private func enqueueLocked(_ command: ShellCommand) {
+    commands.append(command)
+    wakePending = true
+    condition.signal()
+  }
+
+  func enqueue(_ command: ShellCommand) {
+    condition.lock()
+    enqueueLocked(command)
+    condition.unlock()
+  }
+
+  func waitForCommands(timeoutMs: Int32) -> [ShellCommand] {
+    condition.lock()
+    if commands.isEmpty && !wakePending && timeoutMs != 0 {
+      if timeoutMs < 0 {
+        while commands.isEmpty && !wakePending {
+          condition.wait()
+        }
+      } else {
+        let deadline = Date().addingTimeInterval(Double(timeoutMs) / 1000.0)
+        while commands.isEmpty && !wakePending {
+          if !condition.wait(until: deadline) { break }
+        }
+      }
+    }
+    wakePending = false
+    let pending = commands
+    commands.removeAll()
+    condition.unlock()
+    return pending
+  }
+
+  func requestPull() {
+    condition.lock()
+    guard !pullPending else {
+      condition.unlock()
+      return
+    }
+    pullPending = true
+    let attachedStore = store
+    enqueueLocked(.pull { [weak self] json in
+      guard !json.isEmpty else { return }
+      DispatchQueue.main.async { [weak self] in
+        guard let attachedStore else { return }
+        let seq = attachedStore.apply(json)
+        if seq > 0 { self?.enqueue(.ack(seq)) }
+      }
+    })
+    condition.unlock()
+  }
+
+  private func clearPullPending() {
+    condition.lock()
+    pullPending = false
+    condition.unlock()
+  }
+
+  func execute(_ command: ShellCommand) {
+    switch command {
+    case .uiEvent(let handler, let payload):
+      guard let text = makeMoonbitString(payload) else { return }
+      deng_ui_event(handler, text)
+      moonbit_decref(text)
+    case .key(let name):
+      guard let text = makeMoonbitString(name) else { return }
+      deng_semantic_key(text)
+      moonbit_decref(text)
+    case .inputFocused:
+      deng_semantic_input_focused()
+    case .pull(let completion):
+      clearPullPending()
+      guard deng_dirty() != 0 else {
+        completion("")
+        return
+      }
+      completion(takeMoonbitString(deng_ops()))
+    case .ack(let seq):
+      deng_output_ack(seq, 1)
+    case .debug(let line, let completion):
+      guard let input = makeMoonbitString(line) else {
+        completion("{\"ok\":false,\"error\":\"string allocation failed\"}")
+        return
+      }
+      let output = deng_debug_command(input)
+      moonbit_decref(input)
+      completion(takeMoonbitString(output))
+    case .platformInfo(let json):
+      guard let text = makeMoonbitString(json) else { return }
+      deng_platform_info(text)
+      moonbit_decref(text)
+    case .geometryFlush(let outputSeq, let revision):
+      deng_geometry_flush(outputSeq, revision)
+    }
+  }
+
+  func debugCommandSync(_ line: String) -> String {
+    var commandLine = line
+    if line.contains("native_layout") {
+      var nativeLine: String?
+      if Thread.isMainThread {
+        nativeLine = store.flatMap { nativeLayoutCommandLine(line, store: $0) }
+      } else {
+        DispatchQueue.main.sync {
+          nativeLine = store.flatMap { nativeLayoutCommandLine(line, store: $0) }
+        }
+      }
+      if let nativeLine { commandLine = nativeLine }
+    }
+    if line.contains("screenshot") {
+      var captureLine: String?
+      if Thread.isMainThread {
+        captureLine = hostCaptureCommandLine(line, view: firstCaptureView())
+      } else {
+        DispatchQueue.main.sync {
+          captureLine = hostCaptureCommandLine(line, view: firstCaptureView())
+        }
+      }
+      if let captureLine { commandLine = captureLine }
+    }
+    let semaphore = DispatchSemaphore(value: 0)
+    let box = DebugResponseBox()
+    enqueue(.debug(commandLine) { response in
+      box.store(response)
+      semaphore.signal()
+    })
+    semaphore.wait()
+    return box.load()
+  }
+
+  func sendPlatformInfo(_ json: String) {
+    enqueue(.platformInfo(json))
+  }
+}
+
+final class DebugResponseBox: @unchecked Sendable {
+  private let lock = NSLock()
+  private var value = "{\"ok\":false,\"error\":\"debug response missing\"}"
+
+  func store(_ response: String) {
+    lock.lock()
+    value = response
+    lock.unlock()
+  }
+
+  func load() -> String {
+    lock.lock()
+    defer { lock.unlock() }
+    return value
+  }
+}
+
+func sendUIEvent(_ handler: Int32, _ payload: String) {
+  MoonbitRuntime.shared.enqueue(.uiEvent(handler, payload))
+}
+
+func sendKey(_ name: String) {
+  MoonbitRuntime.shared.enqueue(.key(name))
+}
+
+func sendInputFocused() {
+  MoonbitRuntime.shared.enqueue(.inputFocused)
+}
+
+func semanticPlatformInfoJSON() -> String {
+  let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
+  let window = scene?.windows.first
+  let frame = window?.bounds ?? UIScreen.main.bounds
+  let safe = window?.safeAreaInsets ?? .zero
+  let object: [String: Any] = [
+    "os": "ios",
+    "backend": "semantic",
+    "host": "swiftui-uikit",
+    "viewport_width": Double(frame.width),
+    "viewport_height": Double(frame.height),
+    "scale": Double(UIScreen.main.scale),
+    "safe_area_top": Double(safe.top),
+    "safe_area_bottom": Double(safe.bottom),
+    "safe_area_leading": Double(safe.left),
+    "safe_area_trailing": Double(safe.right),
+    "lifecycle": "active",
+  ]
+  guard let data = try? JSONSerialization.data(withJSONObject: object),
+        let json = String(data: data, encoding: .utf8) else { return "{}" }
+  return json
+}
+
+// MARK: - iOS app
+
+@main
+struct DenguiSemanticIOSApp: App {
+  @StateObject private var store = MirrorStore()
+  @Environment(\.scenePhase) private var scenePhase
+  private let pullTimer = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
+
+  init() {
+    MoonbitRuntime.shared.start()
+    // Seed facts before opening the socket; onAppear later replaces this
+    // screen-sized snapshot with the real window/safe-area facts.
+    MoonbitRuntime.shared.sendPlatformInfo(semanticPlatformInfoJSON())
+    DebugServer.startIfRequested { line in
+      MoonbitRuntime.shared.debugCommandSync(line)
+    }
+  }
+
+  var body: some Scene {
+    WindowGroup {
+      SemanticRootView(store: store)
+        .onAppear {
+          // Capability declaration first (see the macOS host): output_seq 0
+          // closes the settle gate until the first real flush arrives.
+          MoonbitRuntime.shared.enqueue(.geometryFlush(0, 0))
+          store.onGeometryFlush = { outputSeq, revision in
+            MoonbitRuntime.shared.enqueue(.geometryFlush(outputSeq, revision))
+          }
+          MoonbitRuntime.shared.attach(store)
+          MoonbitRuntime.shared.sendPlatformInfo(semanticPlatformInfoJSON())
+        }
+        .onReceive(pullTimer) { _ in
+          if scenePhase == .active { MoonbitRuntime.shared.requestPull() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+          if phase == .active { MoonbitRuntime.shared.requestPull() }
+        }
+    }
+  }
+}

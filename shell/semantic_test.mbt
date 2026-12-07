@@ -1,0 +1,258 @@
+///|
+/// Headless semantic-shell contract: ops are pulled, never pushed; handler
+/// ids round-trip into typed messages; input focus/key policy stays with
+/// the app instead of being hard-coded in the framework.
+priv enum SemanticTestMsg {
+  Edit(String)
+  Submit
+}
+
+///|
+priv struct SemanticFixture {
+  shell : @shell.SemanticShell[SemanticTestMsg]
+  draft : Ref[String]
+  keys : Ref[Array[String]]
+  focuses : Ref[Int32]
+}
+
+///|
+fn semantic_fixture() -> SemanticFixture {
+  let draft : Ref[String] = { val: "", }
+  let keys : Ref[Array[String]] = { val: [], }
+  let focuses : Ref[Int32] = { val: 0, }
+  let shell = @shell.register_semantic_app(
+    fn() {
+      [
+        @core.text_input(
+          draft.val,
+          fn(s) { SemanticTestMsg::Edit(s) },
+          on_submit=Some(SemanticTestMsg::Submit),
+          key="composer",
+        ).test_id("composer"),
+      ]
+    },
+    fn(msg) {
+      match msg {
+        SemanticTestMsg::Edit(s) => draft.val = s
+        SemanticTestMsg::Submit => draft.val = ""
+      }
+    },
+    key=fn(name) { keys.val.push(name) },
+    input_focused=fn() { focuses.val = focuses.val + 1 },
+  )
+  { shell, draft, keys, focuses, }
+}
+
+///|
+fn input_event_id(shell : @shell.SemanticShell[SemanticTestMsg]) -> Int32 raise {
+  let ops = shell.ops()
+  for op in ops {
+    if op is @core.Op::Create(kind=@core.Kind::TextInput, on~, ..) {
+      for pair in on {
+        if pair.0 is @core.Event::Input {
+          return pair.1
+        }
+      }
+    }
+    if op is @core.Op::Update(on~, ..) {
+      for pair in on {
+        if pair.0 is @core.Event::Input {
+          return pair.1
+        }
+      }
+    }
+  }
+  fail("missing text input event")
+  -1
+}
+
+///|
+fn semantic_output_seq(text : String) -> Int64 raise {
+  let parsed = @json.parse(text) catch { _ => fail("bad semantic output json") }
+  guard parsed is Object(obj) else { fail("semantic output is not an object") }
+  match obj.get("seq") {
+    Some(Number(n, ..)) => n.to_int64()
+    _ => fail("missing numeric semantic output seq")
+  }
+}
+
+///|
+test "semantic shell pulls versioned ops and consumes dirty" {
+  let fixture = semantic_fixture()
+  assert_eq(@shell.is_dirty(), 1)
+  let first = @shell.semantic_ops_json()
+  assert_true(first.contains("\"version\":1"))
+  assert_true(semantic_output_seq(first) > 0L)
+  assert_true(first.contains("text-input"))
+  assert_eq(@shell.is_dirty(), 0)
+  @shell.draw_ack(semantic_output_seq(first))
+  ignore(fixture)
+}
+
+///|
+test "semantic event round trip updates model through app dispatch" {
+  let fixture = semantic_fixture()
+  let initial = @shell.semantic_ops_json()
+  @shell.draw_ack(semantic_output_seq(initial))
+  let input_id = input_event_id(fixture.shell)
+  @shell.semantic_event(input_id, "hello")
+  assert_eq(fixture.draft.val, "hello")
+  assert_eq(@shell.is_dirty(), 1)
+  let pulled = @shell.semantic_ops_json()
+  assert_true(pulled.contains("hello"))
+  assert_eq(@shell.is_dirty(), 0)
+  @shell.draw_ack(semantic_output_seq(pulled))
+}
+
+///|
+test "semantic key and input focus route to app policy" {
+  let fixture = semantic_fixture()
+  @shell.semantic_key("escape")
+  @shell.semantic_input_focused()
+  assert_eq(fixture.keys.val, ["escape"])
+  assert_eq(fixture.focuses.val, 1)
+  assert_eq(@shell.is_dirty(), 1)
+}
+
+///|
+test "debug ui_tree exposes semantic automation projection" {
+  let fixture = semantic_fixture()
+  let response = @shell.handle_debug_command("{\"cmd\":\"ui_tree\"}")
+  assert_true(response.contains("\"ok\":true"))
+  assert_true(response.contains("\"backend\":\"semantic\""))
+  assert_true(response.contains("\"test_id\":\"composer\""))
+  assert_true(response.contains("\"events\":[\"input\",\"submit\"]"))
+  ignore(fixture)
+}
+
+///|
+test "debug semantic input and submit drive app intent by test id" {
+  let fixture = semantic_fixture()
+  let input_response = @shell.handle_debug_command(
+    "{\"cmd\":\"ui_input\",\"test_id\":\"composer\",\"text\":\"hello agent\"}",
+  )
+  assert_true(input_response.contains("\"ok\":true"))
+  assert_eq(fixture.draft.val, "hello agent")
+  let submit_response = @shell.handle_debug_command(
+    "{\"cmd\":\"ui_submit\",\"test_id\":\"composer\"}",
+  )
+  assert_true(submit_response.contains("\"ok\":true"))
+  assert_eq(fixture.draft.val, "")
+  let report = @shell.paint_report()
+  assert_true(report.contains("shell_enter:ui_action:input"))
+  assert_true(report.contains("shell_exit:ui_action:submit"))
+}
+
+///|
+test "debug wait_for is a nonblocking semantic matcher" {
+  let fixture = semantic_fixture()
+  let before = @shell.handle_debug_command(
+    "{\"cmd\":\"wait_for\",\"test_id\":\"composer\",\"text\":\"hello\"}",
+  )
+  assert_true(before.contains("\"matched\":false"))
+  ignore(
+    @shell.handle_debug_command(
+      "{\"cmd\":\"ui_input\",\"test_id\":\"composer\",\"text\":\"hello\"}",
+    ),
+  )
+  let after = @shell.handle_debug_command(
+    "{\"cmd\":\"wait_for\",\"test_id\":\"composer\",\"text\":\"hello\"}",
+  )
+  assert_true(after.contains("\"matched\":true"))
+  assert_true(after.contains("\"test_id\":\"composer\""))
+  ignore(fixture)
+}
+
+///|
+test "debug settle follows dirty consumption without observation side effects" {
+  let fixture = semantic_fixture()
+  ignore(fixture)
+  let dirty_response = @shell.handle_debug_command("{\"cmd\":\"settle\"}")
+  assert_true(dirty_response.contains("\"settled\":false"))
+  assert_true(dirty_response.contains("\"dirty\":true"))
+  let pulled = @shell.semantic_ops_json()
+  let unacked_response = @shell.handle_debug_command("{\"cmd\":\"settle\"}")
+  assert_true(unacked_response.contains("\"settled\":false"))
+  assert_true(unacked_response.contains("\"dirty\":false"))
+  assert_true(unacked_response.contains("\"pending_output\":1"))
+  @shell.draw_ack(semantic_output_seq(pulled))
+  let settled_response = @shell.handle_debug_command("{\"cmd\":\"settle\"}")
+  assert_true(settled_response.contains("\"settled\":true"))
+  assert_true(settled_response.contains("\"dirty\":false"))
+  assert_true(settled_response.contains("\"pending_output\":0"))
+}
+
+///|
+test "debug reports registered state and platform facts" {
+  let fixture = semantic_fixture()
+  ignore(fixture)
+  @shell.register_state_provider(fn() { "{\"demo\":\"fixture\",\"count\":1}" })
+  @shell.set_platform_info("{\"os\":\"test\",\"backend\":\"semantic\"}")
+  let state = @shell.handle_debug_command("{\"cmd\":\"state\"}")
+  assert_true(state.contains("\"demo\":\"fixture\""))
+  let platform = @shell.handle_debug_command("{\"cmd\":\"platform\"}")
+  assert_true(platform.contains("\"os\":\"test\""))
+  assert_true(platform.contains("\"backend\":\"semantic\""))
+}
+
+///|
+test "debug trace records and replays input intent" {
+  let fixture = semantic_fixture()
+  ignore(@shell.handle_debug_command("{\"cmd\":\"trace_start\"}"))
+  ignore(
+    @shell.handle_debug_command(
+      "{\"cmd\":\"ui_input\",\"test_id\":\"composer\",\"text\":\"traced\"}",
+    ),
+  )
+  let stopped = @shell.handle_debug_command("{\"cmd\":\"trace_stop\"}")
+  assert_true(stopped.contains("\"ok\":true"))
+  assert_true(stopped.contains("ui_input"))
+  assert_true(stopped.contains("\"request\""))
+  assert_true(stopped.contains("\"ok\":true"))
+  fixture.draft.val = ""
+  let replayed = @shell.handle_debug_command("{\"cmd\":\"trace_replay\"}")
+  assert_true(replayed.contains("\"replayed\":1"))
+  assert_eq(fixture.draft.val, "traced")
+}
+
+///|
+test "debug responses carry command sequence and client request id" {
+  let first = @shell.handle_debug_command(
+    "{\"cmd\":\"ping\",\"request_id\":\"corr-1\"}",
+  )
+  assert_true(first.contains("\"command_seq\""))
+  assert_true(first.contains("\"request_id\":\"corr-1\""))
+  let second = @shell.handle_debug_command(
+    "{\"cmd\":\"ping\",\"request_id\":\"corr-2\"}",
+  )
+  assert_true(second.contains("\"request_id\":\"corr-2\""))
+}
+
+///|
+test "debug layout exposes semantic geometry projection" {
+  let fixture = semantic_fixture()
+  ignore(fixture)
+  let response = @shell.handle_debug_command(
+    "{\"cmd\":\"layout\",\"width\":320,\"height\":480}",
+  )
+  assert_true(response.contains("\"ok\":true"))
+  assert_true(response.contains("\"kind\":\"text-input\""))
+  assert_true(response.contains("\"test_id\":\"composer\""))
+  assert_true(response.contains("\"w\":320"))
+  assert_true(response.contains("\"viewport\":{\"width\":320,\"height\":480}"))
+  assert_true(response.contains("host_when_linked_or_stub_in_headless_tests"))
+}
+
+///|
+test "debug native layout host fact is exposed with explicit staleness" {
+  let response = @shell.handle_debug_command(
+    "{\"cmd\":\"host_native_layout\",\"coordinate_space\":\"root_view_logical_points\",\"revision\":2,\"frames\":[{\"test_id\":\"composer\",\"x\":1.0,\"y\":2.0,\"w\":3.0,\"h\":4.0}]}",
+  )
+  assert_true(response.contains("\"ok\":true"))
+  assert_true(
+    response.contains("\"coordinate_space\":\"root_view_logical_points\""),
+  )
+  assert_true(response.contains("\"revision\":2"))
+  assert_true(response.contains("preference_revision_reported"))
+  assert_true(response.contains("\"test_id\":\"composer\""))
+}

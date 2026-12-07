@@ -78,6 +78,16 @@ fn must_pos(haystack : String, needle : String) -> Int32 raise {
 }
 
 ///|
+fn output_seq(text : String) -> Int64 raise {
+  let parsed = @json.parse(text) catch { _ => fail("bad output json") }
+  guard parsed is Object(obj) else { fail("output is not an object") }
+  match obj.get("seq") {
+    Some(Number(n, ..)) => n.to_int64()
+    _ => fail("missing numeric output seq")
+  }
+}
+
+///|
 test "paint probe records submit-to-frame ordering and dirty consumption" {
   @shell.reset_paint_probe()
   let app = FakeApp::{ submitted: false, }
@@ -86,8 +96,10 @@ test "paint probe records submit-to-frame ordering and dirty consumption" {
   // Initial consumption establishes the clean baseline: dirty false,
   // frame sequence allocated only by real pulls.
   let initial = @shell.handle_frame(520.0, 680.0)
-  assert_true(initial.contains("\"seq\":1"))
+  let initial_seq = output_seq(initial)
+  assert_true(initial_seq > 0L)
   assert_eq(@shell.is_dirty(), 0)
+  @shell.draw_ack(initial_seq)
   // Measurement starts after the clean baseline. Resetting the probe does
   // not reset dirty state; it only resets observability counters/history.
   @shell.reset_paint_probe()
@@ -106,10 +118,11 @@ test "paint probe records submit-to-frame ordering and dirty consumption" {
   // The backend's real pull consumes dirty exactly once and produces the
   // next sequenced display list containing the submitted text.
   let pulled = @shell.handle_frame(520.0, 680.0)
+  let pulled_seq = output_seq(pulled)
   assert_true(pulled.contains("BURST12345"))
-  assert_true(pulled.contains("\"seq\":1"))
+  assert_true(pulled_seq > initial_seq)
   assert_eq(@shell.is_dirty(), 0)
-  @shell.draw_ack(1L)
+  @shell.draw_ack(pulled_seq)
 
   let report = @shell.paint_report()
   let enter = must_pos(report, "shell_enter:submit")
@@ -129,11 +142,12 @@ test "paint probe records submit-to-frame ordering and dirty consumption" {
   @shell.invalidate()
   @shell.invalidate()
   assert_eq(@shell.is_dirty(), 1)
-  ignore(@shell.handle_frame(520.0, 680.0))
+  let second = @shell.handle_frame(520.0, 680.0)
+  @shell.draw_ack(output_seq(second))
   assert_eq(@shell.is_dirty(), 0)
   let final_report = @shell.paint_report()
   assert_true(final_report.contains("\"invalidationRequests\":3"))
   assert_true(final_report.contains("\"dirtyMarks\":2"))
   assert_true(final_report.contains("\"framePulls\":2"))
-  assert_true(final_report.contains("\"drawAcks\":1"))
+  assert_true(final_report.contains("\"drawAcks\":2"))
 }

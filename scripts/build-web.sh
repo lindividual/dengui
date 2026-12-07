@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")/.."
 moon build --target js 2>&1 | grep -v Finished || true
-for demo in chat snake todo; do
+for demo in chat reminder snake todo; do
   src="_build/js/debug/build/demos/$demo/web"
   [ -f "$src/web.js" ] || continue
   out="dist/$demo"

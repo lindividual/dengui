@@ -11,7 +11,9 @@ options(
     "shell.mbt": [ "native" ],
     "debug.mbt": [ "native" ],
     "paint_probe.mbt": [ "native" ],
+    "semantic.mbt": [ "native" ],
     "paint_probe_test.mbt": [ "native" ],
+    "semantic_test.mbt": [ "native" ],
   },
 )
 
@@ -19,4 +21,5 @@ pkgtype(kind: "library")
 
 // Files in this package are target-gated; their imports are
 // consumed only on the matching target, so unused_package is structural.
+
 warnings = "-unused_package"

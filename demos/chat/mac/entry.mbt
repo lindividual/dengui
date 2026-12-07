@@ -56,7 +56,7 @@ impl @shell.ShellApp for ChatShellApp with fn render(
   self,
   width,
   height,
-  measure
+  measure,
 ) {
   self.canvas.render(width, measure, height~)
 }
@@ -69,6 +69,74 @@ let the_app : ChatShellApp = ChatShellApp::new()
 #export_name("deng_setup")
 pub fn deng_setup() -> Unit {
   @shell.register(the_app)
+  @shell.register_state_provider(fn() {
+    let m = the_app.canvas.get_model()
+    "{\"version\":1,\"demo\":\"chat\",\"messages\":" +
+    m.messages.length().to_string() +
+    ",\"draft_len\":" +
+    m.draft.length().to_string() +
+    "}"
+  })
+  ignore(
+    @shell.register_semantic_app(
+      fn() { @chat.chat_view(the_app.canvas.get_model()) },
+      fn(msg) { the_app.canvas.dispatch(msg) },
+    ),
+  )
+}
+
+///|
+#export_name("deng_ops")
+pub fn deng_ops() -> String {
+  @shell.semantic_ops_json()
+}
+
+///|
+#export_name("deng_ui_event")
+pub fn deng_ui_event(handler_id : Int32, payload : String) -> Unit {
+  @shell.semantic_event(handler_id, payload)
+}
+
+///|
+#export_name("deng_semantic_key")
+pub fn deng_semantic_key(name : String) -> Unit {
+  @shell.semantic_key(name)
+}
+
+///|
+#export_name("deng_semantic_input_focused")
+pub fn deng_semantic_input_focused() -> Unit {
+  @shell.semantic_input_focused()
+}
+
+///|
+#export_name("deng_draw_ack")
+pub fn deng_draw_ack(seq : Int64) -> Unit {
+  @shell.draw_ack(seq)
+}
+
+///|
+#export_name("deng_output_ack")
+pub fn deng_output_ack(seq : Int64, stage : Int32) -> Unit {
+  @shell.output_ack_stage(seq, stage)
+}
+
+///|
+#export_name("deng_geometry_flush")
+pub fn deng_geometry_flush(output_seq : Int64, revision : Int64) -> Unit {
+  @shell.note_native_geometry_flush(output_seq, revision)
+}
+
+///|
+#export_name("deng_debug_command")
+pub fn deng_debug_command(line : String) -> String {
+  @shell.handle_debug_command(line)
+}
+
+///|
+#export_name("deng_platform_info")
+pub fn deng_platform_info(json : String) -> Unit {
+  @shell.set_platform_info(json)
 }
 
 ///|

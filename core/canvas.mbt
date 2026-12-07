@@ -103,11 +103,7 @@ fn[Msg] apply_scroll_offsets(
     // known here, after layout. This is what makes pin-to-bottom correct —
     // a pinned offset of infinity lands exactly on the newest content
     // no matter how much the content grew since the pin was written.
-    let max_offset = if b.content_h > b.h {
-      b.content_h - b.h
-    } else {
-      0.0
-    }
+    let max_offset = if b.content_h > b.h { b.content_h - b.h } else { 0.0 }
     let raw = offsets.get(b.node.key).unwrap_or(0.0)
     let offset = if raw > max_offset {
       max_offset

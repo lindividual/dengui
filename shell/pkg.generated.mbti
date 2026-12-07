@@ -8,6 +8,8 @@ import {
 // Values
 pub fn draw_ack(Int64) -> Unit
 
+pub fn handle_debug_command(String) -> String
+
 pub fn handle_frame(Double, Double) -> String
 
 pub fn handle_input(String) -> Unit
@@ -26,23 +28,73 @@ pub fn invalidate() -> Unit
 
 pub fn is_dirty() -> Int32
 
+pub fn note_native_geometry_flush(Int64, Int64) -> Unit
+
+pub fn output_ack(Int64, String) -> Unit
+
+pub fn output_ack_stage(Int64, Int32) -> Unit
+
 pub fn paint_mark(String) -> Unit
 
 pub fn paint_report() -> String
 
 pub fn register(&ShellApp) -> Unit
 
+pub fn[Msg] register_semantic(SemanticShell[Msg]) -> Unit
+
+pub fn[Msg] register_semantic_app(() -> Array[@core.Node[Msg]], (Msg) -> Unit, key? : (String) -> Unit, input_focused? : () -> Unit) -> SemanticShell[Msg]
+
+pub fn register_settle_provider(() -> Bool) -> Unit
+
 pub fn register_state_provider(() -> String) -> Unit
+
+pub fn register_ui_action_handler((String, String, String) -> Bool) -> Unit
+
+pub fn register_ui_layout_provider((Double, Double) -> String) -> Unit
+
+pub fn register_ui_tree_provider(() -> String) -> Unit
 
 pub fn render_frame_cached() -> String
 
 pub fn reset_paint_probe() -> Unit
 
+pub fn semantic_action(String, String, String) -> Bool
+
+pub fn semantic_automation_tree_json() -> String
+
+pub fn semantic_event(Int32, String) -> Unit
+
+pub fn semantic_input_focused() -> Unit
+
+pub fn semantic_key(String) -> Unit
+
+pub fn semantic_layout_json(Double, Double) -> String
+
+pub fn semantic_ops_json() -> String
+
 pub async fn serve_debug(Int32) -> Unit
+
+pub fn set_platform_info(String) -> Unit
 
 // Errors
 
 // Types and methods
+pub(all) struct SemanticShell[Msg] {
+  view : () -> Array[@core.Node[Msg]]
+  dispatch : (Msg) -> Unit
+  key_handler : (String) -> Unit
+  input_focus_handler : () -> Unit
+  reconciler : @core.Reconciler[Msg]
+}
+pub fn[Msg] SemanticShell::action(Self[Msg], String, String, String) -> Bool
+pub fn[Msg] SemanticShell::automation_tree_json(Self[Msg]) -> String
+pub fn[Msg] SemanticShell::event(Self[Msg], Int32, String) -> Unit
+pub fn[Msg] SemanticShell::input_focused(Self[Msg]) -> Unit
+pub fn[Msg] SemanticShell::key(Self[Msg], String) -> Unit
+pub fn[Msg] SemanticShell::layout_json(Self[Msg], Double, Double) -> String
+pub fn[Msg] SemanticShell::new(() -> Array[@core.Node[Msg]], (Msg) -> Unit, key? : (String) -> Unit, input_focused? : () -> Unit) -> Self[Msg]
+pub fn[Msg] SemanticShell::ops(Self[Msg]) -> Array[@core.Op]
+pub fn[Msg] SemanticShell::ops_json(Self[Msg]) -> String
 
 // Type aliases
 

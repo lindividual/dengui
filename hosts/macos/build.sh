@@ -29,7 +29,7 @@ mkdir -p "$OUT"
 
 echo "== swiftc link =="
 swiftc -O \
-  hosts/macos/main.swift hosts/macos/measure.swift \
+  hosts/apple/DebugServer.swift hosts/apple/Capture.swift hosts/macos/main.swift hosts/macos/measure.swift \
   -import-objc-header hosts/macos/bridge.h \
   $OBJS "$RT_A" $DEP_AS "$HOME/.moon/lib/libmoonbitrun.o" \
   -lm "$HOME/.moon/lib/libbacktrace.a" \

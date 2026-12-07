@@ -2,15 +2,25 @@
 package "dengui/demos/snake/mac"
 
 // Values
+pub fn deng_debug_command(String) -> String
+
 pub fn deng_dirty() -> Int32
 
+pub fn deng_draw_ack(Int64) -> Unit
+
 pub fn deng_frame(Double, Double) -> String
+
+pub fn deng_geometry_flush(Int64, Int64) -> Unit
 
 pub fn deng_input(String) -> Unit
 
 pub fn deng_input_focused() -> Unit
 
 pub fn deng_key(String) -> Unit
+
+pub fn deng_output_ack(Int64, Int32) -> Unit
+
+pub fn deng_platform_info(String) -> Unit
 
 pub fn deng_setup() -> Unit
 

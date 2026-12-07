@@ -1,8 +1,9 @@
 # dengui
 
-A cross-platform UI framework written in **pure MoonBit**. One widget tree,
-one layout engine, one display-list protocol — rendered natively on the
-web, macOS, and iOS.
+A cross-platform UI framework written in **pure MoonBit**. One widget tree
+and application model, with two backend paths: a canvas display-list protocol
+for custom raster UI, and a semantic op protocol mirrored as native controls
+on macOS and iOS.
 
 ```
                     your app (pure MoonBit, platform-agnostic)
@@ -11,7 +12,7 @@ web, macOS, and iOS.
                     └──────────────┬───────────────┘
                                    │ widget tree
                           ┌────────▼────────┐
-                          │   dengui/core   │  flexbox-ish layout,
+                          │   dengui/core   │  SwiftUI-inspired layout,
                           │  layout engine  │  canvas display list
                           └────────┬────────┘
                                    │ frame JSON (one protocol)
@@ -33,10 +34,10 @@ rendering logic lives in shared MoonBit code.
 - **Pure MoonBit apps.** Application code — including game loops, timers,
   and text editing — is 100% MoonBit, unit-testable with `moon test` on
   the native target with zero host dependencies.
-- **One protocol, many shells.** `core/canvas.mbt` lowers the widget tree
-  to a flat display list; `core/framejson.mbt` serializes it. Any host
-  that can draw rects and text can be a dengui shell in a few hundred
-  lines.
+- **Two backend protocols, one app model.** `core/canvas.mbt` lowers the
+  widget tree to a flat display list for raster shells; `core/protocol.mbt`
+  emits semantic ops that Apple hosts mirror as real SwiftUI/UIKit controls.
+  Snake stays canvas-native; todo and chat exercise both paths.
 - **Exact text.** Native shells measure text with the same platform
   font APIs they draw with, so layout never disagrees with painting.
 - **Dirty-pull rendering.** Apps publish a dirty flag; shells pull a
@@ -48,6 +49,7 @@ rendering logic lives in shared MoonBit code.
   <img src="docs/screenshots/snake-web.png" width="260" alt="snake on web">
   <img src="docs/screenshots/todo-macos.png" width="260" alt="todo on macOS">
   <img src="docs/screenshots/snake-ios.png" width="120" alt="snake on iOS">
+  <img src="docs/screenshots/reminder-macos.png" width="360" alt="macOS Reminders mock in dengui">
 </p>
 
 Three complete apps ship in `demos/`:
@@ -57,10 +59,11 @@ Three complete apps ship in `demos/`:
 | `snake` | keyboard control, tick-driven game loop, overlay panels      |
 | `todo`  | text input, filtering, persistent-feeling interactive lists  |
 | `chat`  | scrollable message flow, bubbles, input row                  |
+| `reminder` | macOS Reminders-style split view, cards, flags, completion |
 
 Each demo is a platform-agnostic MoonBit package (`demos/<x>/<x>.mbt`)
 plus tiny per-shell entry packages (`web/`, `mac/`, `ios/`) that compose
-it with a host. The logic tests run everywhere: `moon test` — 33 passing.
+it with a host. The logic tests run everywhere: `moon test`.
 
 ## Quick start
 
@@ -80,12 +83,15 @@ the shared canvas interpreter, and an `index.html`.
 ### macOS
 
 ```sh
-./hosts/macos/build.sh snake    # or todo / chat
-open dist/mac/snake/dengui-demo.app
+./hosts/macos/build.sh snake           # canvas: snake / todo / chat
+./dist/mac/snake
+
+./hosts/macos/build-semantic.sh todo   # native semantic controls: todo / chat
+./dist/mac/todo-semantic
 ```
 
-A real `.app` bundle: AppKit window, CoreText text measurement, keyboard
-and scroll events wired to the same protocol as the web shell.
+The canvas shell is an AppKit/CoreText painter. The semantic shell mirrors
+MoonBit's widget ops as native SwiftUI controls.
 
 ### iOS
 
@@ -100,13 +106,33 @@ UIKit + CoreText shell. The MoonBit runtime cross-compiles with the
 system-malloc allocator; see `hosts/ios/rtstubs/` for the handful of
 POSIX shims the iOS SDK needs. On a phone, swipes are the arrow keys.
 
+## Agent-native debugging
+
+Development shells can expose a loopback newline-JSON control socket with
+`DENGUI_DEBUG_PORT`. Agents can inspect `ui_tree`, `state`, `platform`, drive
+semantic intent (`ui_input`, `ui_submit`, `ui_tap`) or canvas input, and poll
+`wait_for`/`wait_settle` without blocking the UI/runtime owner thread:
+
+```sh
+python3 scripts/agent-smoke.py mac-semantic todo
+python3 scripts/agent-smoke.py mac-semantic reminder
+python3 scripts/agent-smoke.py mac-canvas chat
+python3 scripts/agent-smoke.py ios-semantic todo --udid <simulator-udid>
+```
+
+The command schema is in `docs/agent-native-v0.md`; the layout subset is in
+`docs/layout-contract-v0.md`; the iteration plan is in `docs/agent-native-roadmap.md`. The bridge supports semantic test-id driving,
+structured settle checks, framework/native layout inspection, and host view capture.
+The socket is loopback-only and off by default;
+it is a development instrument, not a production feature.
+
 ## Writing an app
 
 A dengui app implements `shell/ShellApp` — look at
 `demos/snake/mac/entry.mbt` for the smallest complete example:
 
 - `view(width, height)` returns a widget tree (`core/ui.mbt`:
-  `column`, `row`, `text`, `input`, `button`, …)
+  `vstack`, `hstack`, `zstack`, `text`, `input`, `button`, …)
 - events arrive as semantic actions your view attached (`on_tap`,
   `on_input`, `on_key`, …)
 - a tick callback drives animations and game loops
@@ -118,22 +144,25 @@ shells bit-for-bit.
 
 ```
 core/       widget tree, layout, canvas pipeline, frame protocol — no platform deps
-shell/      ShellApp trait + dirty-pull glue shared by native shells
+shell/      ShellApp trait, dirty-pull glue, semantic glue, agent command core
 webcanvas/  the web shell's MoonBit half + dengui.js canvas interpreter
-hosts/      native shells: macos (AppKit), ios (UIKit)
-demos/      snake, todo, chat — each with web/ mac/ ios/ entry packages
-scripts/    build-web.sh and friends
+hosts/      native shells: shared Apple mirror/debug transport, macos, ios
+demos/      snake, todo, chat, reminder — demos have the platform entries they exercise
+scripts/    build-web.sh, agent-smoke.py and friends
 ```
 
 ## Status and roadmap
 
 - [x] Web (canvas 2d)
-- [x] macOS (AppKit)
-- [x] iOS (UIKit)
-- [ ] Android — the protocol is ready for it: what remains is
-      cross-compiling the MoonBit runtime with the NDK and writing a
-      Kotlin/JNI shell. Contributions welcome.
-- [ ] IME / composition input, clipboard, accessibility tree
+- [x] macOS canvas (AppKit) and semantic (SwiftUI/AppKit) shells
+- [x] iOS canvas (UIKit) and semantic (SwiftUI/UIKit) shells
+- [x] Agent-native loopback debug bridge v0
+- [x] Android v0 — a dependency-free WebView shell (`hosts/android`, pure
+      Java + aapt2/d8, no gradle) runs the same web bundle inside an Android
+      process. Rendering, taps and text input verified on the emulator.
+- [ ] Android native canvas shell — cross-compiling the MoonBit runtime
+      with the NDK and writing a Kotlin/JNI painter. Contributions welcome.
+- [ ] IME / composition input, clipboard, product-grade accessibility tree
 
 This framework was extracted from a production codebase. It is young;
 expect sharp edges, and please report them.

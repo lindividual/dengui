@@ -40,9 +40,9 @@ pub(all) enum TodoMsg {
 pub fn TodoModel::new() -> TodoModel {
   {
     items: [
-      { id: 1, title: "Read the framework docs", done: true },
-      { id: 2, title: "Build something with dengui", done: false },
-      { id: 3, title: "Ship it", done: false },
+      { id: 1, title: "Read the framework docs", done: true, },
+      { id: 2, title: "Build something with dengui", done: false, },
+      { id: 3, title: "Ship it", done: false, },
     ],
     draft: "",
     filter: All,
@@ -53,31 +53,31 @@ pub fn TodoModel::new() -> TodoModel {
 ///|
 pub fn todo_update(msg : TodoMsg, model : TodoModel) -> TodoModel {
   match msg {
-    EditDraft(s) => { ..model, draft: s }
+    EditDraft(s) => { ..model, draft: s, }
     Add => {
       let title = model.draft.trim().to_owned()
       if title == "" {
         return model
       }
       let items = model.items
-      items.push({ id: model.next_id, title, done: false })
-      { items, draft: "", filter: model.filter, next_id: model.next_id + 1 }
+      items.push({ id: model.next_id, title, done: false, })
+      { items, draft: "", filter: model.filter, next_id: model.next_id + 1, }
     }
     Toggle(id) => {
       let items = model.items.map(fn(it) {
         if it.id == id {
-          { ..it, done: !it.done }
+          { ..it, done: !it.done, }
         } else {
           it
         }
       })
-      { ..model, items }
+      { ..model, items, }
     }
     Delete(id) => {
       let items = model.items.filter(fn(it) { it.id != id })
-      { ..model, items }
+      { ..model, items, }
     }
-    SetFilter(f) => { ..model, filter: f }
+    SetFilter(f) => { ..model, filter: f, }
   }
 }
 
@@ -112,11 +112,13 @@ fn filter_tab(
   @core.Node::new(
     @core.Kind::Column,
     props=[
-      @core.Background(if active {
-        @core.argb(28, 88, 86, 214)
-      } else {
-        @core.argb(0, 0, 0, 0)
-      }),
+      @core.Background(
+        if active {
+          @core.argb(28, 88, 86, 214)
+        } else {
+          @core.argb(0, 0, 0, 0)
+        },
+      ),
       @core.CornerRadius(8.0),
     ],
     children=[
@@ -128,7 +130,7 @@ fn filter_tab(
       ]),
     ],
     on=[(@core.Event::Click, @core.Handler::Simple(TodoMsg::SetFilter(f)))],
-  )
+  ).test_id("todo.filter." + label)
 }
 
 ///|
@@ -156,7 +158,7 @@ fn item_row(it : TodoItem) -> @core.Node[TodoMsg] {
         ]),
       ],
       on=toggle_on,
-    )
+    ).test_id("todo.item." + it.id.to_string() + ".toggle")
   } else {
     // the ring trick: no border primitive exists, so a slightly larger
     // gray circle with a white circle inlaid reads as an empty ring
@@ -178,13 +180,14 @@ fn item_row(it : TodoItem) -> @core.Node[TodoMsg] {
         ]),
       ],
       on=toggle_on,
-    )
+    ).test_id("todo.item." + it.id.to_string() + ".toggle")
   }
   let title_color = if it.done { dim } else { ink }
   let title = @core.text(it.title, props=[
     @core.FontSize(15.0),
     @core.Color(title_color),
     @core.Width(@core.Size::Fill),
+    @core.FrameAlignment(@core.Alignment::Leading),
   ])
   let delete = @core.Node::new(
     @core.Kind::Column,
@@ -196,17 +199,14 @@ fn item_row(it : TodoItem) -> @core.Node[TodoMsg] {
       ]),
     ],
     on=[(@core.Event::Click, @core.Handler::Simple(TodoMsg::Delete(it.id)))],
-  )
-  @core.row(
-    [check, title, delete],
-    props=[
-      @core.Width(@core.Size::Fill),
-      @core.Gap(10.0),
-      @core.Padding(12.0),
-      @core.Background(@core.rgb(255, 255, 255)),
-      @core.CornerRadius(12.0),
-    ],
-  ).keyed(it.id.to_string())
+  ).test_id("todo.item." + it.id.to_string() + ".delete")
+  @core.row([check, title, delete], props=[
+    @core.Width(@core.Size::Fill),
+    @core.Gap(10.0),
+    @core.Padding(12.0),
+    @core.Background(@core.rgb(255, 255, 255)),
+    @core.CornerRadius(12.0),
+  ]).keyed(it.id.to_string())
 }
 
 ///|
@@ -232,7 +232,10 @@ pub fn todo_view(model : TodoModel) -> Array[@core.Node[TodoMsg]] {
         @core.column(
           [
             @core.text("☕", props=[@core.FontSize(34.0)]),
-            @core.text(empty_hint, props=[@core.FontSize(14.0), @core.Color(dim)]),
+            @core.text(empty_hint, props=[
+              @core.FontSize(14.0),
+              @core.Color(dim),
+            ]),
           ],
           props=[@core.Gap(10.0), @core.Padding(30.0)],
         ),
@@ -251,10 +254,10 @@ pub fn todo_view(model : TodoModel) -> Array[@core.Node[TodoMsg]] {
         @core.Color(ink),
       ]),
       spacerw(),
-      @core.text(
-        remaining.to_string() + " left",
-        props=[@core.FontSize(13.0), @core.Color(dim)],
-      ),
+      @core.text(remaining.to_string() + " left", props=[
+        @core.FontSize(13.0),
+        @core.Color(dim),
+      ]),
     ],
     props=[@core.Width(@core.Size::Fill), @core.Padding(2.0)],
   )
@@ -277,11 +280,11 @@ pub fn todo_view(model : TodoModel) -> Array[@core.Node[TodoMsg]] {
           @core.Placeholder("what needs doing?"),
           @core.Width(@core.Size::Fill),
         ],
-      ),
+      ).test_id("todo.composer.input"),
       @core.button("add", TodoMsg::Add, props=[
         @core.Background(accent),
         @core.CornerRadius(10.0),
-      ]),
+      ]).test_id("todo.composer.add"),
     ],
     props=[@core.Width(@core.Size::Fill), @core.Gap(8.0), @core.Padding(2.0)],
   )
@@ -292,10 +295,7 @@ pub fn todo_view(model : TodoModel) -> Array[@core.Node[TodoMsg]] {
       @core.scroll(
         @core.column([list_child], props=[@core.Width(@core.Size::Fill)]),
         key="todos",
-        props=[
-          @core.Height(@core.Size::Fill),
-          @core.Width(@core.Size::Fill),
-        ],
+        props=[@core.Height(@core.Size::Fill), @core.Width(@core.Size::Fill)],
       ),
       composer,
     ],

@@ -1,5 +1,5 @@
 ///|
-/// The layout engine: a small flexbox subset, pure MoonBit.
+/// The layout engine: a small SwiftUI-inspired layout subset, pure MoonBit.
 ///
 /// Text measurement is injected: the core never touches a font system.
 /// Headless tests pass a mock measurer; the macOS shell passes CoreText;
@@ -56,6 +56,103 @@ fn prop_bool(props : Array[Prop], which : String) -> Bool {
     }
   }
   false
+}
+
+///|
+fn vstack_alignment(props : Array[Prop]) -> HorizontalAlignment {
+  for p in props {
+    if p is VStackAlignment(a) {
+      return a
+    }
+  }
+  HorizontalAlignment::Center
+}
+
+///|
+fn hstack_alignment(props : Array[Prop]) -> VerticalAlignment {
+  for p in props {
+    if p is HStackAlignment(a) {
+      return a
+    }
+  }
+  VerticalAlignment::Center
+}
+
+///|
+fn zstack_alignment(props : Array[Prop]) -> Alignment {
+  for p in props {
+    if p is ZStackAlignment(a) {
+      return a
+    }
+  }
+  Alignment::Center
+}
+
+///|
+fn horizontal_fraction_h(a : HorizontalAlignment) -> Double {
+  match a {
+    Leading => 0.0
+    Center => 0.5
+    Trailing => 1.0
+  }
+}
+
+///|
+fn vertical_fraction_v(a : VerticalAlignment) -> Double {
+  match a {
+    Top => 0.0
+    Center => 0.5
+    Bottom => 1.0
+  }
+}
+
+///|
+fn horizontal_fraction(a : Alignment) -> Double {
+  match a {
+    TopLeading | Leading | BottomLeading => 0.0
+    Top | Center | Bottom => 0.5
+    TopTrailing | Trailing | BottomTrailing => 1.0
+  }
+}
+
+///|
+fn vertical_fraction(a : Alignment) -> Double {
+  match a {
+    TopLeading | Top | TopTrailing => 0.0
+    Leading | Center | Trailing => 0.5
+    BottomLeading | Bottom | BottomTrailing => 1.0
+  }
+}
+
+///|
+fn min2(a : Double, b : Double) -> Double {
+  if a < b {
+    a
+  } else {
+    b
+  }
+}
+
+///|
+fn max2(a : Double, b : Double) -> Double {
+  if a > b {
+    a
+  } else {
+    b
+  }
+}
+
+///|
+fn[Msg] arranged_width(
+  child : Node[Msg],
+  inner_w : Double,
+  measure : (String, Double, Bool, Double) -> (Double, Double),
+) -> Double {
+  match prop_size(child.props, "width") {
+    Some(Fill) => inner_w
+    Some(Px(n)) => min2(n, inner_w)
+    _ => min2(intrinsic_width(child, measure), inner_w)
+  }
 }
 
 ///|
@@ -208,9 +305,9 @@ pub fn[Msg] layout(
   let gap = prop_number(node.props, "gap", 0.0)
   match node.kind {
     Overlay => {
+      let align = zstack_alignment(node.props)
       let inner_x = x + padding
       let inner_w = width - 2.0 * padding
-      // definite height rules mirror columns
       let content_h = intrinsic_height(node, width, measure)
       let node_h = if height_override > 0.0 {
         height_override
@@ -220,21 +317,25 @@ pub fn[Msg] layout(
           _ => content_h
         }
       }
+      let inner_h = max2(0.0, node_h - 2.0 * padding)
       let boxes : Array[Box[Msg]] = []
       for child in node.children {
-        // every child gets the full overlay rect; fill-height children
-        // stretch to it, auto children keep their intrinsic height
+        let child_w = arranged_width(child, inner_w, measure)
         let child_h = match prop_size(child.props, "height") {
-          Some(Fill) => node_h - 2.0 * padding
+          Some(Fill) => inner_h
           Some(Px(n)) => n
-          _ => intrinsic_height(child, inner_w, measure)
+          _ => intrinsic_height(child, child_w, measure)
         }
+        let child_x = inner_x + (inner_w - child_w) * horizontal_fraction(align)
+        let child_y = y +
+          padding +
+          (inner_h - child_h) * vertical_fraction(align)
         boxes.push(
           layout(
             child,
-            inner_x,
-            y + padding,
-            inner_w,
+            child_x,
+            child_y,
+            child_w,
             measure,
             height_override=child_h,
           ),
@@ -254,11 +355,16 @@ pub fn[Msg] layout(
     Column | Scroll => {
       let inner_x = x + padding
       let inner_w = width - 2.0 * padding
-      // pass 1: measure children
+      let align = vstack_alignment(node.props)
+      let widths : Array[Double] = []
+      for child in node.children {
+        widths.push(arranged_width(child, inner_w, measure))
+      }
+      // pass 1: measure children at the width they will actually receive
       let heights : Array[Double] = []
       let mut fill_count = 0
       let mut auto_total = 0.0
-      for child in node.children {
+      for i, child in node.children {
         match prop_size(child.props, "height") {
           Some(Fill) => {
             fill_count = fill_count + 1
@@ -269,7 +375,7 @@ pub fn[Msg] layout(
             auto_total = auto_total + n
           }
           _ => {
-            let h = intrinsic_height(child, inner_w, measure)
+            let h = intrinsic_height(child, widths[i], measure)
             heights.push(h)
             auto_total = auto_total + h
           }
@@ -301,11 +407,14 @@ pub fn[Msg] layout(
       // pass 2: arrange
       let boxes : Array[Box[Msg]] = []
       let mut cur_y = y + padding
+      let fx = horizontal_fraction_h(align)
       for i, child in node.children {
+        let child_w = widths[i]
         let child_h = heights[i]
         let h = if child_h < 0.0 { fill_share } else { child_h }
+        let child_x = inner_x + (inner_w - child_w) * fx
         boxes.push(
-          layout(child, inner_x, cur_y, inner_w, measure, height_override=h),
+          layout(child, child_x, cur_y, child_w, measure, height_override=h),
         )
         cur_y = cur_y + h + gap
       }
@@ -381,7 +490,7 @@ pub fn[Msg] layout(
       } else {
         0.0
       }
-      // pass 2: arrange
+      // pass 2: arrange along the main axis, then align on the cross axis
       let boxes : Array[Box[Msg]] = []
       let mut cur_x = inner_x
       let mut max_h = 0.0
@@ -394,10 +503,40 @@ pub fn[Msg] layout(
         boxes.push(b)
         cur_x = cur_x + w + gap
       }
-      let node_h = if height_override > max_h + 2.0 * padding {
+      let node_h = if height_override > 0.0 {
         height_override
       } else {
-        max_h + 2.0 * padding
+        match prop_size(node.props, "height") {
+          Some(Px(n)) => n
+          _ => max_h + 2.0 * padding
+        }
+      }
+      // Height(Fill) children stretch to the row's cross axis, the way
+      // frame(maxHeight: .infinity) behaves inside a SwiftUI HStack. The
+      // first pass measured them at content height because the row height
+      // was not known yet; now that node_h is settled, re-layout them at
+      // the definite inner height.
+      let inner_h = node_h - 2.0 * padding
+      if inner_h > 0.0 {
+        for i, child in node.children {
+          if prop_size(child.props, "height") is Some(Fill) {
+            boxes[i] = layout(
+              child,
+              boxes[i].x,
+              y + padding,
+              boxes[i].w,
+              measure,
+              height_override=inner_h,
+            )
+          }
+        }
+      }
+      let fy = vertical_fraction_v(hstack_alignment(node.props))
+      for b in boxes {
+        let extra = node_h - 2.0 * padding - b.h
+        if extra > 0.0 {
+          shift_box(b, extra * fy)
+        }
       }
       {
         node,
@@ -414,7 +553,15 @@ pub fn[Msg] layout(
       let size = prop_number(node.props, "font-size", 15.0)
       let bold = prop_bool(node.props, "bold")
       let (_, h) = measure(node.text, size, bold, width - 2.0 * padding)
-      let node_h = h + 2.0 * padding
+      let content_h = h + 2.0 * padding
+      let node_h = if height_override > 0.0 {
+        height_override
+      } else {
+        match prop_size(node.props, "height") {
+          Some(Px(n)) => n
+          _ => content_h
+        }
+      }
       {
         node,
         x,
@@ -422,33 +569,49 @@ pub fn[Msg] layout(
         w: width,
         h: node_h,
         children: [],
-        content_h: node_h,
+        content_h,
         scrolled_by: 0.0,
       }
     }
     Button => {
-      let h = intrinsic_height(node, width, measure)
-      { node, x, y, w: width, h, children: [], content_h: h, scrolled_by: 0.0, }
+      let content_h = intrinsic_height(node, width, measure)
+      let h = if height_override > 0.0 {
+        height_override
+      } else {
+        match prop_size(node.props, "height") {
+          Some(Px(n)) => n
+          _ => content_h
+        }
+      }
+      { node, x, y, w: width, h, children: [], content_h, scrolled_by: 0.0, }
     }
     TextInput => {
-      let h = 36.0
-      { node, x, y, w: width, h, children: [], content_h: h, scrolled_by: 0.0, }
+      let content_h = 36.0
+      let h = if height_override > 0.0 {
+        height_override
+      } else {
+        match prop_size(node.props, "height") {
+          Some(Px(n)) => n
+          _ => content_h
+        }
+      }
+      { node, x, y, w: width, h, children: [], content_h, scrolled_by: 0.0, }
     }
     Spacer => {
       let h = if height_override > 0.0 { height_override } else { 0.0 }
       { node, x, y, w: width, h, children: [], content_h: h, scrolled_by: 0.0, }
     }
-    Image =>
-      {
-        node,
-        x,
-        y,
-        w: width,
-        h: 40.0,
-        children: [],
-        content_h: 40.0,
-        scrolled_by: 0.0,
+    Image => {
+      let h = if height_override > 0.0 {
+        height_override
+      } else {
+        match prop_size(node.props, "height") {
+          Some(Px(n)) => n
+          _ => 40.0
+        }
       }
+      { node, x, y, w: width, h, children: [], content_h: h, scrolled_by: 0.0, }
+    }
     Custom(_) => {
       let h = if height_override > 0.0 { height_override } else { 80.0 }
       { node, x, y, w: width, h, children: [], content_h: h, scrolled_by: 0.0, }

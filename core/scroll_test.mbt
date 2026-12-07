@@ -28,10 +28,14 @@ fn scroll_view(count : Int32) -> Array[@core.Node[ScrollMsg]] {
       |> @core.Node::keyed("item-" + i.to_string()),
     )
   }
-  let scroller = @core.scroll(@core.column(items), key="list", props=[
-    @core.Prop::Height(@core.Size::Px(100.0)),
-    @core.Prop::Width(@core.Size::Fill),
-  ])
+  let scroller = @core.scroll(
+    @core.column(items, props=[@core.Width(@core.Size::Fill)]),
+    key="list",
+    props=[
+      @core.Prop::Height(@core.Size::Px(100.0)),
+      @core.Prop::Width(@core.Size::Fill),
+    ],
+  )
   [@core.column([scroller], props=[@core.Prop::Height(@core.Size::Fill)])]
 }
 
@@ -176,11 +180,15 @@ test "bottom-anchored scroll starts at latest content and first wheel continues 
       |> @core.Node::keyed("item-" + i.to_string()),
     )
   }
-  let scroller = @core.scroll(@core.column(items), key="list", props=[
-    @core.Prop::Height(@core.Size::Px(100.0)),
-    @core.Prop::Width(@core.Size::Fill),
-    @core.Prop::AnchorBottom(true),
-  ])
+  let scroller = @core.scroll(
+    @core.column(items, props=[@core.Width(@core.Size::Fill)]),
+    key="list",
+    props=[
+      @core.Prop::Height(@core.Size::Px(100.0)),
+      @core.Prop::Width(@core.Size::Fill),
+      @core.Prop::AnchorBottom(true),
+    ],
+  )
   let app = @core.CanvasApp::new({ taps: [], count: 20, }, scroll_update, fn(
     _m,
   ) {

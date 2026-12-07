@@ -95,10 +95,9 @@ fn bubble(m : Message) -> @core.Node[ChatMsg] {
   ).keyed(m.id.to_string())
   // outgoing hugs the trailing edge, incoming the leading edge:
   // a fill spacer is how the layout language says "push to one side"
-  let spacer = @core.Node::new(
-    @core.Kind::Spacer,
-    props=[@core.Width(@core.Size::Fill)],
-  )
+  let spacer = @core.Node::new(@core.Kind::Spacer, props=[
+    @core.Width(@core.Size::Fill),
+  ])
   if m.outgoing {
     @core.row([spacer, bubble], props=[@core.Width(@core.Size::Fill)])
   } else {
@@ -119,7 +118,11 @@ pub fn chat_view(model : ChatModel) -> Array[@core.Node[ChatMsg]] {
             @core.Width(@core.Size::Fill),
           ]),
           key="messages",
-          props=[@core.Height(@core.Size::Fill), @core.Width(@core.Size::Fill)],
+          props=[
+            @core.Height(@core.Size::Fill),
+            @core.Width(@core.Size::Fill),
+            @core.AnchorBottom(true),
+          ],
         ),
         @core.row(
           [
@@ -129,8 +132,8 @@ pub fn chat_view(model : ChatModel) -> Array[@core.Node[ChatMsg]] {
               on_submit=Some(ChatMsg::Send),
               key="composer",
               props=[@core.Placeholder("消息"), @core.Width(@core.Size::Fill)],
-            ),
-            @core.button("发送", ChatMsg::Send),
+            ).test_id("chat.composer.input"),
+            @core.button("发送", ChatMsg::Send).test_id("chat.composer.send"),
           ],
           props=[@core.Gap(8.0), @core.Padding(8.0)],
         ),

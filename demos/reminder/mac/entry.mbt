@@ -1,0 +1,217 @@
+///|
+/// The reminders demo's macOS entry: composition root for the native shell.
+/// Framework owns mechanism (the shell package's registry, dirty
+/// tracking, measure injection); this file owns policy — what keys
+/// mean, how fast the game ticks.
+
+///|
+priv struct ReminderShellApp {
+  canvas : @core.CanvasApp[@reminder.ReminderModel, @reminder.ReminderMsg]
+}
+
+///|
+fn ReminderShellApp::new() -> ReminderShellApp {
+  {
+    canvas: @core.CanvasApp::new(
+      @reminder.ReminderModel::new(),
+      @reminder.reminder_update,
+      @reminder.reminder_view,
+    ),
+  }
+}
+
+///|
+impl @shell.ShellApp for ReminderShellApp with fn tap(self, x, y) {
+  ignore(self.canvas.tap(x, y))
+}
+
+///|
+impl @shell.ShellApp for ReminderShellApp with fn wheel(self, x, y, delta_y) {
+  ignore(self.canvas.wheel(x, y, delta_y))
+}
+
+///|
+impl @shell.ShellApp for ReminderShellApp with fn input(self, text) {
+  self.canvas.dispatch(@reminder.ReminderMsg::EditDraft(text))
+}
+
+///|
+impl @shell.ShellApp for ReminderShellApp with fn submit(self) {
+  self.canvas.dispatch(@reminder.ReminderMsg::AddReminder)
+}
+
+///|
+impl @shell.ShellApp for ReminderShellApp with fn key(_self, _name) {
+
+}
+
+///|
+impl @shell.ShellApp for ReminderShellApp with fn input_focused(_self) {
+
+}
+
+///|
+impl @shell.ShellApp for ReminderShellApp with fn render(
+  self,
+  width,
+  height,
+  measure,
+) {
+  self.canvas.render(width, measure, height~)
+}
+
+///|
+// the instance the tick path shares with the registered app
+let the_app : ReminderShellApp = ReminderShellApp::new()
+
+///|
+#export_name("deng_setup")
+pub fn deng_setup() -> Unit {
+  @shell.register(the_app)
+  @shell.register_state_provider(fn() {
+    let m = the_app.canvas.get_model()
+    let done = m.reminders.filter(fn(item) { item.done }).length()
+    let flagged = m.reminders.filter(fn(item) { item.flagged }).length()
+    let selected = match m.selection {
+      @reminder.ListSelection::Custom(name) => name
+      @reminder.ListSelection::Smart(smart) =>
+        match smart {
+          Today => "today"
+          Scheduled => "scheduled"
+          All => "all"
+          Flagged => "flagged"
+        }
+    }
+    "{\"version\":1,\"demo\":\"reminder\",\"reminders\":" +
+    m.reminders.length().to_string() +
+    ",\"done\":" +
+    done.to_string() +
+    ",\"flagged\":" +
+    flagged.to_string() +
+    ",\"draft_len\":" +
+    m.draft.length().to_string() +
+    ",\"selection\":\"" +
+    selected +
+    "\"}"
+  })
+  ignore(
+    @shell.register_semantic_app(
+      fn() { @reminder.reminder_view(the_app.canvas.get_model()) },
+      fn(msg) { the_app.canvas.dispatch(msg) },
+    ),
+  )
+}
+
+///|
+#export_name("deng_ops")
+pub fn deng_ops() -> String {
+  @shell.semantic_ops_json()
+}
+
+///|
+#export_name("deng_ui_event")
+pub fn deng_ui_event(handler_id : Int32, payload : String) -> Unit {
+  @shell.semantic_event(handler_id, payload)
+}
+
+///|
+#export_name("deng_semantic_key")
+pub fn deng_semantic_key(name : String) -> Unit {
+  @shell.semantic_key(name)
+}
+
+///|
+#export_name("deng_semantic_input_focused")
+pub fn deng_semantic_input_focused() -> Unit {
+  @shell.semantic_input_focused()
+}
+
+///|
+#export_name("deng_draw_ack")
+pub fn deng_draw_ack(seq : Int64) -> Unit {
+  @shell.draw_ack(seq)
+}
+
+///|
+#export_name("deng_output_ack")
+pub fn deng_output_ack(seq : Int64, stage : Int32) -> Unit {
+  @shell.output_ack_stage(seq, stage)
+}
+
+///|
+#export_name("deng_geometry_flush")
+pub fn deng_geometry_flush(output_seq : Int64, revision : Int64) -> Unit {
+  @shell.note_native_geometry_flush(output_seq, revision)
+}
+
+///|
+#export_name("deng_debug_command")
+pub fn deng_debug_command(line : String) -> String {
+  @shell.handle_debug_command(line)
+}
+
+///|
+#export_name("deng_platform_info")
+pub fn deng_platform_info(json : String) -> Unit {
+  @shell.set_platform_info(json)
+}
+
+///|
+#export_name("deng_frame")
+pub fn deng_frame(width : Double, height : Double) -> String {
+  @shell.handle_frame(width, height)
+}
+
+///|
+#export_name("deng_dirty")
+pub fn deng_dirty() -> Int32 {
+  @shell.is_dirty()
+}
+
+///|
+#export_name("deng_tap")
+pub fn deng_tap(x : Double, y : Double) -> Unit {
+  @shell.handle_tap(x, y)
+}
+
+///|
+#export_name("deng_wheel")
+pub fn deng_wheel(x : Double, y : Double, delta_y : Double) -> Unit {
+  @shell.handle_wheel(x, y, delta_y)
+}
+
+///|
+#export_name("deng_input")
+pub fn deng_input(text : String) -> Unit {
+  @shell.handle_input(text)
+}
+
+///|
+#export_name("deng_submit")
+pub fn deng_submit() -> Unit {
+  @shell.handle_submit()
+}
+
+///|
+#export_name("deng_key")
+pub fn deng_key(name : String) -> Unit {
+  @shell.handle_key(name)
+}
+
+///|
+#export_name("deng_input_focused")
+pub fn deng_input_focused() -> Unit {
+  @shell.handle_input_focused()
+}
+
+///|
+#export_name("deng_tick")
+pub fn deng_tick() -> Unit {
+
+}
+
+///|
+#export_name("deng_tick_interval_ms")
+pub fn deng_tick_interval_ms() -> Int32 {
+  0
+}

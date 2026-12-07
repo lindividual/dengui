@@ -8,7 +8,8 @@
 # sources that ship with the toolchain (~/.moon/lib/runtime).
 set -e
 set -o pipefail
-DEMO="${1:?usage: build.sh <demo>}"
+DEMO="${1:?usage: build.sh <demo> [canvas|semantic]}"
+BACKEND="${2:-canvas}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
@@ -93,18 +94,25 @@ RT_OBJS="$RT_OBJS $RTBUILD/backtrace_stub.o $RTBUILD/mimalloc_shim.o"
 ar rcs "$RTBUILD/libruntime-ios.a" $RT_OBJS
 
 echo "== swiftc link (iOS) =="
-OUT="dist/ios/$DEMO"
+if [ "$BACKEND" = "semantic" ]; then
+  OUT="dist/ios/$DEMO-semantic"
+  SWIFT_INPUTS="hosts/apple/Mirror.swift hosts/apple/DebugServer.swift hosts/apple/Capture.swift hosts/apple/NativeLayout.swift hosts/ios/swiftui-main.swift hosts/ios/measure.swift"
+else
+  OUT="dist/ios/$DEMO"
+  SWIFT_INPUTS="hosts/apple/DebugServer.swift hosts/apple/Capture.swift hosts/ios/main.swift hosts/ios/measure.swift"
+fi
 rm -rf "$OUT"
 mkdir -p "$OUT/dengui-demo.app"
 cp hosts/ios/Info.plist "$OUT/dengui-demo.app/Info.plist"
 
-swiftc -O \
-  hosts/ios/main.swift hosts/ios/measure.swift \
+SDKROOT="$SIM_SDK" swiftc -O \
+  $SWIFT_INPUTS \
   -import-objc-header hosts/ios/bridge.h \
   -target "$TARGET" -sdk "$SIM_SDK" \
+  -Xcc -isysroot -Xcc "$SIM_SDK" \
   -Xlinker -syslibroot -Xlinker "$SIM_SDK" \
   "$LINK_OBJ" "$RTBUILD/libruntime-ios.a" \
   -lm \
-  -o "$OUT/dengui-demo.app/dengui-demo" 2>&1 | head -30
+  -o "$OUT/dengui-demo.app/dengui-demo" 2>&1 | head -100
 
 echo "built: $OUT/dengui-demo.app"
