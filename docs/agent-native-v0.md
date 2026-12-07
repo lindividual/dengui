@@ -303,7 +303,7 @@ moon run -q --target native scripts/cmd/agent_perf android-compose todo --action
 
 The GitHub Actions native gate uses the same two core benchmark commands in CI:
 it benchmarks the PR/merge result and its comparison base on the same runner,
-then fails if any benchmark regresses beyond a coarse 1.5x threshold. This is
+then fails if any benchmark regresses beyond a coarse 2.0x threshold. This is
 not a stable absolute-performance dashboard; it is a regression tripwire that
 avoids depending on fixed runner hardware.
 
