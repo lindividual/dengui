@@ -16,7 +16,11 @@ async fn main {
     cwd=root,
   )
   |> ignore
-  let client = connect_agent(local_port)
+  let client = connect_agent(
+    local_port,
+    timeout_ms=30000,
+    retry_interval_ms=1000,
+  )
   defer client.close()
 
   let platform = client.cmd({ "cmd": "platform" })

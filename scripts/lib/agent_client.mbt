@@ -34,8 +34,12 @@ async fn probe_connection(conn : @socket.Tcp) -> Bool {
 }
 
 ///|
-pub async fn connect_agent(port : Int32) -> AgentClient {
-  let deadline = @async.now() + 8000L
+pub async fn connect_agent(
+  port : Int32,
+  timeout_ms~ : Int32 = 8000,
+  retry_interval_ms~ : Int32 = 100,
+) -> AgentClient {
+  let deadline = @async.now() + timeout_ms.to_int64()
   while @async.now() < deadline {
     let result = try
       @socket.Tcp::connect_to_host(
@@ -54,9 +58,9 @@ pub async fn connect_agent(port : Int32) -> AgentClient {
           return { sock: conn, }
         } else {
           conn.close()
-          @async.sleep(100)
+          @async.sleep(retry_interval_ms)
         }
-      None => @async.sleep(100)
+      None => @async.sleep(retry_interval_ms)
     }
   }
   fail("could not connect to debug port \{port}")

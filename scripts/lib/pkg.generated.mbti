@@ -12,7 +12,7 @@ pub fn bool_field(@json.Json, String) -> Bool
 
 pub async fn choose_adb() -> String
 
-pub async fn connect_agent(Int32) -> AgentClient
+pub async fn connect_agent(Int32, timeout_ms? : Int32, retry_interval_ms? : Int32) -> AgentClient
 
 pub fn field(@json.Json, String) -> @json.Json
 
