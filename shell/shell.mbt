@@ -113,8 +113,13 @@ pub fn handle_frame(width : Double, height : Double) -> String {
       let seq = note_frame_pull_begin()
       dirty.val = false
       last_size.val = (width, height)
-      let json = @core.frame_json(app.render(width, height, measure), seq~)
-      note_frame_pull_end(seq)
+      let frame = app.render(width, height, measure)
+      let json = @core.frame_json(frame, seq~)
+      note_frame_pull_end(
+        seq,
+        payload=json,
+        output_items=frame.commands.length(),
+      )
       json
     }
     None => "{\"seq\":0,\"commands\":[],\"input\":null}"

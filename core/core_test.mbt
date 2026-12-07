@@ -127,8 +127,10 @@ test "handler ids are reused while an instance survives" {
   }
   assert_true(first_handler > 0)
   assert_eq(reconciler.handler_count(), 1)
+  // A text change emits one update, and the surviving instance keeps its
+  // handler identity so the backend never rebinds listeners.
   let ops : Array[@core.Op] = []
-  reconciler.render([@core.button("+1", TestMsg::Inc).keyed("inc")], 0, ops)
+  reconciler.render([@core.button("+2", TestMsg::Inc).keyed("inc")], 0, ops)
   assert_eq(reconciler.handler_count(), 1)
   let mut saw_same_handler = false
   for op in ops {
@@ -137,6 +139,43 @@ test "handler ids are reused while an instance survives" {
     }
   }
   assert_true(saw_same_handler)
+}
+
+///|
+test "identical re-render emits no ops" {
+  let reconciler : @core.Reconciler[TestMsg] = @core.Reconciler::new()
+  let initial : Array[@core.Op] = []
+  reconciler.render([@core.button("+1", TestMsg::Inc).keyed("inc")], 0, initial)
+  let ops : Array[@core.Op] = []
+  reconciler.render([@core.button("+1", TestMsg::Inc).keyed("inc")], 0, ops)
+  // Only-changes-travel: an unchanged tree produces an empty op batch, but
+  // handler closures are still refreshed in the registry by stable id.
+  assert_eq(ops.length(), 0)
+  assert_eq(reconciler.handler_count(), 1)
+}
+
+///|
+test "prop change emits update while unchanged siblings stay quiet" {
+  let reconciler : @core.Reconciler[TestMsg] = @core.Reconciler::new()
+  let row = fn(color) {
+    @core.row([
+      @core.text("label").keyed("label"),
+      @core.text("value").keyed("value").with_prop(@core.Prop::Color(color)),
+    ])
+  }
+  let initial : Array[@core.Op] = []
+  reconciler.render([row(0xFF000000)], 0, initial)
+  let ops : Array[@core.Op] = []
+  reconciler.render([row(0xFFFF0000)], 0, ops)
+  let mut updates = 0
+  for op in ops {
+    if op is @core.Update(..) {
+      updates = updates + 1
+    }
+  }
+  // Exactly the recolored node updates; the row container and the unchanged
+  // label text emit nothing.
+  assert_eq(updates, 1)
 }
 
 ///|
@@ -204,4 +243,169 @@ test "swiftui-style alignment props serialize" {
   assert_true(json.contains("bottomTrailing"))
   assert_true(json.contains("frame-alignment"))
   assert_true(json.contains("leading"))
+}
+
+///|
+/// Mirror simulation: apply an op batch to a flat sibling list the way a
+/// backend mirror would, using the same remove-then-insert-at-index Move
+/// semantics. This is the ground truth for reorder correctness.
+fn apply_ops_to_mirror(mirror : Array[Int32], ops : Array[@core.Op]) -> Unit {
+  for op in ops {
+    match op {
+      @core.Create(id~, parent~, index~, ..) =>
+        if parent == 0 {
+          mirror.insert(index, id)
+        }
+      @core.Remove(id~) => {
+        let mut at = -1
+        for i, existing in mirror {
+          if existing == id {
+            at = i
+          }
+        }
+        if at >= 0 {
+          ignore(mirror.remove(at))
+        }
+      }
+      @core.Move(id~, parent~, index~) =>
+        if parent == 0 {
+          let mut at = -1
+          for i, existing in mirror {
+            if existing == id {
+              at = i
+            }
+          }
+          if at >= 0 {
+            ignore(mirror.remove(at))
+            mirror.insert(index, id)
+          }
+        }
+      @core.Update(..) => ()
+    }
+  }
+}
+
+///|
+fn keyed_row_order(order : Array[Int32]) -> Array[@core.Node[TestMsg]] {
+  order.map(fn(i) {
+    @core.button("b" + i.to_string(), TestMsg::Inc).keyed("k" + i.to_string())
+  })
+}
+
+///|
+/// Reconcile initial_order -> desired_order, apply the ops to a mirror,
+/// and return (final mirror order as keys, move count, create count, remove count).
+fn reorder_outcome(
+  initial_order : Array[Int32],
+  desired_order : Array[Int32],
+) -> (Array[Int32], Int32, Int32, Int32) {
+  let reconciler : @core.Reconciler[TestMsg] = @core.Reconciler::new()
+  let initial_ops : Array[@core.Op] = []
+  reconciler.render(keyed_row_order(initial_order), 0, initial_ops)
+  let key_of_id : Map[Int32, Int32] = Map([])
+  let mirror : Array[Int32] = []
+  for op in initial_ops {
+    if op is @core.Create(id~, key~, index~, ..) {
+      ignore(key)
+      mirror.insert(index, id)
+    }
+  }
+  // map instance ids back to their logical item via Create ordering
+  for i, id in mirror {
+    key_of_id[id] = initial_order[i]
+  }
+  let ops : Array[@core.Op] = []
+  reconciler.render(keyed_row_order(desired_order), 0, ops)
+  apply_ops_to_mirror(mirror, ops)
+  let mut moves = 0
+  let mut creates = 0
+  let mut removes = 0
+  for op in ops {
+    match op {
+      @core.Move(..) => moves = moves + 1
+      @core.Create(..) => creates = creates + 1
+      @core.Remove(..) => removes = removes + 1
+      _ => ()
+    }
+  }
+  let final_order = mirror.map(fn(id) { key_of_id.get_or_default(id, -1) })
+  (final_order, moves, creates, removes)
+}
+
+///|
+test "rotate-first-to-end costs exactly one move" {
+  let (order, moves, creates, removes) = reorder_outcome([0, 1, 2, 3, 4], [
+    1, 2, 3, 4, 0,
+  ])
+  assert_eq(order, [1, 2, 3, 4, 0])
+  assert_eq(moves, 1)
+  assert_eq(creates, 0)
+  assert_eq(removes, 0)
+}
+
+///|
+test "rotate-last-to-front costs exactly one move" {
+  let (order, moves, creates, removes) = reorder_outcome([0, 1, 2, 3, 4], [
+    4, 0, 1, 2, 3,
+  ])
+  assert_eq(order, [4, 0, 1, 2, 3])
+  assert_eq(moves, 1)
+  assert_eq(creates, 0)
+  assert_eq(removes, 0)
+}
+
+///|
+test "arbitrary permutations reorder to the correct final order" {
+  // Deterministic LCG over Fisher-Yates shuffles: arbitrary permutations
+  // fall back to the positional sweep, which must still converge.
+  let mut state = 12345L
+  let next = fn() {
+    state = (state * 1103515245L + 12345L) % 2147483647L
+    state.to_int()
+  }
+  for size in 2..<=8 {
+    for _trial in 0..<60 {
+      let desired = Array::make(size, 0)
+      for i in 0..<size {
+        desired[i] = i
+      }
+      for i = size - 1; i > 0; i = i - 1 {
+        let j = next() % (i + 1)
+        let tmp = desired[i]
+        desired[i] = desired[j]
+        desired[j] = tmp
+      }
+      let initial = Array::make(size, 0)
+      for i in 0..<size {
+        initial[i] = i
+      }
+      let (order, _moves, creates, removes) = reorder_outcome(initial, desired)
+      assert_eq(order, desired)
+      assert_eq(creates, 0)
+      assert_eq(removes, 0)
+    }
+  }
+}
+
+///|
+test "reorder mixed with removal converges" {
+  let reconciler : @core.Reconciler[TestMsg] = @core.Reconciler::new()
+  let initial_ops : Array[@core.Op] = []
+  reconciler.render(keyed_row_order([0, 1, 2, 3, 4]), 0, initial_ops)
+  let ops : Array[@core.Op] = []
+  // remove 1 and 3, keep 0/2/4 but reversed
+  reconciler.render(keyed_row_order([4, 2, 0]), 0, ops)
+  let mirror : Array[Int32] = []
+  let key_of_id : Map[Int32, Int32] = Map([])
+  for op in initial_ops {
+    if op is @core.Create(id~, index~, ..) {
+      mirror.insert(index, id)
+    }
+  }
+  for i, id in mirror {
+    key_of_id[id] = [0, 1, 2, 3, 4][i]
+  }
+  apply_ops_to_mirror(mirror, ops)
+  let order = mirror.map(fn(id) { key_of_id.get_or_default(id, -1) })
+  assert_eq(order, [4, 2, 0])
 }

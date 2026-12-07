@@ -193,9 +193,88 @@ geometry used for raster hit-testing and painting.
 without consuming dirty state. `frame_pull` renders and consumes dirty state
 like a real shell pull.
 
-### `paint` / `paint_reset` (canvas diagnostics)
+### `perf` / `paint` / `paint_reset` (output pipeline diagnostics)
 
-Returns or resets the canvas paint probe counters.
+```json
+{"cmd":"perf"}
+{"cmd":"paint"}
+{"cmd":"paint_reset"}
+```
+
+`perf` is the low-token performance interface agents should poll first. It
+contains no raw event tail; it reports counters plus derived frame health:
+
+```json
+{
+  "ok": true,
+  "perf": {
+    "counters": {
+      "invalidationRequests": 3,
+      "dirtyMarks": 2,
+      "framePulls": 2,
+      "drawAcks": 2,
+      "pendingOutputs": 0,
+      "dirty": false
+    },
+    "performance": {
+      "frame_pull_duration": {"count": 2, "mean_ms": 1.8, "p50_ms": 1.7, "p95_ms": 2.1, "max_ms": 2.1},
+      "output_ack_latency": {"count": 2, "mean_ms": 4.2, "p50_ms": 4.0, "p95_ms": 4.8, "max_ms": 4.8},
+      "empty_output_pulls": 0,
+      "payload_bytes": {"last": 1024, "max": 2048},
+      "output_items": {"last": 12, "max": 20},
+      "last_frame": {"seq": 9, "pull_duration_ms": 1.7, "ack_latency_ms": 4.0, "payload_bytes": 1024, "output_items": 12}
+    }
+  }
+}
+```
+
+`frame_pull_duration` measures framework output production, including wire
+serialization. `output_ack_latency` measures pull-begin to the first backend
+acknowledgement for that output commit, so it includes host scheduling plus
+apply/draw time as observed by the backend. `output_items` means canvas draw commands on canvas
+hosts and semantic ops on semantic hosts. Payload sizes are UTF-8 bytes.
+
+`paint` returns the same counters/summary plus the bounded raw event timeline.
+Events carry both `t` (epoch milliseconds, compatibility) and `t_ns`
+(monotonic nanoseconds, measurement). Use `paint` when ordering is unclear;
+prefer `perf` for routine latency/regression checks because it is much smaller.
+`paint_reset` clears counters and history without resetting live output
+sequence correlation.
+
+## Agent performance workflow
+
+Use two complementary measurements before optimizing:
+
+```sh
+# Pure core pipeline: tree/layout/display-list/reconcile/serialization.
+./scripts/bench-core.sh --rows 1000 --iterations 25 --inner 3
+
+# Size-scaling report with raw JSONL and a machine-readable summary.
+python3 scripts/bench-core-report.py --rows 100 500 1000 2000
+
+# Regression check against a saved baseline summary (exit 1 on regression).
+python3 scripts/bench-compare.py dist/bench/baseline-summary.json \
+  dist/bench/core-<stamp>-summary.json
+
+# Real macOS host path through the agent bridge. Non-burst mode waits for
+# settle after every intent; burst mode verifies invalidation coalescing.
+python3 scripts/agent-perf.py mac-canvas todo --actions 20
+python3 scripts/agent-perf.py mac-semantic todo --actions 20
+python3 scripts/agent-perf.py mac-canvas todo --actions 100 --burst
+```
+
+`agent-perf.py` prints one JSON object and can append it to a JSONL file with
+`--out`. The current macOS host build scripts link debug MoonBit artifacts, so
+treat host numbers as end-to-end/ordering evidence rather than release-quality
+absolute performance; `bench-core.sh` itself runs a release native build. The
+important distinction is:
+
+- `frame_pull_duration`: framework-side output production cost
+- `output_ack_latency`: pull-begin to backend ack, including host scheduling
+  and apply/draw time; it is not compositor presentation proof
+- `invalidationRequests` vs `dirtyMarks` vs `framePulls`: invalidation
+  coalescing and wasted-pull behavior
+- `payload_bytes` and `output_items`: wire size and command/op fan-out
 
 ### `screenshot`
 

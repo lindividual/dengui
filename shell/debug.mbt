@@ -20,7 +20,7 @@
 ///   {"cmd":"key","key":"escape"} {"cmd":"tap","x":1,"y":2}
 ///   {"cmd":"wheel","x":1,"y":2,"dy":-10}
 ///   {"cmd":"input_focused"}      {"cmd":"frame"}    {"cmd":"ping"}
-///   {"cmd":"paint"}              {"cmd":"paint_reset"}
+///   {"cmd":"paint"}              {"cmd":"paint_reset"}   {"cmd":"perf"}
 async fn handle_debug_conn(conn : @socket.Tcp) -> Unit {
   for ;; {
     let line = match conn.read_until("\n") {
@@ -427,6 +427,7 @@ fn dispatch_debug_inner(line : String) -> String {
       // re-encoding it as a string would double-escape a large payload
       "{\"ok\":true,\"frame\":" + render_frame_cached() + "}"
     "paint" => "{\"ok\":true,\"paint\":" + paint_report() + "}"
+    "perf" => "{\"ok\":true,\"perf\":" + perf_report() + "}"
     "paint_reset" => {
       reset_paint_probe()
       "{\"ok\":true}"

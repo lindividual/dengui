@@ -86,10 +86,10 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
 
 ### M6 — performance and batch protocol
 
-- [ ] benchmark reconciliation + JSON serialization for large trees
-- [ ] compact/binary batch encoding evaluation
-- [ ] only-changes-travel audit for props, text, layout, and handler tables
-- [ ] frame health metrics: runtime time, apply time, missed frames, empty pulls
+- [x] benchmark reconciliation + JSON serialization for large trees (`bench/`, `scripts/bench-core-report.py`, `bench-compare.py`)
+- [ ] compact/binary batch encoding evaluation — streaming JSON encoders landed first (3.5-7x encode speedup); revisit only if payload size still dominates after incremental frames
+- [x] only-changes-travel audit for props, text, and handler tables: reconciliation now diffs props/text/event sets and emits no ops for unchanged nodes; keyed matching is O(n) and single-element reordering is one move. Layout/dirty-subtree incrementality remains the deferred architectural item
+- [x] frame health metrics: `perf` debug command reports pull duration, ack latency, payload bytes, output items, empty pulls
 
 ### M7 — product-grade accessibility
 

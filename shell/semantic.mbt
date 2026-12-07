@@ -103,7 +103,7 @@ pub fn[Msg] SemanticShell::ops_json(self : SemanticShell[Msg]) -> String {
   let ops = self.ops()
   let seq = note_frame_pull_begin()
   let json = @core.ops_document_json(ops, seq)
-  note_frame_pull_end(seq)
+  note_frame_pull_end(seq, payload=json, output_items=ops.length())
   json
 }
 

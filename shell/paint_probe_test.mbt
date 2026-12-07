@@ -150,4 +150,44 @@ test "paint probe records submit-to-frame ordering and dirty consumption" {
   assert_true(final_report.contains("\"dirtyMarks\":2"))
   assert_true(final_report.contains("\"framePulls\":2"))
   assert_true(final_report.contains("\"drawAcks\":2"))
+  assert_true(final_report.contains("\"performance\""))
+  assert_true(final_report.contains("\"frame_pull_duration\""))
+  assert_true(final_report.contains("\"output_ack_latency\""))
+  assert_true(final_report.contains("\"payload_bytes\""))
+  assert_true(final_report.contains("\"output_items\""))
+  assert_true(final_report.contains("\"t_ns\""))
+
+  let parsed_report = @json.parse(final_report) catch {
+    _ => fail("paint report is not valid json")
+  }
+  guard parsed_report is Object(report_obj) else {
+    fail("paint report is not an object")
+  }
+  guard report_obj.get("performance") is Some(Object(performance)) else {
+    fail("paint report missing performance object")
+  }
+  guard performance.get("frame_pull_duration") is Some(Object(pull_stats)) else {
+    fail("performance missing frame pull stats")
+  }
+  match pull_stats.get("count") {
+    Some(Number(count, ..)) => assert_true(count >= 2.0)
+    _ => fail("frame pull stats missing numeric count")
+  }
+  guard performance.get("last_frame") is Some(Object(last_frame)) else {
+    fail("performance missing last frame")
+  }
+  match last_frame.get("payload_bytes") {
+    Some(Number(bytes, ..)) => assert_true(bytes > 0.0)
+    _ => fail("last frame missing numeric payload bytes")
+  }
+  match last_frame.get("output_items") {
+    Some(Number(items, ..)) => assert_eq(items.to_int(), 1)
+    _ => fail("last frame missing numeric output items")
+  }
+
+  let perf = @shell.handle_debug_command("{\"cmd\":\"perf\"}")
+  assert_true(perf.contains("\"ok\":true"))
+  assert_true(perf.contains("\"frame_pull_duration\""))
+  assert_true(perf.contains("\"output_ack_latency\""))
+  assert_true(!perf.contains("\"events\""))
 }

@@ -156,6 +156,8 @@ pub(all) struct Instance[Msg] {
   id : Int32
   kind : Kind
   key : String
+  props : Array[Prop]
+  text : String
   on : Array[(Event, Int32)]
   children : Array[Instance[Msg]]
 }

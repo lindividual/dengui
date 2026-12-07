@@ -38,6 +38,8 @@ pub fn paint_mark(String) -> Unit
 
 pub fn paint_report() -> String
 
+pub fn perf_report() -> String
+
 pub fn register(&ShellApp) -> Unit
 
 pub fn[Msg] register_semantic(SemanticShell[Msg]) -> Unit

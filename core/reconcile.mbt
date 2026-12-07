@@ -8,6 +8,8 @@ pub(all) struct Instance[Msg] {
   id : Int32
   kind : Kind
   key : String
+  props : Array[Prop]
+  text : String
   on : Array[(Event, Int32)]
   children : Array[Instance[Msg]]
 }
@@ -150,7 +152,15 @@ fn[Msg] Reconciler::emit_create(
   for i, child in node.children {
     children.push(self.emit_create(child, id, i, ops))
   }
-  { id, kind: node.kind, key: node.key, on, children, }
+  {
+    id,
+    kind: node.kind,
+    key: node.key,
+    props: node.props,
+    text: node.text,
+    on,
+    children,
+  }
 }
 
 ///|
@@ -169,25 +179,36 @@ fn[Msg] same_identity(kind : Kind, key : String, node : Node[Msg]) -> Bool {
 }
 
 ///|
+
+///|
+/// Keyed lookup goes through a per-sibling-list index built once per
+/// reconciliation pass, so matching is O(siblings) overall instead of
+/// O(siblings²). Duplicate keys degrade to scanning that key's small
+/// index list; key uniqueness remains the app's contract.
 fn[Msg] find_match(
   old_children : Array[Instance[Msg]],
-  used : Map[Int32, Bool],
+  keyed_index : Map[String, Array[Int32]],
+  used : Array[Bool],
   node : Node[Msg],
   position : Int32,
 ) -> Int32? {
   if node.key != "" {
-    for i, old in old_children {
-      if !used.get_or_default(i, false) &&
-        same_identity(old.kind, old.key, node) {
-        return Some(i)
+    match keyed_index.get(node.key) {
+      Some(indices) => {
+        for i in indices {
+          if !used[i] &&
+            same_identity(old_children[i].kind, old_children[i].key, node) {
+            return Some(i)
+          }
+        }
+        return None
       }
+      None => return None
     }
-    return None
   }
   if position < old_children.length() {
     let old = old_children[position]
-    if !used.get_or_default(position, false) &&
-      same_identity(old.kind, old.key, node) {
+    if !used[position] && same_identity(old.kind, old.key, node) {
       return Some(position)
     }
   }
@@ -195,20 +216,109 @@ fn[Msg] find_match(
 }
 
 ///|
-fn[Msg] index_of_instance(
-  instances : Array[Instance[Msg]],
-  id : Int32,
-) -> Int32? {
-  for i, instance in instances {
-    if instance.id == id {
-      return Some(i)
+/// Verify that removing `current[from]` and reinserting it at `to`
+/// (post-removal indexing, matching backend Move semantics) transforms
+/// the working order into the desired order. Removal preserves the
+/// relative order of everything else, so the check is one interleaved
+/// scan with no allocation.
+fn[Msg] relocation_matches(
+  current : Array[Instance[Msg]],
+  desired : Array[Instance[Msg]],
+  from : Int32,
+  to : Int32,
+) -> Bool {
+  let n = current.length()
+  let mut ci = 0
+  for di in 0..<n {
+    if di == to {
+      if current[from].id != desired[di].id {
+        return false
+      }
+    } else {
+      if ci == from {
+        ci = ci + 1
+      }
+      if ci >= n || current[ci].id != desired[di].id {
+        return false
+      }
+      ci = ci + 1
     }
+  }
+  true
+}
+
+///|
+/// Detect the dominant real-world reorder shape — one element relocated
+/// within the sibling list (rotations, move-to-top/end, single-item drags)
+/// — so it costs exactly one Move op instead of one per displaced sibling.
+/// Anything more complex falls back to the positional sweep, which is
+/// correct for arbitrary permutations.
+fn[Msg] single_relocation(
+  current : Array[Instance[Msg]],
+  desired : Array[Instance[Msg]],
+) -> (Int32, Int32)? {
+  let n = current.length()
+  if n != desired.length() || n < 2 {
+    return None
+  }
+  let mut lo = 0
+  while lo < n && current[lo].id == desired[lo].id {
+    lo = lo + 1
+  }
+  if lo == n {
+    return None
+  }
+  let mut hi = n - 1
+  while hi > lo && current[hi].id == desired[hi].id {
+    hi = hi - 1
+  }
+  if relocation_matches(current, desired, lo, hi) {
+    return Some((current[lo].id, hi))
+  }
+  if relocation_matches(current, desired, hi, lo) {
+    return Some((current[hi].id, lo))
   }
   None
 }
 
 ///|
+/// Event sets are compared by event kind, not by handler id: ids are stable
+/// for a surviving instance, so an unchanged event set means the backend's
+/// listener bindings are already correct.
+fn[Msg] same_event_set(
+  old_on : Array[(Event, Int32)],
+  node_on : Array[(Event, Handler[Msg])],
+) -> Bool {
+  if old_on.length() != node_on.length() {
+    return false
+  }
+  for pair in node_on {
+    if event_id(old_on, pair.0) is None {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn props_equal(a : Array[Prop], b : Array[Prop]) -> Bool {
+  if a.length() != b.length() {
+    return false
+  }
+  for i in 0..<a.length() {
+    if a[i] != b[i] {
+      return false
+    }
+  }
+  true
+}
+
+///|
 /// Reuse one matching instance and recursively reconcile its children.
+/// An `Update` op is emitted only when something the backend can observe
+/// actually changed: props, text, or the listener event set. Handler
+/// closures are refreshed in the framework-side registry either way —
+/// events route by stable id, so unchanged nodes cost no wire traffic.
 fn[Msg] Reconciler::reuse_node(
   self : Reconciler[Msg],
   old : Instance[Msg],
@@ -216,14 +326,18 @@ fn[Msg] Reconciler::reuse_node(
   ops : Array[Op],
 ) -> Instance[Msg] {
   let on = self.refresh_handlers(old.on, node)
-  ops.push(Op::Update(id=old.id, props=node.props, text=node.text, on~))
+  if !props_equal(old.props, node.props) ||
+    old.text != node.text ||
+    !same_event_set(old.on, node.on) {
+    ops.push(Op::Update(id=old.id, props=node.props, text=node.text, on~))
+  }
   let children = self.reconcile_children(
     old.children,
     node.children,
     old.id,
     ops,
   )
-  { ..old, children, on, }
+  { ..old, props: node.props, text: node.text, children, on, }
 }
 
 ///|
@@ -235,15 +349,38 @@ fn[Msg] Reconciler::reconcile_children(
   ops : Array[Op],
 ) -> Array[Instance[Msg]] {
   let desired : Array[Instance[Msg]] = []
-  let current = old_children.copy()
-  let used : Map[Int32, Bool] = Map([])
+  let mut current = old_children.copy()
+  let used = Array::make(old_children.length(), false)
+
+  // Keyed instances are indexed once per sibling list, and only when a
+  // keyed child actually exists: unkeyed lists must not pay for an index
+  // they never query. The scan in find_match then touches only the
+  // handful of indices sharing one key.
+  let keyed_index : Map[String, Array[Int32]] = Map([])
+  let mut any_keyed = false
+  for node in new_children {
+    if node.key != "" {
+      any_keyed = true
+      break
+    }
+  }
+  if any_keyed {
+    for i, old in old_children {
+      if old.key != "" {
+        match keyed_index.get(old.key) {
+          Some(indices) => indices.push(i)
+          None => keyed_index[old.key] = [i]
+        }
+      }
+    }
+  }
 
   // Create or reuse every desired child. New nodes are appended for now;
   // explicit moves below put every reused/new node in final order.
   for position, node in new_children {
-    match find_match(old_children, used, node, position) {
+    match find_match(old_children, keyed_index, used, node, position) {
       Some(old_index) => {
-        used.set(old_index, true)
+        used[old_index] = true
         desired.push(self.reuse_node(old_children[old_index], node, ops))
       }
       None => {
@@ -254,35 +391,82 @@ fn[Msg] Reconciler::reconcile_children(
     }
   }
 
-  // Remove obsolete instances. Removal is recursive in backend semantics;
-  // the reconciler still has to unregister every descendant handler itself.
+  // Remove obsolete instances in reverse document order, then drop them
+  // from the working order in one pass. Removal is recursive in backend
+  // semantics; the reconciler still unregisters descendant handlers itself.
+  let obsolete : Map[Int32, Bool] = Map([])
+  let mut removed_any = false
   for old_index = old_children.length() - 1
       old_index >= 0
       old_index = old_index - 1 {
-    if !used.get_or_default(old_index, false) {
-      let obsolete = old_children[old_index]
-      match index_of_instance(current, obsolete.id) {
-        Some(current_index) => {
-          self.emit_remove_instance(obsolete, ops)
-          ignore(current.remove(current_index))
-        }
-        None => ()
+    if !used[old_index] {
+      let instance = old_children[old_index]
+      self.emit_remove_instance(instance, ops)
+      obsolete[instance.id] = true
+      removed_any = true
+    }
+  }
+  if removed_any {
+    let survivors : Array[Instance[Msg]] = []
+    for instance in current {
+      if !obsolete.get_or_default(instance.id, false) {
+        survivors.push(instance)
+      }
+    }
+    current = survivors
+  }
+
+  // Transform the working order into the desired order. The common case
+  // is no reorder at all; detect it with one scan and skip building the
+  // position index entirely. Single-element relocations are the dominant
+  // real reorder shape and cost one move; anything more complex uses the
+  // right-to-left positional sweep, which fixes suffix positions so
+  // already-correct nodes are never disturbed. The position map is
+  // indexed once and repaired only across the range a move actually
+  // shifts.
+  let mut order_identical = current.length() == desired.length()
+  if order_identical {
+    for i, instance in current {
+      if instance.id != desired[i].id {
+        order_identical = false
+        break
       }
     }
   }
-
-  // Transform the remaining sibling order into the desired order. Moving
-  // each position left-to-right is verbose in the worst case but simple,
-  // deterministic, and backend-agnostic.
-  for index, wanted in desired {
-    match index_of_instance(current, wanted.id) {
-      Some(current_index) =>
-        if current_index != index {
-          ops.push(Op::Move(id=wanted.id, parent~, index~))
-          let moved = current.remove(current_index)
-          current.insert(index, moved)
+  if !order_identical {
+    match single_relocation(current, desired) {
+      Some((id, index)) => ops.push(Op::Move(id~, parent~, index~))
+      None => {
+        let positions : Map[Int32, Int32] = Map([])
+        for i, instance in current {
+          positions[instance.id] = i
         }
-      None => ()
+        for index = desired.length() - 1; index >= 0; index = index - 1 {
+          let wanted = desired[index]
+          match positions.get(wanted.id) {
+            Some(current_index) =>
+              if current_index != index {
+                ops.push(Op::Move(id=wanted.id, parent~, index~))
+                let moved = current.remove(current_index)
+                current.insert(index, moved)
+                let lo = if current_index < index {
+                  current_index
+                } else {
+                  index
+                }
+                let hi = if current_index > index {
+                  current_index
+                } else {
+                  index
+                }
+                for j in lo..<=hi {
+                  positions[current[j].id] = j
+                }
+              }
+            None => ()
+          }
+        }
+      }
     }
   }
   desired

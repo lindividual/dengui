@@ -1,0 +1,173 @@
+///|
+/// Byte-equality pins for the streaming wire encoders. The reference
+/// implementations below are copies of the original Json-tree encoders;
+/// the streaming versions in framejson.mbt / protocol.mbt must produce
+/// identical bytes for every input.
+
+///|
+fn ref_cmd_json(cmd : @core.DrawCmd) -> Json {
+  match cmd {
+    @core.DrawCmd::Rect(x~, y~, w~, h~, color~, radius~) =>
+      {
+        "cmd": "rect",
+        "x": x,
+        "y": y,
+        "w": w,
+        "h": h,
+        "color": color.reinterpret_as_int(),
+        "radius": radius,
+      }
+    @core.DrawCmd::TextCmd(x~, y~, text~, size~, bold~, color~, max_w~) =>
+      {
+        "cmd": "text",
+        "x": x,
+        "y": y,
+        "text": text,
+        "size": size,
+        "bold": bold,
+        "color": color.reinterpret_as_int(),
+        "maxW": max_w,
+      }
+    @core.DrawCmd::ClipPush(x~, y~, w~, h~) =>
+      { "cmd": "clipPush", "x": x, "y": y, "w": w, "h": h }
+    @core.DrawCmd::ClipPop => { "cmd": "clipPop" }
+  }
+}
+
+///|
+fn ref_frame_json(frame : @core.Frame, seq : Int64) -> String {
+  let input_json : Json = match frame.input {
+    Some(o) =>
+      {
+        "x": o.x,
+        "y": o.y,
+        "w": o.w,
+        "h": o.h,
+        "value": o.value,
+        "placeholder": o.placeholder,
+        "focused": o.focused,
+      }
+    None => Json::null()
+  }
+  Json::object({
+    "seq": seq.to_double(),
+    "commands": Json::array(frame.commands.map(ref_cmd_json)),
+    "input": input_json,
+  }).stringify()
+}
+
+///|
+test "streaming frame_json is byte-identical to the tree encoding" {
+  let commands : Array[@core.DrawCmd] = [
+    @core.DrawCmd::Rect(
+      x=10.0,
+      y=20.5,
+      w=100.25,
+      h=40.0,
+      color=@core.rgb(255, 0, 0),
+      radius=8.0,
+    ),
+    @core.DrawCmd::TextCmd(
+      x=0.0,
+      y=0.0,
+      text="héllo\n\"quoted\" 🤣",
+      size=16.0,
+      bold=true,
+      color=@core.rgb(0, 0, 0),
+      max_w=123.456,
+    ),
+    @core.DrawCmd::ClipPush(x=1.5, y=2.5, w=3.5, h=4.5),
+    @core.DrawCmd::ClipPop,
+    @core.DrawCmd::TextCmd(
+      x=7.0,
+      y=8.0,
+      text="",
+      size=0.5,
+      bold=false,
+      color=4294967295U,
+      max_w=0.0,
+    ),
+  ]
+  let frame1 : @core.Frame = { commands, input: None, }
+  assert_eq(@core.frame_json(frame1, seq=9L), ref_frame_json(frame1, 9L))
+  let frame2 : @core.Frame = {
+    commands: [],
+    input: Some({
+      x: 1.0,
+      y: 2.0,
+      w: 200.0,
+      h: 32.0,
+      value: "typed\nvalue",
+      placeholder: "pläceholder",
+      focused: true,
+    }),
+  }
+  assert_eq(@core.frame_json(frame2, seq=0L), ref_frame_json(frame2, 0L))
+}
+
+///|
+fn ref_ops_document_json(ops : Array[@core.Op], seq : Int64) -> String {
+  Json::object({
+    "version": 1,
+    "seq": seq.to_double(),
+    "ops": Json::array(ops.map(@core.op_json)),
+  }).stringify()
+}
+
+///|
+test "streaming ops_document_json is byte-identical to the tree encoding" {
+  let props : Array[@core.Prop] = [
+    @core.Prop::Width(@core.Size::Px(100.5)),
+    @core.Prop::Height(@core.Size::Fill),
+    @core.Prop::Gap(8.0),
+    @core.Prop::Padding(0.25),
+    @core.Prop::FontSize(16.0),
+    @core.Prop::Bold(true),
+    @core.Prop::Strikethrough(false),
+    @core.Prop::Color(4278190335U),
+    @core.Prop::Background(@core.rgb(1, 2, 3)),
+    @core.Prop::Placeholder("pläce\nholder"),
+    @core.Prop::Value("v\"al"),
+    @core.Prop::CornerRadius(8.5),
+    @core.Prop::BackdropBlur(18.0),
+    @core.Prop::FadeTransition(true),
+    @core.Prop::Focused(false),
+    @core.Prop::AnchorBottom(true),
+    @core.Prop::HStackAlignment(@core.VerticalAlignment::Center),
+    @core.Prop::VStackAlignment(@core.HorizontalAlignment::Trailing),
+    @core.Prop::ZStackAlignment(@core.Alignment::BottomTrailing),
+    @core.Prop::FrameAlignment(@core.Alignment::TopLeading),
+    @core.Prop::TestId("tid"),
+    @core.Prop::SemanticRole("button"),
+    @core.Prop::AccessibilityLabel("labél"),
+    @core.Prop::AccessibilityHint("hint🤣"),
+    @core.Prop::SemanticState("checked"),
+  ]
+  let ops : Array[@core.Op] = [
+    @core.Op::Create(
+      id=7,
+      parent=0,
+      index=2,
+      kind=@core.Kind::Button,
+      key="k\"ey",
+      props~,
+      text="héllo\n🤣",
+      on=[(@core.Event::Click, 42), (@core.Event::Input, 43)],
+    ),
+    @core.Op::Update(id=7, props=[], text="", on=[]),
+    @core.Op::Remove(id=9),
+    @core.Op::Move(id=7, parent=1, index=3),
+    @core.Op::Create(
+      id=11,
+      parent=0,
+      index=0,
+      kind=@core.Kind::Custom("wid-get"),
+      key="",
+      props=[],
+      text="",
+      on=[],
+    ),
+  ]
+  assert_eq(@core.ops_document_json(ops, 17L), ref_ops_document_json(ops, 17L))
+  assert_eq(@core.ops_document_json([], 0L), ref_ops_document_json([], 0L))
+}

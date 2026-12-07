@@ -132,6 +132,17 @@ def verify_agent_infrastructure(client, target, demo):
         f"no output commit acknowledged: {settle}",
     )
 
+    perf_response = client.cmd(cmd="perf")
+    perf = perf_response.get("perf", {})
+    performance = perf.get("performance", {})
+    pull_stats = performance.get("frame_pull_duration", {})
+    ack_stats = performance.get("output_ack_latency", {})
+    require(pull_stats.get("count", 0) >= 1, f"perf has no pull samples: {perf}")
+    require(ack_stats.get("count", 0) >= 1, f"perf has no ack samples: {perf}")
+    require("payload_bytes" in performance, f"perf missing payload sizes: {perf}")
+    require("output_items" in performance, f"perf missing output item counts: {perf}")
+    require("events" not in perf_response.get("perf", {}), f"perf should stay low-token: {perf}")
+
     layout_response = client.cmd(cmd="layout", width=640, height=480)
     layout = layout_response.get("layout", {})
     require(layout.get("backend") == "semantic", f"unexpected layout backend: {layout}")

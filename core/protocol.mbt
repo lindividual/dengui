@@ -155,12 +155,225 @@ pub fn op_json(op : Op) -> Json {
 }
 
 ///|
+
+///|
+/// Streaming twins of the Json-tree encoders above. Ops documents are
+/// written on every semantic commit; sizes and props dominate the batch,
+/// so they stream byte-identical output without the intermediate tree.
+
+///|
+fn write_size_json(out : WireWriter, s : Size) -> Unit {
+  match s {
+    Auto => out.raw("{\"type\":\"auto\"}")
+    Px(n) => {
+      out.raw("{\"type\":\"px\",\"value\":")
+      out.double(n)
+      out.chr('}')
+    }
+    Fill => out.raw("{\"type\":\"fill\"}")
+  }
+}
+
+///|
+fn write_prop_json(out : WireWriter, p : Prop) -> Unit {
+  out.chr('{')
+  match p {
+    Width(s) => {
+      out.raw("\"type\":\"width\",\"size\":")
+      write_size_json(out, s)
+    }
+    Height(s) => {
+      out.raw("\"type\":\"height\",\"size\":")
+      write_size_json(out, s)
+    }
+    Gap(n) => {
+      out.raw("\"type\":\"gap\",\"value\":")
+      out.double(n)
+    }
+    Padding(n) => {
+      out.raw("\"type\":\"padding\",\"value\":")
+      out.double(n)
+    }
+    FontSize(n) => {
+      out.raw("\"type\":\"font-size\",\"value\":")
+      out.double(n)
+    }
+    Bold(b) => {
+      out.raw("\"type\":\"bold\",\"value\":")
+      out.boolean(b)
+    }
+    Strikethrough(b) => {
+      out.raw("\"type\":\"strikethrough\",\"value\":")
+      out.boolean(b)
+    }
+    Color(c) => {
+      out.raw("\"type\":\"color\",\"value\":")
+      out.int(c.reinterpret_as_int())
+    }
+    Background(c) => {
+      out.raw("\"type\":\"background\",\"value\":")
+      out.int(c.reinterpret_as_int())
+    }
+    Placeholder(s) => {
+      out.raw("\"type\":\"placeholder\",\"value\":")
+      out.json_string(s)
+    }
+    Value(s) => {
+      out.raw("\"type\":\"value\",\"value\":")
+      out.json_string(s)
+    }
+    CornerRadius(n) => {
+      out.raw("\"type\":\"corner-radius\",\"value\":")
+      out.double(n)
+    }
+    BackdropBlur(n) => {
+      out.raw("\"type\":\"backdrop-blur\",\"value\":")
+      out.double(n)
+    }
+    FadeTransition(b) => {
+      out.raw("\"type\":\"fade-transition\",\"value\":")
+      out.boolean(b)
+    }
+    Focused(b) => {
+      out.raw("\"type\":\"focused\",\"value\":")
+      out.boolean(b)
+    }
+    AnchorBottom(b) => {
+      out.raw("\"type\":\"anchor-bottom\",\"value\":")
+      out.boolean(b)
+    }
+    HStackAlignment(a) => {
+      out.raw("\"type\":\"hstack-alignment\",\"value\":")
+      out.json_string(vertical_alignment_json(a))
+    }
+    VStackAlignment(a) => {
+      out.raw("\"type\":\"vstack-alignment\",\"value\":")
+      out.json_string(horizontal_alignment_json(a))
+    }
+    ZStackAlignment(a) => {
+      out.raw("\"type\":\"zstack-alignment\",\"value\":")
+      out.json_string(alignment_json(a))
+    }
+    FrameAlignment(a) => {
+      out.raw("\"type\":\"frame-alignment\",\"value\":")
+      out.json_string(alignment_json(a))
+    }
+    TestId(s) => {
+      out.raw("\"type\":\"test-id\",\"value\":")
+      out.json_string(s)
+    }
+    SemanticRole(s) => {
+      out.raw("\"type\":\"semantic-role\",\"value\":")
+      out.json_string(s)
+    }
+    AccessibilityLabel(s) => {
+      out.raw("\"type\":\"accessibility-label\",\"value\":")
+      out.json_string(s)
+    }
+    AccessibilityHint(s) => {
+      out.raw("\"type\":\"accessibility-hint\",\"value\":")
+      out.json_string(s)
+    }
+    SemanticState(s) => {
+      out.raw("\"type\":\"semantic-state\",\"value\":")
+      out.json_string(s)
+    }
+  }
+  out.chr('}')
+}
+
+///|
+fn write_props_json(out : WireWriter, props : Array[Prop]) -> Unit {
+  out.chr('[')
+  for i, p in props {
+    if i > 0 {
+      out.chr(',')
+    }
+    write_prop_json(out, p)
+  }
+  out.chr(']')
+}
+
+///|
+fn write_on_json(out : WireWriter, on : Array[(Event, Int32)]) -> Unit {
+  out.chr('[')
+  for i, pair in on {
+    if i > 0 {
+      out.chr(',')
+    }
+    out.raw("[")
+    out.json_string(event_name(pair.0))
+    out.chr(',')
+    out.double(pair.1.to_double())
+    out.chr(']')
+  }
+  out.chr(']')
+}
+
+///|
+fn write_op_json(out : WireWriter, op : Op) -> Unit {
+  match op {
+    Create(id~, parent~, index~, kind~, key~, props~, text~, on~) => {
+      out.raw("{\"op\":\"create\",\"id\":")
+      out.int(id)
+      out.raw(",\"parent\":")
+      out.int(parent)
+      out.raw(",\"index\":")
+      out.int(index)
+      out.raw(",\"kind\":")
+      out.json_string(kind_name(kind))
+      out.raw(",\"key\":")
+      out.json_string(key)
+      out.raw(",\"props\":")
+      write_props_json(out, props)
+      out.raw(",\"text\":")
+      out.json_string(text)
+      out.raw(",\"on\":")
+      write_on_json(out, on)
+      out.chr('}')
+    }
+    Update(id~, props~, text~, on~) => {
+      out.raw("{\"op\":\"update\",\"id\":")
+      out.int(id)
+      out.raw(",\"props\":")
+      write_props_json(out, props)
+      out.raw(",\"text\":")
+      out.json_string(text)
+      out.raw(",\"on\":")
+      write_on_json(out, on)
+      out.chr('}')
+    }
+    Remove(id~) => {
+      out.raw("{\"op\":\"remove\",\"id\":")
+      out.int(id)
+      out.chr('}')
+    }
+    Move(id~, parent~, index~) => {
+      out.raw("{\"op\":\"move\",\"id\":")
+      out.int(id)
+      out.raw(",\"parent\":")
+      out.int(parent)
+      out.raw(",\"index\":")
+      out.int(index)
+      out.chr('}')
+    }
+  }
+}
+
+///|
 pub fn ops_document_json(ops : Array[Op], seq : Int64) -> String {
-  Json::object({
-    "version": 1,
-    "seq": seq.to_double(),
-    "ops": Json::array(ops.map(op_json)),
-  }).stringify()
+  let out = WireWriter::new()
+  out.raw("{\"version\":1,\"seq\":")
+  out.double(seq.to_double())
+  out.raw(",\"ops\":[")
+  for i, op in ops {
+    if i > 0 {
+      out.chr(',')
+    }
+    write_op_json(out, op)
+  }
+  out.raw("]}")
+  out.finish()
 }
 
 ///|
@@ -245,47 +458,72 @@ fn[Msg] automation_label(node : Node[Msg]) -> String {
 }
 
 ///|
-fn[Msg] automation_node_json(node : Node[Msg], path : String) -> Json {
-  let children : Array[Json] = []
-  for i, child in node.children {
-    children.push(automation_node_json(child, path + "/" + i.to_string()))
-  }
-  let state = match string_prop(node.props, "semantic-state") {
-    Some(value) => value
-    None => ""
-  }
+/// Streaming twin of automation_node_json. Agents poll this projection
+/// interactively, so large trees must not pay the Json object tree cost
+/// on every query. Byte-identical output is pinned in wirejson tests.
+fn[Msg] write_automation_node_json(
+  out : WireWriter,
+  node : Node[Msg],
+  path : String,
+) -> Unit {
+  out.raw("{\"path\":")
+  out.json_string(path)
+  out.raw(",\"kind\":")
+  out.json_string(kind_name(node.kind))
+  out.raw(",\"role\":")
+  out.json_string(inferred_role(node))
+  out.raw(",\"key\":")
+  out.json_string(node.key)
+  out.raw(",\"test_id\":")
+  out.json_string(node_test_id(node))
+  out.raw(",\"label\":")
+  out.json_string(automation_label(node))
+  out.raw(",\"hint\":")
   let hint = match string_prop(node.props, "accessibility-hint") {
     Some(value) => value
     None => ""
   }
-  {
-    "path": path,
-    "kind": kind_name(node.kind),
-    "role": inferred_role(node),
-    "key": node.key,
-    "test_id": node_test_id(node),
-    "label": automation_label(node),
-    "hint": hint,
-    "state": state,
-    "text": node.text,
-    "focused": bool_prop(node.props, "focused"),
-    "events": Json::array(node.on.map(pair => Json::string(event_name(pair.0)))),
-    "children": Json::array(children),
+  out.json_string(hint)
+  out.raw(",\"state\":")
+  let state = match string_prop(node.props, "semantic-state") {
+    Some(value) => value
+    None => ""
   }
+  out.json_string(state)
+  out.raw(",\"text\":")
+  out.json_string(node.text)
+  out.raw(",\"focused\":")
+  out.boolean(bool_prop(node.props, "focused"))
+  out.raw(",\"events\":[")
+  for i, pair in node.on {
+    if i > 0 {
+      out.chr(',')
+    }
+    out.json_string(event_name(pair.0))
+  }
+  out.raw("],\"children\":[")
+  for i, child in node.children {
+    if i > 0 {
+      out.chr(',')
+    }
+    write_automation_node_json(out, child, path + "/" + i.to_string())
+  }
+  out.raw("]}")
 }
 
 ///|
 /// Versioned agent-facing projection of the current semantic tree.
 pub fn[Msg] automation_tree_json(nodes : Array[Node[Msg]]) -> String {
-  let roots : Array[Json] = []
+  let out = WireWriter::new()
+  out.raw("{\"version\":1,\"backend\":\"semantic\",\"tree\":[")
   for i, node in nodes {
-    roots.push(automation_node_json(node, "/" + i.to_string()))
+    if i > 0 {
+      out.chr(',')
+    }
+    write_automation_node_json(out, node, "/" + i.to_string())
   }
-  Json::object({
-    "version": 1,
-    "backend": "semantic",
-    "tree": Json::array(roots),
-  }).stringify()
+  out.raw("]}")
+  out.finish()
 }
 
 ///|

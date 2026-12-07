@@ -9,7 +9,6 @@ priv enum SemanticTestMsg {
 
 ///|
 priv struct SemanticFixture {
-  shell : @shell.SemanticShell[SemanticTestMsg]
   draft : Ref[String]
   keys : Ref[Array[String]]
   focuses : Ref[Int32]
@@ -20,44 +19,48 @@ fn semantic_fixture() -> SemanticFixture {
   let draft : Ref[String] = { val: "", }
   let keys : Ref[Array[String]] = { val: [], }
   let focuses : Ref[Int32] = { val: 0, }
-  let shell = @shell.register_semantic_app(
-    fn() {
-      [
-        @core.text_input(
-          draft.val,
-          fn(s) { SemanticTestMsg::Edit(s) },
-          on_submit=Some(SemanticTestMsg::Submit),
-          key="composer",
-        ).test_id("composer"),
-      ]
-    },
-    fn(msg) {
-      match msg {
-        SemanticTestMsg::Edit(s) => draft.val = s
-        SemanticTestMsg::Submit => draft.val = ""
-      }
-    },
-    key=fn(name) { keys.val.push(name) },
-    input_focused=fn() { focuses.val = focuses.val + 1 },
+  ignore(
+    @shell.register_semantic_app(
+      fn() {
+        [
+          @core.text_input(
+            draft.val,
+            fn(s) { SemanticTestMsg::Edit(s) },
+            on_submit=Some(SemanticTestMsg::Submit),
+            key="composer",
+          ).test_id("composer"),
+        ]
+      },
+      fn(msg) {
+        match msg {
+          SemanticTestMsg::Edit(s) => draft.val = s
+          SemanticTestMsg::Submit => draft.val = ""
+        }
+      },
+      key=fn(name) { keys.val.push(name) },
+      input_focused=fn() { focuses.val = focuses.val + 1 },
+    ),
   )
-  { shell, draft, keys, focuses, }
+  { draft, keys, focuses, }
 }
 
 ///|
-fn input_event_id(shell : @shell.SemanticShell[SemanticTestMsg]) -> Int32 raise {
-  let ops = shell.ops()
+
+///|
+/// Extract the text input's event id from a pulled ops document. Handler
+/// ids cross the wire only in Create/Update payloads, and unchanged trees
+/// no longer emit updates — extraction must read the batch that actually
+/// introduced the listener, exactly like a real mirror backend does.
+fn input_event_id_from_json(text : String) -> Int32 raise {
+  let parsed = @json.parse(text) catch { _ => fail("bad ops json") }
+  guard parsed is Object(doc) else { fail("ops document is not an object") }
+  guard doc.get("ops") is Some(Array(ops)) else { fail("missing ops array") }
   for op in ops {
-    if op is @core.Op::Create(kind=@core.Kind::TextInput, on~, ..) {
+    guard op is Object(fields) else { continue }
+    if fields.get("on") is Some(Array(on)) {
       for pair in on {
-        if pair.0 is @core.Event::Input {
-          return pair.1
-        }
-      }
-    }
-    if op is @core.Op::Update(on~, ..) {
-      for pair in on {
-        if pair.0 is @core.Event::Input {
-          return pair.1
+        if pair is Array([String("input"), Number(id, ..)]) {
+          return id.to_int()
         }
       }
     }
@@ -94,7 +97,7 @@ test "semantic event round trip updates model through app dispatch" {
   let fixture = semantic_fixture()
   let initial = @shell.semantic_ops_json()
   @shell.draw_ack(semantic_output_seq(initial))
-  let input_id = input_event_id(fixture.shell)
+  let input_id = input_event_id_from_json(initial)
   @shell.semantic_event(input_id, "hello")
   assert_eq(fixture.draft.val, "hello")
   assert_eq(@shell.is_dirty(), 1)
