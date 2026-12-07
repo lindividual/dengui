@@ -42,8 +42,22 @@ class MainActivity : ComponentActivity() {
         if (!home.exists()) home.mkdirs()
         val debugPort = if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) 9879 else -1
         core.start(home.absolutePath, debugPort)
+        // Declare native-geometry tracking capability before the first
+        // output pull: output_seq 0 closes the settle gate until the first
+        // real layout flush arrives (same contract as the Apple hosts).
+        core.postGeometryFlush(0, 0)
         if (debugPort >= 0) {
-            DebugServer(debugPort) { line -> core.debugCommand(line) }.start()
+            DebugServer(
+                debugPort,
+                execute = { line -> core.debugCommand(line) },
+                intercept = { line ->
+                    Capture.intercept(
+                        line,
+                        window.decorView,
+                        File(getExternalFilesDir(null), "dengui-capture.png").absolutePath,
+                    ) ?: GeometryProbe.intercept(line, store, resources.displayMetrics.density)
+                },
+            ).start()
         }
         ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { _, insets ->
             latestInsets = insets

@@ -44,6 +44,11 @@ class DengCore(private val store: MirrorStore) {
         events.offer(Event(5, 0, json, 0))
     }
 
+    fun postGeometryFlush(outputSeq: Long, revision: Long) {
+        // type 7: revision travels in the handler slot — it is small in practice
+        events.offer(Event(7, revision.toInt(), "", outputSeq))
+    }
+
     // Debug commands round-trip through the core thread: the MoonBit runtime
     // is single-threaded, so the command is queued like any other event and
     // the response arrives asynchronously via onDebugResponse. Serialized

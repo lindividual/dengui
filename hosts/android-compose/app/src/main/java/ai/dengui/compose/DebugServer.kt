@@ -14,7 +14,11 @@ import kotlin.concurrent.thread
  * core thread (see DengCore.debugCommand) — this class owns only the
  * socket. Reach it from the host machine with `adb forward`.
  */
-class DebugServer(private val port: Int, private val execute: (String) -> String) {
+class DebugServer(
+    private val port: Int,
+    private val execute: (String) -> String,
+    private val intercept: (String) -> String? = { null },
+) {
     @Volatile private var running = true
 
     fun start() {
@@ -42,8 +46,9 @@ class DebugServer(private val port: Int, private val execute: (String) -> String
                 while (true) {
                     val line = reader.readLine() ?: break
                     if (line.isBlank()) continue
+                    val effective = try { intercept(line) ?: line } catch (e: Exception) { line }
                     val response = try {
-                        execute(line)
+                        execute(effective)
                     } catch (e: Exception) {
                         "{\"ok\":false,\"error\":\"command failed\"}"
                     }

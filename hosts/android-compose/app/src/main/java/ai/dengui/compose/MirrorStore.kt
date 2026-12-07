@@ -1,5 +1,7 @@
 package ai.dengui.compose
 
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -27,6 +29,19 @@ class MirrorStore {
     var revision by mutableLongStateOf(0L)
         private set
 
+    // Native geometry probe: frames of test-id nodes in root view pixels,
+    // reported continuously by onGloballyPositioned. Mirrors the Apple
+    // hosts' preference-flush ordering: a flush is emitted once the layout
+    // pass for an applied output has reported, so wait_settle can require
+    // geometry freshness instead of guessing.
+    class Frame(val x: Float, val y: Float, val w: Float, val h: Float, val viewRevision: Long)
+    val frames = mutableMapOf<String, Frame>()
+    var frameFlushRevision = 0L
+        private set
+    private var lastAppliedSeq = 0L
+    private var lastFlushedSeq = 0L
+    private val mainHandler = Handler(Looper.getMainLooper())
+
     private val nodes = mutableMapOf<Int, MirrorNode>()
     lateinit var core: DengCore
 
@@ -52,7 +67,9 @@ class MirrorStore {
                 for (i in 0 until ops.length()) applyOp(ops.optJSONObject(i))
             }
             revision++
-            doc.optLong("seq", 0)
+            val seq = doc.optLong("seq", 0)
+            if (seq > 0) lastAppliedSeq = seq
+            seq
         } catch (e: Exception) {
             Log.e("MirrorStore", "failed to apply semantic ops", e)
             0
@@ -105,6 +122,34 @@ class MirrorStore {
             if (pair.length() >= 2) events[pair.optString(0)] = pair.optInt(1)
         }
         return events
+    }
+
+    fun reportFrame(testId: String, x: Float, y: Float, w: Float, h: Float, viewRevision: Long) {
+        frames[testId] = Frame(x, y, w, h, viewRevision)
+        // The layout pass for the current mirror revision is reporting.
+        // Post the flush behind the remaining position callbacks of this
+        // pass; it reaches the core after the pass completed.
+        if (viewRevision >= revision && lastAppliedSeq > lastFlushedSeq) {
+            val seq = lastAppliedSeq
+            lastFlushedSeq = seq
+            mainHandler.post {
+                frameFlushRevision++
+                if (::core.isInitialized) core.postGeometryFlush(seq, frameFlushRevision)
+            }
+        }
+    }
+
+    fun framesJson(density: Float): String {
+        val arr = org.json.JSONArray()
+        for ((testId, f) in frames) {
+            arr.put(JSONObject()
+                .put("test_id", testId)
+                .put("x", f.x / density)
+                .put("y", f.y / density)
+                .put("w", f.w / density)
+                .put("h", f.h / density))
+        }
+        return arr.toString()
     }
 
     fun postUiEvent(handler: Int, payload: String) {

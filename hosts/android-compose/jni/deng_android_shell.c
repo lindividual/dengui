@@ -37,6 +37,7 @@ void deng_semantic_key(const uint16_t *name);
 void deng_semantic_input_focused(void);
 void deng_output_ack(int64_t seq, int32_t stage);
 void deng_platform_info(const uint16_t *json);
+void deng_geometry_flush(int64_t output_seq, int64_t revision);
 void deng_tick(void);
 int32_t deng_tick_interval_ms(void);
 moonbit_string_t deng_debug_command(const uint16_t *line);
@@ -131,6 +132,8 @@ static void dispatch_event_array(JNIEnv *env, jobjectArray arr) {
     moonbit_string_t json = copy_jstring(env, payload);
     deng_platform_info(json);
     moonbit_decref(json);
+  } else if (type == 7) {
+    deng_geometry_flush((int64_t)seq, (int64_t)handler);
   } else if (type == 6) {
     moonbit_string_t line = copy_jstring(env, payload);
     moonbit_string_t response = deng_debug_command(line);

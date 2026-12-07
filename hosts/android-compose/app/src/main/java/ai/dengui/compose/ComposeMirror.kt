@@ -32,7 +32,10 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -78,6 +81,34 @@ private fun sizeType(node: MirrorStore.MirrorNode, type: String): String? =
 private fun sizeValue(node: MirrorStore.MirrorNode, type: String): Float =
     prop(node, type)?.optJSONObject("size")?.optDouble("value", 0.0)?.toFloat() ?: 0f
 
+private fun verticalAlignmentOf(node: MirrorStore.MirrorNode): Alignment.Vertical =
+    when (stringProp(node, "hstack-alignment")) {
+        "top" -> Alignment.Top
+        "bottom" -> Alignment.Bottom
+        else -> Alignment.CenterVertically
+    }
+
+private fun horizontalAlignmentOf(node: MirrorStore.MirrorNode): Alignment.Horizontal =
+    when (stringProp(node, "vstack-alignment")) {
+        "trailing" -> Alignment.End
+        "center" -> Alignment.CenterHorizontally
+        else -> Alignment.Start
+    }
+
+private fun boxAlignmentOf(node: MirrorStore.MirrorNode): Alignment =
+    when (stringProp(node, "zstack-alignment")) {
+        "topLeading" -> Alignment.TopStart
+        "top" -> Alignment.TopCenter
+        "topTrailing" -> Alignment.TopEnd
+        "leading" -> Alignment.CenterStart
+        "trailing" -> Alignment.CenterEnd
+        "bottomLeading" -> Alignment.BottomStart
+        "bottom" -> Alignment.BottomCenter
+        "bottomTrailing" -> Alignment.BottomEnd
+        // dengui's zstack default is center, matching SwiftUI's ZStack
+        else -> Alignment.Center
+    }
+
 private fun layoutModifier(
     node: MirrorStore.MirrorNode,
     base: Modifier,
@@ -98,6 +129,12 @@ private fun layoutModifier(
         "px" -> modifier = modifier.height(sizeValue(node, "height").dp)
     }
     val testId = stringProp(node, "test-id")
+    if (testId.isNotEmpty()) {
+        modifier = modifier.onGloballyPositioned { coords ->
+            val bounds = coords.boundsInRoot()
+            store.reportFrame(testId, bounds.left, bounds.top, bounds.width, bounds.height, store.revision)
+        }
+    }
     val label = stringProp(node, "accessibility-label")
     val hint = stringProp(node, "accessibility-hint")
     if (testId.isNotEmpty() || label.isNotEmpty() || hint.isNotEmpty()) {
@@ -143,6 +180,7 @@ private fun RenderNode(
             Column(
                 modifier = base,
                 verticalArrangement = Arrangement.spacedBy(numberProp(node, "gap").dp),
+                horizontalAlignment = horizontalAlignmentOf(node),
             ) {
                 ColumnChildren(store, node.id, inScroll)
             }
@@ -160,12 +198,13 @@ private fun RenderNode(
             Row(
                 modifier = rowModifier,
                 horizontalArrangement = Arrangement.spacedBy(numberProp(node, "gap").dp),
+                verticalAlignment = verticalAlignmentOf(node),
             ) {
                 RowChildren(store, node.id, inScroll)
             }
         }
         "overlay" -> {
-            Box(base) {
+            Box(base, contentAlignment = boxAlignmentOf(node)) {
                 SimpleChildren(store, node.id, inScroll)
             }
         }
@@ -178,6 +217,7 @@ private fun RenderNode(
             Column(
                 modifier = base.verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(numberProp(node, "gap").dp),
+                horizontalAlignment = horizontalAlignmentOf(node),
             ) {
                 SimpleChildren(store, node.id, inScroll = true)
             }
@@ -228,6 +268,7 @@ private fun SemanticText(node: MirrorStore.MirrorNode, modifier: Modifier) {
         color = colorProp(node, "color") ?: Color.Unspecified,
         fontSize = numberProp(node, "font-size", 14f).sp,
         fontWeight = if (boolProp(node, "bold")) FontWeight.Bold else FontWeight.Normal,
+        textDecoration = if (boolProp(node, "strikethrough")) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
     )
 }
 
