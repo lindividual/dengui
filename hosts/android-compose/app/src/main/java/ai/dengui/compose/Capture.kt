@@ -24,7 +24,7 @@ object GeometryProbe {
         result.put("cmd", "host_native_layout")
         result.put("coordinate_space", "root_view_logical_points")
         result.put("revision", store.frameFlushRevision)
-        result.put("output_seq", 0)
+        result.put("output_seq", store.geometryOutputSeq())
         result.put("view_revision", store.revision)
         result.put("frames", org.json.JSONArray(store.framesJson(density)))
         if (obj.has("request_id")) result.put("request_id", obj.opt("request_id"))

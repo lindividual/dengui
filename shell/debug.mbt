@@ -23,12 +23,12 @@
 ///   {"cmd":"paint"}              {"cmd":"paint_reset"}   {"cmd":"perf"}
 async fn handle_debug_conn(conn : @socket.Tcp) -> Unit {
   for ;; {
-    let line = match conn.read_until("\n") {
-      Some(l) => l
+    let line = match conn.read_until(b"\n") {
+      Some(l) => @utf8.decode_lossy(l)
       None => return
     }
     let response = dispatch_debug(line)
-    conn.write(response + "\n")
+    conn.write(@utf8.encode(response + "\n"))
   }
 }
 
@@ -566,7 +566,7 @@ fn dispatch_debug_inner(line : String) -> String {
 pub async fn serve_debug(port : Int32) -> Unit {
   let addr = @socket.Addr::parse("127.0.0.1:\{port}")
   let server = @socket.TcpServer::TcpServer(addr, reuse_addr=true)
-  server.run_forever((conn, _addr) => handle_debug_conn(conn))
+  server.run_forever(conn => handle_debug_conn(conn))
 }
 
 ///|

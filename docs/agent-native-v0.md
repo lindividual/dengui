@@ -287,20 +287,21 @@ Use two complementary measurements before optimizing:
 ./scripts/bench-core.sh --rows 1000 --iterations 25 --inner 3
 
 # Size-scaling report with raw JSONL and a machine-readable summary.
-python3 scripts/bench-core-report.py --rows 100 500 1000 2000
+moon run -q --target native scripts/bench-core-report.mbtx --rows 100 500 1000 2000
 
 # Regression check against a saved baseline summary (exit 1 on regression).
-python3 scripts/bench-compare.py dist/bench/baseline-summary.json \
+moon run -q --target native scripts/bench-compare.mbtx dist/bench/baseline-summary.json \
   dist/bench/core-<stamp>-summary.json
 
-# Real macOS host path through the agent bridge. Non-burst mode waits for
+# Real host path through the agent bridge. Non-burst mode waits for
 # settle after every intent; burst mode verifies invalidation coalescing.
-python3 scripts/agent-perf.py mac-canvas todo --actions 20
-python3 scripts/agent-perf.py mac-semantic todo --actions 20
-python3 scripts/agent-perf.py mac-canvas todo --actions 100 --burst
+moon run -q --target native scripts/agent-perf.mbtx mac-canvas todo --actions 20
+moon run -q --target native scripts/agent-perf.mbtx mac-semantic todo --actions 20
+moon run -q --target native scripts/agent-perf.mbtx mac-canvas todo --actions 100 --burst
+moon run -q --target native scripts/agent-perf.mbtx android-compose todo --actions 20
 ```
 
-`agent-perf.py` prints one JSON object and can append it to a JSONL file with
+`agent-perf.mbtx` prints one JSON object and can append it to a JSONL file with
 `--out`. The current macOS host build scripts link debug MoonBit artifacts, so
 treat host numbers as end-to-end/ordering evidence rather than release-quality
 absolute performance; `bench-core.sh` itself runs a release native build. The
@@ -321,8 +322,8 @@ important distinction is:
 
 The host captures its current top-level view and writes a PNG. `path` is
 optional; omitting it writes a temporary `dengui-capture.png`. The response is
-a normal ordered debug response because Apple hosts translate capture into a
-host fact and send that fact back through the MoonBit command channel:
+a normal ordered debug response because native-mirror hosts translate capture
+into a host fact and send that fact back through the MoonBit command channel:
 
 ```json
 {
@@ -424,11 +425,12 @@ baseline is `dirty_plus_output_ack`:
 1. the app model/tree is not dirty;
 2. every real output pull has been acknowledged by its backend.
 
-Apple semantic hosts extend the scope to
+Apple and Android Compose semantic hosts extend the scope to
 `dirty_plus_output_ack_plus_native_geometry`, adding:
 
-3. the SwiftUI layout preference flush for the latest output commit has
-   completed, so `native_layout` frames are fresh when settle is true.
+3. the native layout flush for the latest output commit has completed
+   (SwiftUI preferences on Apple, Compose `onGloballyPositioned` on Android),
+   so `native_layout` frames are fresh when settle is true.
 
 The `native_geometry` field of the settle response reports `tracked`,
 `latest_output_seq`, `flushed_output_seq` and the geometry `revision`, so a
@@ -437,10 +439,10 @@ Canvas and headless hosts do not track native geometry (their framework
 layout already is the raster truth), so their scope stays at the baseline.
 
 Canvas frames and semantic op batches share one process-wide output `seq`.
-Acknowledgements carry a truthful stage: current Apple semantic hosts report
-`mirror_applied`; current Apple canvas hosts report `raster_draw`. The stage
-`presented` exists in the protocol for a host that can prove compositor
-presentation, but current hosts do not claim it. Neither `mirror_applied` nor
+Acknowledgements carry a truthful stage: current Apple and Android semantic
+hosts report `mirror_applied`; current Apple canvas hosts report
+`raster_draw`. The stage `presented` exists in the protocol for a host that
+can prove compositor presentation, but current hosts do not claim it. Neither `mirror_applied` nor
 `raster_draw` means compositor presentation is visible, native animation has
 finished, or application effects are quiescent; those remain explicit
 `not_tracked` fields rather than implied facts. `output.last_ack_stage`

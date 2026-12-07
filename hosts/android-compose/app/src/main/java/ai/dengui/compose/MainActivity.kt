@@ -168,6 +168,8 @@ class MainActivity : ComponentActivity() {
         val root = JSONObject()
             .put("version", 1)
             .put("os", "android")
+            .put("backend", "semantic")
+            .put("host", "android-compose")
             .put("scene_phase", scenePhase)
             .put("screen", screen)
             .put("safe_area", safeArea)

@@ -1,8 +1,9 @@
 import {
   "dengui/core",
   "moonbitlang/core/json",
-  "moonbitlang/async/socket",
-  "moonbitlang/async",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/async",
 }
 
 options(

@@ -23,7 +23,7 @@ as the Apple hosts). Reach it from the host machine:
 
 ```sh
 adb forward tcp:45879 tcp:9879
-python3 scripts/android-smoke.py todo
+moon run -q --target native scripts/agent-smoke.mbtx android-compose todo
 ```
 
 ## Architecture notes
@@ -35,14 +35,15 @@ python3 scripts/android-smoke.py todo
   core thread — the MoonBit runtime is single-threaded.
 - `DebugServer.kt` is only a socket transport; all semantics live in
   MoonBit, same as the Apple hosts.
-- Settle scope on Android is the honest baseline `dirty_plus_output_ack`:
-  there is no native geometry probe yet (Compose `onGloballyPositioned`
-  is the obvious future hook).
+- Compose `onGloballyPositioned` reports test-id frames back into the core;
+  like the Apple semantic hosts, Android settle extends to
+  `dirty_plus_output_ack_plus_native_geometry` once geometry tracking is
+  active.
 
 ## Known limits
 
-- `screenshot` command is not implemented on Android (use `adb shell
-  screencap` meanwhile).
+- `screenshot` is a host view capture written to a device-local path; fetch
+  it with `adb pull` when a local file is needed. It is intentionally not
+  compositor-presentation proof.
 - Newer alignment props (`hstack-alignment` etc.) are ignored by the
   Compose mirror v0; layout falls back to the weight/fill dialect.
-- Only the `todo` demo has been validated end-to-end so far.

@@ -87,7 +87,7 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
 
 ### M6 — performance and batch protocol
 
-- [x] benchmark reconciliation + JSON serialization for large trees (`bench/`, `scripts/bench-core-report.py`, `bench-compare.py`)
+- [x] benchmark reconciliation + JSON serialization for large trees (`bench/`, `scripts/bench-core-report.mbtx`, `bench-compare.mbtx`)
 - [ ] compact/binary batch encoding evaluation — streaming JSON encoders landed first (3.5-7x encode speedup); revisit only if payload size still dominates after incremental frames
 - [x] only-changes-travel audit for props, text, and handler tables: reconciliation now diffs props/text/event sets and emits no ops for unchanged nodes; keyed matching is O(n) and single-element reordering is one move. Layout/dirty-subtree incrementality remains the deferred architectural item
 - [x] frame health metrics: `perf` debug command reports pull duration, ack latency, payload bytes, output items, empty pulls
@@ -102,16 +102,19 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
 
 ## Latest validation snapshot
 
-- `moon test --target native`: 61/61 passing, no diagnostics.
+- `moon test --target native`: 91/91 passing, no diagnostics.
 - `moon check --target native`: clean.
 - Build matrix passing: macOS semantic todo/chat/reminder, iOS semantic
-  todo/chat, macOS canvas todo/chat/snake, iOS canvas todo/chat/snake, web
-  bundles.
-- `python3 scripts/agent-smoke.py` passing for macOS semantic/canvas and iOS
+  todo/chat, macOS canvas todo/chat/snake, iOS canvas todo/chat/snake,
+  Android Compose todo/chat, web bundles.
+- `scripts/agent-smoke.mbtx` passing for macOS semantic/canvas and iOS
   simulator semantic/canvas todo/chat, plus macOS semantic reminder. Smoke now
   asserts structured settle v1, framework layout geometry, ordered screenshot
   capture, native geometry frames, structural Reminders geometry, and stable
   test-id interaction.
+- `scripts/agent-smoke.mbtx android-compose todo/chat` passing on the Android
+  emulator; `scripts/agent-perf.mbtx android-compose todo/chat` records ordered
+  end-to-end baselines with `dirty_plus_output_ack_plus_native_geometry`.
 - Live visual screenshots were inspected for the macOS semantic todo vertical
   slice and the wide macOS semantic Reminders mock
   (`docs/screenshots/reminder-macos.png`).
