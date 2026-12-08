@@ -483,7 +483,7 @@ impl @shell.ShellApp for ObservedViewportShellApp with fn tap(_self, _x, _y) {
 }
 
 ///|
-impl @shell.ShellApp for ObservedViewportShellApp with fn wheel(_self, _x, _y, _dy) {
+impl @shell.ShellApp for ObservedViewportShellApp with fn wheel(_self, _x, _y, _dx, _dy) {
 
 }
 
