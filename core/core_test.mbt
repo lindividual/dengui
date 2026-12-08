@@ -204,6 +204,54 @@ test "effect helpers build expected kinds and payloads" {
     Json::null(),
   )
   assert_eq(custom_eff.kind, "custom.ping")
+
+  let batch_eff : @core.Effect[CounterEvent] = @core.effect_db_batch([
+    @core.db_stmt("INSERT INTO t VALUES (?)", params=[Json::number(1.0)]),
+    @core.db_stmt("INSERT INTO t VALUES (?)", params=[Json::number(2.0)]),
+  ])
+  assert_eq(batch_eff.kind, "db.batch")
+
+  let mig_eff : @core.Effect[CounterEvent] = @core.effect_db_migrate([
+    @core.db_migration(2, [@core.db_stmt("ALTER TABLE t ADD c INT")]),
+    @core.db_migration(1, [@core.db_stmt("CREATE TABLE t (a INT)")]),
+  ])
+  assert_eq(mig_eff.kind, "db.migrate")
+  guard mig_eff.payload is Object(mobj) &&
+    mobj.get("migrations") is Some(Array(marr)) else {
+    fail("expected sorted migrations array")
+  }
+  assert_eq(marr.length(), 2)
+  guard marr[0] is Object(m0) && m0.get("version") is Some(Number(1.0, ..)) else {
+    fail("expected version 1 first after sorting")
+  }
+
+  let stat_eff : @core.Effect[CounterEvent] = @core.effect_file_stat(
+    "/tmp/a.bin",
+    fn(_) { None },
+  )
+  assert_eq(stat_eff.kind, "file.stat")
+  let del_eff : @core.Effect[CounterEvent] = @core.effect_file_delete(
+    "/tmp/a.bin",
+  )
+  assert_eq(del_eff.kind, "file.delete")
+  let copy_eff : @core.Effect[CounterEvent] = @core.effect_file_copy(
+    "/tmp/a.bin", "/tmp/b.bin",
+  )
+  assert_eq(copy_eff.kind, "file.copy")
+  let up_eff : @core.Effect[CounterEvent] = @core.effect_http_upload(
+    "https://example.com/upload",
+    "/tmp/a.bin",
+    headers={ "Authorization": "Bearer t" },
+    fn(_) { None },
+  )
+  assert_eq(up_eff.kind, "http.upload")
+  let dl_eff : @core.Effect[CounterEvent] = @core.effect_http_download(
+    "https://example.com/file.bin",
+    "/tmp/out.bin",
+    headers={ "Authorization": "Bearer t" },
+    fn(_) { None },
+  )
+  assert_eq(dl_eff.kind, "http.download")
 }
 
 ///|

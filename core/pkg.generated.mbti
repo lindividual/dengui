@@ -7,6 +7,10 @@ import {
 }
 
 // Values
+pub fn db_migration(Int32, Array[DbStatement]) -> DbMigration
+
+pub fn db_stmt(String, params? : Array[@json.Json]) -> DbStatement
+
 pub fn[Event] effect(String, @json.Json, on_result? : ((@json.Json) -> Event?)?) -> Effect[Event]
 
 pub fn[Event] effect_cancel(Int32) -> Effect[Event]
@@ -15,15 +19,29 @@ pub fn[Event] effect_cancel_key(String) -> Effect[Event]
 
 pub fn[Event] effect_clipboard_write(String, on_result? : ((@json.Json) -> Event?)?) -> Effect[Event]
 
+pub fn[Event] effect_db_batch(Array[DbStatement], on_result? : ((@json.Json) -> Event?)?) -> Effect[Event]
+
 pub fn[Event] effect_db_exec(String, params? : Array[@json.Json], on_result? : ((@json.Json) -> Event?)?) -> Effect[Event]
+
+pub fn[Event] effect_db_migrate(Array[DbMigration], on_result? : ((@json.Json) -> Event?)?) -> Effect[Event]
 
 pub fn[Event] effect_db_query(String, params? : Array[@json.Json], (@json.Json) -> Event?) -> Effect[Event]
 
 pub fn[Event] effect_debounce(String, Int32, () -> Event?) -> Effect[Event]
 
+pub fn[Event] effect_file_copy(String, String, on_result? : ((@json.Json) -> Event?)?) -> Effect[Event]
+
+pub fn[Event] effect_file_delete(String, on_result? : ((@json.Json) -> Event?)?) -> Effect[Event]
+
+pub fn[Event] effect_file_stat(String, (@json.Json) -> Event?) -> Effect[Event]
+
 pub fn[Event] effect_haptic(String) -> Effect[Event]
 
 pub fn[Event] effect_http(String, String, headers? : Map[String, String], body? : String?, (@json.Json) -> Event?) -> Effect[Event]
+
+pub fn[Event] effect_http_download(String, String, headers? : Map[String, String], (@json.Json) -> Event?) -> Effect[Event]
+
+pub fn[Event] effect_http_upload(String, String, http_method? : String, field_name? : String, headers? : Map[String, String], (@json.Json) -> Event?) -> Effect[Event]
 
 pub fn[Event] effect_storage_get(String, (@json.Json) -> Event?) -> Effect[Event]
 
@@ -97,6 +115,16 @@ pub fn[Model, Event] Core::set_env(Self[Model, Event], Environment) -> StepResul
 pub fn[Model, Event] Core::set_env_json(Self[Model, Event], String) -> StepResult
 pub fn[Model, Event] Core::snapshot(Self[Model, Event]) -> StepResult
 pub fn[Model, Event] Core::view_model(Self[Model, Event]) -> @json.Json
+
+pub(all) struct DbMigration {
+  version : Int32
+  statements : Array[DbStatement]
+}
+
+pub(all) struct DbStatement {
+  sql : String
+  params : Array[@json.Json]
+}
 
 pub(all) struct Effect[Event] {
   kind : String

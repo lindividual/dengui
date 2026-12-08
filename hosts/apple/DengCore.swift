@@ -76,6 +76,8 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   let effectRuntime: EffectRuntime
   let subscriptionRuntime: SubscriptionRuntime
   private var started = false
+  private var opQueue: [() -> Void] = []
+  private var isDraining = false
   private var effectTasks: [Int32: Task<Void, Never>] = [:]
   private var sliceObservers: [String: [(JSONValue) -> Bool]] = [:]
   private let decoder = JSONDecoder()
@@ -83,13 +85,31 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
 
   init(
     initial: VM,
-    effectRuntime: EffectRuntime = EffectRuntime(),
-    subscriptionRuntime: SubscriptionRuntime = SubscriptionRuntime()
+    effectRuntime: EffectRuntime? = nil,
+    subscriptionRuntime: SubscriptionRuntime? = nil
   ) {
+    let sharedSession = EffectRuntime.makeSharedSession()
+    let subRuntime = subscriptionRuntime ?? SubscriptionRuntime(session: sharedSession)
+    let effRuntime = effectRuntime ?? EffectRuntime(session: sharedSession)
     self.viewModel = initial
-    self.effectRuntime = effectRuntime
-    self.subscriptionRuntime = subscriptionRuntime
-    self.effectRuntime.subscriptionRuntime = subscriptionRuntime
+    self.effectRuntime = effRuntime
+    self.subscriptionRuntime = subRuntime
+    self.effectRuntime.subscriptionRuntime = subRuntime
+  }
+
+  private func drainQueue() {
+    guard !isDraining else { return }
+    isDraining = true
+    defer { isDraining = false }
+    while !opQueue.isEmpty {
+      let next = opQueue.removeFirst()
+      next()
+    }
+  }
+
+  private func enqueueOp(_ op: @escaping () -> Void) {
+    opQueue.append(op)
+    drainQueue()
   }
 
   func start() {
@@ -108,10 +128,12 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   }
 
   func dispatchJSON(_ json: String) {
-    guard let ptr = makeMoonbitString(json) else { return }
-    let raw = takeMoonbitString(deng_dispatch(ptr))
-    moonbit_decref(ptr)
-    applyStepJSON(raw)
+    enqueueOp {
+      guard let ptr = makeMoonbitString(json) else { return }
+      let raw = takeMoonbitString(deng_dispatch(ptr))
+      moonbit_decref(ptr)
+      self.applyStepJSON(raw)
+    }
   }
 
   func dispatchBatch<E: Encodable>(_ events: [E]) {
@@ -122,11 +144,13 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
 
   func setEnvironment(_ env: [String: JSONValue]) {
     guard let data = try? encoder.encode(env),
-          let json = String(data: data, encoding: .utf8),
-          let ptr = makeMoonbitString(json) else { return }
-    let raw = takeMoonbitString(deng_set_env(ptr))
-    moonbit_decref(ptr)
-    applyStepJSON(raw)
+          let json = String(data: data, encoding: .utf8) else { return }
+    enqueueOp {
+      guard let ptr = makeMoonbitString(json) else { return }
+      let raw = takeMoonbitString(deng_set_env(ptr))
+      moonbit_decref(ptr)
+      self.applyStepJSON(raw)
+    }
   }
 
   func resolve(effectId: Int32, result: JSONValue) {
@@ -137,13 +161,16 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     } else {
       resultJSON = "null"
     }
-    guard let ptr = makeMoonbitString(resultJSON) else { return }
-    let raw = takeMoonbitString(deng_resolve(effectId, ptr))
-    moonbit_decref(ptr)
-    applyStepJSON(raw)
+    enqueueOp {
+      guard let ptr = makeMoonbitString(resultJSON) else { return }
+      let raw = takeMoonbitString(deng_resolve(effectId, ptr))
+      moonbit_decref(ptr)
+      self.applyStepJSON(raw)
+    }
   }
 
   func handleDebugCommand(_ line: String) -> String {
+    drainQueue()
     guard let ptr = makeMoonbitString(line) else {
       return "{\"ok\":false,\"error\":\"string allocation failed\"}"
     }

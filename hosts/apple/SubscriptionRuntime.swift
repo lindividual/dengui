@@ -33,6 +33,11 @@ final class SubscriptionRuntime: @unchecked Sendable {
 
   private let lock = NSLock()
   private var entries: [String: Entry] = [:]
+  let session: URLSession
+
+  init(session: URLSession = EffectRuntime.makeSharedSession()) {
+    self.session = session
+  }
 
   func apply(_ ops: [SubOpModel], emit: @escaping Emitter) {
     for op in ops {
@@ -116,7 +121,7 @@ final class SubscriptionRuntime: @unchecked Sendable {
           if let s = v.stringValue { request.setValue(s, forHTTPHeaderField: k) }
         }
       }
-      let socket = URLSession.shared.webSocketTask(with: request)
+      let socket = session.webSocketTask(with: request)
       socket.resume()
       emit(id, .object(["type": .string("open")]))
       let pumpTask = Task {

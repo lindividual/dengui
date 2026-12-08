@@ -32,6 +32,8 @@ pub fn[Model, Event] TestApp::last_step(Self[Model, Event]) -> @core.StepResult
 pub fn[Model, Event] TestApp::model(Self[Model, Event]) -> Model
 pub fn[Model, Event] TestApp::now_ms(Self[Model, Event]) -> Int32
 pub fn[Model, Event] TestApp::resolve(Self[Model, Event], Int32, @json.Json) -> Unit
+pub fn[Model, Event] TestApp::resolve_db_batch(Self[Model, Event], ok? : Bool, applied? : Int32, error? : String) -> Unit raise
+pub fn[Model, Event] TestApp::resolve_db_migrate(Self[Model, Event], from_version? : Int32, to_version? : Int32, applied? : Int32) -> Unit raise
 pub fn[Model, Event] TestApp::resolve_db_query(Self[Model, Event], Array[@json.Json]) -> Unit raise
 pub fn[Model, Event] TestApp::resolve_effect(Self[Model, Event], String, @json.Json) -> Unit raise
 pub fn[Model, Event] TestApp::resolve_storage_get(Self[Model, Event], String?) -> Unit raise

@@ -95,10 +95,20 @@ final class EffectRuntime: @unchecked Sendable {
   private let lock = NSLock()
   private var handlers: [String: Handler] = [:]
   let sqlite: SQLiteStore
+  let session: URLSession
   weak var subscriptionRuntime: SubscriptionRuntime?
 
-  init(sqlite: SQLiteStore = SQLiteStore()) {
+  static func makeSharedSession() -> URLSession {
+    let config = URLSessionConfiguration.default
+    config.httpCookieStorage = HTTPCookieStorage.shared
+    config.httpShouldSetCookies = true
+    config.httpCookieAcceptPolicy = .always
+    return URLSession(configuration: config)
+  }
+
+  init(sqlite: SQLiteStore = SQLiteStore(), session: URLSession? = nil) {
     self.sqlite = sqlite
+    self.session = session ?? Self.makeSharedSession()
     registerBuiltins()
   }
 
@@ -173,7 +183,7 @@ final class EffectRuntime: @unchecked Sendable {
       return .object(["ok": .bool(true)])
     }
 
-    register(kind: "http.request") { payload in
+    register(kind: "http.request") { [session] payload in
       guard let urlText = payload["url"]?.stringValue,
             let url = URL(string: urlText) else {
         return .object(["ok": .bool(false), "error": .string("invalid url")])
@@ -189,7 +199,7 @@ final class EffectRuntime: @unchecked Sendable {
         request.httpBody = body.data(using: .utf8)
       }
       do {
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let text = String(data: data, encoding: .utf8) ?? ""
         return .object([
@@ -197,6 +207,146 @@ final class EffectRuntime: @unchecked Sendable {
           "status": .number(Double(status)),
           "body": .string(text),
         ])
+      } catch {
+        return .object(["ok": .bool(false), "error": .string(error.localizedDescription)])
+      }
+    }
+
+    register(kind: "db.batch") { [sqlite] payload in
+      guard let rawStmts = payload["statements"]?.arrayValue else {
+        return .object(["ok": .bool(false), "error": .string("missing statements")])
+      }
+      var stmts: [(String, [JSONValue])] = []
+      for item in rawStmts {
+        guard let sql = item["sql"]?.stringValue else {
+          return .object(["ok": .bool(false), "error": .string("statement missing sql")])
+        }
+        stmts.append((sql, item["params"]?.arrayValue ?? []))
+      }
+      return await sqlite.batch(statements: stmts)
+    }
+
+    register(kind: "db.migrate") { [sqlite] payload in
+      guard let rawMigs = payload["migrations"]?.arrayValue else {
+        return .object(["ok": .bool(false), "error": .string("missing migrations")])
+      }
+      var migrations: [(Int32, [(String, [JSONValue])])] = []
+      for mig in rawMigs {
+        guard let verNum = mig["version"]?.doubleValue,
+              let rawStmts = mig["statements"]?.arrayValue else {
+          return .object(["ok": .bool(false), "error": .string("invalid migration entry")])
+        }
+        var stmts: [(String, [JSONValue])] = []
+        for item in rawStmts {
+          guard let sql = item["sql"]?.stringValue else {
+            return .object(["ok": .bool(false), "error": .string("migration statement missing sql")])
+          }
+          stmts.append((sql, item["params"]?.arrayValue ?? []))
+        }
+        migrations.append((Int32(verNum), stmts))
+      }
+      return await sqlite.migrate(migrations: migrations)
+    }
+
+    register(kind: "file.stat") { payload in
+      guard let path = payload["path"]?.stringValue else {
+        return .object(["ok": .bool(false), "error": .string("missing path")])
+      }
+      let url = URL(fileURLWithPath: path)
+      var isDir: ObjCBool = false
+      let exists = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
+      if !exists {
+        return .object(["ok": .bool(true), "exists": .bool(false), "size": .number(0), "is_dir": .bool(false)])
+      }
+      let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+      let size = (attrs?[.size] as? NSNumber)?.doubleValue ?? 0
+      return .object(["ok": .bool(true), "exists": .bool(true), "size": .number(size), "is_dir": .bool(isDir.boolValue)])
+    }
+
+    register(kind: "file.delete") { payload in
+      guard let path = payload["path"]?.stringValue else {
+        return .object(["ok": .bool(false), "error": .string("missing path")])
+      }
+      do {
+        if FileManager.default.fileExists(atPath: path) {
+          try FileManager.default.removeItem(atPath: path)
+        }
+        return .object(["ok": .bool(true)])
+      } catch {
+        return .object(["ok": .bool(false), "error": .string(error.localizedDescription)])
+      }
+    }
+
+    register(kind: "file.copy") { payload in
+      guard let src = payload["src"]?.stringValue,
+            let dst = payload["dst"]?.stringValue else {
+        return .object(["ok": .bool(false), "error": .string("missing src or dst")])
+      }
+      do {
+        let dstURL = URL(fileURLWithPath: dst)
+        try FileManager.default.createDirectory(at: dstURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if FileManager.default.fileExists(atPath: dstURL.path) {
+          try FileManager.default.removeItem(at: dstURL)
+        }
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: src), to: dstURL)
+        return .object(["ok": .bool(true)])
+      } catch {
+        return .object(["ok": .bool(false), "error": .string(error.localizedDescription)])
+      }
+    }
+
+    register(kind: "http.upload") { [session] payload in
+      guard let urlText = payload["url"]?.stringValue,
+            let url = URL(string: urlText),
+            let filePath = payload["file_path"]?.stringValue else {
+        return .object(["ok": .bool(false), "error": .string("missing url or file_path")])
+      }
+      var request = URLRequest(url: url)
+      request.httpMethod = payload["method"]?.stringValue ?? "POST"
+      if let headers = payload["headers"]?.objectValue {
+        for (k, v) in headers {
+          if let s = v.stringValue { request.setValue(s, forHTTPHeaderField: k) }
+        }
+      }
+      do {
+        let (data, response) = try await session.upload(for: request, fromFile: URL(fileURLWithPath: filePath))
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let text = String(data: data, encoding: .utf8) ?? ""
+        return .object([
+          "ok": .bool((200..<300).contains(status)),
+          "status": .number(Double(status)),
+          "body": .string(text),
+        ])
+      } catch {
+        return .object(["ok": .bool(false), "error": .string(error.localizedDescription)])
+      }
+    }
+
+    register(kind: "http.download") { [session] payload in
+      guard let urlText = payload["url"]?.stringValue,
+            let url = URL(string: urlText),
+            let destPath = payload["dest_path"]?.stringValue else {
+        return .object(["ok": .bool(false), "error": .string("missing url or dest_path")])
+      }
+      var request = URLRequest(url: url)
+      if let headers = payload["headers"]?.objectValue {
+        for (k, v) in headers {
+          if let s = v.stringValue { request.setValue(s, forHTTPHeaderField: k) }
+        }
+      }
+      do {
+        let (tmpURL, response) = try await session.download(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+          return .object(["ok": .bool(false), "status": .number(Double(status)), "error": .string("http error \(status)")])
+        }
+        let destURL = URL(fileURLWithPath: destPath)
+        try FileManager.default.createDirectory(at: destURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if FileManager.default.fileExists(atPath: destURL.path) {
+          try FileManager.default.removeItem(at: destURL)
+        }
+        try FileManager.default.moveItem(at: tmpURL, to: destURL)
+        return .object(["ok": .bool(true), "status": .number(Double(status)), "dest_path": .string(destURL.path)])
       } catch {
         return .object(["ok": .bool(false), "error": .string(error.localizedDescription)])
       }

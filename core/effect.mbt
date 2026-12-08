@@ -379,6 +379,170 @@ pub fn[Event] effect_db_exec(
 }
 
 ///|
+pub(all) struct DbStatement {
+  sql : String
+  params : Array[Json]
+}
+
+///|
+pub fn db_stmt(sql : String, params~ : Array[Json] = []) -> DbStatement {
+  { sql, params, }
+}
+
+///|
+fn DbStatement::to_json_value(self : DbStatement) -> Json {
+  Json::object({
+    "sql": Json::string(self.sql),
+    "params": Json::array(self.params),
+  })
+}
+
+///|
+pub(all) struct DbMigration {
+  version : Int32
+  statements : Array[DbStatement]
+}
+
+///|
+pub fn db_migration(
+  version : Int32,
+  statements : Array[DbStatement],
+) -> DbMigration {
+  { version, statements, }
+}
+
+///|
+pub fn[Event] effect_db_batch(
+  statements : Array[DbStatement],
+  on_result~ : ((Json) -> Event?)? = None,
+) -> Effect[Event] {
+  {
+    kind: "db.batch",
+    payload: Json::object({
+      "statements": Json::array(statements.map(fn(s) { s.to_json_value() })),
+    }),
+    on_result,
+    cancel_key: None,
+  }
+}
+
+///|
+pub fn[Event] effect_db_migrate(
+  migrations : Array[DbMigration],
+  on_result~ : ((Json) -> Event?)? = None,
+) -> Effect[Event] {
+  let sorted = migrations.copy()
+  sorted.sort_by(fn(a, b) { a.version.compare(b.version) })
+  {
+    kind: "db.migrate",
+    payload: Json::object({
+      "migrations": Json::array(
+        sorted.map(fn(m) {
+          Json::object({
+            "version": Json::number(m.version.to_double()),
+            "statements": Json::array(
+              m.statements.map(fn(s) { s.to_json_value() }),
+            ),
+          })
+        }),
+      ),
+    }),
+    on_result,
+    cancel_key: None,
+  }
+}
+
+///|
+pub fn[Event] effect_file_stat(
+  path : String,
+  on_result : (Json) -> Event?,
+) -> Effect[Event] {
+  {
+    kind: "file.stat",
+    payload: Json::object({ "path": Json::string(path) }),
+    on_result: Some(on_result),
+    cancel_key: None,
+  }
+}
+
+///|
+pub fn[Event] effect_file_delete(
+  path : String,
+  on_result~ : ((Json) -> Event?)? = None,
+) -> Effect[Event] {
+  {
+    kind: "file.delete",
+    payload: Json::object({ "path": Json::string(path) }),
+    on_result,
+    cancel_key: None,
+  }
+}
+
+///|
+pub fn[Event] effect_file_copy(
+  src : String,
+  dst : String,
+  on_result~ : ((Json) -> Event?)? = None,
+) -> Effect[Event] {
+  {
+    kind: "file.copy",
+    payload: Json::object({ "src": Json::string(src), "dst": Json::string(dst) }),
+    on_result,
+    cancel_key: None,
+  }
+}
+
+///|
+pub fn[Event] effect_http_upload(
+  url : String,
+  file_path : String,
+  http_method~ : String = "POST",
+  field_name~ : String = "file",
+  headers~ : Map[String, String] = Map([]),
+  on_result : (Json) -> Event?,
+) -> Effect[Event] {
+  let headers_obj : Map[String, Json] = Map([])
+  for k, v in headers {
+    headers_obj[k] = Json::string(v)
+  }
+  {
+    kind: "http.upload",
+    payload: Json::object({
+      "method": Json::string(http_method),
+      "url": Json::string(url),
+      "file_path": Json::string(file_path),
+      "field_name": Json::string(field_name),
+      "headers": Json::object(headers_obj),
+    }),
+    on_result: Some(on_result),
+    cancel_key: None,
+  }
+}
+
+///|
+pub fn[Event] effect_http_download(
+  url : String,
+  dest_path : String,
+  headers~ : Map[String, String] = Map([]),
+  on_result : (Json) -> Event?,
+) -> Effect[Event] {
+  let headers_obj : Map[String, Json] = Map([])
+  for k, v in headers {
+    headers_obj[k] = Json::string(v)
+  }
+  {
+    kind: "http.download",
+    payload: Json::object({
+      "url": Json::string(url),
+      "dest_path": Json::string(dest_path),
+      "headers": Json::object(headers_obj),
+    }),
+    on_result: Some(on_result),
+    cancel_key: None,
+  }
+}
+
+///|
 pub fn[Event] effect_haptic(style : String) -> Effect[Event] {
   {
     kind: "haptic.impact",

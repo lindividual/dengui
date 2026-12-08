@@ -46,6 +46,7 @@ jobs:
           moon coverage report --format cobertura -o coverage/coverage-all.xml
           moon coverage report --format cobertura -p dengui/core -o coverage/coverage-core.xml
           moon coverage report --format cobertura -p dengui/bridge -o coverage/coverage-bridge.xml
+          moon coverage report --format cobertura -p dengui/realtime -o coverage/coverage-realtime.xml
           moon coverage report --format cobertura -p dengui/testing -o coverage/coverage-testing.xml
           moon coverage report --format cobertura -p dengui/codegen -o coverage/coverage-codegen.xml
           moon coverage report --format cobertura -p dengui/demos/todo -o coverage/coverage-todo.xml
@@ -63,6 +64,7 @@ jobs:
           set -euo pipefail
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label core coverage/coverage-core.xml
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label bridge coverage/coverage-bridge.xml
+          moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label realtime coverage/coverage-realtime.xml
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label testing coverage/coverage-testing.xml
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label codegen coverage/coverage-codegen.xml
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label todo coverage/coverage-todo.xml

@@ -142,6 +142,7 @@ function defaultEffects(subs) {
           method: String(payload?.method ?? 'GET'),
           headers: payload?.headers ?? {},
           body: payload?.body,
+          credentials: payload?.credentials ?? 'include',
           signal,
         });
         const body = await res.text();
@@ -150,6 +151,48 @@ function defaultEffects(subs) {
         return { ok: false, error: String(err?.message ?? err) };
       }
     },
+    'http.upload': async (payload, signal) => {
+      try {
+        const form = new FormData();
+        if (payload?.body !== undefined && payload?.body !== null) {
+          form.append(String(payload?.field_name ?? 'file'), new Blob([String(payload.body)]), String(payload?.file_path ?? 'upload.bin'));
+        }
+        const res = await fetch(String(payload?.url ?? ''), {
+          method: String(payload?.method ?? 'POST'),
+          headers: payload?.headers ?? {},
+          body: form,
+          credentials: payload?.credentials ?? 'include',
+          signal,
+        });
+        const body = await res.text();
+        return { ok: res.ok, status: res.status, body };
+      } catch (err) {
+        return { ok: false, error: String(err?.message ?? err) };
+      }
+    },
+    'http.download': async (payload, signal) => {
+      try {
+        const res = await fetch(String(payload?.url ?? ''), {
+          headers: payload?.headers ?? {},
+          credentials: payload?.credentials ?? 'include',
+          signal,
+        });
+        const buf = await res.arrayBuffer();
+        return {
+          ok: res.ok,
+          status: res.status,
+          bytes: buf.byteLength,
+          dest_path: String(payload?.dest_path ?? ''),
+        };
+      } catch (err) {
+        return { ok: false, error: String(err?.message ?? err) };
+      }
+    },
+    'file.stat': async () => ({ ok: false, error: 'file.stat not supported in browser sandbox' }),
+    'file.delete': async () => ({ ok: false, error: 'file.delete not supported in browser sandbox' }),
+    'file.copy': async () => ({ ok: false, error: 'file.copy not supported in browser sandbox' }),
+    'db.batch': async () => ({ ok: false, error: 'sqlite db.batch requires native host or custom web handler' }),
+    'db.migrate': async () => ({ ok: false, error: 'sqlite db.migrate requires native host or custom web handler' }),
     'ws.send': async (payload) =>
       subs.send(String(payload?.key ?? ''), payload?.message ?? null),
     'haptic.impact': async () => ({ ok: true }),
@@ -165,12 +208,38 @@ export function createDengCore(bundle, options = {}) {
   const listeners = new Set();
   const sliceListeners = new Map();
   const inFlightEffects = new Map();
+  let isDraining = false;
+  const opQueue = [];
+
+  function runSerialized(fn) {
+    if (!isDraining) {
+      isDraining = true;
+      let result;
+      try {
+        result = fn();
+        while (opQueue.length > 0) {
+          const next = opQueue.shift();
+          next();
+        }
+      } finally {
+        isDraining = false;
+      }
+      return result;
+    }
+    let queuedResult = null;
+    opQueue.push(() => {
+      queuedResult = fn();
+    });
+    return queuedResult;
+  }
 
   const subs = createSubscriptions((subId, payload) => {
-    const step = JSON.parse(
-      bundle.deng_resolve(subId, JSON.stringify(payload ?? null))
-    );
-    applyStep(step);
+    runSerialized(() => {
+      const step = JSON.parse(
+        bundle.deng_resolve(subId, JSON.stringify(payload ?? null))
+      );
+      applyStep(step);
+    });
   });
   const handlers = { ...defaultEffects(subs), ...(options.effects ?? {}) };
 
@@ -188,10 +257,12 @@ export function createDengCore(bundle, options = {}) {
         inFlightEffects.delete(eff.id);
         if (controller.signal.aborted) return;
         if (eff.expects_result) {
-          const step = JSON.parse(
-            bundle.deng_resolve(eff.id, JSON.stringify(result ?? null))
-          );
-          applyStep(step);
+          runSerialized(() => {
+            const step = JSON.parse(
+              bundle.deng_resolve(eff.id, JSON.stringify(result ?? null))
+            );
+            applyStep(step);
+          });
         }
       });
   }
@@ -267,21 +338,27 @@ export function createDengCore(bundle, options = {}) {
   }
 
   function dispatch(event) {
-    const step = JSON.parse(bundle.deng_dispatch(JSON.stringify(event)));
-    applyStep(step);
-    return step;
+    return runSerialized(() => {
+      const step = JSON.parse(bundle.deng_dispatch(JSON.stringify(event)));
+      applyStep(step);
+      return step;
+    });
   }
 
   function dispatchBatch(events) {
-    const step = JSON.parse(bundle.deng_dispatch(JSON.stringify(events)));
-    applyStep(step);
-    return step;
+    return runSerialized(() => {
+      const step = JSON.parse(bundle.deng_dispatch(JSON.stringify(events)));
+      applyStep(step);
+      return step;
+    });
   }
 
   function setEnv(env) {
-    const step = JSON.parse(bundle.deng_set_env(JSON.stringify(env)));
-    applyStep(step);
-    return step;
+    return runSerialized(() => {
+      const step = JSON.parse(bundle.deng_set_env(JSON.stringify(env)));
+      applyStep(step);
+      return step;
+    });
   }
 
   function debug(command) {

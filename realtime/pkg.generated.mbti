@@ -1,0 +1,76 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/realtime"
+
+import {
+  "dengui/core",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn compute_backoff_ms(Int32, Int32, Int32) -> Int32
+
+pub fn realtime_init(RealtimeConfig) -> RealtimeModel
+
+pub fn realtime_status_name(RealtimeStatus) -> String
+
+pub fn realtime_subscriptions(RealtimeModel, @core.Environment) -> Array[@core.Sub[RealtimeEvent]]
+
+pub fn realtime_update(RealtimeEvent, RealtimeModel) -> @core.UpdateResult[RealtimeModel, RealtimeEvent]
+
+pub fn realtime_view_json(RealtimeModel) -> @json.Json
+
+// Errors
+
+// Types and methods
+pub(all) struct RealtimeConfig {
+  sub_key : String
+  url : String
+  headers : Map[String, String]
+  heartbeat_ms : Int32
+  liveness_timeout_ms : Int32
+  base_backoff_ms : Int32
+  max_backoff_ms : Int32
+  heartbeat_payload : @json.Json
+}
+pub fn RealtimeConfig::new(sub_key~ : String, url~ : String, headers? : Map[String, String], heartbeat_ms? : Int32, liveness_timeout_ms? : Int32, base_backoff_ms? : Int32, max_backoff_ms? : Int32, heartbeat_payload? : @json.Json) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RealtimeEvent {
+  Connect
+  Disconnect
+  WsOpened
+  WsClosed(String?)
+  WsError(String)
+  HeartbeatTick
+  PongReceived
+  LivenessTimeout
+  ReconnectTimerFired
+  NetworkChanged(Bool)
+  LifecycleChanged(String)
+}
+
+pub(all) struct RealtimeModel {
+  config : RealtimeConfig
+  enabled : Bool
+  status : RealtimeStatus
+  attempt : Int32
+  awaiting_pong : Bool
+  network_online : Bool
+  in_background : Bool
+  last_error : String?
+  connected_count : Int32
+  reconnect_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RealtimeStatus {
+  Disconnected
+  Connecting
+  Connected
+  Reconnecting(attempt~ : Int32, backoff_ms~ : Int32)
+}
+
+// Type aliases
+
+// Traits

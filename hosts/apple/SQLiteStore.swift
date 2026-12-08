@@ -156,6 +156,121 @@ final class SQLiteStore: @unchecked Sendable {
     }
     return .object(["ok": .bool(true), "rows": .array(rows)])
   }
+
+  func batch(statements: [(String, [JSONValue])]) async -> JSONValue {
+    await withCheckedContinuation { cont in
+      queue.async {
+        cont.resume(returning: self.batchSync(statements: statements))
+      }
+    }
+  }
+
+  func migrate(migrations: [(Int32, [(String, [JSONValue])])]) async -> JSONValue {
+    await withCheckedContinuation { cont in
+      queue.async {
+        cont.resume(returning: self.migrateSync(migrations: migrations))
+      }
+    }
+  }
+
+  private func runSimpleSQL(_ sql: String) -> String? {
+    guard let db else { return "db unavailable" }
+    var errPtr: UnsafeMutablePointer<CChar>?
+    if sqlite3_exec(db, sql, nil, nil, &errPtr) != SQLITE_OK {
+      let msg = errPtr.map { String(cString: $0) } ?? String(cString: sqlite3_errmsg(db))
+      if let errPtr { sqlite3_free(errPtr) }
+      return msg
+    }
+    return nil
+  }
+
+  private func batchSync(statements: [(String, [JSONValue])]) -> JSONValue {
+    if let err = openIfNeeded() {
+      return .object(["ok": .bool(false), "error": .string(err)])
+    }
+    if let err = runSimpleSQL("BEGIN IMMEDIATE") {
+      return .object(["ok": .bool(false), "error": .string(err)])
+    }
+    var applied = 0
+    for (sql, params) in statements {
+      let res = execSync(sql: sql, params: params)
+      if case .bool(true) = res["ok"] {
+        applied += 1
+      } else {
+        _ = runSimpleSQL("ROLLBACK")
+        return res
+      }
+    }
+    if let err = runSimpleSQL("COMMIT") {
+      _ = runSimpleSQL("ROLLBACK")
+      return .object(["ok": .bool(false), "error": .string(err)])
+    }
+    return .object(["ok": .bool(true), "applied": .number(Double(applied))])
+  }
+
+  private func currentUserVersion() -> (Int32, String?) {
+    guard let db else { return (0, "db unavailable") }
+    var stmt: OpaquePointer?
+    guard sqlite3_prepare_v2(db, "PRAGMA user_version", -1, &stmt, nil) == SQLITE_OK else {
+      return (0, String(cString: sqlite3_errmsg(db)))
+    }
+    defer { sqlite3_finalize(stmt) }
+    if sqlite3_step(stmt) == SQLITE_ROW {
+      return (Int32(sqlite3_column_int(stmt, 0)), nil)
+    }
+    return (0, nil)
+  }
+
+  private func migrateSync(migrations: [(Int32, [(String, [JSONValue])])]) -> JSONValue {
+    if let err = openIfNeeded() {
+      return .object(["ok": .bool(false), "error": .string(err)])
+    }
+    let (fromVersion, verErr) = currentUserVersion()
+    if let verErr {
+      return .object(["ok": .bool(false), "error": .string(verErr)])
+    }
+    let pending = migrations
+      .filter { $0.0 > fromVersion }
+      .sorted { $0.0 < $1.0 }
+    if pending.isEmpty {
+      return .object([
+        "ok": .bool(true),
+        "from_version": .number(Double(fromVersion)),
+        "to_version": .number(Double(fromVersion)),
+        "applied": .number(0),
+      ])
+    }
+    if let err = runSimpleSQL("BEGIN IMMEDIATE") {
+      return .object(["ok": .bool(false), "error": .string(err)])
+    }
+    var current = fromVersion
+    var applied = 0
+    for (version, stmts) in pending {
+      for (sql, params) in stmts {
+        let res = execSync(sql: sql, params: params)
+        guard case .bool(true) = res["ok"] else {
+          _ = runSimpleSQL("ROLLBACK")
+          return res
+        }
+      }
+      if let err = runSimpleSQL("PRAGMA user_version = \(version)") {
+        _ = runSimpleSQL("ROLLBACK")
+        return .object(["ok": .bool(false), "error": .string(err)])
+      }
+      current = version
+      applied += 1
+    }
+    if let err = runSimpleSQL("COMMIT") {
+      _ = runSimpleSQL("ROLLBACK")
+      return .object(["ok": .bool(false), "error": .string(err)])
+    }
+    return .object([
+      "ok": .bool(true),
+      "from_version": .number(Double(fromVersion)),
+      "to_version": .number(Double(current)),
+      "applied": .number(Double(applied)),
+    ])
+  }
 }
 
 private extension Array where Element == JSONValue {

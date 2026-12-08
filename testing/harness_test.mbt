@@ -220,3 +220,51 @@ test "testing harness set_env and assertion failure paths" {
   })
   app.assert_vm_eq("compact", Json::boolean(false))
 }
+
+///|
+test "testing harness db_batch, db_migrate, and dispatch_batch helpers" {
+  let spec : @core.AppSpec[Int32, Int32] = @core.AppSpec::new(
+    init=fn() {
+      @core.pure(0).and_effects([
+        @core.effect_db_migrate(
+          [@core.db_migration(1, [@core.db_stmt("CREATE TABLE t (x INT)")])],
+          on_result=Some(fn(r) {
+            match r {
+              Object(o) =>
+                match o.get("to_version") {
+                  Some(Number(n, ..)) => Some(n.to_int())
+                  _ => None
+                }
+              _ => None
+            }
+          }),
+        ),
+        @core.effect_db_batch(
+          [@core.db_stmt("INSERT INTO t VALUES (1)")],
+          on_result=Some(fn(r) {
+            match r {
+              Object(o) =>
+                if o.get("ok") is Some(True) {
+                  Some(10)
+                } else {
+                  Some(-1)
+                }
+              _ => None
+            }
+          }),
+        ),
+      ])
+    },
+    update=fn(ev, m) { @core.pure(m + ev) },
+    view_model=fn(m, _env) { Json::number(m.to_double()) },
+    decode_event=fn(_) { Err("unused") },
+  )
+  let app = @testing.TestApp::start(spec)
+  app.resolve_db_migrate(from_version=0, to_version=2, applied=2)
+  assert_eq(app.model(), 2)
+  app.resolve_db_batch(ok=true, applied=1)
+  assert_eq(app.model(), 12)
+  app.dispatch_batch([3, 5])
+  assert_eq(app.model(), 20)
+  app.assert_settled()
+}

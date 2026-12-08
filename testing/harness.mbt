@@ -180,6 +180,42 @@ pub fn[Model, Event] TestApp::resolve_db_query(
 }
 
 ///|
+pub fn[Model, Event] TestApp::resolve_db_batch(
+  self : TestApp[Model, Event],
+  ok~ : Bool = true,
+  applied~ : Int32 = 0,
+  error~ : String = "",
+) -> Unit raise {
+  let payload = if ok {
+    Json::object({
+      "ok": Json::boolean(true),
+      "applied": Json::number(applied.to_double()),
+    })
+  } else {
+    Json::object({ "ok": Json::boolean(false), "error": Json::string(error) })
+  }
+  self.resolve_effect("db.batch", payload)
+}
+
+///|
+pub fn[Model, Event] TestApp::resolve_db_migrate(
+  self : TestApp[Model, Event],
+  from_version~ : Int32 = 0,
+  to_version~ : Int32 = 1,
+  applied~ : Int32 = 1,
+) -> Unit raise {
+  self.resolve_effect(
+    "db.migrate",
+    Json::object({
+      "ok": Json::boolean(true),
+      "from_version": Json::number(from_version.to_double()),
+      "to_version": Json::number(to_version.to_double()),
+      "applied": Json::number(applied.to_double()),
+    }),
+  )
+}
+
+///|
 pub fn[Model, Event] TestApp::emit_sub(
   self : TestApp[Model, Event],
   key : String,
