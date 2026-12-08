@@ -30,6 +30,12 @@ pub fn deng_ui_event(handler_id : Int32, payload : String) -> Unit {
 }
 
 ///|
+#export_name("deng_platform_info")
+pub fn deng_platform_info(json : String) -> Unit {
+  @webdom.set_platform_info(json)
+}
+
+///|
 #export_name("deng_state")
 pub fn deng_state() -> String {
   let model = app.get_model()

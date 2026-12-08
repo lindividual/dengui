@@ -27,3 +27,9 @@ pub fn deng_dirty() -> Int32 {
 pub fn deng_ui_event(handler_id : Int32, payload : String) -> Unit {
   app.event(handler_id, payload)
 }
+
+///|
+#export_name("deng_platform_info")
+pub fn deng_platform_info(json : String) -> Unit {
+  @webdom.set_platform_info(json)
+}

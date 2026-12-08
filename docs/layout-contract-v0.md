@@ -147,6 +147,53 @@ app-controlled full-bleed root mode: native hosts conservatively place normal
 content in the system-safe region, while apps use the typed facts for
 content sizing, composer avoidance, and overlay decisions.
 
+### Web DOM fact semantics
+
+The web DOM host uses the same whole-snapshot platform-info channel and flat
+fact keys as the Apple hosts. DOM entry packages expose the channel with the
+same small forwarding shape as native entries:
+
+```moonbit
+#export_name("deng_platform_info")
+pub fn deng_platform_info(json : String) -> Unit {
+  @webdom.set_platform_info(json)
+}
+```
+
+Its fact choices are deliberately web-native:
+
+- `viewport_width`/`viewport_height` are `window.innerWidth` and
+  `window.innerHeight`: the CSS layout viewport in CSS pixels. This is the
+  viewport in which the fixed app root is sized. It is not
+  `visualViewport`: pinch/keyboard visual occlusion is a different fact that
+  the web cannot currently attribute truthfully enough for the portable
+  keyboard contract.
+- `scale` is `window.devicePixelRatio`. Browser zoom is included because that
+  is the backing scale exposed to web content.
+- `os` is `web`. The host does not infer the underlying operating system from
+  user-agent or platform hints; `backend`/`host` are `semantic`/`webdom`.
+- safe-area insets are measured through CSS `env(safe-area-inset-*)` on a
+  hidden probe. Physical left/right are mapped to leading/trailing according
+  to the document direction. If the probe measurement is unavailable the keys
+  are omitted; the typed `Environment` schema intentionally continues to use
+  zero for both "unknown" and "measured zero", so raw presence is the only
+  distinction.
+- `lifecycle` is the exact `document.visibilityState` string (`visible`,
+  `hidden`, or another browser-provided state), not a synthetic mobile scene
+  phase.
+- `reduce_motion` is the exact `(prefers-reduced-motion: reduce)` media query
+  result.
+- keyboard visibility/inset, font scale/content category, and size classes are
+  omitted. `visualViewport` shrinkage cannot distinguish keyboard occlusion
+  from browser chrome and other viewport behavior, and font scale/size class
+  have no direct web equivalents.
+
+Resize, visual-viewport resize, visibility, and reduce-motion changes push a
+fresh snapshot. Because there is no reliable dedicated `devicePixelRatio`
+event, the DOM host compares that one value on its existing animation-frame
+pump and posts a snapshot when it changes. Snapshots are deduplicated before
+crossing into MoonBit, and unchanged snapshots do not invalidate.
+
 ## Backend truth
 
 There are two different kinds of geometry:

@@ -3,7 +3,11 @@ import {
 }
 
 options(
-  targets: { "webdomapp.mbt": [ "js" ] },
+  targets: {
+    "webdomapp.mbt": [ "js" ],
+    "environment.mbt": [ "js" ],
+    "environment_test.mbt": [ "js" ],
+  },
 )
 
 warnings = "-unused_package"

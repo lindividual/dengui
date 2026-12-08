@@ -1,0 +1,14 @@
+import {
+  "dengui/webdom",
+  "dengui/core",
+  "moonbitlang/core/json",
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: { "js": { "format": "esm" } },
+  targets: { "entry.mbt": [ "js" ] },
+)
+
+warnings = "-unused_package"

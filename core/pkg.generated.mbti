@@ -46,6 +46,8 @@ pub fn ops_document_json_with_input_seq(Array[Op], Int64, Int64) -> String
 
 pub fn[Msg] overlay(Array[Node[Msg]], key? : String, props? : Array[Prop]) -> Node[Msg]
 
+pub fn parse_environment(String) -> Environment
+
 pub fn prop_json(Prop) -> @json.Json
 
 pub fn props_json(Array[Prop]) -> @json.Json

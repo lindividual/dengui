@@ -74,7 +74,9 @@ jobs:
           node webdom/dengui-dom-viewport-test.mjs
           node webdom/dengui-dom-input-test.mjs
           node webdom/dengui-dom-raster-test.mjs
+          node webdom/dengui-dom-environment-test.mjs
           node webdom/dengui-dom-raster-browser-test.mjs
+          node webdom/dengui-dom-environment-browser-test.mjs
 
       - name: Build agent command packages
         run: |

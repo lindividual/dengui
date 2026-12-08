@@ -15,6 +15,7 @@ pub(all) struct WebDomApp[Model, Msg] {
   mut dirty : Bool
   mut seq : Int64
   mut input_seq : Int64
+  priv mut environment_revision : Int64
 }
 
 ///|
@@ -31,6 +32,15 @@ pub fn[Model, Msg] WebDomApp::new(
     dirty: true,
     seq: 0L,
     input_seq: 0L,
+    environment_revision: platform_environment_revision.val,
+  }
+}
+
+///|
+fn[Model, Msg] sync_platform_facts(app : WebDomApp[Model, Msg]) -> Unit {
+  if app.environment_revision != platform_environment_revision.val {
+    app.environment_revision = platform_environment_revision.val
+    app.invalidate()
   }
 }
 
@@ -41,6 +51,7 @@ pub fn[Model, Msg] WebDomApp::invalidate(self : WebDomApp[Model, Msg]) -> Unit {
 
 ///|
 pub fn[Model, Msg] WebDomApp::is_dirty(self : WebDomApp[Model, Msg]) -> Int32 {
+  sync_platform_facts(self)
   if self.dirty {
     1
   } else {
@@ -54,6 +65,7 @@ pub fn[Model, Msg] WebDomApp::is_dirty(self : WebDomApp[Model, Msg]) -> Int32 {
 /// against this same tree, so rendering at pull time is what keeps the
 /// event round-trip truthful.
 pub fn[Model, Msg] WebDomApp::ops(self : WebDomApp[Model, Msg]) -> String {
+  sync_platform_facts(self)
   self.dirty = false
   self.seq = self.seq + 1L
   let ops : Array[@core.Op] = []
