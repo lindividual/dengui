@@ -217,6 +217,13 @@ async function main() {
     const frame = JSON.parse(api.deng_frame(w, h));
     paint(frame.commands);
     syncInput(frame.input);
+    // Geometry facts discovered during that pull (notably viewport height)
+    // are applied only after the frame is produced. If they invalidated the
+    // model, schedule the corrected frame instead of leaving the just-painted
+    // stale viewport on screen until the next user input.
+    if (api.deng_dirty && api.deng_dirty() !== 0) {
+      requestAnimationFrame(pull);
+    }
   }
 
   function point(e) {
