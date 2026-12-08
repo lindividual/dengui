@@ -128,6 +128,10 @@ These items are consciously deferred rather than forgotten:
   smoke through `uiautomator`, but a portable `tree --ax` channel needs host
   AX APIs and should not be approximated by re-exporting dengui's own
   automation projection.
+- scroll-readback hardening: semantic hosts may emit per-frame positions, and
+  canvas cannot yet report framework/bottom-anchor initiated movement; design
+  throttling/coalescing and render-side-effect queuing when P1 virtualization
+  supplies the concrete workload.
 - M5 scheduler restructuring: the M3 ordering prerequisite is now explicit, but
   the queue/vsync rewrite should still wait for a concrete ordering or frame
   scheduling pain rather than happening as speculative architecture.

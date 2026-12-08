@@ -107,11 +107,13 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
 - Android Compose todo/reminder APK compilation passes on this VM;
   `scripts/cmd/agent_smoke android-compose reminder` passes on the emulator and
   validates test tags plus accessibility labels/hints in the real `uiautomator`
-  tree; chat smoke validates typed `ui_scroll` intent injection/readback state; native scroller-generated events still need real-scroll validation.
-- Earlier macOS/iOS semantic/canvas smoke matrices were green in their macOS
-  validation environment, but Apple changes on the current branch cannot be
-  compile-validated on this Linux VM. Hover/scroll Apple support remains
-  unverified until a macOS/iOS child session builds and drives the hosts.
+  tree; chat smoke validates typed `ui_scroll` intent injection/readback state; native scroller-generated Android events still need real-scroll validation.
+- Apple validation completed in a macOS child session: macOS/iOS semantic
+  and canvas chat builds compile; all four corresponding `agent_smoke` runs
+  pass; real macOS pointer input validates hover enter/leave; real macOS wheel
+  and iOS touch-drag input validate native scroll-position readback. iOS
+  canvas hover/drag remains unverified because the simulator had no pointer
+  drive.
 - Live visual screenshots were inspected for the macOS semantic todo vertical
   slice and the wide macOS semantic Reminders mock
   (`docs/screenshots/reminder-macos.png`).
@@ -120,9 +122,9 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
 ## Current iteration checklist
 
 1. Keep the M1/M2 vertical slice green for macOS/iOS semantic and canvas builds.
-2. M3 core ordering is closed. Next hardening is Apple validation of the new
-   hover/scroll surface, truthful presentation evidence, then M4 real-input/AX
-   validation.
+2. M3 core ordering is closed. Apple compile plus real hover/scroll input
+   validation is green; next hardening is truthful presentation evidence,
+   Android/web real-input coverage, then M4 real-input/AX validation.
 3. P1 large-list virtualization is now unblocked at the protocol level by typed
    scroll-position readback; implement it only with benchmark coverage.
 4. M5 scheduler restructuring is deliberate deferred: the M3 prerequisite is
