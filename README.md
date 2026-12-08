@@ -185,9 +185,9 @@ semantic, iOS canvas and semantic, and Android Compose semantic. Typed hover,
 scroll-position readback, and viewport-height readback are implemented in the
 core protocol and local backends. Apple compile plus real macOS pointer/wheel
 and iOS touch-drag validation passed earlier; Android native-swipe and web
-browser pointer/wheel validation now pass on `virtualprobe`. Apple validation
-of the new viewport host path is still pending. Drag/pinch, product-grade
-canvas accessibility, cross-host AX inspection, variable-height virtualization,
+browser pointer/wheel validation now pass on `virtualprobe`; macOS/iOS semantic
+viewport builds compile and report first-layout host geometry. Drag/pinch,
+product-grade canvas accessibility, cross-host AX inspection, variable-height virtualization,
 and speculative scheduler/encoding rewrites are deliberate deferred items
 documented in `docs/goals.md`.
 

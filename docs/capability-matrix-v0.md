@@ -31,7 +31,7 @@ Status:
 | `submit` | yes | yes | yes | yes | |
 | `hover` | yes | yes | unverified | yes | enter/leave only; raw pointer coordinates do not enter app messages; macOS real-pointer validation passed, web DOM browser pointer validation passed, Android hover-capable input is still unverified |
 | `scroll` position readback | partial | yes | yes | yes | offset fact only; not a controlled prop or programmatic scroll command; Apple real wheel/touch-drag validation passed, Android native swipe and web DOM browser wheel validation passed; canvas still does not emit framework/anchor-initiated movement |
-| `viewport` height readback | yes | unverified | yes | yes | layout-sensitive geometry fact for scroll containers; Android, web DOM, and web canvas are validated against real host/frame geometry; Apple implementation still needs compile/runtime validation |
+| `viewport` height readback | yes | yes | yes | yes | layout-sensitive geometry fact for scroll containers; Android, web DOM, web canvas, and macOS/iOS semantic first-layout readback are validated against real host/frame geometry; Apple resize updates remain unverified |
 | drag/swipe | no | no | no | no | deliberate deferred; needs continuous gesture state machine and real-input validation |
 | pinch | no | no | no | no | deliberate deferred; after drag |
 | keyboard shortcuts/focus events | partial | partial | partial | partial | key names and focus requests exist; product-grade traversal does not |
@@ -96,7 +96,7 @@ Status:
 | pure MoonBit core/canvas | `moon test --target native --deny-warn`; layout/scroll/hover/reconciliation tests |
 | web canvas/DOM | `moon test --target js --deny-warn`; JS syntax checks; `web_real_input` uses Chrome DevTools Protocol input events to validate real pointer hover, wheel scroll readback, viewport geometry, and bounded virtual-list materialization in web DOM plus web canvas |
 | Android Compose | APK compilation plus emulator `agent_smoke`; reminder smoke validates test tags and accessibility labels/hints in the real `uiautomator` tree; `android_real_input` validates native swipe scroll readback, viewport geometry, virtualized row exposure, and probe test tags in the real tree |
-| Apple semantic/canvas | macOS/iOS child-session validation: macOS semantic+canvas and iOS semantic+canvas chat builds compile; all four `agent_smoke` targets pass; macOS real-pointer hover passed; macOS wheel and iOS touch-drag scroll readback passed. iOS canvas hover/drag remains unverified because the simulator had no pointer drive |
+| Apple semantic/canvas | macOS/iOS child-session validation: macOS semantic+canvas and iOS semantic+canvas chat builds compile; all four `agent_smoke` targets pass; macOS real-pointer hover passed; macOS wheel and iOS touch-drag scroll readback passed. The newer viewport path additionally compiles and launches for macOS/iOS semantic virtualprobe, with first-layout readbacks replacing the model estimate. iOS canvas hover/drag remains unverified because the simulator had no pointer drive |
 
 ## Deliberate deferred items
 

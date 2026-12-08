@@ -116,6 +116,11 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
   validates real Chrome pointer hover/wheel input, DOM/canvas scroll readback,
   viewport geometry, and bounded virtual-list materialization through CDP
   input events.
+- Apple viewport validation completed in the macOS child session: macOS and
+  iOS semantic virtualprobe builds compile, launch, and replace the model's
+  480px estimate with first-layout host viewport facts (657 and 715.67
+  logical units respectively). Resize updates and real-input row-window
+  validation on Apple remain open.
 - Apple validation completed in a macOS child session: macOS/iOS semantic
   and canvas chat builds compile; all four corresponding `agent_smoke` runs
   pass; real macOS pointer input validates hover enter/leave; real macOS wheel
