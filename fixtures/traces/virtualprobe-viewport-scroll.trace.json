@@ -5,6 +5,17 @@
   "events": [
     {
       "seq": 1,
+      "cmd": "wheel",
+      "request": {
+        "cmd": "wheel",
+        "x": 260,
+        "y": 500,
+        "dy": 240
+      },
+      "ok": true
+    },
+    {
+      "seq": 2,
       "cmd": "ui_viewport",
       "request": {
         "cmd": "ui_viewport",
@@ -14,7 +25,7 @@
       "ok": true
     },
     {
-      "seq": 2,
+      "seq": 3,
       "cmd": "ui_scroll",
       "request": {
         "cmd": "ui_scroll",

@@ -102,6 +102,32 @@ async fn replay(port : Int32, file : String) -> Unit {
   )
 }
 
+
+///|
+fn json_has_string_field(json : Json, key : String) -> Bool {
+  field(json, key) is String(_)
+}
+
+///|
+fn json_has_num_field(json : Json, key : String) -> Bool {
+  field(json, key) is Number(_, ..)
+}
+
+///|
+fn replayable_semantic_request(cmd : String, request : Json) -> Bool {
+  guard request is Object(_) else { return false }
+  if string_field(request, "cmd") != cmd ||
+    string_field(request, "test_id") == "" {
+    return false
+  }
+  match cmd {
+    "ui_input" => json_has_string_field(request, "text")
+    "ui_scroll" => json_has_num_field(request, "offset")
+    "ui_viewport" => json_has_num_field(request, "height")
+    _ => true
+  }
+}
+
 ///|
 async fn check(file : String) -> Unit {
   let parsed = @json.parse(@fs.read_text(file))
@@ -117,23 +143,39 @@ async fn check(file : String) -> Unit {
     Array(items) => items
     _ => []
   }
+  let semantic_commands = [
+    "ui_tap", "ui_input", "ui_submit", "ui_hover", "ui_scroll", "ui_viewport",
+  ]
+  let audit_commands = [
+    "input", "submit", "key", "tap", "wheel", "input_focused",
+  ]
   let mut count = 0
+  let mut audit_only = 0
   for event in events {
     let cmd = string_field(event, "cmd")
-    require(
-      ["ui_tap", "ui_input", "ui_submit", "ui_hover", "ui_scroll", "ui_viewport"].contains(
-        cmd,
-      ),
-      "trace event is outside the replay boundary: \{cmd}",
-    )
-    require(
-      field(event, "request") is Object(_),
-      "trace event missing original request: \{event.stringify()}",
-    )
-    count = count + 1
+    let request = field(event, "request")
+    if semantic_commands.contains(cmd) {
+      require(
+        replayable_semantic_request(cmd, request),
+        "trace semantic intent is not replayable: \{event.stringify()}",
+      )
+      count = count + 1
+    } else {
+      require(
+        audit_commands.contains(cmd),
+        "trace event is outside the v1 input capture format: \{cmd}",
+      )
+      require(
+        request is Object(_),
+        "trace audit event missing original request: \{event.stringify()}",
+      )
+      audit_only = audit_only + 1
+    }
   }
   require(count > 0, "trace file has no replayable events")
-  println("trace file \{file} valid: \{count} semantic intents")
+  println(
+    "trace file \{file} valid: \{count} semantic intents, \{audit_only} audit-only inputs",
+  )
 }
 
 ///|
