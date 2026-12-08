@@ -147,6 +147,10 @@ moon run -q --target native scripts/cmd/agent_smoke android-compose reminder
 moon run -q --target native scripts/cmd/android_real_input
 moon run -q --target native scripts/cmd/web_real_input
 
+# self-contained product music web DOM browser validation; see
+# docs/music-web-validation.md for evidence and artifacts
+moon run -q --target native scripts/cmd/music_web_validate
+
 # Apple semantic raster/viewport validation:
 ./hosts/macos/build-semantic.sh snake
 ./hosts/macos/build-semantic.sh virtualprobe

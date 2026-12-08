@@ -22,6 +22,10 @@ pub(all) struct VirtualProbeModel {
   hovered : Bool
   scroll_events : Int32
   viewport_events : Int32
+  horizontal_scroll_offset : Double
+  horizontal_viewport_height : Double
+  horizontal_scroll_events : Int32
+  horizontal_viewport_events : Int32
 }
 pub fn VirtualProbeModel::new() -> Self
 
@@ -29,6 +33,8 @@ pub(all) enum VirtualProbeMsg {
   Scrolled(Double)
   ViewportChanged(Double)
   HoverChanged(Bool)
+  HorizontalScrolled(Double)
+  HorizontalViewportChanged(Double)
 }
 
 // Type aliases

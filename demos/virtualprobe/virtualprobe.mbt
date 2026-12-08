@@ -10,6 +10,10 @@ pub(all) struct VirtualProbeModel {
   hovered : Bool
   scroll_events : Int32
   viewport_events : Int32
+  horizontal_scroll_offset : Double
+  horizontal_viewport_height : Double
+  horizontal_scroll_events : Int32
+  horizontal_viewport_events : Int32
 }
 
 ///|
@@ -17,6 +21,8 @@ pub(all) enum VirtualProbeMsg {
   Scrolled(Double)
   ViewportChanged(Double)
   HoverChanged(Bool)
+  HorizontalScrolled(Double)
+  HorizontalViewportChanged(Double)
 }
 
 ///|
@@ -30,6 +36,10 @@ pub fn VirtualProbeModel::new() -> VirtualProbeModel {
     hovered: false,
     scroll_events: 0,
     viewport_events: 0,
+    horizontal_scroll_offset: 0.0,
+    horizontal_viewport_height: 0.0,
+    horizontal_scroll_events: 0,
+    horizontal_viewport_events: 0,
   }
 }
 
@@ -52,6 +62,18 @@ pub fn virtualprobe_update(
         viewport_events: model.viewport_events + 1,
       }
     HoverChanged(hovered) => { ..model, hovered, }
+    HorizontalScrolled(offset) =>
+      {
+        ..model,
+        horizontal_scroll_offset: offset,
+        horizontal_scroll_events: model.horizontal_scroll_events + 1,
+      }
+    HorizontalViewportChanged(height) =>
+      {
+        ..model,
+        horizontal_viewport_height: height,
+        horizontal_viewport_events: model.horizontal_viewport_events + 1,
+      }
   }
 }
 
@@ -93,6 +115,17 @@ pub fn virtualprobe_view(
   } else {
     @core.rgb(30, 30, 30)
   }
+  let horizontal_items : Array[@core.Node[VirtualProbeMsg]] = []
+  for i in 0..<24 {
+    horizontal_items.push(
+      @core.text("hcell \{i}", props=[
+        @core.FontSize(13.0),
+        @core.Color(@core.rgb(30, 30, 30)),
+        @core.Width(@core.Size::Px(120.0)),
+        @core.Height(@core.Size::Px(40.0)),
+      ]).keyed("probe.horizontal.item.\{i}"),
+    )
+  }
   [
     @core.column(
       [
@@ -123,6 +156,21 @@ pub fn virtualprobe_view(
         )
         .test_id("probe.hover")
         .on_hover(fn(hovered) { VirtualProbeMsg::HoverChanged(hovered) }),
+        @core.scroll(
+          @core.hstack(horizontal_items, spacing=8.0, props=[]),
+          key="probe.horizontal.strip",
+          axis=@core.ScrollAxis::Horizontal,
+          props=[
+            @core.Width(@core.Size::Fill),
+            @core.Height(@core.Size::Px(56.0)),
+            @core.Background(@core.rgb(244, 244, 248)),
+          ],
+        )
+        .test_id("probe.horizontal")
+        .on_scroll(fn(offset) { VirtualProbeMsg::HorizontalScrolled(offset) })
+        .on_viewport(fn(height) {
+          VirtualProbeMsg::HorizontalViewportChanged(height)
+        }),
         @core.scroll(
           @core.virtual_list(
             model.count,
@@ -164,5 +212,13 @@ pub fn virtualprobe_state_json(model : VirtualProbeModel) -> String {
   model.scroll_events.to_string() +
   ",\"viewport_events\":" +
   model.viewport_events.to_string() +
+  ",\"horizontal_scroll_offset\":" +
+  model.horizontal_scroll_offset.to_string() +
+  ",\"horizontal_viewport_height\":" +
+  model.horizontal_viewport_height.to_string() +
+  ",\"horizontal_scroll_events\":" +
+  model.horizontal_scroll_events.to_string() +
+  ",\"horizontal_viewport_events\":" +
+  model.horizontal_viewport_events.to_string() +
   "}"
 }
