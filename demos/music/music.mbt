@@ -22,10 +22,12 @@ pub(all) struct Track {
 ///|
 pub(all) struct MusicModel {
   tracks : Array[Track]
-  current : Int32
+  current_id : Int32
   playing : Bool
   position : Double
   position_revision : Int32
+  playlist_scroll_offset : Double
+  playlist_viewport_height : Double
 }
 
 ///|
@@ -36,6 +38,9 @@ pub(all) enum MusicMsg {
   SelectTrack(Int32)
   PositionMirrored(Double)
   Tick
+  SyncLibrary(Array[Track])
+  PlaylistScrolled(Double)
+  PlaylistViewportChanged(Double)
 }
 
 ///|
@@ -45,54 +50,113 @@ fn lyric(t : Double, text : String) -> Lyric {
 
 ///|
 pub fn MusicModel::new() -> MusicModel {
+  let tracks = [
+    {
+      id: 1,
+      title: "Neon Skyline",
+      artist: "Midnight Arcade",
+      duration: 30.0,
+      hue: 0xff5e5ce6,
+      lyrics: [
+        lyric(0.0, "City lights are waking up"),
+        lyric(6.0, "Neon rivers down the boulevard"),
+        lyric(12.0, "We drive until the signs dissolve"),
+        lyric(18.0, "Every heartbeat synchronized"),
+        lyric(24.0, "The skyline hums in violet blue"),
+      ],
+    },
+    {
+      id: 2,
+      title: "Paper Boats",
+      artist: "Elin Marr",
+      duration: 24.0,
+      hue: 0xff30b0c7,
+      lyrics: [
+        lyric(0.0, "Fold the map into a sail"),
+        lyric(6.0, "Rivers know where paper goes"),
+        lyric(12.0, "If the current turns too fast"),
+        lyric(18.0, "I will meet you downstream, love"),
+      ],
+    },
+    {
+      id: 3,
+      title: "Gravity Wells",
+      artist: "Kepler Union",
+      duration: 36.0,
+      hue: 0xffff9f0a,
+      lyrics: [
+        lyric(0.0, "Orbiting a hollow sun"),
+        lyric(9.0, "Gravity is just a habit"),
+        lyric(18.0, "Let the ellipse carry you"),
+        lyric(27.0, "Falling is a kind of flight"),
+      ],
+    },
+  ]
+  let title_words = [
+    "Midnight Rain", "Golden Hour", "Violet Static", "Northern Lights", "Silver Tide",
+    "Echo Boulevard", "Amber Waves", "Velvet Horizon", "Lucid Motion", "Solar Bloom",
+    "Cassette Sky", "Velour Sunset",
+  ]
+  let artists = [
+    "Midnight Arcade", "Elin Marr", "Kepler Union", "Aster Vale", "The Night Lines",
+    "Cassia Blue", "Mono Harbor", "Iris Canyon",
+  ]
+  let hues = [
+    0xff5e5ce6U, 0xff30b0c7U, 0xffff9f0aU, 0xffff375fU, 0xff0a84ffU, 0xff30d158U,
+    0xffbf5af2U, 0xffff6482U,
+  ]
+  for i in 0..<117 {
+    let title_index = i % title_words.length()
+    let volume = i / title_words.length() + 1
+    let title = title_words[title_index] + " " + volume.to_string()
+    tracks.push({
+      id: i + 4,
+      title,
+      artist: artists[(i * 3 + 1) % artists.length()],
+      duration: 24.0 + (i * 7 % 25).to_double(),
+      hue: hues[i % hues.length()],
+      lyrics: [
+        lyric(0.0, title + " begins"),
+        lyric(6.0, "A steady pulse beneath the melody"),
+        lyric(12.0, "The chorus opens into color"),
+        lyric(18.0, "Echoes carry the final line"),
+      ],
+    })
+  }
   {
-    tracks: [
-      {
-        id: 1,
-        title: "Neon Skyline",
-        artist: "Midnight Arcade",
-        duration: 30.0,
-        hue: 0xff5e5ce6,
-        lyrics: [
-          lyric(0.0, "City lights are waking up"),
-          lyric(6.0, "Neon rivers down the boulevard"),
-          lyric(12.0, "We drive until the signs dissolve"),
-          lyric(18.0, "Every heartbeat synchronized"),
-          lyric(24.0, "The skyline hums in violet blue"),
-        ],
-      },
-      {
-        id: 2,
-        title: "Paper Boats",
-        artist: "Elin Marr",
-        duration: 24.0,
-        hue: 0xff30b0c7,
-        lyrics: [
-          lyric(0.0, "Fold the map into a sail"),
-          lyric(6.0, "Rivers know where paper goes"),
-          lyric(12.0, "If the current turns too fast"),
-          lyric(18.0, "I will meet you downstream, love"),
-        ],
-      },
-      {
-        id: 3,
-        title: "Gravity Wells",
-        artist: "Kepler Union",
-        duration: 36.0,
-        hue: 0xffff9f0a,
-        lyrics: [
-          lyric(0.0, "Orbiting a hollow sun"),
-          lyric(9.0, "Gravity is just a habit"),
-          lyric(18.0, "Let the ellipse carry you"),
-          lyric(27.0, "Falling is a kind of flight"),
-        ],
-      },
-    ],
-    current: 0,
+    tracks,
+    current_id: 1,
     playing: false,
     position: 0.0,
     position_revision: 0,
+    playlist_scroll_offset: 0.0,
+    playlist_viewport_height: 480.0,
   }
+}
+
+///|
+fn track_index_for_id(tracks : Array[Track], id : Int32) -> Int32 {
+  for i, track in tracks {
+    if track.id == id {
+      return i
+    }
+  }
+  0
+}
+
+///|
+fn track_id_exists(tracks : Array[Track], id : Int32) -> Bool {
+  for track in tracks {
+    if track.id == id {
+      return true
+    }
+  }
+  false
+}
+
+///|
+pub fn current_track(model : MusicModel) -> Track {
+  model.tracks[track_index_for_id(model.tracks, model.current_id)]
 }
 
 ///|
@@ -102,7 +166,7 @@ pub fn music_update(msg : MusicMsg, model : MusicModel) -> MusicModel {
       if model.playing {
         { ..model, playing: false, }
       } else {
-        let track = model.tracks[model.current]
+        let track = current_track(model)
         let restarting = model.position >= track.duration
         let position = if restarting { 0.0 } else { model.position }
         let position_revision = if restarting {
@@ -113,38 +177,44 @@ pub fn music_update(msg : MusicMsg, model : MusicModel) -> MusicModel {
         { ..model, playing: true, position, position_revision, }
       }
     NextTrack => {
-      let next = (model.current + 1) % model.tracks.length()
+      let current = track_index_for_id(model.tracks, model.current_id)
+      let next = (current + 1) % model.tracks.length()
       {
         ..model,
-        current: next,
+        current_id: model.tracks[next].id,
         position: 0.0,
         position_revision: model.position_revision + 1,
       }
     }
     PrevTrack => {
       let n = model.tracks.length()
+      let current = track_index_for_id(model.tracks, model.current_id)
       let prev = if model.position > 3.0 {
-        model.current
+        current
       } else {
-        (model.current + n - 1) % n
+        (current + n - 1) % n
       }
       {
         ..model,
-        current: prev,
+        current_id: model.tracks[prev].id,
         position: 0.0,
         position_revision: model.position_revision + 1,
       }
     }
-    SelectTrack(i) =>
-      {
-        ..model,
-        current: i,
-        position: 0.0,
-        playing: true,
-        position_revision: model.position_revision + 1,
+    SelectTrack(id) =>
+      if !track_id_exists(model.tracks, id) {
+        model
+      } else {
+        {
+          ..model,
+          current_id: id,
+          position: 0.0,
+          playing: true,
+          position_revision: model.position_revision + 1,
+        }
       }
     PositionMirrored(position) => {
-      let track = model.tracks[model.current]
+      let track = current_track(model)
       let clamped = if position < 0.0 {
         0.0
       } else if position > track.duration {
@@ -162,7 +232,7 @@ pub fn music_update(msg : MusicMsg, model : MusicModel) -> MusicModel {
       if !model.playing {
         return model
       }
-      let track = model.tracks[model.current]
+      let track = current_track(model)
       let next = model.position + 0.5
       if next >= track.duration {
         { ..model, position: track.duration, playing: false, }
@@ -170,6 +240,24 @@ pub fn music_update(msg : MusicMsg, model : MusicModel) -> MusicModel {
         { ..model, position: next, }
       }
     }
+    SyncLibrary(tracks) =>
+      if tracks.length() == 0 {
+        model
+      } else if track_id_exists(tracks, model.current_id) {
+        { ..model, tracks, }
+      } else {
+        {
+          ..model,
+          tracks,
+          current_id: tracks[0].id,
+          playing: false,
+          position: 0.0,
+          position_revision: model.position_revision + 1,
+        }
+      }
+    PlaylistScrolled(offset) => { ..model, playlist_scroll_offset: offset, }
+    PlaylistViewportChanged(height) =>
+      { ..model, playlist_viewport_height: height, }
   }
 }
 
@@ -177,7 +265,7 @@ pub fn music_update(msg : MusicMsg, model : MusicModel) -> MusicModel {
 /// The transport intent a host audio service reconciles against. The host
 /// owns the real clock; the model only mirrors positions it is handed.
 pub fn music_audio_intent(model : MusicModel) -> String {
-  let track = model.tracks[model.current]
+  let track = current_track(model)
   @json.Json::object({
     "version": 1,
     "track": track.id,
@@ -283,7 +371,7 @@ fn track_row(
   track : Track,
   index : Int32,
 ) -> @core.Node[MusicMsg] {
-  let selected = index == model.current
+  let selected = track.id == model.current_id
   @core.hstack(
     alignment=@core.VerticalAlignment::Center,
     [
@@ -313,24 +401,48 @@ fn track_row(
     spacing=8.0,
     props=[
       @core.Width(@core.Size::Fill),
+      @core.Height(@core.Size::Px(48.0)),
       @core.Padding(8.0),
       @core.CornerRadius(6.0),
       @core.Background(if selected { 0x1a000000 } else { 0x00000000 }),
     ],
   )
-  .on_click(SelectTrack(index))
+  .on_click(SelectTrack(track.id))
   .test_id("music.track." + index.to_string())
 }
 
 ///|
+let playlist_row_pitch = 50.0
+
+///|
+fn playlist_slot(model : MusicModel, index : Int32) -> @core.Node[MusicMsg] {
+  let track = model.tracks[index]
+  @core.Node::new(
+    @core.Kind::Column,
+    key="music.track.key." + track.id.to_string(),
+    props=[
+      @core.Width(@core.Size::Fill),
+      @core.Height(@core.Size::Px(playlist_row_pitch)),
+    ],
+    children=[track_row(model, track, index)],
+  )
+}
+
+///|
 pub fn music_view(model : MusicModel) -> Array[@core.Node[MusicMsg]] {
-  let track = model.tracks[model.current]
+  let track = current_track(model)
   let accent = track.hue
   // sidebar: playlist
-  let rows : Array[@core.Node[MusicMsg]] = []
-  for i, t in model.tracks {
-    rows.push(track_row(model, t, i))
-  }
+  let playlist = @core.virtual_list(
+    model.tracks.length(),
+    playlist_row_pitch,
+    model.playlist_scroll_offset,
+    model.playlist_viewport_height,
+    fn(index) { playlist_slot(model, index) },
+    overscan=100.0,
+    key="music.playlist.window",
+    props=[@core.Width(@core.Size::Fill)],
+  ).test_id("music.playlist")
   let sidebar = @core.vstack(
     alignment=@core.HorizontalAlignment::Leading,
     [
@@ -343,11 +455,13 @@ pub fn music_view(model : MusicModel) -> Array[@core.Node[MusicMsg]] {
         @core.FontSize(11.0),
         @core.Color(faint),
       ]),
-      @core.vstack(rows, alignment=@core.HorizontalAlignment::Leading, props=[
-        @core.Gap(2.0),
+      @core.scroll(playlist, key="music.playlist.scroll", props=[
         @core.Width(@core.Size::Fill),
-      ]).test_id("music.playlist"),
-      @core.spacer(),
+        @core.Height(@core.Size::Fill),
+      ])
+      .test_id("music.playlist.scroll")
+      .on_scroll(fn(offset) { MusicMsg::PlaylistScrolled(offset) })
+      .on_viewport(fn(height) { MusicMsg::PlaylistViewportChanged(height) }),
     ],
     props=[
       @core.Width(@core.Size::Px(220.0)),
@@ -414,8 +528,13 @@ pub fn music_view(model : MusicModel) -> Array[@core.Node[MusicMsg]] {
         )
       } else {
         icon_button(
-          icon_play, 18.0, 44.0, TogglePlay, "music.playpause",
-          bg=accent, fg=0xffffffff,
+          icon_play,
+          18.0,
+          44.0,
+          TogglePlay,
+          "music.playpause",
+          bg=accent,
+          fg=0xffffffff,
         )
       },
       icon_button(icon_next, 14.0, 32.0, NextTrack, "music.next"),
