@@ -275,3 +275,63 @@ test "virtual window movement reuses overlapping keyed rows" {
   assert_eq(removes, 1)
   assert_true(ops.length() <= 8)
 }
+
+///|
+fn horizontal_viewport_view(
+  _model : VirtualModel,
+) -> Array[@core.Node[VirtualMsg]] {
+  let items : Array[@core.Node[VirtualMsg]] = []
+  for i = 0; i < 10; i = i + 1 {
+    items.push(
+      @core.text("cell " + i.to_string(), props=[
+        @core.Width(@core.Size::Px(100.0)),
+        @core.Height(@core.Size::Px(40.0)),
+      ]),
+    )
+  }
+  [
+    @core.scroll(
+      @core.row(items),
+      key="strip",
+      axis=@core.ScrollAxis::Horizontal,
+      props=[
+        @core.Height(@core.Size::Px(120.0)),
+        @core.Width(@core.Size::Fill),
+      ],
+    ).on_viewport(fn(height) { VirtualMsg::ViewportChanged(height) }),
+  ]
+}
+
+///|
+test "horizontal scroll viewport fact is height, not main-axis width" {
+  let app = @core.CanvasApp::new(
+    { count: 0, scroll_offset: 0.0, viewport_height: 0.0 },
+    virtual_update,
+    horizontal_viewport_view,
+  )
+  ignore(app.render(300.0, virtual_measure, height=600.0))
+  assert_true(app.drain_viewport_events())
+  assert_eq(app.get_model().viewport_height, 120.0)
+  // A width change alters the horizontal scroller's main-axis extent only;
+  // it is not a new viewport fact.
+  ignore(app.render(500.0, virtual_measure, height=600.0))
+  assert_false(app.drain_viewport_events())
+  assert_eq(app.get_model().viewport_height, 120.0)
+}
+
+///|
+test "canvas observation render queues no viewport facts" {
+  let app = @core.CanvasApp::new(
+    { count: 1000, scroll_offset: 0.0, viewport_height: 80.0 },
+    virtual_update,
+    virtual_fill_view,
+  )
+  ignore(app.render_observation(400.0, virtual_measure, height=320.0))
+  assert_false(app.drain_viewport_events())
+  assert_eq(app.get_model().viewport_height, 80.0)
+  // Observation must not record the height either: the first real pull
+  // still reports it.
+  ignore(app.render(400.0, virtual_measure, height=320.0))
+  assert_true(app.drain_viewport_events())
+  assert_eq(app.get_model().viewport_height, 320.0)
+}

@@ -199,7 +199,9 @@ pub(all) enum Event {
   Submit
   Hover
   Scroll
-  /// Scroll containers only: the viewport height fact in host logical units.
+  /// Scroll containers only: the height of the scroll container's visible
+  /// box in host logical units, on every `ScrollAxis`. For a horizontal
+  /// scroller this is the cross-axis height, never the main-axis width.
   /// This is readback for layout-sensitive policies such as virtualization,
   /// not a controlled size prop.
   Viewport
@@ -460,9 +462,11 @@ pub fn[Msg] Node::on_scroll(
 }
 
 ///|
-/// Attach a typed scroll viewport-height readback handler. Semantic hosts
-/// report native viewport geometry after layout/resize; canvas queues the
-/// same fact after framework layout. Use a unique scroll key: viewport facts
+/// Attach a typed scroll viewport-height readback handler. The payload is
+/// always the visible box height, including on horizontal scrollers; a
+/// width-only change is not a new fact. Semantic hosts report native
+/// viewport geometry after layout/resize; canvas queues the same fact after
+/// framework layout. Use a unique scroll key: viewport facts
 /// share the scroll-state identity slot documented on `CanvasApp`.
 pub fn[Msg] Node::on_viewport(
   self : Node[Msg],

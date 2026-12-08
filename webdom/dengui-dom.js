@@ -489,13 +489,29 @@ function applyProps(el, rec) {
   }
 }
 
+// The viewport fact is the scroll element's visible height (clientHeight) on
+// every scroll axis; a horizontal scroller reports its cross-axis height,
+// never its width. Update ops rewire events on every patch; when the handler
+// id is unchanged the existing observer and last reported height are kept,
+// because a fresh observer would re-post the same height to the model.
 function wireViewportEvent(el, handler, api) {
+  if (el.__dengViewportCleanup && el.__dengViewportHandler === handler) {
+    el.__dengViewportApi = api;
+    return;
+  }
+  cleanupViewportEvent(el);
+  const token = {};
+  el.__dengViewportToken = token;
+  el.__dengViewportHandler = handler;
+  el.__dengViewportApi = api;
   let lastHeight = null;
   const post = () => {
+    // a deferred post from a cleaned-up wiring must not fire
+    if (el.__dengViewportToken !== token) return;
     const height = el.clientHeight;
     if (height > 0 && height !== lastHeight) {
       lastHeight = height;
-      api.deng_ui_event(handler, String(height));
+      el.__dengViewportApi.deng_ui_event(handler, String(height));
     }
   };
   if (typeof ResizeObserver !== 'undefined') {
@@ -514,6 +530,9 @@ function cleanupViewportEvent(el) {
     el.__dengViewportCleanup();
     el.__dengViewportCleanup = null;
   }
+  el.__dengViewportToken = null;
+  el.__dengViewportHandler = null;
+  el.__dengViewportApi = null;
 }
 
 function cleanupViewportEventTree(el) {
@@ -526,15 +545,14 @@ function cleanupViewportEventTree(el) {
 }
 
 function wireEvents(el, rec, api) {
-  cleanupViewportEvent(el);
+  let viewportHandler = null;
   el.onclick = null;
   el.oninput = null;
   el.onkeydown = null;
   el.onmouseenter = null;
   el.onmouseleave = null;
   el.onscroll = null;
-  if (!Array.isArray(rec.on)) return;
-  for (const pair of rec.on) {
+  for (const pair of Array.isArray(rec.on) ? rec.on : []) {
     if (!Array.isArray(pair)) continue;
     const [name, handler] = pair;
     if (name === 'click') {
@@ -551,7 +569,7 @@ function wireEvents(el, rec, api) {
         String(strProp(rec, 'scroll-axis') === 'horizontal' ? el.scrollLeft : el.scrollTop),
       );
     } else if (name === 'viewport') {
-      wireViewportEvent(el, handler, api);
+      viewportHandler = handler;
     } else if (name === 'input') {
       el.oninput = () => api.deng_ui_event(handler, el.value);
     } else if (name === 'submit') {
@@ -559,6 +577,11 @@ function wireEvents(el, rec, api) {
         if (e.key === 'Enter') api.deng_ui_event(handler, '');
       };
     }
+  }
+  if (viewportHandler === null) {
+    cleanupViewportEvent(el);
+  } else {
+    wireViewportEvent(el, viewportHandler, api);
   }
 }
 
