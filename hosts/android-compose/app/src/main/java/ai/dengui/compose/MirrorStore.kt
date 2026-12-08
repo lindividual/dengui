@@ -45,13 +45,14 @@ class MirrorStore {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private val nodes = mutableMapOf<Int, MirrorNode>()
+    private val childOrder = mutableMapOf<Int, MutableList<Int>>()
     lateinit var core: DengCore
 
     fun node(id: Int): MirrorNode? = nodes[id]
 
     fun childrenOf(parentId: Int): List<MirrorNode> {
         revision
-        return nodes.values.filter { it.parentId == parentId }.sortedBy { it.index }
+        return childOrder[parentId].orEmpty().mapNotNull { nodes[it] }
     }
 
 
@@ -84,9 +85,11 @@ class MirrorStore {
         if (id < 0) return
         when (op.optString("op")) {
             "create" -> {
+                if (nodes.containsKey(id)) detachChild(id)
+                val parentId = op.optInt("parent", 0)
                 nodes[id] = MirrorNode(
                     id = id,
-                    parentId = op.optInt("parent", 0),
+                    parentId = parentId,
                     kind = op.optString("kind", "column"),
                     key = op.optString("key", ""),
                     index = op.optInt("index", 0),
@@ -95,6 +98,7 @@ class MirrorStore {
                     initialRaster = op.optJSONObject("raster"),
                     initialOn = parseEvents(op.optJSONArray("on")),
                 )
+                insertChild(parentId, id, op.optInt("index", 0))
             }
             "update" -> {
                 val node = nodes[id] ?: return
@@ -106,15 +110,39 @@ class MirrorStore {
             "remove" -> removeSubtree(id)
             "move" -> {
                 val node = nodes[id] ?: return
-                node.parentId = op.optInt("parent", node.parentId)
-                node.index = op.optInt("index", node.index)
+                val targetParent = op.optInt("parent", node.parentId)
+                val targetIndex = op.optInt("index", node.index)
+                detachChild(id)
+                insertChild(targetParent, id, targetIndex)
             }
         }
     }
 
+    private fun insertChild(parentId: Int, id: Int, index: Int) {
+        val order = childOrder.getOrPut(parentId) { mutableListOf() }
+        order.add(index.coerceIn(0, order.size), id)
+        nodes[id]?.parentId = parentId
+        renumber(parentId)
+    }
+
+    private fun detachChild(id: Int) {
+        val node = nodes[id] ?: return
+        val parentId = node.parentId
+        childOrder[parentId]?.remove(id)
+        renumber(parentId)
+    }
+
+    private fun renumber(parentId: Int) {
+        childOrder[parentId]?.forEachIndexed { index, childId ->
+            nodes[childId]?.index = index
+        }
+    }
+
     private fun removeSubtree(id: Int) {
-        val childIds = nodes.values.filter { it.parentId == id }.map { it.id }
+        val childIds = childOrder[id].orEmpty().toList()
         childIds.forEach(::removeSubtree)
+        childOrder.remove(id)
+        detachChild(id)
         nodes.remove(id)
     }
 
