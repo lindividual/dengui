@@ -88,10 +88,10 @@ readback to x-axis offset. `anchor-bottom` is vertical-only and is ignored
 for horizontal scrollers. `both` is deliberately not part of v0.2 because it
 requires two-dimensional content extents and nested gesture arbitration.
 
-Canvas currently implements vertical scroll state only. Until x/y canvas
-geometry lands, horizontal canvas scroll is **absent**, not silently exact;
-semantic Apple, Android Compose, and web DOM are the exact implementations
-for this revision.
+Canvas implements the same single-axis geometry in shared MoonBit: horizontal
+scrollers accumulate x content extent, consume x wheel/touch deltas, clip hit
+testing on x, and report the numeric x offset. `both` remains absent. Semantic
+hosts delegate geometry and gesture arbitration to their native scrollers.
 
 
 ## Platform environment facts

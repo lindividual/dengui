@@ -979,7 +979,7 @@ struct MirrorNodeView: View {
       var scroll = AnyView(
         ScrollView(horizontal ? .horizontal : .vertical) {
           if horizontal {
-            HStack(alignment: .top, spacing: 0) {
+            HStack(alignment: .top, spacing: CGFloat(node.numberProp("gap"))) {
               MirrorChildren(node: node, revision: revision)
             }
             .frame(maxHeight: .infinity, alignment: .top)

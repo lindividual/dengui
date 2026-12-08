@@ -26,7 +26,7 @@ pub fn handle_submit() -> Unit
 
 pub fn handle_tap(Double, Double) -> Unit
 
-pub fn handle_wheel(Double, Double, Double) -> Unit
+pub fn handle_wheel(Double, Double, Double, Double) -> Unit
 
 pub fn host_event(String) -> Unit
 
@@ -123,7 +123,7 @@ pub fn[Msg] SemanticShell::ops_json(Self[Msg]) -> String
 // Traits
 pub(open) trait ShellApp {
   fn tap(Self, Double, Double) -> Unit
-  fn wheel(Self, Double, Double, Double) -> Unit
+  fn wheel(Self, Double, Double, Double, Double) -> Unit
   fn pointer_move(Self, Double, Double) -> Bool
   fn input(Self, String) -> Unit
   fn submit(Self) -> Unit

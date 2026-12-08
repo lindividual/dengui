@@ -144,6 +144,46 @@ fn filter_tab(
 }
 
 ///|
+fn suggestion_chip(title : String) -> @core.Node[TodoMsg] {
+  @core.Node::new(
+    @core.Kind::Column,
+    props=[
+      @core.Height(@core.Size::Px(30.0)),
+      @core.PaddingLeading(12.0),
+      @core.PaddingTrailing(12.0),
+      @core.Background(@core.rgb(229, 229, 234)),
+      @core.CornerRadius(15.0),
+    ],
+    children=[
+      @core.text(title, props=[
+        @core.FontSize(13.0),
+        @core.Color(ink),
+      ]),
+    ],
+    on=[
+      (@core.Event::Click, @core.Handler::Simple(TodoMsg::AddHostItem(title))),
+    ],
+  ).test_id("todo.suggestion." + title.replace(old=" ", new="-"))
+}
+
+///|
+fn suggestions_row() -> @core.Node[TodoMsg] {
+  let suggestions = [
+    "buy milk", "call mom", "read 20 pages", "book tickets", "water plants",
+    "clean desk", "plan weekend", "pay rent", "stretch", "inbox zero",
+  ]
+  @core.scroll(
+    @core.row(suggestions.map(suggestion_chip), props=[@core.Gap(8.0)]),
+    key="suggestions",
+    axis=@core.ScrollAxis::Horizontal,
+    props=[
+      @core.Width(@core.Size::Fill),
+      @core.Height(@core.Size::Px(34.0)),
+    ],
+  ).test_id("todo.suggestions")
+}
+
+///|
 fn item_row(it : TodoItem) -> @core.Node[TodoMsg] {
   // the checkbox: a circle that fills when done. Shape carries the
   // state, not color alone — the check glyph is the second channel
@@ -302,6 +342,11 @@ pub fn todo_view(model : TodoModel) -> Array[@core.Node[TodoMsg]] {
     [
       header,
       tabs,
+      if model.draft == "" {
+        suggestions_row()
+      } else {
+        @core.column([], props=[@core.Height(@core.Size::Px(0.0))])
+      },
       @core.scroll(
         @core.column([list_child], props=[@core.Width(@core.Size::Fill)]),
         key="todos",

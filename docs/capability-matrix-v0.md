@@ -88,7 +88,7 @@ Status:
 | fraction sizing | exact | approximate | approximate | approximate | canvas resolves against definite parent/stage constraints; Apple uses `containerRelativeFrame` quantized to 1/1000 and its nearest container, Compose uses fractional fill constraints, DOM percentage heights depend on a definite CSS parent |
 | `LayoutWeight` | exact | approximate | exact | exact | canvas/Compose/DOM are proportional; Apple semantic keeps implicit flexible behavior but does not yet map arbitrary ratios |
 | `Offset` | exact | exact | exact | exact | post-layout translation; does not reserve sibling space |
-| `scroll-axis=horizontal` | absent | exact | exact | exact | canvas remains vertical-only until x/y scroll geometry lands; `anchor-bottom` is vertical-only |
+| `scroll-axis=horizontal` | exact | exact | exact | exact | canvas uses shared x content extent/clip/hit/scrollbar geometry and consumes x deltas; `anchor-bottom` is vertical-only |
 | color/background/corner radius | exact | exact | exact | exact | |
 | font size/bold/strikethrough | exact | exact | exact | exact | canvas text measurement is approximate compared with native text shaping |
 | `backdrop-blur` | absent | exact | absent | exact | Apple maps to materials/overlay blur; DOM uses `backdrop-filter` |
@@ -100,7 +100,7 @@ Status:
 | host/backend | current local verification |
 |---|---|
 | pure MoonBit core/canvas | `moon test --target native --deny-warn`; layout/scroll/hover/reconciliation tests |
-| web canvas/DOM | `moon test --target js --deny-warn`; JS syntax checks; browser runtime verification is not part of CI yet |
+| web canvas/DOM | `moon test --target js --deny-warn`; JS syntax checks; browser horizontal-scroll runtime validation passed for canvas wheel geometry and DOM native `scrollLeft` clipping/readback |
 | Android Compose | APK compilation plus emulator `agent_smoke`; reminder smoke validates test tags and accessibility labels/hints in the real `uiautomator` tree; chat smoke validates typed `ui_scroll` intent injection/readback state, while native scroller-generated events still need real-scroll validation |
 | Apple semantic/canvas | macOS/iOS child-session validation: macOS semantic+canvas and iOS semantic+canvas chat builds compile; all four `agent_smoke` targets pass; macOS real-pointer hover passed; macOS wheel and iOS touch-drag scroll readback passed. iOS canvas hover/drag remains unverified because the simulator had no pointer drive |
 

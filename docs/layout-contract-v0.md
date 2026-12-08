@@ -90,6 +90,13 @@ Main-axis distribution is explicit: use `spacer()`, `Fill`, or
 `LayoutWeight` is proportional rather than a boolean flex-grow shorthand.
 There is still no `justifyContent` replacement.
 
+
+Horizontal scroll is a single-axis strip: children are content-sized along x
+and accumulated into `content_w`; a main-axis `Fill` child is one
+viewport-width page. `LayoutWeight` does not distribute space in horizontal
+scroll because the scrolling main axis has no finite leftover space. Vertical
+scroll keeps the existing column semantics.
+
 ## Deliberately unsupported in v0
 
 Do not assume these exist or degrade gracefully:

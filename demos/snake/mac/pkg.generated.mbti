@@ -42,6 +42,8 @@ pub fn deng_tick_interval_ms() -> Int32
 
 pub fn deng_wheel(Double, Double, Double) -> Unit
 
+pub fn deng_wheel_xy(Double, Double, Double, Double) -> Unit
+
 // Errors
 
 // Types and methods

@@ -238,9 +238,39 @@ fn[Msg] emit_box(
         emit_box(child, commands, set_input)
       }
       commands.push(ClipPop)
-      // scrollbar thumb, only when content overflows. Position and size
-      // are proportional: thumb_len/track_len = viewport/content.
-      if b.content_h > b.h && b.content_h > 0.0 {
+      // scrollbar thumb, only when content overflows on the scroll axis.
+      // Position and size are proportional: thumb_len/track_len =
+      // viewport/content.
+      if scroll_axis_value(b.node.props) is Horizontal {
+        if b.content_w > b.w && b.content_w > 0.0 {
+          let track_w = b.w - 8.0
+          let thumb_w = {
+            let w = track_w * b.w / b.content_w
+            if w < 24.0 {
+              24.0
+            } else {
+              w
+            }
+          }
+          let max_offset = b.content_w - b.w
+          let frac = if max_offset > 0.0 {
+            b.scrolled_by / max_offset
+          } else {
+            0.0
+          }
+          let thumb_x = b.x + 4.0 + frac * (track_w - thumb_w)
+          commands.push(
+            Rect(
+              x=thumb_x,
+              y=b.y + b.h - 5.0,
+              w=thumb_w,
+              h=3.0,
+              color=0x66000000U,
+              radius=1.5,
+            ),
+          )
+        }
+      } else if b.content_h > b.h && b.content_h > 0.0 {
         let track_h = b.h - 8.0
         let thumb_h = {
           let h = track_h * b.h / b.content_h

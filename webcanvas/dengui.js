@@ -253,7 +253,11 @@ async function main() {
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
     const [x, y] = point(e);
-    api.deng_wheel(x, y, e.deltaY);
+    if (api.deng_wheel_xy) {
+      api.deng_wheel_xy(x, y, e.deltaX, e.deltaY);
+    } else {
+      api.deng_wheel(x, y, e.deltaY);
+    }
     if (audio) audio.sync();
     pull();
   }, { passive: false });

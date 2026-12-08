@@ -96,6 +96,7 @@ pub(all) struct Box[Msg] {
   h : Double
   children : Array[Box[Msg]]
   content_h : Double
+  content_w : Double
   mut scrolled_by : Double
 }
 
@@ -118,6 +119,7 @@ pub fn[Model, Msg] CanvasApp::scroll_to_bottom(Self[Model, Msg], String) -> Unit
 pub fn[Model, Msg] CanvasApp::set_scroll(Self[Model, Msg], String, Double) -> Unit
 pub fn[Model, Msg] CanvasApp::tap(Self[Model, Msg], Double, Double) -> Bool
 pub fn[Model, Msg] CanvasApp::wheel(Self[Model, Msg], Double, Double, Double) -> Bool
+pub fn[Model, Msg] CanvasApp::wheel_xy(Self[Model, Msg], Double, Double, Double, Double) -> Bool
 
 pub(all) enum DrawCmd {
   Rect(x~ : Double, y~ : Double, w~ : Double, h~ : Double, color~ : UInt32, radius~ : Double)

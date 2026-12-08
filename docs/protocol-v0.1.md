@@ -79,6 +79,14 @@ backend 必须：
 - 应用/绘制完一个 batch 后 ack 对应 `seq` 与真实 stage；semantic ack 当前为 `mirror_applied`，canvas ack 当前为 `raster_draw`；两者都不声称 compositor presentation 已完成；`presented` 只能在宿主确有证据时使用；
 - 支持 `create` 先于 `remove` 的替换顺序；不同实例 id 保证这不是同一对象。
 
+
+Canvas host wheel input is two-dimensional at the FFI boundary:
+`deng_wheel_xy(x, y, delta_x, delta_y)`. The vertical-only
+`deng_wheel(x, y, delta_y)` remains as a compatibility convenience. The
+dominant delta chooses scroll-axis ownership. This is an input event, not the semantic `scroll` position fact;
+apps still receive the fact only through nodes that opt in with an `on_scroll`
+handler.
+
 ## Dengui FFI naming note
 
 Canvas 与 semantic 后端共享一个 demo composition root，因此 `deng_key` / `deng_input_focused` 保留给既有 canvas ShellApp 路径；semantic host 使用 `deng_semantic_key` / `deng_semantic_input_focused`，避免同一进程内两个后端争用同一个 C symbol。`deng_ops`、`deng_ui_event`、`deng_dirty` 是 semantic mirror 主路径；canvas 的 `deng_frame`/`deng_tap`/`deng_pointer_move`/… 保持不变。`deng_draw_ack` 现在是两类后端共享的 output-commit acknowledgement：ack 的 `seq` 必须来自本进程 canvas frame 或 semantic op batch 的真实 pull。

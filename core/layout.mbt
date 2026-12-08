@@ -17,9 +17,12 @@ pub(all) struct Box[Msg] {
   w : Double
   h : Double
   children : Array[Box[Msg]]
-  /// total content extent for scroll containers; equals h when not scrolling
+  /// total vertical content extent for scroll containers; equals h when not scrolling
   content_h : Double
-  /// the scroll offset baked into this box's children, for scrollbar rendering
+  /// total horizontal content extent for horizontal scroll containers;
+  /// equals w outside horizontal scrolling
+  content_w : Double
+  /// axis-dependent scroll offset baked into this box's children, for scrollbar rendering
   mut scrolled_by : Double
 }
 
@@ -129,6 +132,16 @@ fn[Msg] main_axis_weight(node : Node[Msg], axis : String) -> Double {
 }
 
 ///|
+///|
+fn scroll_axis_value(props : Array[Prop]) -> ScrollAxis {
+  for p in props {
+    if p is ScrollAxis(axis) {
+      return axis
+    }
+  }
+  ScrollAxis::Vertical
+}
+
 fn node_offset(props : Array[Prop]) -> (Double, Double) {
   for p in props {
     if p is Offset(x, y) {
@@ -476,14 +489,26 @@ fn[Msg] intrinsic_height_raw(
     TextInput => 36.0
     Column | Scroll => {
       let inner_w = width - insets_horizontal(pad)
-      let mut total = insets_vertical(pad)
-      for i, child in node.children {
-        if i > 0 {
-          total = total + gap
+      if node.kind is Scroll && scroll_axis_value(node.props) is Horizontal {
+        let mut max_h = 0.0
+        for child in node.children {
+          let child_w = intrinsic_width(child, measure)
+          let h = intrinsic_height(child, child_w, measure)
+          if h > max_h {
+            max_h = h
+          }
         }
-        total = total + intrinsic_height(child, inner_w, measure)
+        max_h + insets_vertical(pad)
+      } else {
+        let mut total = insets_vertical(pad)
+        for i, child in node.children {
+          if i > 0 {
+            total = total + gap
+          }
+          total = total + intrinsic_height(child, inner_w, measure)
+        }
+        total
       }
-      total
     }
     Overlay => {
       let inner_w = width - insets_horizontal(pad)
@@ -607,6 +632,118 @@ fn[Msg] shift_box(b : Box[Msg], dy : Double) -> Unit {
 }
 
 ///|
+/// Horizontal scroll geometry. The viewport width remains the constraint,
+/// while children are content-sized along x and accumulated into content_w.
+/// A main-axis Fill child is one viewport-width page; proportional weight is
+/// deliberately not interpreted here because horizontal scroll has no finite
+/// leftover main-axis space to distribute.
+fn[Msg] layout_horizontal_scroll(
+  node : Node[Msg],
+  x : Double,
+  y : Double,
+  width : Double,
+  measure : (String, Double, Bool, Double) -> (Double, Double),
+  height_override~ : Double,
+  height_basis~ : Double,
+) -> Box[Msg] {
+  let pad = padding_insets(node.props)
+  let gap = prop_number(node.props, "gap", 0.0)
+  let inner_x = x + pad.leading
+  let inner_w = width - insets_horizontal(pad)
+  let row_height_basis = match definite_height(
+    node.props,
+    height_override,
+    height_basis,
+  ) {
+    Some(definite) => max2(0.0, definite - insets_vertical(pad))
+    None => 0.0
+  }
+  let widths : Array[Double] = []
+  let mut content_w = insets_horizontal(pad)
+  for i, child in node.children {
+    if i > 0 {
+      content_w = content_w + gap
+    }
+    let child_w = match prop_size(child.props, "width") {
+      Some(Px(n)) => clamp_width(child.props, n)
+      Some(Fill) => clamp_width(child.props, inner_w)
+      Some(Fraction(f)) => clamp_width(child.props, inner_w * fraction_factor(f))
+      _ => clamp_width(child.props, intrinsic_width(child, measure))
+    }
+    widths.push(child_w)
+    content_w = content_w + child_w
+  }
+  let boxes : Array[Box[Msg]] = []
+  let mut cur_x = inner_x
+  let mut max_h = 0.0
+  for i, child in node.children {
+    let b = layout(
+      child,
+      cur_x,
+      y + pad.top,
+      widths[i],
+      measure,
+      height_basis=row_height_basis,
+      width_is_constraint=false,
+    )
+    if b.h > max_h {
+      max_h = b.h
+    }
+    boxes.push(b)
+    cur_x = cur_x + widths[i] + gap
+  }
+  let content_h = max_h + insets_vertical(pad)
+  let node_h = resolved_node_height(node.props, height_override, height_basis, content_h)
+  let inner_h = max2(0.0, node_h - insets_vertical(pad))
+  if inner_h > 0.0 {
+    for i, child in node.children {
+      match prop_size(child.props, "height") {
+        Some(Fill) =>
+          boxes[i] = layout(
+            child,
+            boxes[i].x,
+            y + pad.top,
+            boxes[i].w,
+            measure,
+            height_override=inner_h,
+            height_basis=inner_h,
+            width_is_constraint=false,
+          )
+        Some(Fraction(_)) =>
+          boxes[i] = layout(
+            child,
+            boxes[i].x,
+            y + pad.top,
+            boxes[i].w,
+            measure,
+            height_basis=inner_h,
+            width_is_constraint=false,
+          )
+        _ => ()
+      }
+    }
+  }
+  let fy = vertical_fraction_v(hstack_alignment(node.props))
+  for b in boxes {
+    let extra = inner_h - b.h
+    if extra > 0.0 {
+      shift_box(b, extra * fy)
+    }
+  }
+  {
+    node,
+    x,
+    y,
+    w: width,
+    h: node_h,
+    children: boxes,
+    content_h,
+    content_w,
+    scrolled_by: 0.0,
+  }
+}
+
+///|
 /// Lay out a node tree into boxes. Width is the constraint handed down;
 /// height is computed from content unless overridden by a container
 /// distributing fill space.
@@ -663,10 +800,22 @@ fn[Msg] layout_raw(
         h: node_h,
         children: boxes,
         content_h,
+        content_w: width,
         scrolled_by: 0.0,
       }
     }
     Column | Scroll => {
+      if node.kind is Scroll && scroll_axis_value(node.props) is Horizontal {
+        return layout_horizontal_scroll(
+          node,
+          x,
+          y,
+          width,
+          measure,
+          height_override~,
+          height_basis~,
+        )
+      }
       let inner_x = x + pad.leading
       let inner_w = width - insets_horizontal(pad)
       let align = vstack_alignment(node.props)
@@ -802,6 +951,7 @@ fn[Msg] layout_raw(
         h: node_h,
         children: boxes,
         content_h,
+        content_w: width,
         scrolled_by: 0.0,
       }
     }
@@ -943,6 +1093,7 @@ fn[Msg] layout_raw(
         h: node_h,
         children: boxes,
         content_h: max_h + insets_vertical(pad),
+        content_w: width,
         scrolled_by: 0.0,
       }
     }
@@ -965,34 +1116,35 @@ fn[Msg] layout_raw(
         h: node_h,
         children: [],
         content_h,
+        content_w: width,
         scrolled_by: 0.0,
       }
     }
     Button => {
       let content_h = intrinsic_height(node, width, measure)
       let h = resolved_node_height(node.props, height_override, height_basis, content_h)
-      { node, x, y, w: width, h, children: [], content_h, scrolled_by: 0.0, }
+      { node, x, y, w: width, h, children: [], content_h, content_w: width, scrolled_by: 0.0, }
     }
     TextInput => {
       let content_h = 36.0
       let h = resolved_node_height(node.props, height_override, height_basis, content_h)
-      { node, x, y, w: width, h, children: [], content_h, scrolled_by: 0.0, }
+      { node, x, y, w: width, h, children: [], content_h, content_w: width, scrolled_by: 0.0, }
     }
     Spacer => {
       let h = resolved_node_height(node.props, height_override, height_basis, 0.0)
-      { node, x, y, w: width, h, children: [], content_h: h, scrolled_by: 0.0, }
+      { node, x, y, w: width, h, children: [], content_h: h, content_w: width, scrolled_by: 0.0, }
     }
     Shape => {
       let h = resolved_node_height(node.props, height_override, height_basis, 24.0)
-      { node, x, y, w: width, h, children: [], content_h: h, scrolled_by: 0.0, }
+      { node, x, y, w: width, h, children: [], content_h: h, content_w: width, scrolled_by: 0.0, }
     }
     Image => {
       let h = resolved_node_height(node.props, height_override, height_basis, 40.0)
-      { node, x, y, w: width, h, children: [], content_h: h, scrolled_by: 0.0, }
+      { node, x, y, w: width, h, children: [], content_h: h, content_w: width, scrolled_by: 0.0, }
     }
     Custom(_) => {
       let h = resolved_node_height(node.props, height_override, height_basis, 80.0)
-      { node, x, y, w: width, h, children: [], content_h: h, scrolled_by: 0.0, }
+      { node, x, y, w: width, h, children: [], content_h: h, content_w: width, scrolled_by: 0.0, }
     }
   }
 }
