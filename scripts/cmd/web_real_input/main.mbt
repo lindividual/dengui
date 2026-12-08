@@ -73,7 +73,7 @@ async fn validate_canvas(client : @lib.CdpClient, url : String) -> Unit {
     close_enough(num_field(initial, "viewport_height"), initial_clip, 1.0),
     "canvas viewport fact did not track frame scroll clip: state=\{initial.stringify()} clip=\{initial_clip}",
   )
-  client.mouse("mouseMoved", 300.0, 44.0)
+  client.mouse("mouseMoved", 300.0, 66.0)
   @async.sleep(300)
   let hovered = read_state(client)
   require(
@@ -107,6 +107,29 @@ async fn validate_canvas(client : @lib.CdpClient, url : String) -> Unit {
   require(
     close_enough(num_field(scrolled, "viewport_height"), scrolled_clip, 1.0),
     "canvas viewport fact diverged from frame scroll clip after input: \{scrolled.stringify()}",
+  )
+  ignore(
+    client.cmd(
+      "Emulation.setDeviceMetricsOverride",
+      Json::object({
+        "width": 320.0,
+        "height": 500.0,
+        "deviceScaleFactor": 1.0,
+        "mobile": false,
+      }),
+    ),
+  )
+  @async.sleep(1200)
+  let dirty_after_resize = json_num_value(
+    client.evaluate(
+      "import('./bundle.js').then(m=>m.deng_dirty())",
+      await_promise=true,
+    ),
+  )
+  ignore(client.cmd("Emulation.clearDeviceMetricsOverride", Json::object({})))
+  require(
+    dirty_after_resize == 0.0,
+    "canvas viewport feedback did not settle after narrow resize",
   )
   println(
     "web canvas real-input passed: viewport=\{num_field(scrolled, "viewport_height")} offset=\{num_field(scrolled, "scroll_offset")}",

@@ -50,7 +50,7 @@ Dengui 的权威 UI 模型是 **semantic tree**。平台 shell 只镜像这棵�
 - `submit`：无 payload
 - `hover`：字符串 `"true"` / `"false"`，分别表示 enter / leave；裸指针坐标只属于 backend hit testing，不进入 `Msg` 层
 - `scroll`：十进制数字字符串，表示纵向滚动偏移（host logical units）。这是位置 readback，不是 controlled prop 或滚动命令；只有节点显式 opt-in 时，canvas 目前在 wheel 改变偏移后合成同一事件（framework/bottom-anchor 自发移动尚未统一上报）；semantic host 在原生 scroller 实际移动后上报，连续滚动可能按帧产生一串位置事实，消费者需要按自身策略合并
-- `viewport`：十进制数字字符串，表示 scroll container 的纵向 viewport 高度（host logical units）。这是布局几何 readback，不是 controlled size prop；semantic host 在原生布局/resize 后上报，canvas 在 framework layout 完成后排队并在帧接受后应用，避免 render 期间重入更新模型。首次布局前不存在真实 viewport，app 应保留合理的初始估算；未知/非法几何仍需按 `virtual_list` 文档回退
+- `viewport`：十进制数字字符串，表示 scroll container 的纵向 viewport 高度（host logical units）。这是布局几何 readback，不是 controlled size prop；semantic host 在原生布局/resize 后上报，canvas 在 framework layout 完成后排队并在帧接受后应用，避免 render 期间重入更新模型。首次布局前不存在真实 viewport，app 应保留合理的初始估算；未知/非法几何仍需按 `virtual_list` 文档回退。若 app 把该值再用于布局，周边 UI 的几何必须独立于该值的文本/内容尺寸（例如固定高度）；否则 readback 会改变剩余 viewport，下一轮 viewport 又反向改变 readback 尺寸，形成不收敛的逐帧振荡
 
 ## Controlled text input contract v1
 

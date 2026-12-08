@@ -79,7 +79,14 @@ pub fn virtualprobe_view(
       [
         @core.text(
           "viewport \{model.viewport_height} · offset \{model.scroll_offset}",
-          props=[@core.FontSize(12.0), @core.Padding(6.0)],
+          props=[
+            @core.FontSize(12.0),
+            @core.Padding(6.0),
+            @core.Width(@core.Size::Fill),
+            // Fixed even when the readout wraps: the list's fill height
+            // must not depend on the textual rendering of its own value.
+            @core.Height(@core.Size::Px(48.0)),
+          ],
         ).test_id("probe.status"),
         @core.row(
           [
