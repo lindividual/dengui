@@ -105,8 +105,9 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
 ## Latest validation snapshot
 
 - Validation snapshots age quickly; use the commands themselves as the truth.
-  Current raster-leaf branch validation: `moon test --target native --deny-warn`
-  127/127 passing and `moon test --target js --deny-warn` 102/102 passing.
+  Current raster-leaf plus fixed-pitch virtualization branch validation:
+  `moon test --target native --deny-warn` 133/133 passing and
+  `moon test --target js --deny-warn` 108/108 passing.
 - Android Compose todo/reminder APK compilation passes on this VM;
   `scripts/cmd/agent_smoke android-compose reminder` passes on the emulator and
   validates test tags plus accessibility labels/hints in the real `uiautomator`
@@ -132,8 +133,10 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
 3. M3 core ordering is closed. Apple compile plus real hover/scroll input
    validation is green; next hardening is truthful presentation evidence,
    Android/web real-input coverage, then M4 real-input/AX validation.
-4. P1 large-list virtualization is now unblocked at the protocol level by typed
-   scroll-position readback; implement it only with benchmark coverage.
+4. P1 fixed-pitch large-list virtualization primitives are implemented with
+   benchmark coverage. Next hardening is real-app adoption evidence,
+   dynamic viewport-height facts, variable-height rows, and scroll-event
+   coalescing — all pulled by measured workload rather than speculative API.
 5. M5 scheduler restructuring is deliberate deferred: the M3 prerequisite is
    explicit now, but the rewrite should wait for concrete ordering or frame
    scheduling pain rather than happen speculatively.

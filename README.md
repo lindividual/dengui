@@ -50,6 +50,9 @@ and not duplicated across Swift/Kotlin/JavaScript shells.
 - **Thin hosts, honest capabilities.** Host-specific behavior is explicit in
   `docs/capability-matrix-v0.md` instead of being hidden behind lowest-common
   denominator abstractions.
+- **Evidence-driven performance.** Large fixed-pitch lists can use pure
+  MoonBit virtualization primitives that materialize only the visible keyed
+  window; canvas rendering also culls commands clipped away by scrollports.
 
 ## Demos
 
@@ -190,9 +193,10 @@ backends. Typed hover and scroll-position readback are implemented in the core
 protocol and local backends; Apple compile plus real macOS pointer/wheel and
 iOS touch-drag validation passed. Android real-scroll and browser-input
 validation remain open.
-Drag/pinch, product-grade canvas accessibility, cross-host AX inspection, and
-speculative scheduler/encoding rewrites are deliberate deferred items documented
-in `docs/goals.md`.
+Drag/pinch, product-grade canvas accessibility, cross-host AX inspection,
+variable-height/dynamic-viewport virtualization, and speculative
+scheduler/encoding rewrites are deliberate deferred items documented in
+`docs/goals.md`.
 
 This framework was extracted from a production codebase. It is young; expect
 sharp edges, and please report them.

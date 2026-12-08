@@ -151,6 +151,15 @@ fn prop_string(props : Array[Prop], which : String) -> String? {
 }
 
 ///|
+fn max_double(a : Double, b : Double) -> Double {
+  if a > b {
+    a
+  } else {
+    b
+  }
+}
+
+///|
 fn scaled_raster_cmd(
   cmd : DrawCmd,
   origin_x : Double,
@@ -199,6 +208,41 @@ fn scaled_raster_cmd(
 }
 
 ///|
+fn min_double(a : Double, b : Double) -> Double {
+  if a < b {
+    a
+  } else {
+    b
+  }
+}
+
+///|
+fn intersect_clip(
+  x : Double,
+  y : Double,
+  w : Double,
+  h : Double,
+  clip : (Double, Double, Double, Double)?,
+) -> (Double, Double, Double, Double) {
+  match clip {
+    Some((cx, cy, cw, ch)) => {
+      let nx = max_double(x, cx)
+      let ny = max_double(y, cy)
+      let right = min_double(x + w, cx + cw)
+      let bottom = min_double(y + h, cy + ch)
+      (nx, ny, max_double(0.0, right - nx), max_double(0.0, bottom - ny))
+    }
+    None => (x, y, w, h)
+  }
+}
+
+///|
+fn clip_is_empty(clip : (Double, Double, Double, Double)) -> Bool {
+  let (_, _, w, h) = clip
+  w <= 0.0 || h <= 0.0
+}
+
+///|
 /// Emit a raster leaf into the legacy whole-canvas display list. This is
 /// intentionally the same semantic payload semantic hosts consume: canvas is
 /// now a renderer of raster leaves, not a second application model.
@@ -233,7 +277,7 @@ pub fn[Msg] render_frame(boxes : Array[Box[Msg]]) -> Frame {
   let commands : Array[DrawCmd] = []
   let mut input : InputOverlay? = None
   for b in boxes {
-    emit_box(b, commands, fn(o) { input = o })
+    emit_box(b, commands, fn(o) { input = o }, None)
   }
   { commands, input, }
 }
@@ -243,17 +287,25 @@ fn[Msg] emit_box(
   b : Box[Msg],
   commands : Array[DrawCmd],
   set_input : (InputOverlay?) -> Unit,
+  clip : (Double, Double, Double, Double)?,
 ) -> Unit {
+  let visible = match clip {
+    Some((cx, cy, cw, ch)) =>
+      b.x < cx + cw && b.x + b.w > cx && b.y < cy + ch && b.y + b.h > cy
+    None => true
+  }
   // background first
-  match prop_color(b.node.props, "background") {
-    Some(c) => {
-      let radius = match prop_double_opt(b.node.props, "corner-radius") {
-        Some(r) => r
-        None => 0.0
+  if visible {
+    match prop_color(b.node.props, "background") {
+      Some(c) => {
+        let radius = match prop_double_opt(b.node.props, "corner-radius") {
+          Some(r) => r
+          None => 0.0
+        }
+        commands.push(Rect(x=b.x, y=b.y, w=b.w, h=b.h, color=c, radius~))
       }
-      commands.push(Rect(x=b.x, y=b.y, w=b.w, h=b.h, color=c, radius~))
+      None => ()
     }
-    None => ()
   }
   match b.node.kind {
     Text => {
@@ -277,38 +329,48 @@ fn[Msg] emit_box(
       let pad_top = padding_edge(b.node.props, "top")
       let pad_leading = padding_edge(b.node.props, "leading")
       let pad_trailing = padding_edge(b.node.props, "trailing")
-      commands.push(
-        TextCmd(
-          x=b.x + pad_leading,
-          y=b.y + pad_top,
-          text=b.node.text,
-          size~,
-          bold~,
-          color~,
-          max_w=b.w - pad_leading - pad_trailing,
-        ),
-      )
-    }
-    Button => {
-      // buttons get a chrome rect even without explicit background
-      if prop_color(b.node.props, "background") is None {
+      if visible {
         commands.push(
-          Rect(x=b.x, y=b.y, w=b.w, h=b.h, color=rgb(10, 132, 255), radius=8.0),
+          TextCmd(
+            x=b.x + pad_leading,
+            y=b.y + pad_top,
+            text=b.node.text,
+            size~,
+            bold~,
+            color~,
+            max_w=b.w - pad_leading - pad_trailing,
+          ),
         )
       }
-      let size = 14.0
-      commands.push(
-        TextCmd(
-          x=b.x + 12.0,
-          y=b.y + 8.0,
-          text=b.node.text,
-          size~,
-          bold=false,
-          color=rgb(255, 255, 255),
-          max_w=b.w,
-        ),
-      )
     }
+    Button =>
+      if visible {
+        // buttons get a chrome rect even without explicit background
+        if prop_color(b.node.props, "background") is None {
+          commands.push(
+            Rect(
+              x=b.x,
+              y=b.y,
+              w=b.w,
+              h=b.h,
+              color=rgb(10, 132, 255),
+              radius=8.0,
+            ),
+          )
+        }
+        let size = 14.0
+        commands.push(
+          TextCmd(
+            x=b.x + 12.0,
+            y=b.y + 8.0,
+            text=b.node.text,
+            size~,
+            bold=false,
+            color=rgb(255, 255, 255),
+            max_w=b.w,
+          ),
+        )
+      }
     Shape => {
       let color = match prop_color(b.node.props, "color") {
         Some(c) => c
@@ -323,42 +385,65 @@ fn[Msg] emit_box(
         }
         v
       }
-      commands.push(
-        ShapeCmd(x=b.x, y=b.y, w=b.w, h=b.h, path=b.node.text, viewport~, color~),
-      )
+      if visible {
+        commands.push(
+          ShapeCmd(
+            x=b.x,
+            y=b.y,
+            w=b.w,
+            h=b.h,
+            path=b.node.text,
+            viewport~,
+            color~,
+          ),
+        )
+      }
     }
     Raster =>
-      match b.node.raster {
-        Some(spec) => emit_raster_spec(b.x, b.y, b.w, b.h, spec, commands)
-        None => ()
+      if visible {
+        match b.node.raster {
+          Some(spec) => emit_raster_spec(b.x, b.y, b.w, b.h, spec, commands)
+          None => ()
+        }
       }
     TextInput =>
-      set_input(
-        Some({
-          x: b.x,
-          y: b.y,
-          w: b.w,
-          h: b.h,
-          value: b.node.text,
-          placeholder: match prop_string(b.node.props, "placeholder") {
-            Some(s) => s
-            None => ""
-          },
-          focused: {
-            let mut f = false
-            for p in b.node.props {
-              if p is Focused(v) {
-                f = v
+      if visible {
+        set_input(
+          Some({
+            x: b.x,
+            y: b.y,
+            w: b.w,
+            h: b.h,
+            value: b.node.text,
+            placeholder: match prop_string(b.node.props, "placeholder") {
+              Some(s) => s
+              None => ""
+            },
+            focused: {
+              let mut f = false
+              for p in b.node.props {
+                if p is Focused(v) {
+                  f = v
+                }
               }
-            }
-            f
-          },
-        }),
-      )
+              f
+            },
+          }),
+        )
+      }
     Scroll => {
+      // A scrollport clips every descendant, so if it does not intersect the
+      // outer clip nothing inside can be visible even if a container child
+      // overflows its own bounds.
+      if !visible {
+        return
+      }
+      let child_clip = intersect_clip(b.x, b.y, b.w, b.h, clip)
       commands.push(ClipPush(x=b.x, y=b.y, w=b.w, h=b.h))
-      for child in b.children {
-        emit_box(child, commands, set_input)
+      if !clip_is_empty(child_clip) {
+        for child in b.children {
+          emit_box(child, commands, set_input, Some(child_clip))
+        }
       }
       commands.push(ClipPop)
       // scrollbar thumb, only when content overflows on the scroll axis.
@@ -426,6 +511,6 @@ fn[Msg] emit_box(
     _ => ()
   }
   for child in b.children {
-    emit_box(child, commands, set_input)
+    emit_box(child, commands, set_input, clip)
   }
 }

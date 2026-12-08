@@ -46,9 +46,16 @@ Status:
 | `text-input` | approximate | exact | exact | exact | canvas uses host overlay rather than a fully retained native control tree |
 | `shape` | exact | exact | exact | absent | web DOM currently lacks SVG/path mirroring; deliberate parity gap |
 | `raster` leaf | exact | approximate | unverified | unverified | core/canvas unit-tested aspect-fit/clipping. macOS semantic snake passed visual runtime validation; iOS semantic compiles but lacks visual validation. Compose compiles but lacks runtime validation; DOM implementation is syntax-checked but not browser-validated. v0 supports rect plus backend-specific subsets: Apple/DOM also text/clip/vector shape (Apple text supports explicit newlines but ignores word-wrap maxW), Compose rect/vector shape; Compose raster text and nested clip are absent |
-| `spacer` | exact | exact | exact | exact | spacer is flexible, not a fixed-size box primitive |
+| `spacer` | exact | exact | exact | exact | spacer is flexible by default; explicit `Width`/`Height(Px)` gives the fixed extent that fixed-pitch virtualization uses |
 | `image` | placeholder | exact | placeholder | placeholder | Apple semantic resolves named bundle/asset resources; cross-host asset pipeline is not designed yet |
 | `custom:<name>` | placeholder | fallback | fallback | fallback | no portable custom embedding contract yet |
+
+## Performance capabilities
+
+| capability | canvas | Apple semantic | Android semantic | web semantic | notes |
+|---|---|---|---|---|---|
+| fixed-pitch `virtual_list` | exact | unverified | unverified | unverified | pure MoonBit windowing over ordinary scroll/column/spacer/item nodes; headless layout, scroll-readback, reconciliation, and benchmark coverage pass. Semantic hosts need no new protocol, but real large-list host scrolling has not been validated yet |
+| scroll viewport draw culling | exact | n/a | n/a | n/a | canvas display-list generation omits commands outside scroll clips; semantic hosts use their native control/layout pipeline instead |
 
 ## Platform environment facts
 
@@ -124,3 +131,7 @@ These are not accidental omissions:
   potentially per-frame positions without a portable throttle/coalescing
   policy; canvas also needs a render-side-effect queue before framework or
   bottom-anchor initiated movement can be reported consistently.
+- variable-height and dynamic-viewport virtualization: current `virtual_list`
+  is fixed pitch and requires callers to supply a positive viewport height.
+  It is also not compatible with `anchor-bottom` until framework/bottom-anchor
+  initiated movement is reported consistently.
