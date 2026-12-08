@@ -11,7 +11,7 @@ Dengui 的权威 UI 模型是 **semantic tree**。平台 shell 只镜像这棵�
 
 每个语义节点有：
 
-- `kind`：`column`、`overlay`、`row`、`scroll`、`text`、`button`、`text-input`、`image`、`spacer`、`shape`、`raster` 或 `custom:<name>`（wire 上使用连字符）。`image` 的 `text` 槽携带宿主导入资源的名字（Apple 上为 bundle/asset 名），宿主按 fill/crop 渲染进节点盒；无法解析时显示占位符。`shape` 是矢量图形：`text` 槽携带 SVG path data（`d` 属性，M/L/H/V/C/Q/Z），按 `shape-viewport`（默认 24）方形 authoring viewport 等比 aspect-fit 进节点盒并在未占满轴上居中，不做非等比拉伸；`color` prop 填充。`raster` 是 paint-only leaf，结构化绘制 payload 在 op 的 `raster` 字段中携带
+- `kind`：`column`、`overlay`、`row`、`scroll`、`text`、`button`、`text-input`、`image`、`spacer`、`shape`、`raster` 或 `custom:<name>`（wire 上使用连字符）。`image` 的 `text` 槽携带宿主导入资源的名字（Apple 上为 bundle/asset 名），宿主按 fill/crop 渲染进节点盒；无法解析时显示占位符。`shape` 是矢量图形：`text` 槽携带 SVG path data（`d` 属性，M/L/H/V/C/Q/Z），默认按 `shape-viewport`（默认 24）方形 authoring viewport 渲染；可用 `shape-viewport-size` 指定非方形矩形 authoring viewport。两种形式都等比 aspect-fit 进节点盒并在未占满轴上居中，不做非等比拉伸；`color` prop 填充。`raster` 是 paint-only leaf，结构化绘制 payload 在 op 的 `raster` 字段中携带
 - `key`：reconciliation identity；同层 keyed 节点按 `(key, kind)` 匹配，可移动复用
 - `test-id`：testing/automation 稳定标识，不参与 reconciliation
 - `semantic-role`：语义角色，供 agent 与 accessibility 共用
@@ -22,7 +22,7 @@ Dengui 的权威 UI 模型是 **semantic tree**。平台 shell 只镜像这棵�
 
 `key` 与 `test-id` 不得混用：`key` 可随局部列表结构调整，`test-id` 必须跨重构稳定。
 
-`shape` 的 path number grammar 遵循 SVG：sign、decimal、exponent，以及无分隔符的隐式 number boundary（例如 `10-5` 是 `10` 与 `-5`，`1.99.9` 是 `1.99` 与 `.9`）。backend 不得把非法或截断的 path 当作静默成功：允许渲染已成功解析的前缀，但至少应在 host/debug 日志报告 unsupported command、truncated command 或 no renderable verbs。`shape` 默认是 icon/fit 语义：viewport 等比缩放到节点盒能容纳的最大正方形，并在另一轴居中；如果未来需要 fill/stretch，应作为显式 fit-mode prop，而不是改变默认语义。
+`shape` 的 path number grammar 遵循 SVG：sign、decimal、exponent，以及无分隔符的隐式 number boundary（例如 `10-5` 是 `10` 与 `-5`，`1.99.9` 是 `1.99` 与 `.9`）。backend 不得把非法或截断的 path 当作静默成功：允许渲染已成功解析的前缀，但至少应在 host/debug 日志报告 unsupported command、truncated command 或 no renderable verbs。`shape` 默认是 icon/fit 语义：viewport（方形或 `shape-viewport-size` 矩形）等比缩放到节点盒能容纳的最大尺寸，并在另一轴居中；如果未来需要 fill/stretch，应作为显式 fit-mode prop，而不是改变默认语义。
 
 ## Raster leaf v0
 
@@ -46,7 +46,7 @@ Dengui 的权威 UI 模型是 **semantic tree**。平台 shell 只镜像这棵�
 }
 ```
 
-`commands` 复用 canvas display-list 的 command vocabulary（`rect`、`text`、`clipPush`、`clipPop`、`shape`），但坐标相对于 leaf 的 authoring viewport，而不是 window。backend 将 viewport 等比 aspect-fit 到节点实际矩形并在未占满轴上居中；内容必须 clipped 到节点边界。非 raster 节点的 `raster` 字段为 `null`。
+`commands` 复用 canvas display-list 的 command vocabulary（`rect`、`text`、`clipPush`、`clipPop`、`shape`），但坐标相对于 leaf 的 authoring viewport，而不是 window。`shape` command 在保留 legacy square `viewport` 字段的同时携带显式 `viewport_width`/`viewport_height`；新宿主优先使用两个显式维度，旧宿主继续读取 legacy `viewport`。backend 将 viewport 等比 aspect-fit 到节点实际矩形并在未占满轴上居中；内容必须 clipped 到节点边界。非 raster 节点的 `raster` 字段为 `null`。
 
 这个字段是结构化协议数据，不是应用手写的 opaque JSON string。MoonBit app 应使用 `@core.raster(...)` 构造 typed `DrawCmd` payload；序列化只发生在 wire boundary。v0 每次 raster 内容变化都会携带完整 payload；不做 command-level delta/compression。只有当测量证明 payload 成为瓶颈时才应引入增量编码，不能为了优化提前增加协议复杂度。
 

@@ -69,8 +69,11 @@ jobs:
       - name: Run web DOM regression tests
         run: |
           node --check webdom/dengui-dom.js
+          node --check webcanvas/dengui.js
           node webdom/dengui-dom-move-test.mjs
           node webdom/dengui-dom-viewport-test.mjs
+          node webdom/dengui-dom-raster-test.mjs
+          node webdom/dengui-dom-raster-browser-test.mjs
 
       - name: Build agent command packages
         run: |

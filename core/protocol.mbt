@@ -107,6 +107,8 @@ pub fn prop_json(p : Prop) -> Json {
     AccessibilityHint(s) => { "type": "accessibility-hint", "value": s }
     SemanticState(s) => { "type": "semantic-state", "value": s }
     ShapeViewport(n) => { "type": "shape-viewport", "value": n }
+    ShapeViewportSize(w, h) =>
+      { "type": "shape-viewport-size", "width": w, "height": h }
   }
 }
 
@@ -412,6 +414,12 @@ fn write_prop_json(out : WireWriter, p : Prop) -> Unit {
     ShapeViewport(n) => {
       out.raw("\"type\":\"shape-viewport\",\"value\":")
       out.double(n)
+    }
+    ShapeViewportSize(w, h) => {
+      out.raw("\"type\":\"shape-viewport-size\",\"width\":")
+      out.double(w)
+      out.raw(",\"height\":")
+      out.double(h)
     }
   }
   out.chr('}')

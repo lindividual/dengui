@@ -83,6 +83,20 @@ private fun prop(node: MirrorStore.MirrorNode, type: String): JSONObject? {
 private fun numberProp(node: MirrorStore.MirrorNode, type: String, fallback: Float = 0f): Float =
     prop(node, type)?.optDouble("value", fallback.toDouble())?.toFloat() ?: fallback
 
+private fun shapeViewport(node: MirrorStore.MirrorNode): Pair<Float, Float> {
+    val square = numberProp(node, "shape-viewport", 24f).coerceAtLeast(1f)
+    val rect = prop(node, "shape-viewport-size") ?: return square to square
+    val width = rect.optDouble("width", Double.NaN).toFloat()
+    val height = rect.optDouble("height", Double.NaN).toFloat()
+    return if (!width.isNaN() && !width.isInfinite() && width > 0f &&
+        !height.isNaN() && !height.isInfinite() && height > 0f
+    ) {
+        width to height
+    } else {
+        square to square
+    }
+}
+
 private fun boolProp(node: MirrorStore.MirrorNode, type: String): Boolean =
     prop(node, type)?.optBoolean("value", false) == true
 
@@ -393,11 +407,11 @@ private fun RenderNode(
         "button" -> SemanticButton(store, node, base)
         "text-input" -> SemanticInput(store, node, base)
         "shape" -> {
-            // Vector shape: SVG path data authored in a square viewport,
-            // scaled into the node's box. PathParser is the same SVG `d`
-            // format the framework emits, so icons render identically to
-            // every other host.
-            val viewport = numberProp(node, "shape-viewport", 24f).coerceAtLeast(1f)
+            // Vector shape: SVG path data authored in a square or rectangular
+            // viewport, uniformly aspect-fit into the node's box. PathParser is
+            // the same SVG `d` format the framework emits, so icons render
+            // identically to every other host.
+            val (viewportWidth, viewportHeight) = shapeViewport(node)
             val fill = colorProp(node, "color") ?: Color.Black
             val pathData = node.text
             val vectorPath = remember(pathData) {
@@ -405,12 +419,9 @@ private fun RenderNode(
             }
             if (vectorPath != null) {
                 Canvas(base) {
-                    // Aspect-fit the square authoring viewport into the target
-                    // rect and center it on the unused axis, matching the
-                    // Apple and web canvas shape contract.
-                    val factor = minOf(size.width, size.height) / viewport
-                    val width = viewport * factor
-                    val height = viewport * factor
+                    val factor = minOf(size.width / viewportWidth, size.height / viewportHeight)
+                    val width = viewportWidth * factor
+                    val height = viewportHeight * factor
                     translate(
                         left = (size.width - width) / 2f,
                         top = (size.height - height) / 2f,
@@ -468,12 +479,16 @@ private fun RenderNode(
                                                     PathParser().parsePathString(pathData).toPath()
                                                 }.getOrNull()
                                                 if (vectorPath != null) {
-                                                    val viewport = command.optDouble("viewport", 24.0).toFloat().coerceAtLeast(1f)
+                                                    val legacyViewport = command.optDouble("viewport", 24.0).toFloat().coerceAtLeast(1f)
+                                                    val rawViewportW = command.optDouble("viewport_width", Double.NaN).toFloat()
+                                                    val rawViewportH = command.optDouble("viewport_height", Double.NaN).toFloat()
+                                                    val viewportW = if (!rawViewportW.isNaN() && rawViewportW > 0f) rawViewportW else legacyViewport
+                                                    val viewportH = if (!rawViewportH.isNaN() && rawViewportH > 0f) rawViewportH else legacyViewport
                                                     val targetW = command.optDouble("w", 0.0).toFloat()
                                                     val targetH = command.optDouble("h", 0.0).toFloat()
-                                                    val shapeFactor = minOf(targetW, targetH) / viewport
-                                                    val shapeW = viewport * shapeFactor
-                                                    val shapeH = viewport * shapeFactor
+                                                    val shapeFactor = minOf(targetW / viewportW, targetH / viewportH)
+                                                    val shapeW = viewportW * shapeFactor
+                                                    val shapeH = viewportH * shapeFactor
                                                     translate(
                                                         left = command.optDouble("x", 0.0).toFloat() + (targetW - shapeW) / 2f,
                                                         top = command.optDouble("y", 0.0).toFloat() + (targetH - shapeH) / 2f,

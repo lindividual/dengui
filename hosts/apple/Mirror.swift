@@ -443,6 +443,18 @@ func semanticRole(_ node: MirrorNode) -> String {
   }
 }
 
+func shapeViewportSize(_ node: MirrorNode) -> (CGFloat, CGFloat) {
+  let square = CGFloat(node.numberProp("shape-viewport", default: 24))
+  guard let rect = node.prop("shape-viewport-size"),
+        let width = (rect["width"] as? NSNumber)?.doubleValue,
+        let height = (rect["height"] as? NSNumber)?.doubleValue,
+        width.isFinite, width > 0,
+        height.isFinite, height > 0 else {
+    return (square, square)
+  }
+  return (CGFloat(width), CGFloat(height))
+}
+
 func fractionSpan(_ value: Double) -> Int {
   let clamped = min(1, max(0, value))
   return Int((clamped * 1000).rounded())
@@ -962,6 +974,8 @@ struct RasterCommandModel {
   let maxW: Double
   let path: String
   let viewport: Double
+  let viewportWidth: Double
+  let viewportHeight: Double
 }
 
 struct RasterSpecModel {
@@ -989,7 +1003,9 @@ func parseRasterSpecModel(_ value: Any?) -> RasterSpecModel? {
       bold: (command["bold"] as? NSNumber)?.boolValue ?? false,
       maxW: d(command["maxW"]),
       path: s(command["path"]),
-      viewport: d(command["viewport"])
+      viewport: d(command["viewport"]),
+      viewportWidth: d(command["viewport_width"]),
+      viewportHeight: d(command["viewport_height"])
     )
   }
   return RasterSpecModel(
@@ -1030,7 +1046,14 @@ private func drawRasterCommand(_ command: RasterCommandModel, in context: inout 
     drawRasterText(command, in: &context)
   case "shape":
     let rect = CGRect(x: command.x, y: command.y, width: command.w, height: command.h)
-    let path = VectorShape(pathData: command.path, viewport: CGFloat(max(1, command.viewport))).path(in: rect)
+    let legacyViewport = max(1, command.viewport)
+    let viewportWidth = command.viewportWidth > 0 ? command.viewportWidth : legacyViewport
+    let viewportHeight = command.viewportHeight > 0 ? command.viewportHeight : legacyViewport
+    let path = VectorShape(
+      pathData: command.path,
+      viewportWidth: CGFloat(viewportWidth),
+      viewportHeight: CGFloat(viewportHeight)
+    ).path(in: rect)
     context.fill(path, with: .color(colorValue(command.color)))
   case "clipPush":
     stack.append(context)
@@ -1210,11 +1233,15 @@ struct MirrorNodeView: View {
     case "text-input":
       return AnyView(SemanticTextField(node: node, revision: revision))
     case "shape":
-      let viewport = CGFloat(node.numberProp("shape-viewport", default: 24))
+      let (viewportWidth, viewportHeight) = shapeViewportSize(node)
       let fill = node.colorProp("color").map(colorValue) ?? Color.primary
       return AnyView(
-        VectorShape(pathData: node.text, viewport: viewport)
-          .fill(fill)
+        VectorShape(
+          pathData: node.text,
+          viewportWidth: viewportWidth,
+          viewportHeight: viewportHeight
+        )
+        .fill(fill)
       )
     case "raster":
       if let spec = node.raster {

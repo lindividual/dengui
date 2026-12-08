@@ -63,6 +63,36 @@ struct VectorPathTests {
     expect(abs(appKitBounds.height - 24) < 0.001, "AppKit aspect-fit height should match SwiftUI")
     #endif
 
+    // Rectangular viewBox assets use the shorter target axis for uniform
+    // scale and center the unused axis. A 65x29 logo in a 130x58 target is
+    // exactly 2x; extra target height centers the painted 58pt band.
+    let wide = "M0 0h65v29h-65z"
+    let exactWideTarget = CGRect(x: 10, y: 20, width: 130, height: 58)
+    let wideBounds = VectorShape(pathData: wide, viewportWidth: 65, viewportHeight: 29)
+      .path(in: exactWideTarget).boundingRect
+    expect(abs(wideBounds.minX - 10) < 0.001, "rectangular vector exact-fit minX")
+    expect(abs(wideBounds.minY - 20) < 0.001, "rectangular vector exact-fit minY")
+    expect(abs(wideBounds.width - 130) < 0.001, "rectangular vector exact-fit width")
+    expect(abs(wideBounds.height - 58) < 0.001, "rectangular vector exact-fit height")
+
+    let tallTarget = CGRect(x: 0, y: 0, width: 130, height: 100)
+    let centeredWideBounds = VectorShape(pathData: wide, viewportWidth: 65, viewportHeight: 29)
+      .path(in: tallTarget).boundingRect
+    expect(abs(centeredWideBounds.minY - 21) < 0.001, "rectangular vector should center vertically")
+    expect(abs(centeredWideBounds.width - 130) < 0.001, "rectangular vector should use width scale")
+    expect(abs(centeredWideBounds.height - 58) < 0.001, "rectangular vector height should scale uniformly")
+
+    #if os(macOS)
+    let appKitWideBounds = vectorBezierPath(
+      wide,
+      viewportWidth: 65,
+      viewportHeight: 29,
+      in: tallTarget
+    ).bounds
+    expect(abs(appKitWideBounds.minY - centeredWideBounds.minY) < 0.001, "AppKit rectangular minY should match SwiftUI")
+    expect(abs(appKitWideBounds.width - centeredWideBounds.width) < 0.001, "AppKit rectangular width should match SwiftUI")
+    #endif
+
     if failures > 0 {
       fputs("\(failures) vector path test(s) failed\n", stderr)
       Foundation.exit(1)
