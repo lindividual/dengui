@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -239,9 +240,10 @@ private fun RenderNode(
                 if (anchor) scroll.scrollTo(scroll.maxValue)
             }
             node.on["scroll"]?.let { handler ->
-                LaunchedEffect(handler) {
+                val density = LocalDensity.current
+                LaunchedEffect(handler, density.density) {
                     snapshotFlow { scroll.value }.collect { value ->
-                        store.postUiEvent(handler, value.toString())
+                        store.postUiEvent(handler, (value / density.density).toString())
                     }
                 }
             }
