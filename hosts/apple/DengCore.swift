@@ -22,6 +22,9 @@ private struct StepEnvelope<VM: Decodable>: Decodable {
   let viewModel: VM
   let effects: [EffectRequestModel]
   let pendingEffects: Int32
+  let subOps: [SubOpModel]?
+  let activeSubscriptions: Int32?
+  let changedSlices: [String]?
 
   enum CodingKeys: String, CodingKey {
     case rev
@@ -29,6 +32,9 @@ private struct StepEnvelope<VM: Decodable>: Decodable {
     case viewModel = "view_model"
     case effects
     case pendingEffects = "pending_effects"
+    case subOps = "sub_ops"
+    case activeSubscriptions = "active_subscriptions"
+    case changedSlices = "changed_slices"
   }
 }
 
@@ -37,19 +43,28 @@ private struct DebugStepEnvelope<VM: Decodable>: Decodable {
 }
 
 @MainActor
-final class DengCore<VM: Decodable>: ObservableObject {
+final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   @Published private(set) var viewModel: VM
   @Published private(set) var rev: Int32 = 0
   @Published private(set) var pendingEffects: Int32 = 0
+  @Published private(set) var activeSubscriptions: Int32 = 0
+  @Published private(set) var lastChangedSlices: [String] = []
 
   let effectRuntime: EffectRuntime
+  let subscriptionRuntime: SubscriptionRuntime
   private var started = false
   private let decoder = JSONDecoder()
   private let encoder = JSONEncoder()
 
-  init(initial: VM, effectRuntime: EffectRuntime = EffectRuntime()) {
+  init(
+    initial: VM,
+    effectRuntime: EffectRuntime = EffectRuntime(),
+    subscriptionRuntime: SubscriptionRuntime = SubscriptionRuntime()
+  ) {
     self.viewModel = initial
     self.effectRuntime = effectRuntime
+    self.subscriptionRuntime = subscriptionRuntime
+    self.effectRuntime.subscriptionRuntime = subscriptionRuntime
   }
 
   func start() {
@@ -122,8 +137,17 @@ final class DengCore<VM: Decodable>: ObservableObject {
   private func applyStep(_ step: StepEnvelope<VM>) {
     rev = step.rev
     pendingEffects = step.pendingEffects
+    activeSubscriptions = step.activeSubscriptions ?? activeSubscriptions
+    lastChangedSlices = step.changedSlices ?? []
     if step.changed || rev <= 1 {
       viewModel = step.viewModel
+    }
+    if let ops = step.subOps, !ops.isEmpty {
+      subscriptionRuntime.apply(ops) { [weak self] subId, payload in
+        Task { @MainActor [weak self] in
+          self?.resolve(effectId: subId, result: payload)
+        }
+      }
     }
     for effect in step.effects {
       scheduleEffect(effect)

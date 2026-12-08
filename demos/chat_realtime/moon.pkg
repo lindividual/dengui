@@ -1,0 +1,4 @@
+import {
+  "dengui/core",
+  "dengui/bridge",
+}

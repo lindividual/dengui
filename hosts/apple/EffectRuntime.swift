@@ -60,6 +60,11 @@ enum JSONValue: Codable, Equatable, Sendable {
     return nil
   }
 
+  var arrayValue: [JSONValue]? {
+    if case .array(let a) = self { return a }
+    return nil
+  }
+
   var objectValue: [String: JSONValue]? {
     if case .object(let o) = self { return o }
     return nil
@@ -89,8 +94,11 @@ final class EffectRuntime: @unchecked Sendable {
 
   private let lock = NSLock()
   private var handlers: [String: Handler] = [:]
+  let sqlite: SQLiteStore
+  weak var subscriptionRuntime: SubscriptionRuntime?
 
-  init() {
+  init(sqlite: SQLiteStore = SQLiteStore()) {
+    self.sqlite = sqlite
     registerBuiltins()
   }
 
@@ -192,6 +200,48 @@ final class EffectRuntime: @unchecked Sendable {
       } catch {
         return .object(["ok": .bool(false), "error": .string(error.localizedDescription)])
       }
+    }
+
+    register(kind: "db.exec") { [sqlite] payload in
+      guard let sql = payload["sql"]?.stringValue else {
+        return .object(["ok": .bool(false), "error": .string("missing sql")])
+      }
+      let params = payload["params"]?.arrayValue ?? []
+      return await sqlite.exec(sql: sql, params: params)
+    }
+
+    register(kind: "db.query") { [sqlite] payload in
+      guard let sql = payload["sql"]?.stringValue else {
+        return .object(["ok": .bool(false), "error": .string("missing sql")])
+      }
+      let params = payload["params"]?.arrayValue ?? []
+      return await sqlite.query(sql: sql, params: params)
+    }
+
+    register(kind: "ws.send") { [weak self] payload in
+      guard let key = payload["key"]?.stringValue,
+            let subs = self?.subscriptionRuntime else {
+        return .object(["ok": .bool(false), "error": .string("missing ws subscription key")])
+      }
+      return await subs.send(key: key, message: payload["message"] ?? .null)
+    }
+
+    register(kind: "haptic.impact") { payload in
+      #if os(iOS)
+      let styleName = payload["style"]?.stringValue ?? "medium"
+      await MainActor.run {
+        let style: UIImpactFeedbackGenerator.FeedbackStyle
+        switch styleName {
+        case "light": style = .light
+        case "heavy": style = .heavy
+        default: style = .medium
+        }
+        UIImpactFeedbackGenerator(style: style).impactOccurred()
+      }
+      #else
+      _ = payload
+      #endif
+      return .object(["ok": .bool(true)])
     }
   }
 }

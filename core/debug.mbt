@@ -52,7 +52,7 @@ pub fn json_diff(
           keys.push(k)
         }
       }
-      keys.sort()
+      keys.sort_by(fn(a, b) { a.lexical_compare(b) })
       for k in keys {
         let child_path = join_path(path, k)
         match (a.get(k), b.get(k)) {
@@ -272,11 +272,18 @@ pub fn[Model, Event] Core::debug_command(
       let list = self.pending_effects().map(fn(e) { e.to_json_value() })
       ok_json({ "effects": Json::array(list) })
     }
+    "active_subscriptions" => {
+      let list = self.active_subscriptions().map(fn(s) { s.to_json_value() })
+      ok_json({ "subscriptions": Json::array(list) })
+    }
     "settle" | "wait_settle" =>
       ok_json({
         "settled": Json::boolean(self.is_settled()),
         "rev": Json::number(self.rev.to_double()),
         "pending_effects": Json::number(self.pending.length().to_double()),
+        "active_subscriptions": Json::number(
+          self.active_subs.length().to_double(),
+        ),
       })
     "wait_for" => {
       let path = match obj.get("path") {
@@ -299,6 +306,9 @@ pub fn[Model, Event] Core::debug_command(
         "resolves": Json::number(self.resolve_count.to_double()),
         "effects_emitted": Json::number(self.effects_emitted.to_double()),
         "pending_effects": Json::number(self.pending.length().to_double()),
+        "active_subscriptions": Json::number(
+          self.active_subs.length().to_double(),
+        ),
       })
     "trace_start" => {
       self.tracing = true

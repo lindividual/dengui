@@ -2,48 +2,50 @@
 
 Dengui v2 separates **application logic** (written once in pure MoonBit) from **native UI presentation** (written directly in SwiftUI, Jetpack Compose, or Web DOM).
 
-Instead of reconciling a cross-platform widget tree into host mirrors, the MoonBit core owns `Model`, `update`, outbound `Effect`s, `Environment`, and `view_model`. Platform shells bind idiomatic native views directly to the resulting `ViewModel` and execute host side effects.
+Instead of reconciling a cross-platform widget tree into host mirrors, the MoonBit core owns `Model`, `update`, outbound `Effect`s, declarative `Sub`s (subscriptions), `Environment`, `view_model`, and `view_slices`. Platform shells bind idiomatic native views directly to the resulting `ViewModel` and execute host side effects & streams.
 
 ```text
-App Core (pure MoonBit: core/ + demos/todo/)
+App Core (pure MoonBit: core/ + app packages)
   init / update(event, model) -> (model, effects)
-  view_model(model, env) -> Json
+  subscriptions(model, env) -> Array[Sub[Event]]
+  view_model(model, env) -> Json · view_slices(model, env) -> Map[String, Json]
           │
-          ▼  6-symbol ABI (bridge/ + demos/todo/app/)
-          │  deng_setup / deng_snapshot / deng_dispatch /
-          │  deng_resolve / deng_set_env / deng_debug
+          ▼  6-symbol ABI (bridge/ + app foreign_library entry)
+          │  deng_setup · deng_snapshot · deng_dispatch
+          │  deng_resolve · deng_set_env · deng_debug
           │
-          ├─ macOS SwiftUI (hosts/apple/ + hosts/macos/)
-          │    @MainActor DengCore<VM> + EffectRuntime + DebugServer
+          ├─ Apple (macOS + iOS SwiftUI: hosts/apple/, hosts/macos/, hosts/ios/)
+          │    @MainActor DengCore<VM> + EffectRuntime + SubscriptionRuntime
+          │    SQLiteStore + DebugServer + DenguiCore.xcframework
           │
           └─ Web (hosts/web/)
-               deng-core.js + semantic HTML/CSS views
+               deng-core.js (localStorage, fetch, WebSocket, network, timers)
 ```
 
 ## Core / Shell Boundary
 
 - **MoonBit Core owns:**
-  - Application `Model` and pure state transitions (`UpdateResult[Model, Event]`)
-  - Typed `Environment` normalization (`viewport_width`, `color_scheme`, `safe_area_*`, `is_compact()`, etc.)
-  - Derived `ViewModel` JSON projection and monotonic `rev` / `changed` tracking
-  - Correlated outbound `Effect` IDs and `pending_effects` settle tracking
+  - Application `Model`, pure transitions (`UpdateResult[Model, Event]`), and sub-feature composition (`Effect::map`, `Sub::map`, `UpdateResult::map`)
+  - Typed `Environment` normalization (`viewport_width`, `color_scheme`, `safe_area_*`, `keyboard_*`, `lifecycle`, `is_compact()`)
+  - Derived `ViewModel` JSON projection, named `view_slices` (`changed_slices`), and monotonic `rev` / `changed` tracking
+  - Correlated outbound `Effect` IDs (`pending_effects` settle tracking) and declarative `Sub` reconciliation (`sub_ops`: `start` / `stop`)
   - Target-independent agent debugging, structural diffs, and deterministic trace replay
 - **Platform Shells own:**
-  - Native controls, navigation, accessibility, IME composition, dark mode, animations, and 120Hz layout
-  - Async execution of host effects (`storage.*`, `timer.after`, `clipboard.write`, `http.request`, or custom app handlers)
-  - Delivering `deng_resolve(effect_id, result_json)` back into the core when `expects_result` is true
+  - Native controls, navigation (`NavigationStack`, sheets, `fullScreenCover`), Liquid Glass / Material 3, accessibility, IME, dark mode, animations
+  - Async execution of one-shot effects (`storage.*`, `db.exec/query`, `http.request`, `ws.send`, `timer.after`, `clipboard.write`, `haptic.impact`) and streaming subscriptions (`ws`, `interval`, `network`)
+  - Delivering `deng_resolve(id, result_json)` back into the core (stale or stopped IDs are safely ignored)
 
 ## Minimal 6-Symbol ABI
 
-Every function uses only `Unit`, `Int32`, and `String` across both Native C-ABI (`hosts/apple/bridge.h`) and JS ESM (`hosts/web/deng-core.js`):
+Every function uses only `Unit`, `Int32`, and `String` across Native C-ABI (`hosts/apple/bridge.h`), `DenguiCore.xcframework`, and JS ESM (`hosts/web/deng-core.js`):
 
 | Symbol | Purpose |
 |---|---|
 | `deng_setup()` | Initialize and register the application once (idempotent) |
-| `deng_snapshot()` | Return initial `StepResult` JSON and emit `init()` startup effects once |
-| `deng_dispatch(event_json)` | Decode event JSON, run `update`, recompute `view_model`, return `StepResult` JSON |
-| `deng_resolve(effect_id, result_json)` | Complete a pending effect and apply any follow-up event/effects |
-| `deng_set_env(env_json)` | Push platform environment facts and recompute `view_model` if changed |
+| `deng_snapshot()` | Return initial `StepResult` JSON, startup `effects`, and initial `sub_ops` once |
+| `deng_dispatch(event_json)` | Decode event JSON, run `update`, reconcile `sub_ops`, recompute `view_model` & `changed_slices` |
+| `deng_resolve(id, result_json)` | Complete a pending one-shot effect OR deliver a stream payload to an active subscription |
+| `deng_set_env(env_json)` | Push platform environment facts, reconcile `sub_ops`, recompute `view_model` & `changed_slices` |
 | `deng_debug(command_json)` | Run one agent debug command and return JSON response |
 
 ### `StepResult` Wire Shape
@@ -57,30 +59,56 @@ Every function uses only `Unit`, `Int32`, and `String` across both Native C-ABI 
   "effects": [
     {
       "id": 2,
-      "kind": "storage.set",
-      "payload": { "key": "dengui.todo.items", "value": "[...]" },
+      "kind": "db.query",
+      "payload": { "sql": "SELECT ...", "params": [] },
       "expects_result": true
     }
   ],
-  "pending_effects": 1
+  "pending_effects": 1,
+  "sub_ops": [
+    { "op": "start", "id": 3, "key": "ws:main", "kind": "ws", "payload": { "url": "wss://..." } }
+  ],
+  "active_subscriptions": 1,
+  "changed_slices": ["session"]
 }
 ```
 
-## Standard Effects
+## Standard Effects & Subscriptions
 
-Built-in constructors in `core/effect.mbt`:
+- **One-shot Effects (`core/effect.mbt`)**:
+  - `effect_storage_get` / `effect_storage_set` / `effect_storage_remove` (`storage.*`)
+  - `effect_db_query` / `effect_db_exec` (`db.query` / `db.exec` -> backed by `SQLiteStore.swift` on Apple)
+  - `effect_http` (`http.request`)
+  - `effect_ws_send` (`ws.send`)
+  - `effect_timer_after` (`timer.after`)
+  - `effect_clipboard_write` (`clipboard.write`)
+  - `effect_haptic` (`haptic.impact`)
+  - `effect(kind, payload, on_result~)` for custom host handlers
+- **Declarative Subscriptions (`core/sub.mbt`)**:
+  - `sub_websocket(key, url, headers~, on_event)` (`ws`)
+  - `sub_interval(key, ms, on_event)` (`interval`)
+  - `sub_network(key, on_event)` (`network`)
+  - `sub(key, kind, payload, on_event)` for custom streams
 
-- `effect_storage_get(key, on_result)` -> `storage.get`
-- `effect_storage_set(key, value, on_result~)` -> `storage.set`
-- `effect_storage_remove(key, on_result~)` -> `storage.remove`
-- `effect_timer_after(ms, on_result)` -> `timer.after`
-- `effect_clipboard_write(text, on_result~)` -> `clipboard.write`
-- `effect_http(method, url, headers~, body~, on_result)` -> `http.request`
-- `effect(kind, payload, on_result~)` -> arbitrary app-defined effect handled by `EffectRuntime.register(...)` / `createDengCore(..., { effects })`
+## iOS XCFramework Integration (Xcode / XcodeGen)
 
-## Adding iOS or Android Compose Shells
+Build `dist/ios/DenguiCore.xcframework` from any MoonBit `foreign_library` entry:
 
-Both Apple and Android can reuse `demos/<app>/app/entry.mbt` as-is:
+```sh
+./hosts/ios/build-xcframework.sh --entry demos/todo/app --output dist/ios --device
+```
 
-- **iOS**: Reuse `hosts/apple/bridge.h`, `EffectRuntime.swift`, `DengCore.swift`, and `DebugServer.swift` inside an iOS SwiftUI `App` target, forwarding `UIWindow`/`GeometryReader` safe-area and keyboard insets via `core.setEnvironment(...)`.
-- **Android Compose**: Write a thin `DengCore.kt` JNI wrapper calling the same 6 `deng_*` C exports, bind `ViewModel` state to Compose Material 3 composables, and handle `storage.*` via `SharedPreferences` + `timer.after` via Kotlin coroutines.
+In an XcodeGen `project.yml` (such as Madolumo's):
+
+```yaml
+targets:
+  MyApp:
+    dependencies:
+      - framework: path/to/DenguiCore.xcframework
+        embed: false # static library
+    settings:
+      base:
+        OTHER_LDFLAGS: "-lsqlite3 -lm"
+```
+
+Then import `DenguiCore` (or bridge via `bridge.h`) and bind SwiftUI views to `@MainActor DengCore<MyViewModel>`.

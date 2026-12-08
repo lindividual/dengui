@@ -12,9 +12,9 @@ priv enum MiniEvent {
 
 ///|
 fn mini_spec() -> @core.AppSpec[MiniModel, MiniEvent] {
-  {
-    init: fn() { @core.pure({ value: 0, }) },
-    update: fn(ev, m) {
+  @core.AppSpec::new(
+    init=fn() { @core.pure({ value: 0, }) },
+    update=fn(ev, m) {
       match ev {
         Bump => @core.pure({ value: m.value + 1, })
         Ask =>
@@ -30,13 +30,13 @@ fn mini_spec() -> @core.AppSpec[MiniModel, MiniEvent] {
         Answered(n) => @core.pure({ value: n, })
       }
     },
-    view_model: fn(m, env) {
+    view_model=fn(m, env) {
       Json::object({
         "value": Json::number(m.value.to_double()),
         "compact": Json::boolean(env.is_compact()),
       })
     },
-    decode_event: fn(json) {
+    decode_event=fn(json) {
       guard json is Object(obj) else { return Err("expected object") }
       match obj.get("type") {
         Some(String("bump")) => Ok(Bump)
@@ -44,7 +44,7 @@ fn mini_spec() -> @core.AppSpec[MiniModel, MiniEvent] {
         _ => Err("unknown event")
       }
     },
-  }
+  )
 }
 
 ///|

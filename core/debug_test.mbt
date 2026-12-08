@@ -13,9 +13,9 @@ priv enum DebugTestEvent {
 
 ///|
 fn debug_test_spec() -> @core.AppSpec[DebugTestModel, DebugTestEvent] {
-  {
-    init: fn() { @core.pure({ items: ["alpha"], status: "idle", }) },
-    update: fn(ev, m) {
+  @core.AppSpec::new(
+    init=fn() { @core.pure({ items: ["alpha"], status: "idle", }) },
+    update=fn(ev, m) {
       match ev {
         AddItem(s) => {
           let next = m.items.copy()
@@ -35,14 +35,14 @@ fn debug_test_spec() -> @core.AppSpec[DebugTestModel, DebugTestEvent] {
         Fetched(v) => @core.pure({ ..m, status: "done:" + v, })
       }
     },
-    view_model: fn(m, env) {
+    view_model=fn(m, env) {
       Json::object({
         "items": Json::array(m.items.map(Json::string)),
         "status": Json::string(m.status),
         "compact": Json::boolean(env.is_compact()),
       })
     },
-    decode_event: fn(json) {
+    decode_event=fn(json) {
       guard json is Object(obj) else { return Err("expected object") }
       match obj.get("type") {
         Some(String("add")) =>
@@ -54,7 +54,7 @@ fn debug_test_spec() -> @core.AppSpec[DebugTestModel, DebugTestEvent] {
         _ => Err("unknown event")
       }
     },
-  }
+  )
 }
 
 ///|

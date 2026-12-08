@@ -1,8 +1,87 @@
 // Generic event-driven MoonBit Core runtime for the Web.
 // Zero requestAnimationFrame polling: state updates happen synchronously on
-// dispatch/resolve/setEnv, and effects resolve asynchronously via callbacks.
+// dispatch/resolve/setEnv, and effects/subscriptions resolve asynchronously.
 
-function defaultEffects() {
+function createSubscriptions(emit) {
+  const entries = new Map();
+
+  function stop(key) {
+    const existing = entries.get(key);
+    if (!existing) return;
+    entries.delete(key);
+    existing.cancel();
+  }
+
+  function start(op) {
+    stop(op.key);
+    if (op.kind === 'interval') {
+      const ms = Math.max(10, Number(op.payload?.ms ?? 1000));
+      let tick = 0;
+      const timer = setInterval(() => {
+        tick += 1;
+        emit(op.id, { tick });
+      }, ms);
+      entries.set(op.key, { id: op.id, cancel: () => clearInterval(timer) });
+    } else if (op.kind === 'network') {
+      const notify = () => emit(op.id, { online: navigator.onLine !== false });
+      window.addEventListener('online', notify);
+      window.addEventListener('offline', notify);
+      notify();
+      entries.set(op.key, {
+        id: op.id,
+        cancel: () => {
+          window.removeEventListener('online', notify);
+          window.removeEventListener('offline', notify);
+        },
+      });
+    } else if (op.kind === 'ws') {
+      const url = String(op.payload?.url ?? '');
+      const ws = new WebSocket(url);
+      ws.addEventListener('open', () => emit(op.id, { type: 'open' }));
+      ws.addEventListener('close', () => emit(op.id, { type: 'close' }));
+      ws.addEventListener('error', () =>
+        emit(op.id, { type: 'error', error: 'websocket error' })
+      );
+      ws.addEventListener('message', (ev) => {
+        try {
+          emit(op.id, JSON.parse(String(ev.data)));
+        } catch {
+          emit(op.id, { type: 'text', body: String(ev.data) });
+        }
+      });
+      entries.set(op.key, {
+        id: op.id,
+        cancel: () => ws.close(),
+        send: (msg) => {
+          if (ws.readyState !== WebSocket.OPEN) {
+            return { ok: false, error: 'websocket not open' };
+          }
+          ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg));
+          return { ok: true };
+        },
+      });
+    }
+  }
+
+  return {
+    apply(ops) {
+      if (!Array.isArray(ops)) return;
+      for (const op of ops) {
+        if (op.op === 'stop') stop(op.key);
+        else if (op.op === 'start') start(op);
+      }
+    },
+    send(key, msg) {
+      const entry = entries.get(key);
+      if (!entry || typeof entry.send !== 'function') {
+        return { ok: false, error: `subscription not active: ${key}` };
+      }
+      return entry.send(msg);
+    },
+  };
+}
+
+function defaultEffects(subs) {
   return {
     'storage.get': async (payload) => {
       try {
@@ -58,15 +137,26 @@ function defaultEffects() {
         return { ok: false, error: String(err?.message ?? err) };
       }
     },
+    'ws.send': async (payload) =>
+      subs.send(String(payload?.key ?? ''), payload?.message ?? null),
+    'haptic.impact': async () => ({ ok: true }),
   };
 }
 
 export function createDengCore(bundle, options = {}) {
-  const handlers = { ...defaultEffects(), ...(options.effects ?? {}) };
-  const listeners = new Set();
   let viewModel = null;
   let rev = 0;
   let pendingEffects = 0;
+  let activeSubscriptions = 0;
+  const listeners = new Set();
+
+  const subs = createSubscriptions((subId, payload) => {
+    const step = JSON.parse(
+      bundle.deng_resolve(subId, JSON.stringify(payload ?? null))
+    );
+    applyStep(step);
+  });
+  const handlers = { ...defaultEffects(subs), ...(options.effects ?? {}) };
 
   function runEffect(eff) {
     const handler = handlers[eff.kind];
@@ -90,11 +180,20 @@ export function createDengCore(bundle, options = {}) {
     if (!step || typeof step.rev !== 'number') return;
     rev = step.rev;
     pendingEffects = step.pending_effects ?? 0;
+    activeSubscriptions = step.active_subscriptions ?? activeSubscriptions;
     if (step.changed || viewModel === null) {
       viewModel = step.view_model;
       for (const listener of listeners) {
-        listener(viewModel, { rev, pendingEffects });
+        listener(viewModel, {
+          rev,
+          pendingEffects,
+          activeSubscriptions,
+          changedSlices: step.changed_slices ?? [],
+        });
       }
+    }
+    if (Array.isArray(step.sub_ops)) {
+      subs.apply(step.sub_ops);
     }
     if (Array.isArray(step.effects)) {
       for (const eff of step.effects) {
@@ -136,7 +235,12 @@ export function createDengCore(bundle, options = {}) {
   function subscribe(listener) {
     listeners.add(listener);
     if (viewModel !== null) {
-      listener(viewModel, { rev, pendingEffects });
+      listener(viewModel, {
+        rev,
+        pendingEffects,
+        activeSubscriptions,
+        changedSlices: [],
+      });
     }
     return () => listeners.delete(listener);
   }

@@ -382,12 +382,12 @@ pub fn todo_decode_event(json : Json) -> Result[TodoEvent, String] {
 
 ///|
 pub fn spec() -> @core.AppSpec[TodoModel, TodoEvent] {
-  {
-    init: todo_init,
-    update: todo_update,
-    view_model: todo_view_model,
-    decode_event: todo_decode_event,
-  }
+  @core.AppSpec::new(
+    init=todo_init,
+    update=todo_update,
+    view_model=todo_view_model,
+    decode_event=todo_decode_event,
+  )
 }
 
 ///|

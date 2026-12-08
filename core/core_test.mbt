@@ -17,8 +17,8 @@ priv enum CounterEvent {
 
 ///|
 fn counter_spec() -> @core.AppSpec[CounterModel, CounterEvent] {
-  {
-    init: fn() {
+  @core.AppSpec::new(
+    init=fn() {
       @core.with_effect(
         { count: 0, last_loaded: "", note: "", },
         @core.effect_storage_get("counter.init", fn(res) {
@@ -29,7 +29,7 @@ fn counter_spec() -> @core.AppSpec[CounterModel, CounterEvent] {
         }),
       )
     },
-    update: fn(ev, m) {
+    update=fn(ev, m) {
       match ev {
         Inc => @core.pure({ ..m, count: m.count + 1, })
         NoOp => @core.pure(m)
@@ -56,7 +56,7 @@ fn counter_spec() -> @core.AppSpec[CounterModel, CounterEvent] {
           )
       }
     },
-    view_model: fn(m, env) {
+    view_model=fn(m, env) {
       Json::object({
         "count": Json::number(m.count.to_double()),
         "last_loaded": Json::string(m.last_loaded),
@@ -64,7 +64,7 @@ fn counter_spec() -> @core.AppSpec[CounterModel, CounterEvent] {
         "compact": Json::boolean(env.is_compact()),
       })
     },
-    decode_event: fn(json) {
+    decode_event=fn(json) {
       guard json is Object(obj) else { return Err("expected object") }
       match obj.get("type") {
         Some(String("inc")) => Ok(Inc)
@@ -75,7 +75,7 @@ fn counter_spec() -> @core.AppSpec[CounterModel, CounterEvent] {
         _ => Err("missing type")
       }
     },
-  }
+  )
 }
 
 ///|

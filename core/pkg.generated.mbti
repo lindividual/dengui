@@ -11,6 +11,12 @@ pub fn[Event] effect(String, @json.Json, on_result? : ((@json.Json) -> Event?)?)
 
 pub fn[Event] effect_clipboard_write(String, on_result? : ((@json.Json) -> Event?)?) -> Effect[Event]
 
+pub fn[Event] effect_db_exec(String, params? : Array[@json.Json], on_result? : ((@json.Json) -> Event?)?) -> Effect[Event]
+
+pub fn[Event] effect_db_query(String, params? : Array[@json.Json], (@json.Json) -> Event?) -> Effect[Event]
+
+pub fn[Event] effect_haptic(String) -> Effect[Event]
+
 pub fn[Event] effect_http(String, String, headers? : Map[String, String], body? : String?, (@json.Json) -> Event?) -> Effect[Event]
 
 pub fn[Event] effect_storage_get(String, (@json.Json) -> Event?) -> Effect[Event]
@@ -21,6 +27,8 @@ pub fn[Event] effect_storage_set(String, String, on_result? : ((@json.Json) -> E
 
 pub fn[Event] effect_timer_after(Int32, (@json.Json) -> Event?) -> Effect[Event]
 
+pub fn[Event] effect_ws_send(String, @json.Json, on_result? : ((@json.Json) -> Event?)?) -> Effect[Event]
+
 pub fn json_diff(@json.Json, @json.Json, String, Array[@json.Json]) -> Unit
 
 pub fn json_path(@json.Json, String) -> @json.Json?
@@ -29,6 +37,14 @@ pub fn parse_environment(String) -> Environment
 
 pub fn[Model, Event] pure(Model) -> UpdateResult[Model, Event]
 
+pub fn[Event] sub(String, String, @json.Json, (@json.Json) -> Event?) -> Sub[Event]
+
+pub fn[Event] sub_interval(String, Int32, (@json.Json) -> Event?) -> Sub[Event]
+
+pub fn[Event] sub_network(String, (@json.Json) -> Event?) -> Sub[Event]
+
+pub fn[Event] sub_websocket(String, String, headers? : Map[String, String], (@json.Json) -> Event?) -> Sub[Event]
+
 pub fn[Model, Event] with_effect(Model, Effect[Event]) -> UpdateResult[Model, Event]
 
 pub fn[Model, Event] with_effects(Model, Array[Effect[Event]]) -> UpdateResult[Model, Event]
@@ -36,16 +52,28 @@ pub fn[Model, Event] with_effects(Model, Array[Effect[Event]]) -> UpdateResult[M
 // Errors
 
 // Types and methods
+pub(all) struct ActiveSubInfo {
+  id : Int32
+  key : String
+  kind : String
+  payload : @json.Json
+}
+pub fn ActiveSubInfo::to_json_value(Self) -> @json.Json
+
 pub(all) struct AppSpec[Model, Event] {
   init : () -> UpdateResult[Model, Event]
   update : (Event, Model) -> UpdateResult[Model, Event]
   view_model : (Model, Environment) -> @json.Json
   decode_event : (@json.Json) -> Result[Event, String]
+  subscriptions : (Model, Environment) -> Array[Sub[Event]]
+  view_slices : (Model, Environment) -> Map[String, @json.Json]
 }
+pub fn[Model, Event] AppSpec::new(init~ : () -> UpdateResult[Model, Event], update~ : (Event, Model) -> UpdateResult[Model, Event], view_model~ : (Model, Environment) -> @json.Json, decode_event~ : (@json.Json) -> Result[Event, String], subscriptions? : (Model, Environment) -> Array[Sub[Event]], view_slices? : (Model, Environment) -> Map[String, @json.Json]) -> Self[Model, Event]
 
 pub struct Core[Model, Event] {
   // private fields
 }
+pub fn[Model, Event] Core::active_subscriptions(Self[Model, Event]) -> Array[ActiveSubInfo]
 pub fn[Model, Event] Core::debug_command(Self[Model, Event], String) -> String
 pub fn[Model, Event] Core::dispatch(Self[Model, Event], Event) -> StepResult
 pub fn[Model, Event] Core::dispatch_json(Self[Model, Event], String) -> Result[StepResult, String]
@@ -66,6 +94,7 @@ pub(all) struct Effect[Event] {
   payload : @json.Json
   on_result : ((@json.Json) -> Event?)?
 }
+pub fn[A, B] Effect::map(Self[A], (A) -> B) -> Self[B]
 
 pub(all) struct EffectRequest {
   id : Int32
@@ -117,14 +146,32 @@ pub(all) struct StepResult {
   view_model : @json.Json
   effects : Array[EffectRequest]
   pending_effects : Int32
+  sub_ops : Array[SubOp]
+  active_subscriptions : Int32
+  changed_slices : Array[String]
 }
 pub fn StepResult::to_json_string(Self) -> String
 pub fn StepResult::to_json_value(Self) -> @json.Json
+
+pub(all) struct Sub[Event] {
+  key : String
+  kind : String
+  payload : @json.Json
+  on_event : (@json.Json) -> Event?
+}
+pub fn[A, B] Sub::map(Self[A], (A) -> B) -> Self[B]
+
+pub(all) enum SubOp {
+  Start(id~ : Int32, key~ : String, kind~ : String, payload~ : @json.Json)
+  Stop(id~ : Int32, key~ : String)
+}
+pub fn SubOp::to_json_value(Self) -> @json.Json
 
 pub(all) struct UpdateResult[Model, Event] {
   model : Model
   effects : Array[Effect[Event]]
 }
+pub fn[M1, M2, E1, E2] UpdateResult::map(Self[M1, E1], (M1) -> M2, (E1) -> E2) -> Self[M2, E2]
 
 // Type aliases
 

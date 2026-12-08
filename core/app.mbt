@@ -1,12 +1,16 @@
 ///|
 /// Pure application runtime: owns `Model`, `Environment`, revision tracking,
-/// correlated outbound effects, and deterministic trace recording.
+/// correlated outbound effects, declarative subscriptions, ViewModel slices,
+/// and deterministic trace recording.
 pub(all) struct StepResult {
   rev : Int32
   changed : Bool
   view_model : Json
   effects : Array[EffectRequest]
   pending_effects : Int32
+  sub_ops : Array[SubOp]
+  active_subscriptions : Int32
+  changed_slices : Array[String]
 }
 
 ///|
@@ -18,6 +22,9 @@ pub fn StepResult::to_json_value(self : StepResult) -> Json {
     "view_model": self.view_model,
     "effects": Json::array(self.effects.map(fn(e) { e.to_json_value() })),
     "pending_effects": Json::number(self.pending_effects.to_double()),
+    "sub_ops": Json::array(self.sub_ops.map(fn(op) { op.to_json_value() })),
+    "active_subscriptions": Json::number(self.active_subscriptions.to_double()),
+    "changed_slices": Json::array(self.changed_slices.map(Json::string)),
   })
 }
 
@@ -33,6 +40,22 @@ pub(all) struct AppSpec[Model, Event] {
   update : (Event, Model) -> UpdateResult[Model, Event]
   view_model : (Model, Environment) -> Json
   decode_event : (Json) -> Result[Event, String]
+  subscriptions : (Model, Environment) -> Array[Sub[Event]]
+  view_slices : (Model, Environment) -> Map[String, Json]
+}
+
+///|
+pub fn[Model, Event] AppSpec::new(
+  init~ : () -> UpdateResult[Model, Event],
+  update~ : (Event, Model) -> UpdateResult[Model, Event],
+  view_model~ : (Model, Environment) -> Json,
+  decode_event~ : (Json) -> Result[Event, String],
+  subscriptions~ : (Model, Environment) -> Array[Sub[Event]] = fn(_m, _e) { [] },
+  view_slices~ : (Model, Environment) -> Map[String, Json] = fn(_m, _e) {
+    Map([])
+  },
+) -> AppSpec[Model, Event] {
+  { init, update, view_model, decode_event, subscriptions, view_slices, }
 }
 
 ///|
@@ -41,6 +64,16 @@ priv struct PendingEffect[Event] {
   kind : String
   payload : Json
   on_result : (Json) -> Event?
+}
+
+///|
+priv struct ActiveSub[Event] {
+  id : Int32
+  key : String
+  kind : String
+  payload : Json
+  payload_str : String
+  mut on_event : (Json) -> Event?
 }
 
 ///|
@@ -90,8 +123,11 @@ pub struct Core[Model, Event] {
   priv mut started : Bool
   priv mut last_vm : Json
   priv mut last_vm_str : String
+  priv mut last_slices : Map[String, String]
   priv mut next_effect_id : Int32
   priv pending : Map[Int32, PendingEffect[Event]]
+  priv active_subs : Map[String, ActiveSub[Event]]
+  priv sub_id_to_key : Map[Int32, String]
   priv mut startup_effects : Array[Effect[Event]]
   priv mut dispatch_count : Int32
   priv mut resolve_count : Int32
@@ -118,8 +154,11 @@ pub fn[Model, Event] Core::new(
     started: false,
     last_vm: vm,
     last_vm_str: vm_str,
+    last_slices: Map([]),
     next_effect_id: 1,
     pending: Map([]),
+    active_subs: Map([]),
+    sub_id_to_key: Map([]),
     startup_effects: initial.effects,
     dispatch_count: 0,
     resolve_count: 0,
@@ -132,14 +171,20 @@ pub fn[Model, Event] Core::new(
 }
 
 ///|
+fn[Model, Event] Core::alloc_id(self : Core[Model, Event]) -> Int32 {
+  let id = self.next_effect_id
+  self.next_effect_id = id + 1
+  id
+}
+
+///|
 fn[Model, Event] Core::materialize_effects(
   self : Core[Model, Event],
   effects : Array[Effect[Event]],
 ) -> Array[EffectRequest] {
   let requests : Array[EffectRequest] = []
   for eff in effects {
-    let id = self.next_effect_id
-    self.next_effect_id = self.next_effect_id + 1
+    let id = self.alloc_id()
     self.effects_emitted = self.effects_emitted + 1
     let expects_result = match eff.on_result {
       Some(mapper) => {
@@ -159,16 +204,112 @@ fn[Model, Event] Core::materialize_effects(
 }
 
 ///|
-fn[Model, Event] Core::recompute_vm(self : Core[Model, Event]) -> Bool {
+fn[Model, Event] Core::sync_subscriptions(
+  self : Core[Model, Event],
+) -> Array[SubOp] {
+  let desired = (self.spec.subscriptions)(self.model, self.env)
+  let desired_keys : Map[String, Bool] = Map([])
+  let ops : Array[SubOp] = []
+  for s in desired {
+    desired_keys[s.key] = true
+  }
+  // Stop subscriptions no longer declared
+  let to_stop : Array[String] = []
+  for k, _ in self.active_subs {
+    if !desired_keys.contains(k) {
+      to_stop.push(k)
+    }
+  }
+  to_stop.sort_by(fn(a, b) { a.lexical_compare(b) })
+  for k in to_stop {
+    match self.active_subs.get(k) {
+      Some(existing) => {
+        ops.push(Stop(id=existing.id, key=existing.key))
+        self.sub_id_to_key.remove(existing.id)
+        self.active_subs.remove(k)
+      }
+      None => ()
+    }
+  }
+  // Start new or changed subscriptions; refresh unchanged closures in place
+  for s in desired {
+    let payload_str = s.payload.stringify()
+    match self.active_subs.get(s.key) {
+      Some(existing) =>
+        if existing.kind == s.kind && existing.payload_str == payload_str {
+          existing.on_event = s.on_event
+        } else {
+          ops.push(Stop(id=existing.id, key=existing.key))
+          self.sub_id_to_key.remove(existing.id)
+          let id = self.alloc_id()
+          self.active_subs[s.key] = {
+            id,
+            key: s.key,
+            kind: s.kind,
+            payload: s.payload,
+            payload_str,
+            on_event: s.on_event,
+          }
+          self.sub_id_to_key[id] = s.key
+          ops.push(Start(id~, key=s.key, kind=s.kind, payload=s.payload))
+        }
+      None => {
+        let id = self.alloc_id()
+        self.active_subs[s.key] = {
+          id,
+          key: s.key,
+          kind: s.kind,
+          payload: s.payload,
+          payload_str,
+          on_event: s.on_event,
+        }
+        self.sub_id_to_key[id] = s.key
+        ops.push(Start(id~, key=s.key, kind=s.kind, payload=s.payload))
+      }
+    }
+  }
+  ops
+}
+
+///|
+fn[Model, Event] Core::recompute_slices(
+  self : Core[Model, Event],
+) -> Array[String] {
+  let slices = (self.spec.view_slices)(self.model, self.env)
+  let next_slices : Map[String, String] = Map([])
+  let changed : Array[String] = []
+  for k, v in slices {
+    let v_str = v.stringify()
+    next_slices[k] = v_str
+    match self.last_slices.get(k) {
+      Some(prev_str) => if prev_str != v_str { changed.push(k) }
+      None => changed.push(k)
+    }
+  }
+  for k, _ in self.last_slices {
+    if !next_slices.contains(k) {
+      changed.push(k)
+    }
+  }
+  self.last_slices = next_slices
+  changed.sort_by(fn(a, b) { a.lexical_compare(b) })
+  changed
+}
+
+///|
+fn[Model, Event] Core::recompute_vm(
+  self : Core[Model, Event],
+) -> (Bool, Array[String]) {
   let vm = (self.spec.view_model)(self.model, self.env)
   let vm_str = vm.stringify()
-  let changed = vm_str != self.last_vm_str
+  let changed_slices = self.recompute_slices()
+  let changed = vm_str != self.last_vm_str || changed_slices.length() > 0
   if changed {
     self.last_vm = vm
     self.last_vm_str = vm_str
     self.rev = self.rev + 1
   }
-  changed
+  (changed, changed_slices)
 }
 
 ///|
@@ -176,6 +317,8 @@ fn[Model, Event] Core::current_step(
   self : Core[Model, Event],
   changed : Bool,
   effects : Array[EffectRequest],
+  sub_ops : Array[SubOp],
+  changed_slices : Array[String],
 ) -> StepResult {
   {
     rev: self.rev,
@@ -183,6 +326,9 @@ fn[Model, Event] Core::current_step(
     view_model: self.last_vm,
     effects,
     pending_effects: self.pending.length(),
+    sub_ops,
+    active_subscriptions: self.active_subs.length(),
+    changed_slices,
   }
 }
 
@@ -199,41 +345,69 @@ fn[Model, Event] Core::record_trace(
 }
 
 ///|
-/// Return the initial snapshot and emit `init()` effects on the first call.
-/// Subsequent calls are idempotent and return `changed: false, effects: []`.
+/// Return the initial snapshot and emit `init()` effects + initial subscriptions
+/// on the first call. Subsequent calls are idempotent (`changed: false`).
 pub fn[Model, Event] Core::snapshot(self : Core[Model, Event]) -> StepResult {
   if !self.started {
     self.started = true
     let vm = (self.spec.view_model)(self.model, self.env)
     self.last_vm = vm
     self.last_vm_str = vm.stringify()
+    let changed_slices = self.recompute_slices()
     if self.rev == 0 {
       self.rev = 1
     }
     let queued = self.startup_effects
     self.startup_effects = []
     let requests = self.materialize_effects(queued)
-    return self.current_step(true, requests)
+    let sub_ops = self.sync_subscriptions()
+    return self.current_step(true, requests, sub_ops, changed_slices)
   }
-  self.current_step(false, [])
+  self.current_step(false, [], [], [])
 }
 
 ///|
-/// Ensure startup has happened before mutating state so `rev` and `startup_effects`
-/// remain ordered if a caller skips `snapshot()`.
 fn[Model, Event] Core::ensure_started(
   self : Core[Model, Event],
-) -> Array[EffectRequest] {
+) -> (Array[EffectRequest], Array[SubOp]) {
   if self.started {
-    return []
+    return ([], [])
   }
   self.started = true
   if self.rev == 0 {
     self.rev = 1
   }
+  ignore(self.recompute_slices())
   let queued = self.startup_effects
   self.startup_effects = []
-  self.materialize_effects(queued)
+  let effects = self.materialize_effects(queued)
+  let sub_ops = self.sync_subscriptions()
+  (effects, sub_ops)
+}
+
+///|
+fn append_effects(
+  dst : Array[EffectRequest],
+  src : Array[EffectRequest],
+) -> Array[EffectRequest] {
+  if dst.length() == 0 {
+    return src
+  }
+  for eff in src {
+    dst.push(eff)
+  }
+  dst
+}
+
+///|
+fn append_sub_ops(dst : Array[SubOp], src : Array[SubOp]) -> Array[SubOp] {
+  if dst.length() == 0 {
+    return src
+  }
+  for op in src {
+    dst.push(op)
+  }
+  dst
 }
 
 ///|
@@ -242,20 +416,22 @@ pub fn[Model, Event] Core::dispatch(
   self : Core[Model, Event],
   event : Event,
 ) -> StepResult {
-  let pre_effects = self.ensure_started()
+  let (pre_effects, pre_subs) = self.ensure_started()
   self.dispatch_count = self.dispatch_count + 1
   let res = (self.spec.update)(event, self.model)
   self.model = res.model
-  let changed = self.recompute_vm()
-  let effects = self.materialize_effects(res.effects)
-  if pre_effects.length() > 0 {
-    for eff in effects {
-      pre_effects.push(eff)
-    }
-    self.current_step(changed || true, pre_effects)
-  } else {
-    self.current_step(changed, effects)
-  }
+  let effects = append_effects(
+    pre_effects,
+    self.materialize_effects(res.effects),
+  )
+  let sub_ops = append_sub_ops(pre_subs, self.sync_subscriptions())
+  let (changed, changed_slices) = self.recompute_vm()
+  self.current_step(
+    changed || effects.length() > 0 || sub_ops.length() > 0,
+    effects,
+    sub_ops,
+    changed_slices,
+  )
 }
 
 ///|
@@ -297,8 +473,8 @@ fn parse_result_payload(result_json : String) -> Json {
 }
 
 ///|
-/// Resolve a pending correlated effect by `effect_id` with its JSON result.
-/// Stale or unknown effect IDs are safe no-ops (`changed: false`, `effects: []`).
+/// Resolve either a pending one-shot effect OR deliver a stream event to an
+/// active subscription by `effect_id`. Stale or stopped IDs are safe no-ops.
 pub fn[Model, Event] Core::resolve(
   self : Core[Model, Event],
   effect_id : Int32,
@@ -309,46 +485,77 @@ pub fn[Model, Event] Core::resolve(
 }
 
 ///|
+fn[Model, Event] Core::apply_resolved_event(
+  self : Core[Model, Event],
+  ev : Event,
+) -> (Bool, Array[EffectRequest], Array[SubOp], Array[String]) {
+  let res = (self.spec.update)(ev, self.model)
+  self.model = res.model
+  let effects = self.materialize_effects(res.effects)
+  let sub_ops = self.sync_subscriptions()
+  let (changed, changed_slices) = self.recompute_vm()
+  (changed, effects, sub_ops, changed_slices)
+}
+
+///|
 fn[Model, Event] Core::resolve_json_value(
   self : Core[Model, Event],
   effect_id : Int32,
   parsed : Json,
 ) -> StepResult {
   match self.pending.get(effect_id) {
-    None => self.current_step(false, [])
     Some(entry) => {
       self.pending.remove(effect_id)
       self.resolve_count = self.resolve_count + 1
-      let mut changed = false
-      let mut effects : Array[EffectRequest] = []
-      match (entry.on_result)(parsed) {
-        Some(ev) => {
-          let res = (self.spec.update)(ev, self.model)
-          self.model = res.model
-          changed = self.recompute_vm()
-          effects = self.materialize_effects(res.effects)
-        }
-        None => ()
+      let (changed, effects, sub_ops, changed_slices) = match
+        (entry.on_result)(parsed) {
+        Some(ev) => self.apply_resolved_event(ev)
+        None => (false, [], [], [])
       }
       self.record_trace(TraceResolve(effect_id, parsed))
-      self.current_step(changed, effects)
+      self.current_step(changed, effects, sub_ops, changed_slices)
     }
+    None =>
+      match self.sub_id_to_key.get(effect_id) {
+        Some(key) =>
+          match self.active_subs.get(key) {
+            Some(sub_entry) => {
+              self.resolve_count = self.resolve_count + 1
+              let (changed, effects, sub_ops, changed_slices) = match
+                (sub_entry.on_event)(parsed) {
+                Some(ev) => self.apply_resolved_event(ev)
+                None => (false, [], [], [])
+              }
+              self.record_trace(TraceResolve(effect_id, parsed))
+              self.current_step(changed, effects, sub_ops, changed_slices)
+            }
+            None => self.current_step(false, [], [], [])
+          }
+        None => self.current_step(false, [], [], [])
+      }
   }
 }
 
 ///|
-/// Update typed platform environment facts and recompute the ViewModel.
+/// Update typed platform environment facts, reconcile subscriptions, and
+/// recompute ViewModel + slices.
 pub fn[Model, Event] Core::set_env(
   self : Core[Model, Event],
   env : Environment,
 ) -> StepResult {
-  let pre_effects = self.ensure_started()
-  if env == self.env && pre_effects.length() == 0 {
-    return self.current_step(false, [])
+  let (pre_effects, pre_subs) = self.ensure_started()
+  if env == self.env && pre_effects.length() == 0 && pre_subs.length() == 0 {
+    return self.current_step(false, [], [], [])
   }
   self.env = env
-  let changed = self.recompute_vm()
-  self.current_step(changed || pre_effects.length() > 0, pre_effects)
+  let sub_ops = append_sub_ops(pre_subs, self.sync_subscriptions())
+  let (changed, changed_slices) = self.recompute_vm()
+  self.current_step(
+    changed || pre_effects.length() > 0 || sub_ops.length() > 0,
+    pre_effects,
+    sub_ops,
+    changed_slices,
+  )
 }
 
 ///|
@@ -395,6 +602,23 @@ pub fn[Model, Event] Core::pending_effects(
   let out : Array[PendingEffectInfo] = []
   for _, entry in self.pending {
     out.push({ id: entry.id, kind: entry.kind, payload: entry.payload, })
+  }
+  out.sort_by(fn(a, b) { a.id.compare(b.id) })
+  out
+}
+
+///|
+pub fn[Model, Event] Core::active_subscriptions(
+  self : Core[Model, Event],
+) -> Array[ActiveSubInfo] {
+  let out : Array[ActiveSubInfo] = []
+  for _, entry in self.active_subs {
+    out.push({
+      id: entry.id,
+      key: entry.key,
+      kind: entry.kind,
+      payload: entry.payload,
+    })
   }
   out.sort_by(fn(a, b) { a.id.compare(b.id) })
   out

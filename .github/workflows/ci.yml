@@ -47,6 +47,7 @@ jobs:
           moon coverage report --format cobertura -p dengui/core -o coverage/coverage-core.xml
           moon coverage report --format cobertura -p dengui/bridge -o coverage/coverage-bridge.xml
           moon coverage report --format cobertura -p dengui/demos/todo -o coverage/coverage-todo.xml
+          moon coverage report --format cobertura -p dengui/demos/chat_realtime -o coverage/coverage-chat-realtime.xml
 
       - name: Upload coverage reports
         if: always()
@@ -61,6 +62,7 @@ jobs:
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label core coverage/coverage-core.xml
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label bridge coverage/coverage-bridge.xml
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label todo coverage/coverage-todo.xml
+          moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label chat_realtime coverage/coverage-chat-realtime.xml
 
       - name: Build shared foreign-library entry (native & js)
         run: |

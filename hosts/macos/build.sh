@@ -53,12 +53,14 @@ echo "== swiftc link ($OUT_BIN) =="
 swiftc -O \
   hosts/apple/Capture.swift \
   hosts/apple/DebugServer.swift \
+  hosts/apple/SQLiteStore.swift \
+  hosts/apple/SubscriptionRuntime.swift \
   hosts/apple/EffectRuntime.swift \
   hosts/apple/DengCore.swift \
   hosts/macos/TodoApp.swift \
   -import-objc-header hosts/apple/bridge.h \
   $OBJS "$RT_A" $DEP_AS "$HOME/.moon/lib/libmoonbitrun.o" \
-  -lm "$HOME/.moon/lib/libbacktrace.a" \
+  -lsqlite3 -lm "$HOME/.moon/lib/libbacktrace.a" \
   -o "$OUT_BIN"
 
 echo "built: $OUT_BIN"

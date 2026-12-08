@@ -11,6 +11,23 @@ pub(all) struct Effect[Event] {
 }
 
 ///|
+/// Transform the event emitted by an effect's result callback (for composing
+/// sub-feature updates into a parent application).
+pub fn[A, B] Effect::map(self : Effect[A], f : (A) -> B) -> Effect[B] {
+  let on_result = match self.on_result {
+    Some(mapper) =>
+      Some(fn(json) {
+        match mapper(json) {
+          Some(ev) => Some(f(ev))
+          None => None
+        }
+      })
+    None => None
+  }
+  { kind: self.kind, payload: self.payload, on_result, }
+}
+
+///|
 /// Wire representation of a newly emitted effect assigned a correlation `id`.
 pub(all) struct EffectRequest {
   id : Int32
@@ -33,6 +50,18 @@ pub(all) struct PendingEffectInfo {
 pub(all) struct UpdateResult[Model, Event] {
   model : Model
   effects : Array[Effect[Event]]
+}
+
+///|
+pub fn[M1, M2, E1, E2] UpdateResult::map(
+  self : UpdateResult[M1, E1],
+  map_model : (M1) -> M2,
+  map_event : (E1) -> E2,
+) -> UpdateResult[M2, E2] {
+  {
+    model: map_model(self.model),
+    effects: self.effects.map(fn(eff) { eff.map(map_event) }),
+  }
 }
 
 ///|
@@ -133,7 +162,7 @@ pub fn[Event] effect_clipboard_write(
 pub fn[Event] effect_http(
   http_method : String,
   url : String,
-  headers~ : Map[String, String] = {},
+  headers~ : Map[String, String] = Map([]),
   body~ : String? = None,
   on_result : (Json) -> Event?,
 ) -> Effect[Event] {
@@ -154,6 +183,60 @@ pub fn[Event] effect_http(
     kind: "http.request",
     payload: Json::object(payload),
     on_result: Some(on_result),
+  }
+}
+
+///|
+pub fn[Event] effect_ws_send(
+  sub_key : String,
+  message : Json,
+  on_result~ : ((Json) -> Event?)? = None,
+) -> Effect[Event] {
+  {
+    kind: "ws.send",
+    payload: Json::object({ "key": Json::string(sub_key), "message": message }),
+    on_result,
+  }
+}
+
+///|
+pub fn[Event] effect_db_query(
+  sql : String,
+  params~ : Array[Json] = [],
+  on_result : (Json) -> Event?,
+) -> Effect[Event] {
+  {
+    kind: "db.query",
+    payload: Json::object({
+      "sql": Json::string(sql),
+      "params": Json::array(params),
+    }),
+    on_result: Some(on_result),
+  }
+}
+
+///|
+pub fn[Event] effect_db_exec(
+  sql : String,
+  params~ : Array[Json] = [],
+  on_result~ : ((Json) -> Event?)? = None,
+) -> Effect[Event] {
+  {
+    kind: "db.exec",
+    payload: Json::object({
+      "sql": Json::string(sql),
+      "params": Json::array(params),
+    }),
+    on_result,
+  }
+}
+
+///|
+pub fn[Event] effect_haptic(style : String) -> Effect[Event] {
+  {
+    kind: "haptic.impact",
+    payload: Json::object({ "style": Json::string(style) }),
+    on_result: None,
   }
 }
 

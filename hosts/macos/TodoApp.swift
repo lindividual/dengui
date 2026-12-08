@@ -1,19 +1,19 @@
 import AppKit
 import SwiftUI
 
-struct TodoItemVM: Decodable, Identifiable, Equatable {
+struct TodoItemVM: Decodable, Identifiable, Equatable, Sendable {
   let id: Int32
   let title: String
   let done: Bool
 }
 
-struct TodoCountsVM: Decodable, Equatable {
+struct TodoCountsVM: Decodable, Equatable, Sendable {
   let all: Int
   let active: Int
   let done: Int
 }
 
-struct TodoViewModel: Decodable, Equatable {
+struct TodoViewModel: Decodable, Equatable, Sendable {
   let items: [TodoItemVM]
   let draft: String
   let canAdd: Bool
