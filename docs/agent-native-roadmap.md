@@ -3,7 +3,9 @@
 This document is the iteration tracker for dengui's agent-native runtime and
 debug surface. It is intentionally operational: every item should be small
 enough to verify in one coding pass. `goals.md` tracks the higher-level
-product goals and optimization backlog that this roadmap feeds.
+product goals and optimization backlog that this roadmap feeds. `v0.2-plan.md`
+records the next release scope and release gate derived from the current
+validation gaps.
 
 ## Architectural direction
 
