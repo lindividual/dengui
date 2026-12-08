@@ -13,6 +13,7 @@ pub struct SemanticShell[Msg] {
   key_handler : (String) -> Unit
   input_focus_handler : () -> Unit
   reconciler : @core.Reconciler[Msg]
+  priv mut input_seq : Int64
   priv mut automation_cache_generation : Int64
   priv mut automation_cache_frame_seq : Int64
   priv mut automation_cache_nodes : Array[@core.Node[Msg]]?
@@ -34,6 +35,7 @@ pub fn[Msg] SemanticShell::new(
     key_handler: key,
     input_focus_handler: input_focused,
     reconciler: @core.Reconciler::new(),
+    input_seq: 0L,
     automation_cache_generation: -1L,
     automation_cache_frame_seq: -1L,
     automation_cache_nodes: None,
@@ -138,7 +140,7 @@ pub fn[Msg] SemanticShell::ops(self : SemanticShell[Msg]) -> Array[@core.Op] {
 pub fn[Msg] SemanticShell::ops_json(self : SemanticShell[Msg]) -> String {
   let ops = self.ops()
   let seq = note_frame_pull_begin()
-  let json = @core.ops_document_json(ops, seq)
+  let json = @core.ops_document_json_with_input_seq(ops, seq, self.input_seq)
   note_frame_pull_end(seq, payload=json, output_items=ops.length())
   json
 }
@@ -396,6 +398,10 @@ pub fn[Msg] SemanticShell::event(
   handler_id : Int32,
   payload : String,
 ) -> Unit {
+  let is_input = match self.reconciler.handler_event(handler_id) {
+    Some(@core.Event::Input) => true
+    _ => false
+  }
   let msg = match self.reconciler.handler(handler_id) {
     Some(@core.Handler::Simple(msg)) => Some(msg)
     Some(@core.Handler::Text(f)) => Some(f(payload))
@@ -407,6 +413,9 @@ pub fn[Msg] SemanticShell::event(
   }
   match msg {
     Some(m) => {
+      if is_input {
+        self.input_seq = self.input_seq + 1L
+      }
       note_shell_enter("semantic_event")
       (self.dispatch)(m)
       invalidate()

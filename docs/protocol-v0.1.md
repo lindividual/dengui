@@ -55,13 +55,14 @@ Dengui 的权威 UI 模型是 **semantic tree**。平台 shell 只镜像这棵�
 `deng_ops` 返回 JSON object：
 
 ```json
-{"version":1,"seq":12,"ops":[{"op":"create","id":1,"parent":0,"index":0,"kind":"text","key":"","props":[],"text":"hello","raster":null,"on":[]}]}
+{"version":1,"seq":12,"input_seq":4,"ops":[{"op":"create","id":1,"parent":0,"index":0,"kind":"text","key":"","props":[],"text":"hello","raster":null,"on":[]}]}
 ```
 
 字段：
 
 - `version`：协议版本，目前为 `1`
 - `seq`：进程级单调递增 output commit 序号；canvas frame 与 semantic op batch 共用同一序号空间，shell 完成该 commit 的后端应用/绘制后调用 ack 入口；ack stage 必须如实区分 `mirror_applied`、`raster_draw` 或可被宿主证明的 `presented`
+- `input_seq`：semantic shell 在 render 该 batch 前已接受进 app update 的 `input` event 数量（进程级单调游标）；backend 用它判断本地 echo 是否已经被这个 batch 因果覆盖。旧 producer 可能省略该字段，此时 backend 只能退化为按当前已发送 input 估算
 - `ops`：按顺序应用
 
 操作：
@@ -86,10 +87,11 @@ Dengui 的权威 UI 模型是 **semantic tree**。平台 shell 只镜像这棵�
 
 1. MoonBit model 中的 value 是权威值。
 2. 每次 `input` event 携带完整候选值；update 后 reconciler 下发新的 authoritative `value` prop（在 native backend 中体现为节点 `text`）。
-3. backend 必须区分 echo acknowledgement 与 authoritative reset：
-   - echo：用户输入先在本地控件可见，同时进入 backend 的 in-flight echo 队列；
-   - acknowledgement：收到的 value 等于某个 in-flight echo 时，只确认该 echo（及更早 echo），不得重置用户后续输入；
-   - reset/transform：收到的 value 不匹配任何 in-flight echo 时，本地 echo 队列失效，以权威值替换。
+3. backend 必须区分 echo acknowledgement 与 authoritative reset。仅凭字符串相等会产生歧义（新输入可能被拒绝后，权威值恰好等于某个旧 echo），因此 echo 必须携带单调递增的本地序号，batch 的 `input_seq` 携带 core 已处理 input 的因果游标：
+   - echo：用户输入先在本地控件可见，同时以发送顺序进入 backend 的 in-flight echo 队列；
+   - acknowledgement：在序号不超过 batch `input_seq` 的 echo 中取最新者；若 authoritative value 等于该 echo，则确认该 echo（及更早 echo），不得重置用户后续输入，也不得重写本地控件；
+   - reset/transform：若最新已处理 echo 不匹配 authoritative value，或 authoritative value 在本地 echo 尚未被该 batch 覆盖时独立变化，本地 echo 队列失效，以权威值替换；
+   - 若 batch 没有覆盖任何本地 echo 且 authoritative value 未变化，它不是 rejection 证据，不得清掉 in-flight typing；空的 `ops` batch 仍是有效 sync point，因为输入可能在 pull 前净归零而不产生 text diff。
 4. `submit` 不清空本地文本；清空必须由 model update 产生新的 authoritative empty value。
 5. selection/cursor 位置、IME composition/preedit、cut/copy/paste 不进入 v0.1 wire schema（caret 是否可见由 `caret-hidden` 呈现属性控制）：semantic shell 使用平台原生 text editor，因此这些瞬态编辑行为由平台控件拥有。marked text 在提交前不得作为 `input` candidate 发给 MoonBit；若 authoritative reset 与 composition 冲突，reset 不得改写正在组合的 native editor，提交后的完整文本按新的 echo reconcile。
 6. `focused` prop 是请求态，不是 backend 焦点事实。backend 尝试满足；真实焦点变化通过平台行为或后续 focus event 反映。

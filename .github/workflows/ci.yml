@@ -71,6 +71,7 @@ jobs:
           node --check webdom/dengui-dom.js
           node webdom/dengui-dom-move-test.mjs
           node webdom/dengui-dom-viewport-test.mjs
+          node webdom/dengui-dom-input-test.mjs
 
       - name: Build agent command packages
         run: |
