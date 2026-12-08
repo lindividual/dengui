@@ -113,10 +113,15 @@ class MirrorStore {
             }
             "update" -> {
                 val node = nodes[id] ?: return
+                val oldTestId = testIdOf(node)
                 node.props = op.optJSONArray("props")
                 node.text = op.optString("text", "")
                 node.raster = op.optJSONObject("raster")
                 node.on = parseEvents(op.optJSONArray("on"))
+                val newTestId = testIdOf(node)
+                if (oldTestId.isNotEmpty() && oldTestId != newTestId) {
+                    frames.remove(oldTestId)
+                }
             }
             "remove" -> removeSubtree(id)
             "move" -> {
@@ -152,9 +157,23 @@ class MirrorStore {
     private fun removeSubtree(id: Int) {
         val childIds = childOrder[id].orEmpty().toList()
         childIds.forEach(::removeSubtree)
+        val node = nodes[id]
+        if (node != null) {
+            val testId = testIdOf(node)
+            if (testId.isNotEmpty()) frames.remove(testId)
+        }
         childOrder.remove(id)
         detachChild(id)
         nodes.remove(id)
+    }
+
+    private fun testIdOf(node: MirrorNode): String {
+        val props = node.props ?: return ""
+        for (i in 0 until props.length()) {
+            val item = props.optJSONObject(i) ?: continue
+            if (item.optString("type") == "test-id") return item.optString("value", "")
+        }
+        return ""
     }
 
     private fun parseEvents(raw: JSONArray?): Map<String, Int> {
