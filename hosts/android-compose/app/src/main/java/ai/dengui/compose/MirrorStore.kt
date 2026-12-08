@@ -31,6 +31,16 @@ class MirrorStore {
     var revision by mutableLongStateOf(0L)
         private set
 
+    var appliedInputSeq by mutableLongStateOf(0L)
+        private set
+    private var nextInputSeq = 0L
+
+    fun postInputEvent(handler: Int, payload: String): Long {
+        nextInputSeq += 1
+        postUiEvent(handler, payload)
+        return nextInputSeq
+    }
+
     // Native geometry probe: frames of test-id nodes in root view pixels,
     // reported continuously by onGloballyPositioned. Mirrors the Apple
     // hosts' preference-flush ordering: a flush is emitted once the layout
@@ -69,6 +79,7 @@ class MirrorStore {
             if (ops != null) {
                 for (i in 0 until ops.length()) applyOp(ops.optJSONObject(i))
             }
+            appliedInputSeq = doc.optLong("input_seq", nextInputSeq)
             revision++
             val seq = doc.optLong("seq", 0)
             if (seq > 0) lastAppliedSeq = seq

@@ -589,22 +589,36 @@ private fun SemanticButton(store: MirrorStore, node: MirrorStore.MirrorNode, mod
     }
 }
 
+private data class InputEcho(val seq: Long, val text: String)
+
 @Composable
 private fun SemanticInput(store: MirrorStore, node: MirrorStore.MirrorNode, modifier: Modifier) {
     var localValue by remember(node.id) {
         mutableStateOf(TextFieldValue(node.text, selection = TextRange(node.text.length)))
     }
-    val pendingEchoes = remember(node.id) { mutableStateListOf<String>() }
-    LaunchedEffect(node.id, node.text) {
-        val echoIndex = pendingEchoes.lastIndexOf(node.text)
-        if (echoIndex >= 0) {
-            repeat(echoIndex + 1) { pendingEchoes.removeAt(0) }
-        } else if (localValue.text != node.text) {
+    val pendingEchoes = remember(node.id) { mutableStateListOf<InputEcho>() }
+    val lastAuthoritative = remember(node.id) { mutableStateOf(node.text) }
+    LaunchedEffect(node.id, store.revision) {
+        val authoritative = node.text
+        val authoritativeChanged = lastAuthoritative.value != authoritative
+        val latestProcessed = pendingEchoes.indexOfLast { it.seq <= store.appliedInputSeq }
+        var reset = false
+        if (latestProcessed >= 0) {
+            if (pendingEchoes[latestProcessed].text == authoritative) {
+                repeat(latestProcessed + 1) { pendingEchoes.removeAt(0) }
+            } else {
+                reset = true
+            }
+        } else if (authoritativeChanged) {
+            reset = true
+        }
+        if (reset) {
             pendingEchoes.clear()
-            if (localValue.composition == null) {
-                localValue = TextFieldValue(node.text, selection = TextRange(node.text.length))
+            if (localValue.composition == null && localValue.text != authoritative) {
+                localValue = TextFieldValue(authoritative, selection = TextRange(authoritative.length))
             }
         }
+        lastAuthoritative.value = authoritative
     }
     val focusRequester = remember(node.id) { FocusRequester() }
     val focused = boolProp(node, "focused")
@@ -622,8 +636,10 @@ private fun SemanticInput(store: MirrorStore, node: MirrorStore.MirrorNode, modi
             // Composition text is transient platform-editor state. It must not
             // cross the semantic bridge before the IME commits it.
             if (value.composition == null && (textChanged || compositionEnded)) {
-                pendingEchoes.add(value.text)
-                node.on["input"]?.let { handler -> store.postUiEvent(handler, value.text) }
+                node.on["input"]?.let { handler ->
+                    val seq = store.postInputEvent(handler, value.text)
+                    pendingEchoes.add(InputEcho(seq, value.text))
+                }
             }
         },
         modifier = modifier

@@ -14,6 +14,7 @@ pub(all) struct WebDomApp[Model, Msg] {
   reconciler : @core.Reconciler[Msg]
   mut dirty : Bool
   mut seq : Int64
+  mut input_seq : Int64
 }
 
 ///|
@@ -29,6 +30,7 @@ pub fn[Model, Msg] WebDomApp::new(
     reconciler: @core.Reconciler::new(),
     dirty: true,
     seq: 0L,
+    input_seq: 0L,
   }
 }
 
@@ -56,7 +58,7 @@ pub fn[Model, Msg] WebDomApp::ops(self : WebDomApp[Model, Msg]) -> String {
   self.seq = self.seq + 1L
   let ops : Array[@core.Op] = []
   self.reconciler.render((self.view)(self.model), 0, ops)
-  @core.ops_document_json(ops, self.seq)
+  @core.ops_document_json_with_input_seq(ops, self.seq, self.input_seq)
 }
 
 ///|
@@ -67,6 +69,10 @@ pub fn[Model, Msg] WebDomApp::event(
   handler_id : Int32,
   payload : String,
 ) -> Unit {
+  let is_input = match self.reconciler.handler_event(handler_id) {
+    Some(@core.Event::Input) => true
+    _ => false
+  }
   let msg = match self.reconciler.handler(handler_id) {
     Some(@core.Handler::Simple(m)) => Some(m)
     Some(@core.Handler::Text(f)) => Some(f(payload))
@@ -78,6 +84,9 @@ pub fn[Model, Msg] WebDomApp::event(
   }
   match msg {
     Some(m) => {
+      if is_input {
+        self.input_seq = self.input_seq + 1L
+      }
       self.model = (self.update)(m, self.model)
       self.invalidate()
     }

@@ -82,10 +82,10 @@ Status:
 
 | prop group | canvas | Apple semantic | Android semantic | web semantic | notes |
 |---|---|---|---|---|---|
-| authoritative value / echo reconciliation | exact | exact | exact | exact | core contract is implemented in all input paths |
+| authoritative value / echo reconciliation | exact | exact | exact | exact | causal `input_seq` echo reconciliation is implemented in all semantic input paths; Android/Apple runtime validation remains platform-specific |
 | placeholder | exact | exact | exact | exact | |
 | focus request | exact | exact | exact | exact | focus result is not yet a separate typed event |
-| IME composition protection | approximate | exact | exact | exact | canvas depends on the host overlay implementation |
+| IME composition protection | approximate | exact | exact | exact | canvas depends on the host overlay implementation; web DOM composition protection is regression-tested at the mirror boundary |
 | `input-mode` / autocomplete / correction / capitalization | approximate | approximate | absent | absent | iOS has the strongest mapping; macOS has fewer equivalent concepts; Android/DOM parity is deliberate deferred |
 
 ## Presentation props
