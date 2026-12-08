@@ -119,6 +119,12 @@ pub fn deng_output_ack(seq : Int64, stage : Int32) -> Unit {
 }
 
 ///|
+#export_name("deng_host_event")
+pub fn deng_host_event(payload : String) -> Unit {
+  @shell.host_event(payload)
+}
+
+///|
 #export_name("deng_geometry_flush")
 pub fn deng_geometry_flush(output_seq : Int64, revision : Int64) -> Unit {
   @shell.note_native_geometry_flush(output_seq, revision)
