@@ -8,6 +8,7 @@ pub(all) struct Effect[Event] {
   kind : String
   payload : Json
   on_result : ((Json) -> Event?)?
+  cancel_key : String?
 }
 
 ///|
@@ -24,7 +25,50 @@ pub fn[A, B] Effect::map(self : Effect[A], f : (A) -> B) -> Effect[B] {
       })
     None => None
   }
-  { kind: self.kind, payload: self.payload, on_result, }
+  {
+    kind: self.kind,
+    payload: self.payload,
+    on_result,
+    cancel_key: self.cancel_key,
+  }
+}
+
+///|
+/// Attach a semantic cancellation/replacement key to an effect.
+/// Scheduling a new pending effect with the same key automatically cancels the
+/// previous in-flight one.
+pub fn[Event] Effect::with_key(
+  self : Effect[Event],
+  key : String,
+) -> Effect[Event] {
+  { ..self, cancel_key: Some(key), }
+}
+
+///|
+/// Prefix an effect's semantic key (or `effect_cancel_key` target) for
+/// namespace isolation when composing child features.
+pub fn[Event] Effect::prefix_key(
+  self : Effect[Event],
+  prefix : String,
+) -> Effect[Event] {
+  if prefix == "" {
+    return self
+  }
+  if self.kind == "effect.cancel_key" {
+    if self.payload is Object(obj) {
+      if obj.get("key") is Some(String(k)) {
+        return {
+          ..self,
+          payload: Json::object({ "key": Json::string(prefix + ":" + k) }),
+        }
+      }
+    }
+    return self
+  }
+  match self.cancel_key {
+    Some(k) => { ..self, cancel_key: Some(prefix + ":" + k), }
+    None => self
+  }
 }
 
 ///|
@@ -65,6 +109,100 @@ pub fn[M1, M2, E1, E2] UpdateResult::map(
 }
 
 ///|
+pub fn[Model, Event] UpdateResult::and_effect(
+  self : UpdateResult[Model, Event],
+  eff : Effect[Event],
+) -> UpdateResult[Model, Event] {
+  let effects = self.effects.copy()
+  effects.push(eff)
+  { model: self.model, effects, }
+}
+
+///|
+pub fn[Model, Event] UpdateResult::and_effects(
+  self : UpdateResult[Model, Event],
+  effs : Array[Effect[Event]],
+) -> UpdateResult[Model, Event] {
+  let effects = self.effects.copy()
+  for eff in effs {
+    effects.push(eff)
+  }
+  { model: self.model, effects, }
+}
+
+///|
+pub fn[Model, Event] UpdateResult::and_then(
+  self : UpdateResult[Model, Event],
+  f : (Model) -> UpdateResult[Model, Event],
+) -> UpdateResult[Model, Event] {
+  let next = f(self.model)
+  self.and_effects_onto(next.model, next.effects)
+}
+
+///|
+fn[Model, Event] UpdateResult::and_effects_onto(
+  self : UpdateResult[Model, Event],
+  next_model : Model,
+  extra : Array[Effect[Event]],
+) -> UpdateResult[Model, Event] {
+  let effects = self.effects.copy()
+  for eff in extra {
+    effects.push(eff)
+  }
+  { model: next_model, effects, }
+}
+
+///|
+pub fn[Model, Event] UpdateResult::when(
+  self : UpdateResult[Model, Event],
+  cond : Bool,
+  f : (Model) -> UpdateResult[Model, Event],
+) -> UpdateResult[Model, Event] {
+  if cond {
+    self.and_then(f)
+  } else {
+    self
+  }
+}
+
+///|
+pub fn[M1, M2, Event] UpdateResult::map_model(
+  self : UpdateResult[M1, Event],
+  f : (M1) -> M2,
+) -> UpdateResult[M2, Event] {
+  { model: f(self.model), effects: self.effects, }
+}
+
+///|
+pub fn[Model, E1, E2] UpdateResult::map_event(
+  self : UpdateResult[Model, E1],
+  f : (E1) -> E2,
+) -> UpdateResult[Model, E2] {
+  { model: self.model, effects: self.effects.map(fn(eff) { eff.map(f) }), }
+}
+
+///|
+/// Lift a child feature's update function into a parent `Model`/`Event` with
+/// optional semantic key isolation (`prefix:key`).
+pub fn[Parent, Child, ParentEvent, ChildEvent] scope_update(
+  parent : Parent,
+  get_child : (Parent) -> Child,
+  set_child : (Parent, Child) -> Parent,
+  child_update : (ChildEvent, Child) -> UpdateResult[Child, ChildEvent],
+  child_event : ChildEvent,
+  lift_event : (ChildEvent) -> ParentEvent,
+  key_prefix~ : String = "",
+) -> UpdateResult[Parent, ParentEvent] {
+  let child_res = child_update(child_event, get_child(parent))
+  {
+    model: set_child(parent, child_res.model),
+    effects: child_res.effects.map(fn(eff) {
+      eff.prefix_key(key_prefix).map(lift_event)
+    }),
+  }
+}
+
+///|
 pub fn[Model, Event] pure(model : Model) -> UpdateResult[Model, Event] {
   { model, effects: [], }
 }
@@ -91,7 +229,7 @@ pub fn[Event] effect(
   payload : Json,
   on_result~ : ((Json) -> Event?)? = None,
 ) -> Effect[Event] {
-  { kind, payload, on_result, }
+  { kind, payload, on_result, cancel_key: None, }
 }
 
 ///|
@@ -103,6 +241,7 @@ pub fn[Event] effect_storage_get(
     kind: "storage.get",
     payload: Json::object({ "key": Json::string(key) }),
     on_result: Some(on_result),
+    cancel_key: None,
   }
 }
 
@@ -119,6 +258,7 @@ pub fn[Event] effect_storage_set(
       "value": Json::string(value),
     }),
     on_result,
+    cancel_key: None,
   }
 }
 
@@ -131,6 +271,7 @@ pub fn[Event] effect_storage_remove(
     kind: "storage.remove",
     payload: Json::object({ "key": Json::string(key) }),
     on_result,
+    cancel_key: None,
   }
 }
 
@@ -143,6 +284,7 @@ pub fn[Event] effect_timer_after(
     kind: "timer.after",
     payload: Json::object({ "ms": Json::number(ms.to_double()) }),
     on_result: Some(on_result),
+    cancel_key: None,
   }
 }
 
@@ -155,6 +297,7 @@ pub fn[Event] effect_clipboard_write(
     kind: "clipboard.write",
     payload: Json::object({ "text": Json::string(text) }),
     on_result,
+    cancel_key: None,
   }
 }
 
@@ -183,6 +326,7 @@ pub fn[Event] effect_http(
     kind: "http.request",
     payload: Json::object(payload),
     on_result: Some(on_result),
+    cancel_key: None,
   }
 }
 
@@ -196,6 +340,7 @@ pub fn[Event] effect_ws_send(
     kind: "ws.send",
     payload: Json::object({ "key": Json::string(sub_key), "message": message }),
     on_result,
+    cancel_key: None,
   }
 }
 
@@ -212,6 +357,7 @@ pub fn[Event] effect_db_query(
       "params": Json::array(params),
     }),
     on_result: Some(on_result),
+    cancel_key: None,
   }
 }
 
@@ -228,6 +374,7 @@ pub fn[Event] effect_db_exec(
       "params": Json::array(params),
     }),
     on_result,
+    cancel_key: None,
   }
 }
 
@@ -237,6 +384,7 @@ pub fn[Event] effect_haptic(style : String) -> Effect[Event] {
     kind: "haptic.impact",
     payload: Json::object({ "style": Json::string(style) }),
     on_result: None,
+    cancel_key: None,
   }
 }
 
@@ -247,7 +395,30 @@ pub fn[Event] effect_cancel(effect_id : Int32) -> Effect[Event] {
     kind: "effect.cancel",
     payload: Json::object({ "id": Json::number(effect_id.to_double()) }),
     on_result: None,
+    cancel_key: None,
   }
+}
+
+///|
+/// Cancel whichever pending effect currently holds semantic `key`.
+pub fn[Event] effect_cancel_key(key : String) -> Effect[Event] {
+  {
+    kind: "effect.cancel_key",
+    payload: Json::object({ "key": Json::string(key) }),
+    on_result: None,
+    cancel_key: None,
+  }
+}
+
+///|
+/// Schedule a debounced callback under semantic `key`, cancelling any prior
+/// pending timer/effect with the same key.
+pub fn[Event] effect_debounce(
+  key : String,
+  ms : Int32,
+  on_fire : () -> Event?,
+) -> Effect[Event] {
+  effect_timer_after(ms, fn(_) { on_fire() }).with_key(key)
 }
 
 ///|

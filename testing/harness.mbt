@@ -74,6 +74,14 @@ pub fn[Model, Event] TestApp::dispatch(
 }
 
 ///|
+pub fn[Model, Event] TestApp::dispatch_batch(
+  self : TestApp[Model, Event],
+  events : Array[Event],
+) -> Unit {
+  self.record_step(self.core.dispatch_batch(events))
+}
+
+///|
 pub fn[Model, Event] TestApp::dispatch_json(
   self : TestApp[Model, Event],
   json : String,

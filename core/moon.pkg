@@ -4,6 +4,7 @@ import {
 }
 
 import {
+  "moonbitlang/core/bench",
   "moonbitlang/quickcheck" @qc,
   "moonbitlang/quickcheck/modifiers" @qcm,
 } for "test"

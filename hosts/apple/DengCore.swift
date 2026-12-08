@@ -22,7 +22,7 @@ private func makeMoonbitString(_ s: String) -> moonbit_string_t? {
 private struct StepEnvelope<VM: Decodable>: Decodable {
   let rev: Int32
   let changed: Bool
-  let viewModel: VM
+  let viewModel: VM?
   let effects: [EffectRequestModel]
   let pendingEffects: Int32
   let subOps: [SubOpModel]?
@@ -50,6 +50,21 @@ private struct DebugStepEnvelope<VM: Decodable>: Decodable {
 }
 
 @MainActor
+final class SliceBox<S: Decodable & Equatable & Sendable>: ObservableObject {
+  @Published private(set) var value: S
+
+  init(initial: S) {
+    self.value = initial
+  }
+
+  fileprivate func update(_ next: S) {
+    if value != next {
+      value = next
+    }
+  }
+}
+
+@MainActor
 final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   @Published private(set) var viewModel: VM
   @Published private(set) var rev: Int32 = 0
@@ -62,6 +77,7 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   let subscriptionRuntime: SubscriptionRuntime
   private var started = false
   private var effectTasks: [Int32: Task<Void, Never>] = [:]
+  private var sliceObservers: [String: [(JSONValue) -> Bool]] = [:]
   private let decoder = JSONDecoder()
   private let encoder = JSONEncoder()
 
@@ -96,6 +112,12 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     let raw = takeMoonbitString(deng_dispatch(ptr))
     moonbit_decref(ptr)
     applyStepJSON(raw)
+  }
+
+  func dispatchBatch<E: Encodable>(_ events: [E]) {
+    guard let data = try? encoder.encode(events),
+          let json = String(data: data, encoding: .utf8) else { return }
+    dispatchJSON(json)
   }
 
   func setEnvironment(_ env: [String: JSONValue]) {
@@ -149,6 +171,38 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     return try? decoder.decode(S.self, from: data)
   }
 
+  func slice<S: Decodable & Equatable & Sendable>(
+    _ key: String,
+    initial: S
+  ) -> SliceBox<S> {
+    let box = SliceBox(initial: initial)
+    if let current = decodeSlice(key, as: S.self) {
+      box.update(current)
+    }
+    var observers = sliceObservers[key] ?? []
+    observers.append { [weak box, weak self] value in
+      guard let box, let self else { return false }
+      guard let data = try? self.encoder.encode(value),
+            let decoded = try? self.decoder.decode(S.self, from: data) else {
+        return true
+      }
+      box.update(decoded)
+      return true
+    }
+    sliceObservers[key] = observers
+    return box
+  }
+
+  private func notifySliceObservers(key: String, value: JSONValue) {
+    guard var observers = sliceObservers[key] else { return }
+    observers = observers.filter { $0(value) }
+    if observers.isEmpty {
+      sliceObservers.removeValue(forKey: key)
+    } else {
+      sliceObservers[key] = observers
+    }
+  }
+
   private func applyStep(_ step: StepEnvelope<VM>) {
     rev = step.rev
     pendingEffects = step.pendingEffects
@@ -166,11 +220,12 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
           slices.removeValue(forKey: key)
         } else {
           slices[key] = value
+          notifySliceObservers(key: key, value: value)
         }
       }
     }
-    if step.changed || rev <= 1 {
-      viewModel = step.viewModel
+    if let vm = step.viewModel, step.changed || rev <= 1 {
+      viewModel = vm
     }
     if let ops = step.subOps, !ops.isEmpty {
       subscriptionRuntime.apply(ops) { [weak self] subId, payload in

@@ -27,6 +27,17 @@ pub fn[A, B] Sub::map(self : Sub[A], f : (A) -> B) -> Sub[B] {
 }
 
 ///|
+/// Prefix a subscription's key (`prefix:key`) when lifting a child feature's
+/// subscriptions into a parent core.
+pub fn[Event] Sub::prefix_key(self : Sub[Event], prefix : String) -> Sub[Event] {
+  if prefix == "" {
+    self
+  } else {
+    { ..self, key: prefix + ":" + self.key, }
+  }
+}
+
+///|
 pub fn[Event] sub(
   key : String,
   kind : String,

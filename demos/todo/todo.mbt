@@ -182,7 +182,7 @@ fn persist_with_toast(
       encode_items(items),
       on_result=Some(handle_storage_set_result),
     ),
-    @core.effect_timer_after(2500, fn(_) { Some(DismissToast(seq)) }),
+    @core.effect_debounce("toast", 2500, fn() { Some(DismissToast(seq)) }),
   ])
 }
 
@@ -266,7 +266,7 @@ pub fn todo_update(
           toast: Some("Storage error: " + err),
           toast_seq: seq,
         },
-        @core.effect_timer_after(2500, fn(_) { Some(DismissToast(seq)) }),
+        @core.effect_debounce("toast", 2500, fn() { Some(DismissToast(seq)) }),
       )
     }
     DismissToast(seq) =>

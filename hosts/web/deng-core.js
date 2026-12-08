@@ -163,6 +163,7 @@ export function createDengCore(bundle, options = {}) {
   let activeSubscriptions = 0;
   let slices = {};
   const listeners = new Set();
+  const sliceListeners = new Map();
   const inFlightEffects = new Map();
 
   const subs = createSubscriptions((subId, payload) => {
@@ -209,7 +210,7 @@ export function createDengCore(bundle, options = {}) {
         }
       }
     }
-    let slicesUpdated = false;
+    const updatedSlices = [];
     if (step.slices && typeof step.slices === 'object') {
       const entries = Object.entries(step.slices);
       if (entries.length > 0) {
@@ -220,12 +221,15 @@ export function createDengCore(bundle, options = {}) {
           } else {
             slices[key] = value;
           }
+          updatedSlices.push([key, value]);
         }
-        slicesUpdated = true;
       }
     }
-    if (step.changed || viewModel === null || slicesUpdated) {
+    const hadViewModel = viewModel !== null;
+    if (step.view_model !== undefined && (step.changed || viewModel === null)) {
       viewModel = step.view_model;
+    }
+    if (step.changed || (!hadViewModel && viewModel !== null)) {
       for (const listener of listeners) {
         listener(viewModel, {
           rev,
@@ -234,6 +238,13 @@ export function createDengCore(bundle, options = {}) {
           changedSlices: step.changed_slices ?? [],
           slices,
         });
+      }
+    }
+    for (const [key, value] of updatedSlices) {
+      const subsForKey = sliceListeners.get(key);
+      if (!subsForKey) continue;
+      for (const listener of subsForKey) {
+        listener(value, { rev, key });
       }
     }
     if (Array.isArray(step.sub_ops)) {
@@ -257,6 +268,12 @@ export function createDengCore(bundle, options = {}) {
 
   function dispatch(event) {
     const step = JSON.parse(bundle.deng_dispatch(JSON.stringify(event)));
+    applyStep(step);
+    return step;
+  }
+
+  function dispatchBatch(events) {
+    const step = JSON.parse(bundle.deng_dispatch(JSON.stringify(events)));
     applyStep(step);
     return step;
   }
@@ -290,6 +307,26 @@ export function createDengCore(bundle, options = {}) {
     return () => listeners.delete(listener);
   }
 
+  function subscribeSlice(key, listener) {
+    let set = sliceListeners.get(key);
+    if (!set) {
+      set = new Set();
+      sliceListeners.set(key, set);
+    }
+    set.add(listener);
+    if (Object.prototype.hasOwnProperty.call(slices, key)) {
+      listener(slices[key], { rev, key });
+    }
+    return () => {
+      const current = sliceListeners.get(key);
+      if (!current) return;
+      current.delete(listener);
+      if (current.size === 0) {
+        sliceListeners.delete(key);
+      }
+    };
+  }
+
   function bindBrowserEnvironment() {
     const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
     const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -321,9 +358,11 @@ export function createDengCore(bundle, options = {}) {
   return {
     start,
     dispatch,
+    dispatchBatch,
     setEnv,
     debug,
     subscribe,
+    subscribeSlice,
     bindBrowserEnvironment,
     getViewModel: () => viewModel,
     getSlices: () => slices,

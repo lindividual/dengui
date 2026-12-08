@@ -25,6 +25,7 @@ pub fn[Model, Event] TestApp::assert_vm_contains(Self[Model, Event], String, Str
 pub fn[Model, Event] TestApp::assert_vm_eq(Self[Model, Event], String, @json.Json) -> Unit raise
 pub fn[Model, Event] TestApp::core(Self[Model, Event]) -> @core.Core[Model, Event]
 pub fn[Model, Event] TestApp::dispatch(Self[Model, Event], Event) -> Unit
+pub fn[Model, Event] TestApp::dispatch_batch(Self[Model, Event], Array[Event]) -> Unit
 pub fn[Model, Event] TestApp::dispatch_json(Self[Model, Event], String) -> Unit raise
 pub fn[Model, Event] TestApp::emit_sub(Self[Model, Event], String, @json.Json) -> Unit raise
 pub fn[Model, Event] TestApp::last_step(Self[Model, Event]) -> @core.StepResult
