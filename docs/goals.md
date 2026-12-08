@@ -140,7 +140,7 @@ These items are consciously deferred rather than forgotten:
 - scroll-readback hardening: semantic hosts may emit per-frame positions, and
   canvas cannot yet report framework/bottom-anchor initiated movement. The
   first warm Android virtualprobe measurement (`scroll_probe`, two native
-  swipes) saw about 55 scroll events/s with one output pull per event, but
+  swipes) saw about 50 scroll events/s with one output pull per event, but
   core pull p95 was only about 0.010ms and platform gfxinfo stayed in the
   low-single-digit to roughly 10% janky range rather than sustained deadline
   failure. Throttling/coalescing is therefore still deliberate

@@ -143,7 +143,7 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
    benchmark coverage, dynamic viewport-height facts, and Android/web
    fill-viewport probe validation. Scroll-event coalescing has now been
    measured on Android and is deliberately not implemented yet: warm native
-   swipe streams reached roughly 55 events/s with only low-single-digit to
+   swipe streams reached roughly 50 events/s with only low-single-digit to
    roughly 10% gfxinfo jank, not sustained deadline failure.
    Next hardening is real product-app adoption and variable-height rows,
    pulled by measured workload rather than speculative API.

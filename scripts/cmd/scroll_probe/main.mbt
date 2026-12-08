@@ -352,7 +352,7 @@ async fn main {
     // Coarse decision aid, not a hard failure. Ack latency is only a queueing
     // signal; event coalescing is justified when the platform also misses a
     // substantial fraction of frame deadlines. Controlled warm emulator runs
-    // currently stay below this threshold at roughly 55 end-to-end events/s.
+    // currently stay below this threshold at roughly 50 end-to-end events/s.
     "coalescing_indicated": frames_per_event > 0.8 &&
     num_field(native_gfx, "janky_percent") > 20.0,
   }
