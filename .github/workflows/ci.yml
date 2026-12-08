@@ -34,6 +34,11 @@ jobs:
       - name: Run native tests
         run: moon test --target native --deny-warn
 
+      - name: Run web DOM regression tests
+        run: |
+          node --check webdom/dengui-dom.js
+          node webdom/dengui-dom-move-test.mjs
+
       - name: Build agent command packages
         run: |
           set -euo pipefail

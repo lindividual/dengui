@@ -308,6 +308,10 @@ function wireEvents(el, rec, api) {
 // mapping is 1:1, insertion is exact.
 
 function insertAt(parentEl, el, index) {
+  // Op indices are post-removal. Choose the reference child only after
+  // detaching an already-connected node; otherwise forward moves count the
+  // node itself and land one position early.
+  el.remove();
   const children = parentEl.children;
   if (index >= children.length) {
     parentEl.appendChild(el);
