@@ -144,14 +144,17 @@ space.
 ## Platform environment facts
 
 Platform facts are not layout props. Hosts push them through the platform-info
-channel, the shell normalizes Apple-flat and Android-nested dialects, and
-application policy reads the typed `Environment`. Viewport facts describe the
-host window before safe-area subtraction; the typed environment exposes both
-those raw facts and derived safe dimensions. Keyboard inset is additional
-bottom obstruction beyond bottom safe-area inset. Facts invalidate the tree.
-v0.2 keeps host root placement conservative rather than exposing an
-app-controlled full-bleed mode; apps consume the facts explicitly for sizing,
-keyboard avoidance, and overlay policy.
+channel, the shell normalizes Apple-flat, Android-nested, and web-flat
+dialects, and application policy reads the typed `Environment`. Viewport facts
+describe the host window/layout viewport before safe-area subtraction; the
+typed environment exposes both those raw facts and derived safe dimensions.
+Keyboard inset is additional bottom obstruction beyond bottom safe-area inset.
+Facts invalidate the tree. v0.2 keeps host root placement conservative rather
+than exposing an app-controlled full-bleed mode; apps consume the facts
+explicitly for sizing, keyboard avoidance, and overlay policy. Web DOM's
+viewport, visibility-state, CSS safe-area, device-pixel-ratio, and
+reduce-motion meanings are defined in `docs/layout-contract-v0.md`; facts
+without direct web equivalents remain absent rather than approximated.
 
 ## Fallback rules
 

@@ -24,6 +24,173 @@ const FONT_STACK = '-apple-system, system-ui, "Segoe UI", Roboto, "PingFang SC",
 const nodes = new Map();
 const rootEl = document.getElementById('app');
 
+// ---------------------------------------------------------------------------
+// platform facts. The browser cannot report most hardware/OS facts directly,
+// so this collector only emits facts with a concrete web meaning:
+// - viewport: window.innerWidth/innerHeight, the CSS layout viewport in which
+//   the fixed app root is sized (CSS pixels, before safe-area subtraction)
+// - scale: window.devicePixelRatio, including browser zoom because that is
+//   the web's backing-scale observation
+// - safe area: CSS env(safe-area-inset-*) measured through a hidden probe;
+//   physical left/right are mapped to leading/trailing using document direction
+// - lifecycle: the exact document.visibilityState value, not a mobile scene
+//   phase approximation
+// - reduce motion: the exact prefers-reduced-motion media query result
+// Keyboard occlusion, font scale, and size classes have no sufficiently direct
+// web facts and are deliberately omitted rather than synthesized.
+
+function cssPixelValue(value) {
+  const n = Number.parseFloat(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+let safeAreaProbe = null;
+
+function measureSafeAreaFacts() {
+  if (
+    typeof document.createElement !== 'function' ||
+    typeof window.getComputedStyle !== 'function'
+  ) {
+    return null;
+  }
+  const parent = document.body || document.documentElement;
+  if (!parent || typeof parent.appendChild !== 'function') return null;
+  if (!safeAreaProbe || !safeAreaProbe.isConnected) {
+    safeAreaProbe = document.createElement('div');
+    safeAreaProbe.setAttribute('aria-hidden', 'true');
+    const style = safeAreaProbe.style;
+    style.position = 'fixed';
+    style.left = '0';
+    style.top = '0';
+    style.width = '0';
+    style.height = '0';
+    style.visibility = 'hidden';
+    style.pointerEvents = 'none';
+    style.paddingTop = 'env(safe-area-inset-top, 0px)';
+    style.paddingBottom = 'env(safe-area-inset-bottom, 0px)';
+    style.paddingLeft = 'env(safe-area-inset-left, 0px)';
+    style.paddingRight = 'env(safe-area-inset-right, 0px)';
+    // Invalid assignments remain empty in browsers without env() support; in
+    // that case there is no honest measurement rather than a measured zero.
+    if (style.paddingTop === '') {
+      safeAreaProbe = null;
+      return null;
+    }
+    parent.appendChild(safeAreaProbe);
+  }
+  const probeStyle = window.getComputedStyle(safeAreaProbe);
+  const top = cssPixelValue(probeStyle.paddingTop);
+  const bottom = cssPixelValue(probeStyle.paddingBottom);
+  const left = cssPixelValue(probeStyle.paddingLeft);
+  const right = cssPixelValue(probeStyle.paddingRight);
+  const rootDirection = document.documentElement ?
+    window.getComputedStyle(document.documentElement).direction : 'ltr';
+  const rtl = rootDirection === 'rtl';
+  return {
+    top,
+    bottom,
+    leading: rtl ? right : left,
+    trailing: rtl ? left : right,
+  };
+}
+
+function webLayoutViewportSize() {
+  const width = Number(window.innerWidth);
+  const height = Number(window.innerHeight);
+  if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0) {
+    return [width, height];
+  }
+  const visual = window.visualViewport;
+  if (visual) {
+    const visualWidth = Number(visual.width);
+    const visualHeight = Number(visual.height);
+    if (
+      Number.isFinite(visualWidth) && visualWidth > 0 &&
+      Number.isFinite(visualHeight) && visualHeight > 0
+    ) {
+      return [visualWidth, visualHeight];
+    }
+  }
+  return [0, 0];
+}
+
+function collectPlatformFacts() {
+  const [viewportWidth, viewportHeight] = webLayoutViewportSize();
+  const reduceMotionQuery = typeof window.matchMedia === 'function' ?
+    window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const facts = {
+    version: 1,
+    os: 'web',
+    backend: 'semantic',
+    host: 'webdom',
+    viewport_width: viewportWidth,
+    viewport_height: viewportHeight,
+    scale: Number(window.devicePixelRatio) || 1,
+  };
+  if (typeof document.visibilityState === 'string') {
+    facts.lifecycle = document.visibilityState;
+  }
+  if (reduceMotionQuery) {
+    facts.reduce_motion = reduceMotionQuery.matches === true;
+  }
+  const safeArea = measureSafeAreaFacts();
+  if (safeArea) {
+    facts.safe_area_top = safeArea.top;
+    facts.safe_area_bottom = safeArea.bottom;
+    facts.safe_area_leading = safeArea.leading;
+    facts.safe_area_trailing = safeArea.trailing;
+  }
+  return facts;
+}
+
+function addMediaChangeListener(query, listener) {
+  if (!query) return;
+  if (typeof query.addEventListener === 'function') {
+    query.addEventListener('change', listener);
+  } else if (typeof query.addListener === 'function') {
+    query.addListener(listener);
+  }
+}
+
+let platformFactsTick = null;
+
+function installPlatformFacts(api) {
+  if (!api || typeof api.deng_platform_info !== 'function') return;
+  let lastJson = '';
+  let lastDevicePixelRatio = Number(window.devicePixelRatio) || 1;
+  const postFacts = () => {
+    const json = JSON.stringify(collectPlatformFacts());
+    if (json === lastJson) return;
+    lastJson = json;
+    api.deng_platform_info(json);
+  };
+  // There is no dedicated devicePixelRatio event, and resolution media-query
+  // listeners do not fire reliably for CDP device-scale emulation. The host
+  // already owns a permanent rAF pump, so compare this one number there and
+  // only collect/post the full snapshot when it changes. Real browser zoom
+  // also resize-events in ordinary cases; this tick covers the remainder.
+  platformFactsTick = () => {
+    const dpr = Number(window.devicePixelRatio) || 1;
+    if (dpr !== lastDevicePixelRatio) {
+      lastDevicePixelRatio = dpr;
+      postFacts();
+    }
+  };
+  postFacts();
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('resize', postFacts);
+  }
+  if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
+    window.visualViewport.addEventListener('resize', postFacts);
+  }
+  if (document && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', postFacts);
+  }
+  if (typeof window.matchMedia === 'function') {
+    addMediaChangeListener(window.matchMedia('(prefers-reduced-motion: reduce)'), postFacts);
+  }
+}
+
 function cssColor(v) {
   // props carry ARGB as a signed int32 reinterpreting the u32
   const u = v >>> 0;
@@ -861,8 +1028,10 @@ function applyOps(doc, api) {
 
 async function main() {
   const api = await import('./bundle.js');
+  installPlatformFacts(api);
 
   function pump() {
+    if (platformFactsTick) platformFactsTick();
     if (api.deng_dirty()) {
       const doc = JSON.parse(api.deng_ops());
       applyOps(doc, api);
