@@ -229,6 +229,7 @@ pub(all) enum Prop {
   AutoComplete(String)
   AutoCorrect(Bool)
   AutoCapitalize(String)
+  CaretHidden(Bool)
   CornerRadius(Double)
   BackdropBlur(Double)
   FadeTransition(Bool)

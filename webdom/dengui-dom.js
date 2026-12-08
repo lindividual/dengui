@@ -261,6 +261,7 @@ function applyProps(el, rec) {
   if (rec.kind === 'text-input') {
     const placeholder = strProp(rec, 'placeholder');
     if (placeholder !== null) el.placeholder = placeholder;
+    s.caretColor = boolProp(rec, 'caret-hidden') ? 'transparent' : 'auto';
     // value sync without caret destruction: only write when the model's
     // text differs from what the user currently sees.
     if (el.value !== rec.text) el.value = rec.text;
