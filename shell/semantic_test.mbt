@@ -328,6 +328,11 @@ test "debug trace records and replays input intent" {
       "{\"cmd\":\"ui_hover\",\"test_id\":\"composer\",\"hovered\":true}",
     ),
   )
+  ignore(
+    @shell.handle_debug_command(
+      "{\"cmd\":\"ui_scroll\",\"test_id\":\"composer\",\"offset\":7.25}",
+    ),
+  )
   let stopped = @shell.handle_debug_command("{\"cmd\":\"trace_stop\"}")
   assert_true(stopped.contains("\"ok\":true"))
   assert_true(stopped.contains("ui_input"))
@@ -335,10 +340,12 @@ test "debug trace records and replays input intent" {
   assert_true(stopped.contains("\"ok\":true"))
   fixture.draft.val = ""
   fixture.hovers.val = []
+  fixture.scroll_positions.val = []
   let replayed = @shell.handle_debug_command("{\"cmd\":\"trace_replay\"}")
-  assert_true(replayed.contains("\"replayed\":2"))
+  assert_true(replayed.contains("\"replayed\":3"))
   assert_eq(fixture.draft.val, "traced")
   assert_eq(fixture.hovers.val, [true])
+  assert_eq(fixture.scroll_positions.val, [7.25])
 }
 
 ///|

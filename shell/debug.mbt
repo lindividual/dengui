@@ -557,7 +557,8 @@ fn dispatch_debug_inner(line : String) -> String {
             (Some(request), "ui_tap")
             | (Some(request), "ui_input")
             | (Some(request), "ui_submit")
-            | (Some(request), "ui_hover") => {
+            | (Some(request), "ui_hover")
+            | (Some(request), "ui_scroll") => {
               ignore(dispatch_debug(request.stringify()))
               replayed = replayed + 1
             }
