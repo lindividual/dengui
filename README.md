@@ -104,6 +104,11 @@ npx serve dist/snake
 Then install `dist/ios/<demo>/dengui-demo.app` or the semantic app bundle in a
 booted simulator with `xcrun simctl`.
 
+Downstream applications should use the reusable packaging entrypoint rather
+than copying the demo script internals: `hosts/ios/build-app.sh` (contract and
+nested-workspace setup in `hosts/ios/README.md`, minimal invocation in
+`examples/ios-minimal/build.sh`).
+
 ### Android Compose
 
 ```sh
