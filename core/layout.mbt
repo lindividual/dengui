@@ -883,23 +883,20 @@ fn[Msg] layout_raw(
       }
       // pass 1: measure children at the width they will actually receive
       let heights : Array[Double] = []
-      let weights : Array[Double] = []
-      let flexible_indices : Array[Int] = []
+      let mut flexible_count = 0
       let mut auto_total = 0.0
       let mut flexible_minimum_total = 0.0
       for i, child in node.children {
         match prop_size(child.props, "height") {
           Some(Px(n)) => {
-            weights.push(0.0)
             let h = clamp_height(child.props, n)
             heights.push(h)
             auto_total = auto_total + h
           }
           _ => {
             let weight = main_axis_weight(child, "height")
-            weights.push(weight)
             if weight > 0.0 {
-              flexible_indices.push(i)
+              flexible_count = flexible_count + 1
               let minimum = dimension_minimum(child.props, "height")
               let maximum = dimension_maximum(child.props, "height")
               flexible_minimum_total = flexible_minimum_total +
@@ -939,9 +936,13 @@ fn[Msg] layout_raw(
       // Flexible children share leftover definite space proportionally,
       // with explicit min/max constraints redistributed exactly.
       let flexible_available = node_h - (content_h - flexible_minimum_total)
-      let flexible_heights = if flexible_indices.length() == 0 {
+      let weights : Array[Double] = []
+      let flexible_heights = if flexible_count == 0 {
         []
       } else {
+        for child in node.children {
+          weights.push(main_axis_weight(child, "height"))
+        }
         let (minimums, maximums) = dimension_arrays(node.children, "height")
         distribute_weighted(flexible_available, weights, minimums, maximums)
       }
@@ -951,7 +952,7 @@ fn[Msg] layout_raw(
       let fx = horizontal_fraction_h(align)
       for i, child in node.children {
         let child_w = widths[i]
-        let h = if weights[i] > 0.0 {
+        let h = if flexible_count > 0 && weights[i] > 0.0 {
           flexible_heights[i]
         } else {
           heights[i]
@@ -1022,28 +1023,24 @@ fn[Msg] layout_raw(
       }
       // pass 1: widths
       let widths : Array[Double] = []
-      let weights : Array[Double] = []
-      let flexible_indices : Array[Int] = []
+      let mut flexible_count = 0
       let mut auto_total = 0.0
-      for i, child in node.children {
+      for child in node.children {
         match prop_size(child.props, "width") {
           Some(Px(n)) => {
-            weights.push(0.0)
             let w = clamp_width(child.props, n)
             widths.push(w)
             auto_total = auto_total + w
           }
           Some(Fraction(f)) => {
-            weights.push(0.0)
             let w = clamp_width(child.props, inner_w * fraction_factor(f))
             widths.push(w)
             auto_total = auto_total + w
           }
           _ => {
             let weight = main_axis_weight(child, "width")
-            weights.push(weight)
             if weight > 0.0 {
-              flexible_indices.push(i)
+              flexible_count = flexible_count + 1
               widths.push(0.0)
             } else {
               let w = intrinsic_width(child, measure)
@@ -1053,9 +1050,13 @@ fn[Msg] layout_raw(
           }
         }
       }
-      let flexible_widths = if flexible_indices.length() == 0 {
+      let weights : Array[Double] = []
+      let flexible_widths = if flexible_count == 0 {
         []
       } else {
+        for child in node.children {
+          weights.push(main_axis_weight(child, "width"))
+        }
         let (minimums, maximums) = dimension_arrays(node.children, "width")
         distribute_weighted(
           inner_w - auto_total - gaps_total,
@@ -1069,7 +1070,7 @@ fn[Msg] layout_raw(
       let mut cur_x = inner_x
       let mut max_h = 0.0
       for i, child in node.children {
-        let w = if weights[i] > 0.0 {
+        let w = if flexible_count > 0 && weights[i] > 0.0 {
           flexible_widths[i]
         } else {
           widths[i]
