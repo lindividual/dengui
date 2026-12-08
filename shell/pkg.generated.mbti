@@ -8,6 +8,8 @@ import {
 // Values
 pub fn draw_ack(Int64) -> Unit
 
+pub fn environment() -> @core.Environment
+
 pub fn handle_debug_command(String) -> String
 
 pub fn handle_frame(Double, Double) -> String
@@ -41,6 +43,8 @@ pub fn output_ack_stage(Int64, Int32) -> Unit
 pub fn paint_mark(String) -> Unit
 
 pub fn paint_report() -> String
+
+pub fn parse_environment(String) -> @core.Environment
 
 pub fn perf_report() -> String
 

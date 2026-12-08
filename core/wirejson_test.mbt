@@ -138,7 +138,11 @@ fn ref_ops_document_json(ops : Array[@core.Op], seq : Int64) -> String {
 test "streaming ops_document_json is byte-identical to the tree encoding" {
   let props : Array[@core.Prop] = [
     @core.Prop::Width(@core.Size::Px(100.5)),
-    @core.Prop::Height(@core.Size::Fill),
+    @core.Prop::Height(@core.Size::Fraction(0.72)),
+    @core.Prop::MinWidth(10.0),
+    @core.Prop::MaxWidth(420.0),
+    @core.Prop::MinHeight(20.0),
+    @core.Prop::MaxHeight(700.0),
     @core.Prop::Gap(8.0),
     @core.Prop::Padding(0.25),
     @core.Prop::PaddingTop(1.0),

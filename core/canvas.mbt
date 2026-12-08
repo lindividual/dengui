@@ -58,9 +58,17 @@ pub fn[Model, Msg] CanvasApp::render(
       found
     }
     let b = if wants_fill && height > 0.0 {
-      layout(node, 0.0, y, width, measure, height_override=height)
+      layout(
+        node,
+        0.0,
+        y,
+        width,
+        measure,
+        height_override=height,
+        height_basis=height,
+      )
     } else {
-      layout(node, 0.0, y, width, measure)
+      layout(node, 0.0, y, width, measure, height_basis=height)
     }
     boxes.push(b)
     y = y + b.h

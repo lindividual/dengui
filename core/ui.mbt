@@ -42,6 +42,10 @@ pub(all) enum Size {
   Auto
   Px(Double)
   Fill
+  /// Fraction of the nearest definite constraint on the same axis, clamped
+  /// to 0...1. Width normally has a definite constraint; height uses the
+  /// parent/stage height only when that height is already definite.
+  Fraction(Double)
 }
 
 ///|
@@ -86,6 +90,12 @@ pub(all) enum Alignment {
 pub(all) enum Prop {
   Width(Size)
   Height(Size)
+  /// Border-box size limits in logical pixels. They clamp the resolved
+  /// frame independently of prop order; if contradictory, the maximum wins.
+  MinWidth(Double)
+  MaxWidth(Double)
+  MinHeight(Double)
+  MaxHeight(Double)
   Gap(Double)
   /// Uniform logical-pixel padding shorthand. Edge-specific padding props
   /// override individual edges independently of prop array order.

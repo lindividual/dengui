@@ -70,6 +70,15 @@ layout footprint or sibling positions. It is not a margin and does not affect
 measurement. Overlay alignment still applies first; offset is then relative
 to the aligned position.
 
+
+### Size constraints and fractions
+
+`MinWidth`, `MaxWidth`, `MinHeight`, and `MaxHeight` clamp the border box;
+`Width(Fraction(n))` and `Height(Fraction(n))` size within the nearest
+definite constraint on the same axis. The exact measurement rules are part
+of `docs/layout-contract-v0.md`; semantic hosts must map the same contract
+rather than treating percentages as paint or margins.
+
 ### Scroll axis
 
 `ScrollAxis(axis)` selects the main scrolling axis of a `Scroll` container.
@@ -83,6 +92,16 @@ Canvas currently implements vertical scroll state only. Until x/y canvas
 geometry lands, horizontal canvas scroll is **absent**, not silently exact;
 semantic Apple, Android Compose, and web DOM are the exact implementations
 for this revision.
+
+
+## Platform environment facts
+
+Platform facts are not layout props. Hosts push them through the platform-info
+channel, the shell normalizes Apple-flat and Android-nested dialects, and
+application policy reads the typed `Environment`. Keyboard inset is additional
+bottom obstruction beyond bottom safe-area inset. Facts invalidate the tree;
+they do not automatically inset every root. This keeps safe-area and keyboard
+policy explicit and testable per app surface.
 
 ## Fallback rules
 

@@ -188,6 +188,8 @@ function applySizeProps(el, rec) {
       } else {
         s.width = '100%';
       }
+    } else if (w.type === 'fraction') {
+      s.width = (Math.max(0, Math.min(1, w.value)) * 100) + '%';
     }
   }
   if (h) {
@@ -203,6 +205,8 @@ function applySizeProps(el, rec) {
       } else {
         s.height = '100%';
       }
+    } else if (h.type === 'fraction') {
+      s.height = (Math.max(0, Math.min(1, h.value)) * 100) + '%';
     }
   }
 }
@@ -218,6 +222,22 @@ function applyProps(el, rec) {
   const s = el.style;
   applySizeProps(el, rec);
 
+  const maxWidth = numProp(rec, 'max-width');
+  const normalizedMaxWidth = maxWidth === null ? null : Math.max(0, maxWidth);
+  const rawMinWidth = numProp(rec, 'min-width');
+  const normalizedMinWidth = rawMinWidth === null ? null : Math.max(0, rawMinWidth);
+  if (normalizedMinWidth !== null) {
+    s.minWidth = (normalizedMaxWidth === null ? normalizedMinWidth : Math.min(normalizedMinWidth, normalizedMaxWidth)) + 'px';
+  }
+  if (normalizedMaxWidth !== null) s.maxWidth = normalizedMaxWidth + 'px';
+  const maxHeight = numProp(rec, 'max-height');
+  const normalizedMaxHeight = maxHeight === null ? null : Math.max(0, maxHeight);
+  const rawMinHeight = numProp(rec, 'min-height');
+  const normalizedMinHeight = rawMinHeight === null ? null : Math.max(0, rawMinHeight);
+  if (normalizedMinHeight !== null) {
+    s.minHeight = (normalizedMaxHeight === null ? normalizedMinHeight : Math.min(normalizedMinHeight, normalizedMaxHeight)) + 'px';
+  }
+  if (normalizedMaxHeight !== null) s.maxHeight = normalizedMaxHeight + 'px';
   const gap = numProp(rec, 'gap');
   if (gap !== null) s.gap = gap + 'px';
   const padding = numProp(rec, 'padding');
@@ -236,8 +256,8 @@ function applyProps(el, rec) {
     // flex-grow is exactly proportional, so no host approximation is needed.
     s.flexGrow = String(Math.max(0, layoutWeight));
     const parent = nodes.get(rec.parent);
-    if (parent && parent.kind === 'row') s.minWidth = '0';
-    if (parent && (parent.kind === 'column' || parent.kind === 'scroll')) s.minHeight = '0';
+    if (parent && parent.kind === 'row' && normalizedMinWidth === null) s.minWidth = '0';
+    if (parent && (parent.kind === 'column' || parent.kind === 'scroll') && normalizedMinHeight === null) s.minHeight = '0';
   }
   const offset = findProp(rec, 'offset');
   if (offset) {

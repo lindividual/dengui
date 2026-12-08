@@ -24,6 +24,8 @@ vocabulary.
 | `ScrollAxis` | vertical/horizontal scroll axis |
 | `Width(Px)` / `Height(Px)` | fixed frame size |
 | `Width(Fill)` / `Height(Fill)` | `frame(maxWidth/maxHeight: .infinity)` |
+| `Width(Fraction(n))` / `Height(Fraction(n))` | proportional frame within a definite constraint |
+| `MinWidth/MaxWidth/MinHeight/MaxHeight` | frame constraint clamp |
 | `HStackAlignment` | `HStack(alignment:)` |
 | `VStackAlignment` | `VStack(alignment:)` |
 | `ZStackAlignment` | `ZStack(alignment:)` |
@@ -57,6 +59,23 @@ Text(title)
   .frame(maxWidth: .infinity, alignment: .leading)
 ```
 
+
+## Size constraints and fractions
+
+`Size::Auto` is content-sized, `Px` is fixed, `Fill` takes the available
+main/cross-axis constraint, and `Fraction(n)` takes `n` of the nearest
+definite constraint on the same axis. Fractions are clamped to `0...1`.
+Width normally has a definite parent or stage constraint. Height uses the
+parent/stage height only when that height is already definite; in a
+content-sized parent it falls back to content sizing rather than inventing a
+height.
+
+`MinWidth`, `MaxWidth`, `MinHeight`, and `MaxHeight` clamp the node's border
+box after its size kind is resolved. Negative bounds clamp to zero; a minimum
+larger than its maximum is treated as the maximum. `Fill` fills the clamped
+constraint. Flexible `LayoutWeight` distribution also reserves explicit
+minimums and redistributes space unused because of maximums.
+
 ## Alignment meaning
 
 - `HStackAlignment` controls vertical positioning of children in an `hstack`.
@@ -77,7 +96,6 @@ Do not assume these exist or degrade gracefully:
 
 - wrapping rows/columns
 - flex shrink factors beyond the platform default
-- percentages
 - margins
 - grid
 - baseline alignment
@@ -86,11 +104,28 @@ Do not assume these exist or degrade gracefully:
 - SwiftUI layout priorities
 - full `fixedSize` semantics
 - custom SwiftUI `Layout` implementations
-- safe-area/environment-driven layout rules beyond exported platform facts
+- automatic safe-area layout policy; apps consume typed environment facts explicitly
 
 When several of these become real requirements, the correct response is to
 extend the contract by copying the relevant SwiftUI concept, not to invent a
 new one.
+
+
+## Environment facts
+
+Hosts push platform facts as JSON; the shell normalizes them into typed
+`Environment` values for application layout policy. Geometry fields include
+viewport, scale, safe-area insets, keyboard visibility, and keyboard bottom
+inset. `keyboard_bottom_inset` is the additional obstruction beyond the
+bottom safe-area inset, so subtracting both does not double-count a home
+indicator or navigation bar. Capability fields include font scale/content
+size category, reduce motion, horizontal/vertical size class, lifecycle, OS,
+backend, and host.
+
+Unknown facts use conservative defaults rather than failing the frame. A
+platform-facts update invalidates the tree; the framework does not impose a
+global safe-area layout policy. Apps choose whether a root, scroll region, or
+composer consumes those facts.
 
 ## Backend truth
 

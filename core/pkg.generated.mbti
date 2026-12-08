@@ -34,7 +34,7 @@ pub fn[Msg] image(String, props? : Array[Prop]) -> Node[Msg]
 
 pub fn kind_name(Kind) -> String
 
-pub fn[Msg] layout(Node[Msg], Double, Double, Double, (String, Double, Bool, Double) -> (Double, Double), height_override? : Double) -> Box[Msg]
+pub fn[Msg] layout(Node[Msg], Double, Double, Double, (String, Double, Bool, Double) -> (Double, Double), height_override? : Double, height_basis? : Double, width_is_constraint? : Bool) -> Box[Msg]
 
 pub fn[Msg] node_test_id(Node[Msg]) -> String
 
@@ -126,6 +126,31 @@ pub(all) enum DrawCmd {
   ClipPop
   ShapeCmd(x~ : Double, y~ : Double, w~ : Double, h~ : Double, path~ : String, viewport~ : Double, color~ : UInt32)
 }
+
+pub(all) struct Environment {
+  viewport_width : Double
+  viewport_height : Double
+  scale : Double
+  safe_area_top : Double
+  safe_area_leading : Double
+  safe_area_bottom : Double
+  safe_area_trailing : Double
+  keyboard_visible : Bool
+  keyboard_bottom_inset : Double
+  font_scale : Double
+  content_size_category : String
+  reduce_motion : Bool
+  horizontal_size_class : String
+  vertical_size_class : String
+  lifecycle : String
+  os : String
+  backend : String
+  host : String
+}
+pub fn Environment::default() -> Self
+pub fn Environment::safe_height(Self) -> Double
+pub fn Environment::safe_height_avoiding_keyboard(Self) -> Double
+pub fn Environment::safe_width(Self) -> Double
 
 #derive(Eq)
 pub(all) enum Event {
@@ -226,6 +251,10 @@ pub fn Op::target(Self) -> Int32
 pub(all) enum Prop {
   Width(Size)
   Height(Size)
+  MinWidth(Double)
+  MaxWidth(Double)
+  MinHeight(Double)
+  MaxHeight(Double)
   Gap(Double)
   Padding(Double)
   PaddingTop(Double)
@@ -303,6 +332,7 @@ pub(all) enum Size {
   Auto
   Px(Double)
   Fill
+  Fraction(Double)
 }
 pub fn Size::equal(Self, Self) -> Bool
 pub fn Size::not_equal(Self, Self) -> Bool

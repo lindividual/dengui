@@ -45,6 +45,7 @@ pub fn size_json(s : Size) -> Json {
     Auto => { "type": "auto" }
     Px(n) => { "type": "px", "value": n }
     Fill => { "type": "fill" }
+    Fraction(n) => { "type": "fraction", "value": n }
   }
 }
 
@@ -61,6 +62,10 @@ pub fn prop_json(p : Prop) -> Json {
   match p {
     Width(s) => { "type": "width", "size": size_json(s) }
     Height(s) => { "type": "height", "size": size_json(s) }
+    MinWidth(n) => { "type": "min-width", "value": n }
+    MaxWidth(n) => { "type": "max-width", "value": n }
+    MinHeight(n) => { "type": "min-height", "value": n }
+    MaxHeight(n) => { "type": "max-height", "value": n }
     Gap(n) => { "type": "gap", "value": n }
     Padding(n) => { "type": "padding", "value": n }
     PaddingTop(n) => { "type": "padding-top", "value": n }
@@ -204,6 +209,11 @@ fn write_size_json(out : WireWriter, s : Size) -> Unit {
       out.chr('}')
     }
     Fill => out.raw("{\"type\":\"fill\"}")
+    Fraction(n) => {
+      out.raw("{\"type\":\"fraction\",\"value\":")
+      out.double(n)
+      out.chr('}')
+    }
   }
 }
 
@@ -218,6 +228,22 @@ fn write_prop_json(out : WireWriter, p : Prop) -> Unit {
     Height(s) => {
       out.raw("\"type\":\"height\",\"size\":")
       write_size_json(out, s)
+    }
+    MinWidth(n) => {
+      out.raw("\"type\":\"min-width\",\"value\":")
+      out.double(n)
+    }
+    MaxWidth(n) => {
+      out.raw("\"type\":\"max-width\",\"value\":")
+      out.double(n)
+    }
+    MinHeight(n) => {
+      out.raw("\"type\":\"min-height\",\"value\":")
+      out.double(n)
+    }
+    MaxHeight(n) => {
+      out.raw("\"type\":\"max-height\",\"value\":")
+      out.double(n)
     }
     Gap(n) => {
       out.raw("\"type\":\"gap\",\"value\":")

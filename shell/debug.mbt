@@ -612,7 +612,7 @@ let platform_info : Ref[String] = { val: "{}", }
 
 ///|
 pub fn set_platform_info(json : String) -> Unit {
-  platform_info.val = json
+  update_platform_info(json)
 }
 
 ///|

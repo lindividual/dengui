@@ -98,7 +98,11 @@ final class MirrorNode: Identifiable {
   }
 
   func numberProp(_ type: String, default fallback: Double = 0) -> Double {
-    (prop(type)?["value"] as? NSNumber)?.doubleValue ?? fallback
+    optionalNumberProp(type) ?? fallback
+  }
+
+  func optionalNumberProp(_ type: String) -> Double? {
+    (prop(type)?["value"] as? NSNumber)?.doubleValue
   }
 
   func boolProp(_ type: String) -> Bool {
@@ -427,6 +431,30 @@ func semanticRole(_ node: MirrorNode) -> String {
   }
 }
 
+func fractionSpan(_ value: Double) -> Int {
+  let clamped = min(1, max(0, value))
+  return Int((clamped * 1000).rounded())
+}
+
+func effectiveFrameMinimum(_ minimum: Double?, maximum: Double?) -> Double? {
+  guard let minimum else { return nil }
+  let lower = max(0, minimum)
+  guard let maximum else { return lower }
+  return min(lower, max(0, maximum))
+}
+
+func clampedFrameValue(_ value: Double, minimum: Double?, maximum: Double?) -> CGFloat {
+  let positive = max(0, value)
+  let upper = maximum.map { max(0, $0) }
+  let lower = minimum.map { minValue -> Double in
+    let raw = max(0, minValue)
+    if let upper, raw > upper { return upper }
+    return raw
+  } ?? 0
+  let atLeast = max(positive, lower)
+  return CGFloat(upper.map { min(atLeast, $0) } ?? atLeast)
+}
+
 func commonView(_ base: AnyView, _ node: MirrorNode, materialBackdrop: Bool = true) -> AnyView {
   var view = base
   if node.hasPadding() {
@@ -435,21 +463,80 @@ func commonView(_ base: AnyView, _ node: MirrorNode, materialBackdrop: Bool = tr
 
   var width: CGFloat? = nil
   var height: CGFloat? = nil
+  var minWidth: CGFloat? = nil
   var maxWidth: CGFloat? = nil
+  var minHeight: CGFloat? = nil
   var maxHeight: CGFloat? = nil
+  let explicitMinWidth = node.optionalNumberProp("min-width")
+  let explicitMaxWidth = node.optionalNumberProp("max-width")
+  let explicitMinHeight = node.optionalNumberProp("min-height")
+  let explicitMaxHeight = node.optionalNumberProp("max-height")
+  var widthKind = ""
+  var heightKind = ""
   if let (kind, value) = node.sizeProp("width") {
-    if kind == "px" { width = CGFloat(value) }
-    if kind == "fill" { maxWidth = .infinity }
+    widthKind = kind
+    if kind == "px" {
+      width = clampedFrameValue(value, minimum: explicitMinWidth, maximum: explicitMaxWidth)
+    } else if kind == "fill" {
+      maxWidth = explicitMaxWidth.map { CGFloat(max(0, $0)) } ?? .infinity
+    }
   }
   if let (kind, value) = node.sizeProp("height") {
-    if kind == "px" { height = CGFloat(value) }
-    if kind == "fill" { maxHeight = .infinity }
+    heightKind = kind
+    if kind == "px" {
+      height = clampedFrameValue(value, minimum: explicitMinHeight, maximum: explicitMaxHeight)
+    } else if kind == "fill" {
+      maxHeight = explicitMaxHeight.map { CGFloat(max(0, $0)) } ?? .infinity
+    }
+  }
+  if widthKind != "px", let effectiveMinWidth = effectiveFrameMinimum(explicitMinWidth, maximum: explicitMaxWidth) {
+    // Fill is a maximum-driven frame in SwiftUI; a minimum still constrains it.
+    minWidth = CGFloat(effectiveMinWidth)
+  }
+  if (widthKind == "" || widthKind == "auto" || widthKind == "fraction"), let explicitMaxWidth {
+    maxWidth = CGFloat(max(0, explicitMaxWidth))
+  }
+  if heightKind != "px", let effectiveMinHeight = effectiveFrameMinimum(explicitMinHeight, maximum: explicitMaxHeight) {
+    minHeight = CGFloat(effectiveMinHeight)
+  }
+  if (heightKind == "" || heightKind == "auto" || heightKind == "fraction"), let explicitMaxHeight {
+    maxHeight = CGFloat(max(0, explicitMaxHeight))
+  }
+  if widthKind == "fraction", let (_, value) = node.sizeProp("width") {
+    view = AnyView(
+      view.containerRelativeFrame(
+        .horizontal,
+        count: 1000,
+        span: fractionSpan(value),
+        spacing: 0,
+        alignment: frameAlignmentValue(node)
+      )
+    )
+  }
+  if heightKind == "fraction", let (_, value) = node.sizeProp("height") {
+    view = AnyView(
+      view.containerRelativeFrame(
+        .vertical,
+        count: 1000,
+        span: fractionSpan(value),
+        spacing: 0,
+        alignment: frameAlignmentValue(node)
+      )
+    )
   }
   if width != nil || height != nil {
     view = AnyView(view.frame(width: width, height: height, alignment: frameAlignmentValue(node)))
   }
-  if maxWidth != nil || maxHeight != nil {
-    view = AnyView(view.frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: frameAlignmentValue(node)))
+  if minWidth != nil || maxWidth != nil || minHeight != nil || maxHeight != nil {
+    view = AnyView(
+      view.frame(
+        minWidth: minWidth,
+        maxWidth: maxWidth,
+        minHeight: minHeight,
+        maxHeight: maxHeight,
+        alignment: frameAlignmentValue(node)
+      )
+    )
   }
 
   #if os(macOS)

@@ -325,11 +325,23 @@ func sendInputFocused() {
   MoonbitRuntime.shared.enqueue(.inputFocused)
 }
 
-func semanticPlatformInfoJSON() -> String {
+func uiSizeClassName(_ value: UIUserInterfaceSizeClass?) -> String {
+  switch value {
+  case .compact: return "compact"
+  case .regular: return "regular"
+  default: return ""
+  }
+}
+
+func semanticPlatformInfoJSON(
+  keyboardVisible: Bool = false,
+  keyboardBottomInset: Double = 0
+) -> String {
   let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
   let window = scene?.windows.first
   let frame = window?.bounds ?? UIScreen.main.bounds
   let safe = window?.safeAreaInsets ?? .zero
+  let traits = window?.traitCollection
   let object: [String: Any] = [
     "os": "ios",
     "backend": "semantic",
@@ -341,11 +353,28 @@ func semanticPlatformInfoJSON() -> String {
     "safe_area_bottom": Double(safe.bottom),
     "safe_area_leading": Double(safe.left),
     "safe_area_trailing": Double(safe.right),
+    "keyboard_visible": keyboardVisible,
+    "keyboard_bottom_inset": keyboardBottomInset,
+    "reduce_motion": UIAccessibility.isReduceMotionEnabled,
+    "horizontal_size_class": uiSizeClassName(traits?.horizontalSizeClass),
+    "vertical_size_class": uiSizeClassName(traits?.verticalSizeClass),
+    "content_size_category": traits?.preferredContentSizeCategory.rawValue ?? "",
     "lifecycle": "active",
   ]
   guard let data = try? JSONSerialization.data(withJSONObject: object),
         let json = String(data: data, encoding: .utf8) else { return "{}" }
   return json
+}
+
+func keyboardFactsFromWindowFrame(endFrame: CGRect) -> (Bool, Double) {
+  guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+        let window = scene.windows.first else { return (false, 0) }
+  let frameInWindow = window.convert(endFrame, from: nil)
+  let overlap = max(0, Double(window.bounds.maxY - frameInWindow.minY))
+  // keyboard_bottom_inset is additional obstruction beyond the bottom safe
+  // area, so callers can subtract both without double-counting the home area.
+  let inset = max(0, overlap - Double(window.safeAreaInsets.bottom))
+  return (inset > 0.5, inset)
 }
 
 // MARK: - iOS app
@@ -354,6 +383,10 @@ func semanticPlatformInfoJSON() -> String {
 struct DenguiSemanticIOSApp: App {
   @StateObject private var store = MirrorStore()
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @Environment(\.verticalSizeClass) private var verticalSizeClass
+  @State private var keyboardVisible = false
+  @State private var keyboardBottomInset = 0.0
   private let pullTimer = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
 
   init() {
@@ -392,6 +425,47 @@ struct DenguiSemanticIOSApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
           if phase == .active { MoonbitRuntime.shared.requestPull() }
+        }
+        .onChange(of: horizontalSizeClass) { _, _ in
+          MoonbitRuntime.shared.sendPlatformInfo(
+            semanticPlatformInfoJSON(
+              keyboardVisible: keyboardVisible,
+              keyboardBottomInset: keyboardBottomInset
+            )
+          )
+        }
+        .onChange(of: verticalSizeClass) { _, _ in
+          MoonbitRuntime.shared.sendPlatformInfo(
+            semanticPlatformInfoJSON(
+              keyboardVisible: keyboardVisible,
+              keyboardBottomInset: keyboardBottomInset
+            )
+          )
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
+          MoonbitRuntime.shared.sendPlatformInfo(
+            semanticPlatformInfoJSON(
+              keyboardVisible: keyboardVisible,
+              keyboardBottomInset: keyboardBottomInset
+            )
+          )
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
+          guard let endFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+          let facts = keyboardFactsFromWindowFrame(endFrame: endFrame)
+          keyboardVisible = facts.0
+          keyboardBottomInset = facts.1
+          MoonbitRuntime.shared.sendPlatformInfo(
+            semanticPlatformInfoJSON(
+              keyboardVisible: keyboardVisible,
+              keyboardBottomInset: keyboardBottomInset
+            )
+          )
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+          keyboardVisible = false
+          keyboardBottomInset = 0
+          MoonbitRuntime.shared.sendPlatformInfo(semanticPlatformInfoJSON())
         }
     }
   }

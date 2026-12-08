@@ -333,3 +333,109 @@ test "offset moves the subtree without changing layout footprint" {
   assert_eq(b.children[1].x, 7.0)
   assert_eq(b.children[1].y, 28.0)
 }
+
+///|
+test "max width clamps fill but narrow fill still fills" {
+  let child = @core.column([], props=[
+    @core.Width(@core.Size::Fill),
+    @core.MaxWidth(420.0),
+    @core.Height(@core.Size::Px(10.0)),
+  ])
+  let wide : @core.Node[LMsg] = @core.column([child])
+  let wide_box = @core.layout(wide, 0.0, 0.0, 800.0, mock_measure)
+  assert_eq(wide_box.children[0].w, 420.0)
+
+  let narrow_box = @core.layout(wide, 0.0, 0.0, 320.0, mock_measure)
+  assert_eq(narrow_box.children[0].w, 320.0)
+}
+
+///|
+test "min width clamps intrinsic width" {
+  let tree : @core.Node[LMsg] = @core.text("aaa", props=[
+    @core.MinWidth(80.0),
+  ])
+  let b = @core.layout(tree, 0.0, 0.0, 200.0, mock_measure)
+  // Text itself measures narrow, but a row must reserve the explicit minimum.
+  assert_eq(@core.layout(@core.row([tree]), 0.0, 0.0, 200.0, mock_measure).children[0].w, 80.0)
+  ignore(b)
+}
+
+///|
+test "weighted distribution honors max constraints and redistributes leftover" {
+  let capped = @core.column([], props=[
+    @core.LayoutWeight(1.0),
+    @core.MaxHeight(20.0),
+  ])
+  let plain = @core.column([], props=[@core.LayoutWeight(1.0)])
+  let tree : @core.Node[LMsg] = @core.column([capped, plain], props=[
+    @core.Height(@core.Size::Px(100.0)),
+  ])
+  let b = @core.layout(tree, 0.0, 0.0, 100.0, mock_measure)
+  assert_true(close_enough(b.children[0].h, 20.0))
+  assert_true(close_enough(b.children[1].h, 80.0))
+}
+
+///|
+test "weighted minimum contributes to content-sized column height" {
+  let weighted = @core.column([], props=[
+    @core.LayoutWeight(1.0),
+    @core.MinHeight(30.0),
+  ])
+  let tree : @core.Node[LMsg] = @core.column([@core.text("aaa"), weighted])
+  let b = @core.layout(tree, 0.0, 0.0, 100.0, mock_measure)
+  assert_eq(b.children[1].h, 30.0)
+  assert_eq(b.h, 48.0)
+}
+
+///|
+test "contradictory min and max constraints prefer the maximum" {
+  let tree : @core.Node[LMsg] = @core.row([
+    @core.column([], props=[
+      @core.Width(@core.Size::Px(50.0)),
+      @core.MinWidth(90.0),
+      @core.MaxWidth(70.0),
+      @core.Height(@core.Size::Px(10.0)),
+    ]),
+  ])
+  let b = @core.layout(tree, 0.0, 0.0, 200.0, mock_measure)
+  assert_eq(b.children[0].w, 70.0)
+}
+
+///|
+test "width fraction resolves against the parent width constraint" {
+  let child = @core.column([], props=[
+    @core.Width(@core.Size::Fraction(0.5)),
+    @core.Height(@core.Size::Px(10.0)),
+  ])
+  let tree : @core.Node[LMsg] = @core.column([child])
+  let b = @core.layout(tree, 0.0, 0.0, 200.0, mock_measure)
+  assert_eq(b.children[0].w, 100.0)
+}
+
+///|
+test "height fraction resolves against definite parent height" {
+  let child = @core.column([], props=[
+    @core.Height(@core.Size::Fraction(0.72)),
+  ])
+  let tree : @core.Node[LMsg] = @core.column([child], props=[
+    @core.Height(@core.Size::Px(100.0)),
+  ])
+  let b = @core.layout(tree, 0.0, 0.0, 200.0, mock_measure)
+  assert_true(close_enough(b.children[0].h, 72.0))
+}
+
+///|
+test "stage height fraction resolves against the root height basis" {
+  let tree : @core.Node[LMsg] = @core.column([], props=[
+    @core.Height(@core.Size::Fraction(0.72)),
+  ])
+  let b = @core.layout(
+    tree,
+    0.0,
+    0.0,
+    300.0,
+    mock_measure,
+    height_basis=200.0,
+  )
+  assert_true(close_enough(b.h, 144.0))
+}

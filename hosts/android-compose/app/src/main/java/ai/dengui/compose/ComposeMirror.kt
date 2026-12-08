@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
@@ -58,6 +60,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
@@ -105,6 +108,23 @@ private fun edgePadding(node: MirrorStore.MirrorNode): EdgePadding? {
         bottom = edge("padding-bottom"),
         trailing = edge("padding-trailing"),
     )
+}
+
+private fun optionalNumberProp(node: MirrorStore.MirrorNode, type: String): Float? =
+    prop(node, type)?.optDouble("value")?.toFloat()
+
+private fun effectiveMinimum(minimum: Float?, maximum: Float?): Float? {
+    val minValue = minimum?.coerceAtLeast(0f) ?: return null
+    val maxValue = maximum?.coerceAtLeast(0f)
+    return if (maxValue != null && minValue > maxValue) maxValue else minValue
+}
+
+private fun clampedDimension(value: Float, minimum: Float?, maximum: Float?): Float {
+    val positive = value.coerceAtLeast(0f)
+    val lower = effectiveMinimum(minimum, maximum) ?: 0f
+    val atLeast = maxOf(positive, lower)
+    val upper = maximum?.coerceAtLeast(0f)
+    return if (upper != null) minOf(atLeast, upper) else atLeast
 }
 
 private fun explicitLayoutWeight(node: MirrorStore.MirrorNode): Float? =
@@ -177,13 +197,45 @@ private fun layoutModifier(
     clickHandler?.let { handler ->
         modifier = modifier.clickable { store.postUiEvent(handler, "") }
     }
+    val minWidth = effectiveMinimum(optionalNumberProp(node, "min-width"), optionalNumberProp(node, "max-width"))
+    val maxWidth = optionalNumberProp(node, "max-width")?.coerceAtLeast(0f)
+    val minHeight = effectiveMinimum(optionalNumberProp(node, "min-height"), optionalNumberProp(node, "max-height"))
+    val maxHeight = optionalNumberProp(node, "max-height")?.coerceAtLeast(0f)
+    // widthIn/heightIn sit outside the size modifiers: Fill then fills the
+    // clamped constraint rather than infinity, while Px is clamped below too.
+    if (minWidth != null || maxWidth != null) {
+        modifier = modifier.widthIn(
+            min = minWidth?.dp ?: Dp.Unspecified,
+            max = maxWidth?.dp ?: Dp.Unspecified,
+        )
+    }
+    if (minHeight != null || maxHeight != null) {
+        modifier = modifier.heightIn(
+            min = minHeight?.dp ?: Dp.Unspecified,
+            max = maxHeight?.dp ?: Dp.Unspecified,
+        )
+    }
     when (sizeType(node, "width")) {
         "fill" -> if (!suppressWidthFill) modifier = modifier.fillMaxWidth()
-        "px" -> modifier = modifier.width(sizeValue(node, "width").dp)
+        "fraction" -> modifier = modifier.fillMaxWidth(sizeValue(node, "width").coerceIn(0f, 1f))
+        "px" -> modifier = modifier.width(
+            clampedDimension(
+                sizeValue(node, "width"),
+                optionalNumberProp(node, "min-width"),
+                optionalNumberProp(node, "max-width"),
+            ).dp,
+        )
     }
     when (sizeType(node, "height")) {
         "fill" -> if (!inScroll && !suppressHeightFill) modifier = modifier.fillMaxHeight()
-        "px" -> modifier = modifier.height(sizeValue(node, "height").dp)
+        "fraction" -> modifier = modifier.fillMaxHeight(sizeValue(node, "height").coerceIn(0f, 1f))
+        "px" -> modifier = modifier.height(
+            clampedDimension(
+                sizeValue(node, "height"),
+                optionalNumberProp(node, "min-height"),
+                optionalNumberProp(node, "max-height"),
+            ).dp,
+        )
     }
     val testId = stringProp(node, "test-id")
     if (testId.isNotEmpty()) {

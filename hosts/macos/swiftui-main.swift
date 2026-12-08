@@ -98,6 +98,7 @@ func semanticPlatformInfoJSON(window: NSWindow) -> String {
     "viewport_width": Double(frame.width),
     "viewport_height": Double(frame.height),
     "scale": Double(window.backingScaleFactor),
+    "reduce_motion": NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
     "lifecycle": "active",
   ]
   guard let data = try? JSONSerialization.data(withJSONObject: object),
