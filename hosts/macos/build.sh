@@ -50,7 +50,11 @@ fi
 DEP_AS="$(find _build/native/debug/build -name '*.a' ! -name 'libruntime.a' 2>/dev/null | tr '\n' ' ')"
 
 echo "== swiftc link ($OUT_BIN) =="
-swiftc -O \
+SWIFT_DEBUG_FLAG=""
+if [ "${DENGUI_RELEASE:-0}" != "1" ]; then
+  SWIFT_DEBUG_FLAG="-DDENGUI_ENABLE_DEBUG_SERVER"
+fi
+swiftc -O $SWIFT_DEBUG_FLAG \
   hosts/apple/Capture.swift \
   hosts/apple/DebugServer.swift \
   hosts/apple/SQLiteStore.swift \

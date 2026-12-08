@@ -34,27 +34,28 @@ DX multipliers (`testing/`, schema codegen, `dengui` CLI, Apple SwiftPM) come **
 - **Expressive reducer & effect combinators**: semantic keyed effects (`Effect::with_key`, `effect_cancel_key`, `effect_debounce`), fluent `UpdateResult` combinators (`and_effect`, `and_then`, `when`, `map_model`, `map_event`), and composable `scope_update` + `prefix_key`
 - **Property-based & benchmark quality gates**: QuickCheck state-machine, slice/sub equivalence, algebraic law, virtual-clock, and codegen fuzzer suites across `core`, `testing`, and `codegen`, plus `moon bench` native/JS benchmarks (`core/bench_test.mbt`)
 
-### v0.5 — Production Runtime Hardening
-- Strict event serialization / re-entrancy queue in `DengCore` (Swift & JS) + optional background serial actor for heavy cores
-- SQLite `db.batch` transactions + portable schema-migration helper
+### v0.5 (Done) — Production Runtime Hardening
+- Strict FIFO event serialization / re-entrancy queue in `DengCore` (Swift & JS)
+- SQLite `db.batch` transactions + `db.migrate` (`PRAGMA user_version`) across MoonBit, `testing`, and Apple hosts
 - Shared `HTTPCookieStorage` / `credentials: "include"` across HTTP and WebSocket
-- Reusable `std/realtime` state machine in pure MoonBit (Phoenix heartbeat, liveness timeout, exponential backoff)
-- File-handle / binary effect boundary (`file.*`, `http.upload`, `http.download`) without JSON base64 bloat
-- Opt-in `moon prove` invariant kernel (`proof-enabled: true`) for core ID-allocator / bounded ring-buffer / sync-queue verification once SMT solvers are provisioned in CI
+- Reusable pure MoonBit `realtime` (`dengui/realtime`) state machine with keyed liveness timeout and capped exponential backoff
+- File-handle & streaming binary effects (`file.stat`, `file.delete`, `file.copy`, `http.upload`, `http.download`)
+- Targeted `moon prove` invariant kernel plan retained for v1.0 once Why3/Z3 solvers are provisioned in CI
 
-### v0.6 — Madolumo iOS + Web Vertical Slice
-- Real-world Auth (`AppSession`) + Realtime WebSocket + SQLite Chat vertical slice built with `codegen` + `DenguiCore.xcframework` / SwiftPM
-- Thin host plugins for Apple Sign-In, Google Sign-In, PhotosPicker, StoreKit without altering the 6-symbol ABI
+### v0.6 (Done) — Madolumo iOS + Web Vertical Slice
+- Madolumo Chat vertical slice (`demos/chat_realtime` + `demos/chat_realtime/app/` + `schema.json`) composed with `dengui/realtime`, `db.migrate`, and `scope_update`
+- Thin Apple host plugins ([HostPlugins.swift](file:///Users/haolin/Documents/dengui/hosts/apple/HostPlugins.swift)) for Apple Sign-In, Google Sign-In, PhotosPicker, and StoreKit without changing the 6-symbol ABI
+- Scoped `SliceBox` iOS app ([ChatApp.swift](file:///Users/haolin/Documents/dengui/hosts/ios/ChatApp.swift) + `build-chat-sim.sh`) and Web DOM slice app ([chat.html](file:///Users/haolin/Documents/dengui/hosts/web/chat.html) + [chat.js](file:///Users/haolin/Documents/dengui/hosts/web/chat.js))
 
-### v0.7 — Android Compose Host + AAR
-- Thread-safe 6-symbol JNI bridge + process-surviving `DengCore`
-- Built-in Android `EffectRuntime` + `SubscriptionRuntime` (`SharedPreferences`, `SQLiteDatabase`, `OkHttp`, `ConnectivityManager`, coroutines)
-- Kotlin binding target in `codegen/` + Material 3 Compose reference app verified via `agent_smoke`
+### v0.7 (Done) — Android Compose Host + AAR + Kotlin Codegen
+- Thread-safe 6-symbol UTF-16 JNI bridge ([deng_jni_bridge.c](file:///Users/haolin/Documents/dengui/hosts/android/jni/deng_jni_bridge.c)) + `:dengui-android` AAR library (`dist/android/dengui-android.aar`)
+- Full Android `EffectRuntime` & `SubscriptionRuntime` (`SharedPreferences`, `SQLiteDatabase` batch/migrate, `OkHttpClient` shared `CookieJar`, `ConnectivityManager`, coroutines)
+- Kotlin codegen target (`codegen/emit_kotlin.mbt`, `dengui codegen --kotlin`) + Material 3 Jetpack Compose Todo app verified live on Android 16 emulator via `agent_smoke --connect`
 
-### v0.8 (RC) — Performance, Security & API Freeze
-- End-to-end benchmarks on 5,000-message chat + 100-conversation inbox
-- C-FFI UTF-16 refcount leak & ASan audit; compile-time `#if DEBUG` gating on `DebugServer`
-- Full Linux + macOS CI matrix; SemVer freeze of `dengui/core`, `dengui/bridge`, and the 6-symbol ABI
+### v0.8 (RC) (Done) — Performance, Security & API Freeze
+- 5,000-message chat + 100-conversation inbox benchmarks (`core/bench_scale_test.mbt` + [benchmarks-v0.8.md](file:///Users/haolin/Documents/dengui/docs/benchmarks-v0.8.md))
+- C-FFI UTF-16 refcount & AddressSanitizer audit ([verify_ffi_asan.sh](file:///Users/haolin/Documents/dengui/scripts/verify_ffi_asan.sh)) + compile-time `#if DEBUG || DENGUI_ENABLE_DEBUG_SERVER` gating on `DebugServer`
+- Full Linux + macOS CI matrix ([ci.yml](file:///Users/haolin/Documents/dengui/.github/workflows/ci.yml)) and SemVer API freeze specification ([api-freeze-v0.8.md](file:///Users/haolin/Documents/dengui/docs/api-freeze-v0.8.md))
 
 ### v1.0 — Stable Release
 - Frozen 6-symbol ABI + `StepResult` wire schema + standard effect/subscription contracts

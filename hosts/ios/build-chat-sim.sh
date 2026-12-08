@@ -35,7 +35,11 @@ with open(sys.argv[1], "wb") as fh:
 PY
 
 echo "== swiftc link (iOS Simulator: $APP_DIR) =="
-xcrun --sdk iphonesimulator swiftc -O \
+SWIFT_DEBUG_FLAG=""
+if [ "${DENGUI_RELEASE:-0}" != "1" ]; then
+  SWIFT_DEBUG_FLAG="-DDENGUI_ENABLE_DEBUG_SERVER"
+fi
+xcrun --sdk iphonesimulator swiftc -O $SWIFT_DEBUG_FLAG \
   hosts/apple/Capture.swift \
   hosts/apple/DebugServer.swift \
   hosts/apple/SQLiteStore.swift \

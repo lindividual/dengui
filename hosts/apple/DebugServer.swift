@@ -12,13 +12,18 @@ final class DebugServer {
   typealias Handler = @Sendable (String) -> String
 
   static func startIfRequested(handler: @escaping Handler) {
+#if DEBUG || DENGUI_ENABLE_DEBUG_SERVER
     guard let text = ProcessInfo.processInfo.environment["DENGUI_DEBUG_PORT"],
           let port = Int(text), port > 0, port < 65536 else { return }
     DispatchQueue.global(qos: .userInitiated).async {
       serve(port: port, handler: handler)
     }
+#else
+    _ = handler
+#endif
   }
 
+#if DEBUG || DENGUI_ENABLE_DEBUG_SERVER
   private static func serve(port: Int, handler: @escaping Handler) {
     let server = socket(AF_INET, SOCK_STREAM, 0)
     guard server >= 0 else { return }
@@ -146,4 +151,5 @@ final class DebugServer {
       return true
     }
   }
+#endif
 }

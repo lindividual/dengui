@@ -78,10 +78,52 @@ jobs:
           moon build --target native demos/chat_realtime/app
           moon build --target js demos/chat_realtime/app
 
-      - name: Build command packages
+      - name: Build command packages and verify codegen CLI
         run: |
           set -euo pipefail
           for pkg in scripts/cmd/agent_smoke scripts/cmd/coverage_gate scripts/cmd/dengui
           do
             moon run -q --target native --build-only "$pkg"
           done
+          moon run --target native scripts/cmd/dengui -- codegen demos/todo/schema.json --swift /tmp/TodoGen.swift --ts /tmp/todo.gen.ts --mbt /tmp/todo_gen.mbt --kotlin /tmp/TodoGen.kt
+          moon run --target native scripts/cmd/dengui -- codegen demos/chat_realtime/schema.json --swift /tmp/ChatGen.swift --ts /tmp/chat.gen.ts --mbt /tmp/chat_gen.mbt --kotlin /tmp/ChatGen.kt
+          rm -f /tmp/TodoGen.swift /tmp/todo.gen.ts /tmp/todo_gen.mbt /tmp/TodoGen.kt /tmp/ChatGen.swift /tmp/chat.gen.ts /tmp/chat_gen.mbt /tmp/ChatGen.kt
+
+  apple-native-gate:
+    name: Apple Swift 6, iOS XCFramework, ASan & Smoke Gate
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Swift 6 typecheck & SwiftPM build (debug + release)
+        run: |
+          set -euo pipefail
+          swiftc -typecheck -swift-version 6 -import-objc-header hosts/apple/bridge.h \
+            hosts/apple/Capture.swift hosts/apple/DebugServer.swift hosts/apple/SQLiteStore.swift \
+            hosts/apple/SubscriptionRuntime.swift hosts/apple/EffectRuntime.swift \
+            hosts/apple/HostPlugins.swift hosts/apple/DengCore.swift hosts/macos/TodoApp.swift
+          (cd hosts/apple && swift package dump-package >/dev/null && swift build && swift build -c release)
+          rm -rf hosts/apple/.build
+
+      - name: Build macOS release (stripped DebugServer) & run dev smoke
+        run: |
+          set -euo pipefail
+          DENGUI_RELEASE=1 ./hosts/macos/build.sh
+          ./hosts/macos/build.sh
+          moon run -q --target native scripts/cmd/agent_smoke
+
+      - name: Build iOS Simulator Todo & Madolumo Chat apps
+        run: |
+          set -euo pipefail
+          ./hosts/ios/build-sim.sh
+          ./hosts/ios/build-chat-sim.sh
+
+      - name: Run 10k-cycle ASan C-FFI UTF-16 audit
+        run: ./scripts/verify_ffi_asan.sh
