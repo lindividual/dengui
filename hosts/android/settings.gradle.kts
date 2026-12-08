@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "dengui-android"
-include(":dengui-android", ":app")
+include(":dengui-android", ":app", ":madolumo-register")

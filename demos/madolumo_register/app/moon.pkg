@@ -1,0 +1,10 @@
+import {
+  "dengui/bridge",
+  "dengui/demos/madolumo_register",
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: { "js": { "format": "esm" } },
+)

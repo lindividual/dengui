@@ -1,0 +1,162 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/demos/madolumo_register"
+
+import {
+  "dengui/core",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn domain_chips_for(SignInMode?, String, String) -> Array[String]
+
+pub fn email_local_part(String) -> String
+
+pub fn is_email_shape_valid(String) -> Bool
+
+pub fn is_zh_locale(String) -> Bool
+
+pub fn register() -> Unit
+
+pub fn register_decode_event(@json.Json) -> Result[RegisterEvent, String]
+
+pub fn register_init() -> @core.UpdateResult[RegisterModel, RegisterEvent]
+
+pub fn register_subscriptions(RegisterModel, @core.Environment) -> Array[@core.Sub[RegisterEvent]]
+
+pub fn register_update(RegisterEvent, RegisterModel) -> @core.UpdateResult[RegisterModel, RegisterEvent]
+
+pub fn register_view_model(RegisterModel, @core.Environment) -> @json.Json
+
+pub fn register_view_slices(RegisterModel, @core.Environment) -> Map[String, @json.Json]
+
+pub fn sanitize_otp_digits(String) -> String
+
+pub fn spec() -> @core.AppSpec[RegisterModel, RegisterEvent]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum CompanionError {
+  ServiceUnavailable
+  RegenFailed
+  RegenLimit
+  Custom(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CompanionProfile {
+  name : String
+  bio : String
+  mbti : String
+  face : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CompanionStep {
+  Confirm
+  Generating(Int32)
+  Failed
+  Revealed
+  Rerolling
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProviderError {
+  AppleCanceled
+  AppleNoAccount
+  AppleUnusable
+  AppleOtherFailed
+  AppleUnavailable
+  AppleFailed
+  GoogleFailed
+  Custom(String)
+}
+
+pub(all) enum RegisterEvent {
+  OpenEmailSheet
+  CloseEmailSheet
+  ContinueWithApple
+  ContinueWithGoogle
+  AppleAuthResult(Int32, @json.Json)
+  GoogleAuthResult(Int32, @json.Json)
+  EditEmail(String)
+  PickDomain(String)
+  SubmitEmail
+  SendCodeResult(Int32, @json.Json)
+  EditCode(String)
+  RetryVerify
+  VerifyCodeResult(Int32, @json.Json)
+  ResendCode
+  ResendTick
+  ChangeEmail
+  SigninDeadlineFired(Int32)
+  CompanionStart
+  CompanionMinWaitDone(Int32)
+  CompanionDeadlineFired(Int32)
+  CompanionCreateResult(Int32, @json.Json)
+  CompanionRegenerate
+  CompanionRegenResult(Int32, @json.Json)
+  CompanionStartChat
+  CompanionLater
+  CompanionNotNow
+  ResetDemo
+}
+
+pub(all) struct RegisterModel {
+  route : RegisterRoute
+  surface_fade_seq : Int32
+  sheet_open : Bool
+  provider_busy : Bool
+  provider_error : ProviderError?
+  mode : SignInMode?
+  email : String
+  code : String
+  signin_busy : Bool
+  signin_error : SignInError?
+  transport_failed : Bool
+  resend_countdown : Int32
+  error_haptic_seq : Int32
+  signin_req_seq : Int32
+  user_email : String?
+  user_provider : String?
+  companion_step : CompanionStep
+  companion_attempt : Int32
+  rerolls_left : Int32
+  companion : CompanionProfile?
+  companion_error : CompanionError?
+  min_wait_done : Bool
+  buffered_companion : CompanionProfile?
+  buffered_error : CompanionError?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RegisterRoute {
+  Entry
+  CompanionCreation
+  Chat
+  Home
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SignInError {
+  EmailInvalid
+  CodeWrong(Int32)
+  CodeLocked
+  CodeExpired
+  RateLimited(Int32)
+  RateLimitedSend(Int32)
+  ServiceUnavailable
+  Custom(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SignInMode {
+  Login
+  Register
+}
+
+// Type aliases
+
+// Traits

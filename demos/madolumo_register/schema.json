@@ -1,0 +1,121 @@
+{
+  "name": "MadolumoRegister",
+  "enums": [
+    {
+      "name": "RegisterRoute",
+      "cases": ["entry", "companion_creation", "chat", "home"]
+    },
+    {
+      "name": "SignInMode",
+      "cases": ["none", "login", "register"]
+    },
+    {
+      "name": "CompanionStep",
+      "cases": ["confirm", "generating", "failed", "revealed", "rerolling"]
+    }
+  ],
+  "structs": [
+    {
+      "name": "CompanionProfile",
+      "fields": [
+        { "name": "name", "type": "string" },
+        { "name": "bio", "type": "string" },
+        { "name": "mbti", "type": "string" },
+        { "name": "face", "type": "string" }
+      ]
+    },
+    {
+      "name": "RouteSlice",
+      "fields": [
+        { "name": "current", "type": "RegisterRoute" },
+        { "name": "surface_fade_seq", "type": "int" }
+      ]
+    },
+    {
+      "name": "EntrySlice",
+      "fields": [
+        { "name": "sheet_open", "type": "bool" },
+        { "name": "busy", "type": "bool" },
+        { "name": "provider_error", "type": "optional<string>" },
+        { "name": "tagline", "type": "string" },
+        { "name": "apple_title", "type": "string" },
+        { "name": "google_title", "type": "string" },
+        { "name": "email_title", "type": "string" }
+      ]
+    },
+    {
+      "name": "SignInSlice",
+      "fields": [
+        { "name": "sheet_open", "type": "bool" },
+        { "name": "mode", "type": "SignInMode" },
+        { "name": "title", "type": "string" },
+        { "name": "caption", "type": "string" },
+        { "name": "email", "type": "string" },
+        { "name": "email_placeholder", "type": "string" },
+        { "name": "domain_chips", "type": "array<string>" },
+        { "name": "email_ready", "type": "bool" },
+        { "name": "code", "type": "string" },
+        { "name": "is_busy", "type": "bool" },
+        { "name": "error_text", "type": "optional<string>" },
+        { "name": "transport_failed", "type": "bool" },
+        { "name": "shows_primary_button", "type": "bool" },
+        { "name": "primary_title", "type": "string" },
+        { "name": "resend_countdown", "type": "int" },
+        { "name": "resend_title", "type": "string" },
+        { "name": "can_resend", "type": "bool" },
+        { "name": "change_email_title", "type": "string" },
+        { "name": "error_haptic_seq", "type": "int" }
+      ]
+    },
+    {
+      "name": "CompanionSlice",
+      "fields": [
+        { "name": "step", "type": "CompanionStep" },
+        { "name": "title", "type": "string" },
+        { "name": "subtitle", "type": "string" },
+        { "name": "error_line", "type": "optional<string>" },
+        { "name": "rerolls_left", "type": "int" },
+        { "name": "is_busy", "type": "bool" },
+        { "name": "companion", "type": "optional<CompanionProfile>" },
+        { "name": "primary_title", "type": "string" },
+        { "name": "regen_title", "type": "string" },
+        { "name": "secondary_title", "type": "string" }
+      ]
+    },
+    {
+      "name": "SessionSlice",
+      "fields": [
+        { "name": "signed_in", "type": "bool" },
+        { "name": "email", "type": "optional<string>" },
+        { "name": "provider", "type": "optional<string>" },
+        { "name": "language", "type": "string" }
+      ]
+    }
+  ],
+  "view_model": [
+    { "name": "route", "type": "RouteSlice" },
+    { "name": "entry", "type": "EntrySlice" },
+    { "name": "signin", "type": "SignInSlice" },
+    { "name": "companion", "type": "CompanionSlice" },
+    { "name": "session", "type": "SessionSlice" }
+  ],
+  "events": [
+    { "name": "open_email_sheet", "fields": [] },
+    { "name": "close_email_sheet", "fields": [] },
+    { "name": "continue_with_apple", "fields": [] },
+    { "name": "continue_with_google", "fields": [] },
+    { "name": "edit_email", "fields": [{ "name": "text", "type": "string" }] },
+    { "name": "pick_domain", "fields": [{ "name": "domain", "type": "string" }] },
+    { "name": "submit_email", "fields": [] },
+    { "name": "edit_code", "fields": [{ "name": "text", "type": "string" }] },
+    { "name": "retry_verify", "fields": [] },
+    { "name": "resend_code", "fields": [] },
+    { "name": "change_email", "fields": [] },
+    { "name": "companion_start", "fields": [] },
+    { "name": "companion_regenerate", "fields": [] },
+    { "name": "companion_start_chat", "fields": [] },
+    { "name": "companion_later", "fields": [] },
+    { "name": "companion_not_now", "fields": [] },
+    { "name": "reset_demo", "fields": [] }
+  ]
+}
