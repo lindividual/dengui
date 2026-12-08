@@ -23,6 +23,12 @@ function createSubscriptions(emit) {
       }, ms);
       entries.set(op.key, { id: op.id, cancel: () => clearInterval(timer) });
     } else if (op.kind === 'network') {
+      if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+        const online = typeof navigator !== 'undefined' ? navigator.onLine !== false : true;
+        emit(op.id, { online });
+        entries.set(op.key, { id: op.id, cancel: () => {} });
+        return;
+      }
       const notify = () => emit(op.id, { online: navigator.onLine !== false });
       window.addEventListener('online', notify);
       window.addEventListener('offline', notify);
@@ -35,6 +41,14 @@ function createSubscriptions(emit) {
         },
       });
     } else if (op.kind === 'ws') {
+      if (typeof WebSocket === 'undefined') {
+        entries.set(op.key, {
+          id: op.id,
+          cancel: () => {},
+          send: () => ({ ok: false, error: 'WebSocket unavailable' }),
+        });
+        return;
+      }
       const url = String(op.payload?.url ?? '');
       const ws = new WebSocket(url);
       ws.addEventListener('open', () => emit(op.id, { type: 'open' }));

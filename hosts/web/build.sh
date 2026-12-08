@@ -7,8 +7,16 @@ cd "$ROOT"
 export PATH="$HOME/.moon/bin:$PATH"
 
 ENTRY="${1:-demos/todo/app}"
-OUT_DIR="dist/web/todo"
-BUILD_LOG="_build/web-moon-build.log"
+APP_NAME="todo"
+HTML_SRC="hosts/web/index.html"
+SCRIPT_SRC="hosts/web/todo.js"
+if [ "$ENTRY" = "demos/chat_realtime/app" ]; then
+  APP_NAME="chat"
+  HTML_SRC="hosts/web/chat.html"
+  SCRIPT_SRC="hosts/web/chat.js"
+fi
+OUT_DIR="dist/web/$APP_NAME"
+BUILD_LOG="_build/web-$APP_NAME-moon-build.log"
 
 mkdir -p _build "$OUT_DIR"
 
@@ -36,7 +44,7 @@ PY
 
 cp "$JS_BUNDLE" "$OUT_DIR/bundle.js"
 cp hosts/web/deng-core.js "$OUT_DIR/deng-core.js"
-cp hosts/web/todo.js "$OUT_DIR/todo.js"
-cp hosts/web/index.html "$OUT_DIR/index.html"
+cp "$SCRIPT_SRC" "$OUT_DIR/$(basename "$SCRIPT_SRC")"
+cp "$HTML_SRC" "$OUT_DIR/index.html"
 
 echo "built: $OUT_DIR"

@@ -75,6 +75,8 @@ jobs:
           set -euo pipefail
           moon build --target native demos/todo/app
           moon build --target js demos/todo/app
+          moon build --target native demos/chat_realtime/app
+          moon build --target js demos/chat_realtime/app
 
       - name: Build command packages
         run: |

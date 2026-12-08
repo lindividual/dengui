@@ -1,0 +1,10 @@
+import {
+  "dengui/bridge",
+  "dengui/demos/chat_realtime",
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: { "js": { "format": "esm" } },
+)

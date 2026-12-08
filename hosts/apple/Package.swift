@@ -31,6 +31,7 @@ let package = Package(
         "SQLiteStore.swift",
         "SubscriptionRuntime.swift",
         "EffectRuntime.swift",
+        "HostPlugins.swift",
         "DengCore.swift",
       ],
       resources: [

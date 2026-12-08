@@ -86,17 +86,24 @@ test "chat_realtime sign-in hydrates sqlite, runs ws/net subs, and scopes slices
   assert_eq(acked.changed_slices, ["messages"])
   assert_eq(core.model().messages[2].status, @chat_realtime.MessageStatus::Sent)
 
-  // Network offline updates session slice only
+  // Network offline updates session slice and drops ws:main; online restores it
   let net = core.resolve(net_id, "{\"online\":false}")
   assert_false(core.model().online)
   assert_eq(net.changed_slices, ["session"])
+  assert_eq(net.active_subscriptions, 1)
+  let net_back = core.resolve(net_id, "{\"online\":true}")
+  assert_true(core.model().online)
+  assert_eq(net_back.active_subscriptions, 2)
+  let online_ws_id = core
+    .active_subscriptions()
+    .filter(fn(s) { s.key == "ws:main" })[0].id
 
   // Backgrounding stops ws:main while keeping net:path, and drops stale ws frames
   let bg = core.set_env_json("{\"lifecycle\":\"background\"}")
   assert_eq(bg.sub_ops.length(), 1)
   assert_eq(bg.active_subscriptions, 1)
   let stale = core.resolve(
-    ws_id, "{\"type\":\"dm\",\"id\":\"srv-2\",\"peer\":\"lin\",\"body\":\"stale\"}",
+    online_ws_id, "{\"type\":\"dm\",\"id\":\"srv-2\",\"peer\":\"lin\",\"body\":\"stale\"}",
   )
   assert_false(stale.changed)
 
@@ -139,4 +146,92 @@ test "chat_realtime restores stored address, decodes json events, and handles si
 
   @chat_realtime.register()
   assert_true(@bridge.snapshot().contains("\"signed_in\":false"))
+}
+
+///|
+test "chat_realtime v0.6 plugins, migrations, peer switching, and realtime reconnect" {
+  let app = @testing.TestApp::start(@chat_realtime.spec())
+  app.assert_emitted("storage.get")
+  app.resolve_storage_get(None)
+  app.assert_settled()
+
+  // Apple Sign-In plugin flow triggers db.migrate + db.query
+  app.dispatch_json("{\"type\":\"sign_in_apple\"}")
+  app.assert_emitted("auth.apple_signin")
+  app.resolve_effect(
+    "auth.apple_signin",
+    Json::object({
+      "ok": Json::boolean(true),
+      "email": Json::string("apple@madolumo.com"),
+    }),
+  )
+  app.assert_emitted("db.migrate")
+  app.resolve_db_migrate(from_version=0, to_version=1, applied=1)
+  app.resolve_db_query([])
+  app.assert_settled()
+  assert_eq(
+    app.model().auth.phase,
+    @chat_realtime.AuthPhase::SignedIn("apple@madolumo.com"),
+  )
+
+  // Peer switching + PhotosPicker -> http.upload -> banner auto-dismiss
+  app.dispatch_json("{\"type\":\"select_peer\",\"peer\":\"kai@madolumo.com\"}")
+  assert_eq(app.model().peer, "kai@madolumo.com")
+  app.dispatch_json("{\"type\":\"pick_photo\"}")
+  app.resolve_effect(
+    "photos.pick",
+    Json::object({
+      "ok": Json::boolean(true),
+      "path": Json::string("/tmp/pic.jpg"),
+    }),
+  )
+  app.resolve_effect(
+    "http.upload",
+    Json::object({
+      "ok": Json::boolean(true),
+      "url": Json::string("https://cdn.madolumo.com/pic.jpg"),
+    }),
+  )
+  assert_eq(app.model().messages.length(), 1)
+  assert_eq(app.model().messages[0].peer, "kai@madolumo.com")
+  assert_eq(app.model().banner, Some("Photo sent"))
+  app.advance_ms(2600)
+  assert_eq(app.model().banner, None)
+
+  // StoreKit IAP plugin upgrade
+  app.dispatch_json("{\"type\":\"upgrade_pro\"}")
+  app.resolve_effect(
+    "iap.purchase",
+    Json::object({ "ok": Json::boolean(true) }),
+  )
+  assert_true(app.model().is_pro)
+  app.advance_ms(2600)
+  assert_eq(app.model().banner, None)
+
+  // Realtime heartbeat -> pong, then liveness timeout -> backoff reconnect
+  app.emit_sub("ws:main", Json::object({ "type": Json::string("open") }))
+  app.assert_active_sub("ws:main:hb")
+  app.emit_sub("ws:main:hb", Json::object({ "tick": Json::number(1.0) }))
+  app.emit_sub("ws:main", Json::object({ "type": Json::string("pong") }))
+  assert_false(app.model().realtime.awaiting_pong)
+
+  // Second heartbeat without pong -> liveness timeout -> reconnect backoff timer -> connecting
+  app.emit_sub("ws:main:hb", Json::object({ "tick": Json::number(2.0) }))
+  app.advance_ms(11000)
+  assert_eq(app.model().realtime.status, @realtime.RealtimeStatus::Connecting)
+
+  // Google Sign-In after sign-out
+  app.dispatch_json("{\"type\":\"sign_out\"}")
+  app.dispatch_json("{\"type\":\"sign_in_google\"}")
+  app.resolve_effect(
+    "auth.google_signin",
+    Json::object({
+      "ok": Json::boolean(true),
+      "email": Json::string("goog@madolumo.com"),
+    }),
+  )
+  assert_eq(
+    app.model().auth.phase,
+    @chat_realtime.AuthPhase::SignedIn("goog@madolumo.com"),
+  )
 }

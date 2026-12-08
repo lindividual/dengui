@@ -1,0 +1,68 @@
+{
+  "name": "ChatRealtime",
+  "enums": [
+    {
+      "name": "MessageStatus",
+      "cases": ["sending", "sent"]
+    }
+  ],
+  "structs": [
+    {
+      "name": "ChatMessage",
+      "fields": [
+        { "name": "id", "type": "string" },
+        { "name": "peer", "type": "string" },
+        { "name": "body", "type": "string" },
+        { "name": "outgoing", "type": "bool" },
+        { "name": "status", "type": "MessageStatus" }
+      ]
+    },
+    {
+      "name": "SessionSlice",
+      "fields": [
+        { "name": "signed_in", "type": "bool" },
+        { "name": "address", "type": "optional<string>" },
+        { "name": "expired_notice", "type": "optional<string>" },
+        { "name": "online", "type": "bool" },
+        { "name": "ws_connected", "type": "bool" },
+        { "name": "connection_status", "type": "string" },
+        { "name": "hydrated", "type": "bool" },
+        { "name": "compact", "type": "bool" },
+        { "name": "is_pro", "type": "bool" },
+        { "name": "banner", "type": "optional<string>" }
+      ]
+    },
+    {
+      "name": "MessagesSlice",
+      "fields": [
+        { "name": "peer", "type": "string" },
+        { "name": "peers", "type": "array<string>" },
+        { "name": "items", "type": "array<ChatMessage>" }
+      ]
+    },
+    {
+      "name": "ComposerSlice",
+      "fields": [
+        { "name": "draft", "type": "string" },
+        { "name": "can_send", "type": "bool" },
+        { "name": "attachment_path", "type": "optional<string>" }
+      ]
+    }
+  ],
+  "view_model": [
+    { "name": "session", "type": "SessionSlice" },
+    { "name": "messages", "type": "MessagesSlice" },
+    { "name": "composer", "type": "ComposerSlice" }
+  ],
+  "events": [
+    { "name": "sign_in", "fields": [{ "name": "address", "type": "string" }] },
+    { "name": "sign_in_apple", "fields": [] },
+    { "name": "sign_in_google", "fields": [] },
+    { "name": "sign_out", "fields": [] },
+    { "name": "select_peer", "fields": [{ "name": "peer", "type": "string" }] },
+    { "name": "edit_draft", "fields": [{ "name": "text", "type": "string" }] },
+    { "name": "send", "fields": [] },
+    { "name": "pick_photo", "fields": [] },
+    { "name": "upgrade_pro", "fields": [] }
+  ]
+}

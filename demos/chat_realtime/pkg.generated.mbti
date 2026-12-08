@@ -3,6 +3,7 @@ package "dengui/demos/chat_realtime"
 
 import {
   "dengui/core",
+  "dengui/realtime",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
@@ -59,8 +60,10 @@ pub fn ChatMessage::not_equal(Self, Self) -> Bool
 
 pub(all) enum ChatRealtimeEvent {
   Auth(AuthEvent)
+  Realtime(@realtime.RealtimeEvent)
   RestoredAddress(String?)
   DbHydrated(Array[ChatMessage])
+  SelectPeer(String)
   EditDraft(String)
   Send
   WsOpened
@@ -68,17 +71,30 @@ pub(all) enum ChatRealtimeEvent {
   IncomingDm(id~ : String, peer~ : String, body~ : String)
   MessageAcked(String)
   NetworkChanged(Bool)
+  SignInWithApple
+  SignInWithGoogle
+  PickPhoto
+  PhotoPicked(String)
+  PhotoUploaded(Bool, String)
+  UpgradePro
+  ProUpgraded(Bool)
+  DismissBanner
 }
 
 pub(all) struct ChatRealtimeModel {
   auth : AuthModel
   peer : String
+  peers : Array[String]
   messages : Array[ChatMessage]
   draft : String
   online : Bool
   ws_connected : Bool
   hydrated : Bool
   next_seq : Int32
+  realtime : @realtime.RealtimeModel
+  is_pro : Bool
+  attachment_path : String?
+  banner : String?
 }
 
 #derive(Eq, @debug.Debug)
