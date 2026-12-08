@@ -584,7 +584,7 @@ fn dispatch_debug_inner(line : String) -> String {
                   failed = failed + 1
                 }
               } else {
-                skipped = skipped + 1
+                failed = failed + 1
               }
             (Some(_), _) => skipped = skipped + 1
             (None, _) => skipped = skipped + 1
