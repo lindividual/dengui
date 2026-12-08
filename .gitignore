@@ -1,7 +1,10 @@
 _build/
 .build/
+.gradle/
 .mooncakes/
 coverage/
 dist/
 .DS_Store
 demos/*/ios/
+hosts/android/build/
+hosts/android/*/build/

@@ -44,9 +44,10 @@ async fn run_codegen(matches : @argparse.Matches) -> Unit {
   let swift_out = opt_value(matches, "swift")
   let ts_out = opt_value(matches, "ts")
   let mbt_out = opt_value(matches, "mbt")
+  let kt_out = opt_value(matches, "kotlin")
   require(
-    swift_out != "" || ts_out != "" || mbt_out != "",
-    "specify at least one of --swift, --ts, or --mbt",
+    swift_out != "" || ts_out != "" || mbt_out != "" || kt_out != "",
+    "specify at least one of --swift, --ts, --mbt, or --kotlin",
   )
   if swift_out != "" {
     write_output(swift_out, @codegen.emit_swift(schema))
@@ -56,6 +57,9 @@ async fn run_codegen(matches : @argparse.Matches) -> Unit {
   }
   if mbt_out != "" {
     write_output(mbt_out, @codegen.emit_moonbit(schema))
+  }
+  if kt_out != "" {
+    write_output(kt_out, @codegen.emit_kotlin(schema))
   }
 }
 
@@ -92,6 +96,14 @@ async fn run_build(matches : @argparse.Matches) -> Unit {
       let args : Array[String] = if entry != "" { [entry] } else { [] }
       run_script(root, "hosts/web/build.sh", args)
     }
+    "android" => {
+      let args : Array[String] = if entry != "" {
+        ["--entry", entry]
+      } else {
+        []
+      }
+      run_script(root, "hosts/android/build.sh", args)
+    }
     "ios" => run_script(root, "hosts/ios/build-sim.sh", [])
     "xcframework" => {
       let args : Array[String] = []
@@ -106,7 +118,7 @@ async fn run_build(matches : @argparse.Matches) -> Unit {
     }
     other =>
       fail(
-        "unsupported build target '\{other}' (use macos|ios|xcframework|web)",
+        "unsupported build target '\{other}' (use macos|ios|xcframework|web|android)",
       )
   }
 }
@@ -204,9 +216,10 @@ async fn main {
       @argparse.OptionArg("swift", long="swift"),
       @argparse.OptionArg("ts", long="ts"),
       @argparse.OptionArg("mbt", long="mbt"),
+      @argparse.OptionArg("kotlin", long="kotlin"),
     ],
     positionals=[@argparse.PositionArg("schema")],
-    about="Generate typed MoonBit, Swift, and TypeScript bindings from schema.json",
+    about="Generate typed MoonBit, Swift, TypeScript, and Kotlin bindings from schema.json",
     arg_required_else_help=true,
   )
   let build_cmd = @argparse.Command(
@@ -214,7 +227,7 @@ async fn main {
     flags=[@argparse.FlagArg("device", long="device")],
     options=[@argparse.OptionArg("entry", long="entry")],
     positionals=[@argparse.PositionArg("target")],
-    about="Build macos, ios, xcframework, or web shell",
+    about="Build macos, ios, xcframework, web, or android shell",
     arg_required_else_help=true,
   )
   let new_cmd = @argparse.Command(

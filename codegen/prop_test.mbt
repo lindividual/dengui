@@ -61,10 +61,15 @@ fn prop_codegen_valid_and_deterministic(seed : (String, Bool)) -> Bool {
   let sw2 = @codegen.emit_swift(schema)
   let ts1 = @codegen.emit_ts(schema)
   let mb1 = @codegen.emit_moonbit(schema)
+  let kt1 = @codegen.emit_kotlin(schema)
+  let kt2 = @codegen.emit_kotlin(schema)
   sw1 == sw2 &&
+  kt1 == kt2 &&
   sw1.contains(name + "ViewModel") &&
   ts1.contains(name + "ViewModel") &&
   mb1.contains(name + "ViewModel") &&
+  kt1.contains("data class " + name + "ViewModel") &&
+  kt1.contains("sealed interface " + name + "Event") &&
   mb1.contains("decode_event")
 }
 

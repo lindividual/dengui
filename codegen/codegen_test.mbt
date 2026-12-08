@@ -89,6 +89,13 @@ test "parse_schema and emitters generate valid Swift, TS, and MoonBit bindings" 
     ),
   )
   assert_true(mbt.contains("Ok(EditDraft(text~))"))
+
+  let kt = @codegen.emit_kotlin(schema)
+  assert_true(kt.contains("enum class TodoFilter(val wireValue: String)"))
+  assert_true(kt.contains("data class TodoItem("))
+  assert_true(kt.contains("data class TodoViewModel("))
+  assert_true(kt.contains("sealed interface TodoEvent"))
+  assert_true(kt.contains("data class EditDraft(val text: String) : TodoEvent"))
 }
 
 ///|

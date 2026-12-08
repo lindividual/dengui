@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn emit_kotlin(AppSchema, package_name? : String) -> String
+
 pub fn emit_moonbit(AppSchema) -> String
 
 pub fn emit_swift(AppSchema) -> String

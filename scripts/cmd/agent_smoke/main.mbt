@@ -117,13 +117,30 @@ async fn run_todo_smoke(client : AgentClient) -> Unit {
 async fn main {
   let command = @argparse.Command(
     "agent-smoke",
+    flags=[@argparse.FlagArg("connect", long="connect")],
     options=[
       @argparse.OptionArg("port", long="port"),
       @argparse.OptionArg("binary", long="binary"),
     ],
-    about="End-to-end smoke test for dengui v2 macOS shell over loopback debug TCP",
+    about="End-to-end smoke test for dengui v2 shells over loopback TCP",
   )
   let matches = command.parse()
+  let connect_only = matches.flags.get("connect").unwrap_or(false)
+  let has_port = match matches.values.get("port") {
+    Some(values) if values.length() > 0 => Some(@string.parse_int(values[0]))
+    _ => None
+  }
+  if connect_only {
+    let port = match has_port {
+      Some(p) => p
+      None => fail("--connect requires --port <port>")
+    }
+    let client = connect_agent(port)
+    defer client.close()
+    run_todo_smoke(client)
+    println("agent smoke passed: external port \{port}")
+    return
+  }
   let root = @env.current_dir().unwrap_or(".")
   let binary = match matches.values.get("binary") {
     Some(values) if values.length() > 0 => values[0]
@@ -133,9 +150,9 @@ async fn main {
     @fs.exists(binary),
     "missing \{binary}; build it first with ./hosts/macos/build.sh",
   )
-  let port = match matches.values.get("port") {
-    Some(values) if values.length() > 0 => @string.parse_int(values[0])
-    _ => free_port()
+  let port = match has_port {
+    Some(p) => p
+    None => free_port()
   }
   @async.with_task_group(group => {
     let process = @process.spawn(
