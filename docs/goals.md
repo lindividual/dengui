@@ -70,7 +70,9 @@ Remaining:
 ## Goal 3 — expressiveness
 
 Current widget set: column/row/hstack/vstack/zstack/overlay/scroll/text/
-button/text_input/spacer/image/custom — demo-grade, not product-grade.
+button/text_input/spacer/image/raster/custom — demo-grade, not product-grade.
+`raster` is now the preferred custom-visual primitive: bounded custom painting
+inside a semantic tree, rather than a parallel whole-canvas product backend.
 
 | item | value | cost | notes |
 |---|---|---|---|
@@ -81,6 +83,7 @@ button/text_input/spacer/image/custom — demo-grade, not product-grade.
 | E5 declarative animation | medium | high | needs a host-driven vs framework-driven architectural stance, same family as host-owned services |
 | E6 focus traversal / keyboard shortcuts | medium | medium | required for desktop-grade products |
 | E7 image/asset pipeline | low-medium | medium | Image kind exists and Apple semantic resolves named bundle assets; cross-host asset loading has no unified story |
+| E8 raster leaf hardening | high | medium | vertical slice exists; needs visual host validation, command parity, input policy decisions, and migration of custom visuals away from whole-canvas apps |
 
 ## Goal 4 — multi-platform support
 

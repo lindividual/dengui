@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -155,16 +156,17 @@ class MainActivity : ComponentActivity() {
             .put("right", dp(systemBars?.right ?: 0))
             .put("bottom", dp(systemBars?.bottom ?: 0))
             .put("left", dp(systemBars?.left ?: 0))
+        val rawKeyboardBottom = if (useInsetsKeyboard) ime?.bottom ?: 0 else fallbackKeyboardBottomPx
+        // keyboard_bottom_inset is additional obstruction beyond the system
+        // bottom safe inset; subtracting it prevents double-counting nav bars.
+        val keyboardBottomInset = if (keyboardVisible) {
+            dp(maxOf(0, rawKeyboardBottom - (systemBars?.bottom ?: 0)))
+        } else {
+            0.0
+        }
         val keyboard = JSONObject()
             .put("visible", keyboardVisible)
-            .put(
-                "bottom_inset",
-                if (keyboardVisible) {
-                    dp(if (useInsetsKeyboard) ime?.bottom ?: 0 else fallbackKeyboardBottomPx)
-                } else {
-                    0.0
-                },
-            )
+            .put("bottom_inset", keyboardBottomInset)
         val root = JSONObject()
             .put("version", 1)
             .put("os", "android")
@@ -175,6 +177,12 @@ class MainActivity : ComponentActivity() {
             .put("safe_area", safeArea)
             .put("keyboard", keyboard)
             .put("font_scale", fontScale.toDouble())
+            .put(
+                "reduce_motion",
+                Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f,
+            )
+            .put("horizontal_size_class", if (dp(metrics.widthPixels) < 600.0) "compact" else "regular")
+            .put("vertical_size_class", if (dp(metrics.heightPixels) < 600.0) "compact" else "regular")
             .put(
                 "content_size_category",
                 "font-scale-" + String.format(Locale.US, "%.2f", fontScale),

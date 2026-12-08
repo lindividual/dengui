@@ -94,7 +94,7 @@ jobs:
           base_summary="$RUNNER_TEMP/base-summary.json"
 
           moon run -q --target native scripts/cmd/bench_core_report \
-            --rows 100 1000 --iterations 15 --inner 3 \
+            --rows 100 1000 --iterations 10 --inner 10 \
             --out "$candidate_dir" --json > "$candidate_summary"
 
           git worktree add --detach "$base_src" "$BASE_SHA"
@@ -106,7 +106,7 @@ jobs:
           (
             cd "$base_src"
             moon run -q --target native scripts/cmd/bench_core_report \
-              --rows 100 1000 --iterations 15 --inner 3 \
+              --rows 100 1000 --iterations 10 --inner 10 \
               --out "$base_dir" --json > "$base_summary"
           )
 

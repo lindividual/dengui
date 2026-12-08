@@ -331,6 +331,94 @@ async fn wait_platform(client : AgentClient, target : String) -> Json {
   fail("wrong platform os: \{field(latest, "platform").stringify()}")
 }
 
+
+///|
+fn center_x(frame : Json) -> Double {
+  num_field(frame, "x") + num_field(frame, "w") / 2.0
+}
+
+///|
+fn center_y(frame : Json) -> Double {
+  num_field(frame, "y") + num_field(frame, "h") / 2.0
+}
+
+///|
+fn require_frame(frames : Map[String, Json], test_id : String) -> Json raise {
+  let frame = frames.get(test_id).unwrap_or(Json::empty_object())
+  require(
+    num_field(frame, "w") > 0.0 && num_field(frame, "h") > 0.0,
+    "native geometry is missing \{test_id}",
+  )
+  frame
+}
+
+///|
+async fn run_todo_geometry_smoke(
+  client : AgentClient,
+  target : String,
+  platform : Json,
+) -> Unit {
+  if !semantic_target(target) {
+    return
+  }
+  let native = field(client.cmd({ "cmd": "native_layout" }), "native_layout")
+  let frames = native_frames_by_id(native)
+  let done_toggle = require_frame(frames, "todo.item.1.toggle")
+  let checkmark = require_frame(frames, "todo.item.1.checkmark")
+  let open_toggle = require_frame(frames, "todo.item.2.toggle")
+  let ring_inner = require_frame(frames, "todo.item.2.ring.inner")
+
+  require(
+    (num_field(done_toggle, "w") - 22.0).abs() < 1.0 &&
+    (num_field(done_toggle, "h") - 22.0).abs() < 1.0,
+    "done toggle lost its 22px footprint: \{done_toggle.stringify()}",
+  )
+  require(
+    (center_x(done_toggle) - center_x(checkmark)).abs() < 1.0,
+    "overlay center alignment drifted horizontally: toggle=\{done_toggle.stringify()} checkmark=\{checkmark.stringify()}",
+  )
+  require(
+    ((center_y(done_toggle) - 1.0) - center_y(checkmark)).abs() < 1.25,
+    "offset checkmark is not optically centered: toggle=\{done_toggle.stringify()} checkmark=\{checkmark.stringify()}",
+  )
+  require(
+    (center_x(open_toggle) - center_x(ring_inner)).abs() < 0.75 &&
+    (center_y(open_toggle) - center_y(ring_inner)).abs() < 0.75,
+    "overlay ring is not centered: toggle=\{open_toggle.stringify()} inner=\{ring_inner.stringify()}",
+  )
+
+  if target == "ios-semantic" {
+    // The debug socket can accept commands before the first SwiftUI layout.
+    // The initial platform snapshot is therefore often the pre-window seed;
+    // wait for the host's asynchronous fact revision instead of asserting on
+    // that stale first response.
+    let mut current_platform = platform
+    let deadline = @async.now() + 2500L
+    while @async.now() < deadline {
+      current_platform = field(client.cmd({ "cmd": "platform" }), "platform")
+      if num_field(current_platform, "safe_area_top") > 0.0 &&
+        num_field(current_platform, "safe_area_bottom") > 0.0 {
+        break
+      }
+      @async.sleep(100)
+    }
+    let safe_top = num_field(current_platform, "safe_area_top")
+    let safe_bottom = num_field(current_platform, "safe_area_bottom")
+    let viewport_height = num_field(current_platform, "viewport_height")
+    require(
+      safe_top > 0.0 && safe_bottom > 0.0,
+      "iOS host did not report real safe-area facts: \{current_platform.stringify()}",
+    )
+    let composer = require_frame(frames, "todo.composer.input")
+    let composer_bottom = num_field(composer, "y") + num_field(composer, "h")
+    let safe_content_height = viewport_height - safe_top - safe_bottom
+    require(
+      composer_bottom <= safe_content_height + 1.0,
+      "composer enters the bottom safe area: bottom=\{composer_bottom} safe_content_height=\{safe_content_height} composer=\{composer.stringify()}",
+    )
+  }
+}
+
 ///|
 async fn run_smoke(
   client : AgentClient,
@@ -352,6 +440,10 @@ async fn run_smoke(
   )
 
   verify_agent_infrastructure(client, target, demo, adb)
+
+  if demo == "todo" {
+    run_todo_geometry_smoke(client, target, platform)
+  }
 
   if demo == "chat" {
     run_chat_smoke(client)

@@ -31,6 +31,7 @@ pub(all) struct TodoModel {
 pub(all) enum TodoMsg {
   EditDraft(String)
   Add
+  AddHostItem(String)
   Toggle(Int32)
   Delete(Int32)
   SetFilter(Filter)
@@ -62,6 +63,15 @@ pub fn todo_update(msg : TodoMsg, model : TodoModel) -> TodoModel {
       let items = model.items
       items.push({ id: model.next_id, title, done: false, })
       { items, draft: "", filter: model.filter, next_id: model.next_id + 1, }
+    }
+    AddHostItem(title) => {
+      let title = title.trim().to_owned()
+      if title == "" {
+        return model
+      }
+      let items = model.items
+      items.push({ id: model.next_id, title, done: false, })
+      { items, draft: model.draft, filter: model.filter, next_id: model.next_id + 1, }
     }
     Toggle(id) => {
       let items = model.items.map(fn(it) {
@@ -134,6 +144,46 @@ fn filter_tab(
 }
 
 ///|
+fn suggestion_chip(title : String) -> @core.Node[TodoMsg] {
+  @core.Node::new(
+    @core.Kind::Column,
+    props=[
+      @core.Height(@core.Size::Px(30.0)),
+      @core.PaddingLeading(12.0),
+      @core.PaddingTrailing(12.0),
+      @core.Background(@core.rgb(229, 229, 234)),
+      @core.CornerRadius(15.0),
+    ],
+    children=[
+      @core.text(title, props=[
+        @core.FontSize(13.0),
+        @core.Color(ink),
+      ]),
+    ],
+    on=[
+      (@core.Event::Click, @core.Handler::Simple(TodoMsg::AddHostItem(title))),
+    ],
+  ).test_id("todo.suggestion." + title.replace(old=" ", new="-"))
+}
+
+///|
+fn suggestions_row() -> @core.Node[TodoMsg] {
+  let suggestions = [
+    "buy milk", "call mom", "read 20 pages", "book tickets", "water plants",
+    "clean desk", "plan weekend", "pay rent", "stretch", "inbox zero",
+  ]
+  @core.scroll(
+    @core.row(suggestions.map(suggestion_chip), props=[@core.Gap(8.0)]),
+    key="suggestions",
+    axis=@core.ScrollAxis::Horizontal,
+    props=[
+      @core.Width(@core.Size::Fill),
+      @core.Height(@core.Size::Px(34.0)),
+    ],
+  ).test_id("todo.suggestions")
+}
+
+///|
 fn item_row(it : TodoItem) -> @core.Node[TodoMsg] {
   // the checkbox: a circle that fills when done. Shape carries the
   // state, not color alone — the check glyph is the second channel
@@ -142,34 +192,38 @@ fn item_row(it : TodoItem) -> @core.Node[TodoMsg] {
   ]
   let check = if it.done {
     @core.Node::new(
-      @core.Kind::Column,
+      @core.Kind::Overlay,
       props=[
         @core.Width(@core.Size::Px(22.0)),
         @core.Height(@core.Size::Px(22.0)),
         @core.Background(accent),
         @core.CornerRadius(11.0),
-        @core.Padding(4.0),
+        @core.ZStackAlignment(@core.Alignment::Center),
       ],
       children=[
         @core.text("✓", props=[
           @core.FontSize(13.0),
           @core.Bold(true),
           @core.Color(@core.rgb(255, 255, 255)),
-        ]),
+          // Optical centering: the glyph's font metrics sit slightly low in
+          // the circular badge. Offset moves paint and hit-testing without
+          // changing the 22px layout footprint.
+          @core.Offset(0.0, -1.0),
+        ]).test_id("todo.item." + it.id.to_string() + ".checkmark"),
       ],
       on=toggle_on,
     ).test_id("todo.item." + it.id.to_string() + ".toggle")
   } else {
-    // the ring trick: no border primitive exists, so a slightly larger
-    // gray circle with a white circle inlaid reads as an empty ring
+    // The ring is two centered circles in an overlay rather than padding
+    // arithmetic: a slightly larger gray circle with a white circle inlaid.
     @core.Node::new(
-      @core.Kind::Column,
+      @core.Kind::Overlay,
       props=[
         @core.Width(@core.Size::Px(22.0)),
         @core.Height(@core.Size::Px(22.0)),
         @core.Background(@core.rgb(199, 199, 204)),
         @core.CornerRadius(11.0),
-        @core.Padding(2.0),
+        @core.ZStackAlignment(@core.Alignment::Center),
       ],
       children=[
         @core.Node::new(@core.Kind::Column, props=[
@@ -177,7 +231,7 @@ fn item_row(it : TodoItem) -> @core.Node[TodoMsg] {
           @core.Height(@core.Size::Px(18.0)),
           @core.Background(@core.rgb(255, 255, 255)),
           @core.CornerRadius(9.0),
-        ]),
+        ]).test_id("todo.item." + it.id.to_string() + ".ring.inner"),
       ],
       on=toggle_on,
     ).test_id("todo.item." + it.id.to_string() + ".toggle")
@@ -292,6 +346,11 @@ pub fn todo_view(model : TodoModel) -> Array[@core.Node[TodoMsg]] {
     [
       header,
       tabs,
+      if model.draft == "" {
+        suggestions_row()
+      } else {
+        @core.column([], props=[@core.Height(@core.Size::Px(0.0))])
+      },
       @core.scroll(
         @core.column([list_child], props=[@core.Width(@core.Size::Fill)]),
         key="todos",

@@ -37,6 +37,7 @@ pub fn TodoModel::new() -> Self
 pub(all) enum TodoMsg {
   EditDraft(String)
   Add
+  AddHostItem(String)
   Toggle(Int32)
   Delete(Int32)
   SetFilter(Filter)

@@ -80,16 +80,18 @@ final class MirrorNode: Identifiable {
   var key: String
   var props: [[String: Any]]
   var text: String
+  var raster: RasterSpecModel?
   var on: [String: Int32]
   var children: [MirrorNode] = []
 
-  init(id: Int32, parentId: Int32, kind: String, key: String, props: [[String: Any]], text: String, on: [String: Int32]) {
+  init(id: Int32, parentId: Int32, kind: String, key: String, props: [[String: Any]], text: String, raster: RasterSpecModel?, on: [String: Int32]) {
     self.id = id
     self.parentId = parentId
     self.kind = kind
     self.key = key
     self.props = props
     self.text = text
+    self.raster = raster
     self.on = on
   }
 
@@ -98,7 +100,11 @@ final class MirrorNode: Identifiable {
   }
 
   func numberProp(_ type: String, default fallback: Double = 0) -> Double {
-    (prop(type)?["value"] as? NSNumber)?.doubleValue ?? fallback
+    optionalNumberProp(type) ?? fallback
+  }
+
+  func optionalNumberProp(_ type: String) -> Double? {
+    (prop(type)?["value"] as? NSNumber)?.doubleValue
   }
 
   func boolProp(_ type: String) -> Bool {
@@ -121,6 +127,33 @@ final class MirrorNode: Identifiable {
     guard let size = prop(type)?["size"] as? [String: Any],
           let kind = size["type"] as? String else { return nil }
     return (kind, (size["value"] as? NSNumber)?.doubleValue ?? 0)
+  }
+
+  func edgeInsets() -> EdgeInsets {
+    let uniform = (prop("padding")?["value"] as? NSNumber)?.doubleValue ?? 0
+    func edge(_ type: String) -> CGFloat {
+      CGFloat((prop(type)?["value"] as? NSNumber)?.doubleValue ?? uniform)
+    }
+    return EdgeInsets(
+      top: edge("padding-top"),
+      leading: edge("padding-leading"),
+      bottom: edge("padding-bottom"),
+      trailing: edge("padding-trailing")
+    )
+  }
+
+  func hasPadding() -> Bool {
+    prop("padding") != nil || prop("padding-top") != nil ||
+      prop("padding-leading") != nil || prop("padding-bottom") != nil ||
+      prop("padding-trailing") != nil
+  }
+
+  func offsetValue() -> (Double, Double)? {
+    guard let value = prop("offset") else { return nil }
+    return (
+      (value["x"] as? NSNumber)?.doubleValue ?? 0,
+      (value["y"] as? NSNumber)?.doubleValue ?? 0
+    )
   }
 }
 
@@ -184,6 +217,7 @@ final class MirrorStore: ObservableObject, @unchecked Sendable {
           key: (op["key"] as? String) ?? "",
           props: (op["props"] as? [[String: Any]]) ?? [],
           text: (op["text"] as? String) ?? "",
+          raster: parseRasterSpecModel(op["raster"]),
           on: parseEvents(op["on"])
         )
         nodes[id] = node
@@ -198,6 +232,7 @@ final class MirrorStore: ObservableObject, @unchecked Sendable {
         node.props = (op["props"] as? [[String: Any]]) ?? []
         animatesFade = animatesFade || fadeEnabled(node.props)
         node.text = (op["text"] as? String) ?? ""
+        node.raster = parseRasterSpecModel(op["raster"])
         node.on = parseEvents(op["on"])
       case "remove":
         guard let node = nodes[id] else { continue }
@@ -408,30 +443,112 @@ func semanticRole(_ node: MirrorNode) -> String {
   }
 }
 
+func fractionSpan(_ value: Double) -> Int {
+  let clamped = min(1, max(0, value))
+  return Int((clamped * 1000).rounded())
+}
+
+func effectiveFrameMinimum(_ minimum: Double?, maximum: Double?) -> Double? {
+  guard let minimum else { return nil }
+  let lower = max(0, minimum)
+  guard let maximum else { return lower }
+  return min(lower, max(0, maximum))
+}
+
+func clampedFrameValue(_ value: Double, minimum: Double?, maximum: Double?) -> CGFloat {
+  let positive = max(0, value)
+  let upper = maximum.map { max(0, $0) }
+  let lower = minimum.map { minValue -> Double in
+    let raw = max(0, minValue)
+    if let upper, raw > upper { return upper }
+    return raw
+  } ?? 0
+  let atLeast = max(positive, lower)
+  return CGFloat(upper.map { min(atLeast, $0) } ?? atLeast)
+}
+
 func commonView(_ base: AnyView, _ node: MirrorNode, materialBackdrop: Bool = true) -> AnyView {
   var view = base
-  let padding = node.numberProp("padding")
-  if padding > 0 {
-    view = AnyView(view.padding(CGFloat(padding)))
+  if node.hasPadding() {
+    view = AnyView(view.padding(node.edgeInsets()))
   }
 
   var width: CGFloat? = nil
   var height: CGFloat? = nil
+  var minWidth: CGFloat? = nil
   var maxWidth: CGFloat? = nil
+  var minHeight: CGFloat? = nil
   var maxHeight: CGFloat? = nil
+  let explicitMinWidth = node.optionalNumberProp("min-width")
+  let explicitMaxWidth = node.optionalNumberProp("max-width")
+  let explicitMinHeight = node.optionalNumberProp("min-height")
+  let explicitMaxHeight = node.optionalNumberProp("max-height")
+  var widthKind = ""
+  var heightKind = ""
   if let (kind, value) = node.sizeProp("width") {
-    if kind == "px" { width = CGFloat(value) }
-    if kind == "fill" { maxWidth = .infinity }
+    widthKind = kind
+    if kind == "px" {
+      width = clampedFrameValue(value, minimum: explicitMinWidth, maximum: explicitMaxWidth)
+    } else if kind == "fill" {
+      maxWidth = explicitMaxWidth.map { CGFloat(max(0, $0)) } ?? .infinity
+    }
   }
   if let (kind, value) = node.sizeProp("height") {
-    if kind == "px" { height = CGFloat(value) }
-    if kind == "fill" { maxHeight = .infinity }
+    heightKind = kind
+    if kind == "px" {
+      height = clampedFrameValue(value, minimum: explicitMinHeight, maximum: explicitMaxHeight)
+    } else if kind == "fill" {
+      maxHeight = explicitMaxHeight.map { CGFloat(max(0, $0)) } ?? .infinity
+    }
+  }
+  if widthKind != "px", let effectiveMinWidth = effectiveFrameMinimum(explicitMinWidth, maximum: explicitMaxWidth) {
+    // Fill is a maximum-driven frame in SwiftUI; a minimum still constrains it.
+    minWidth = CGFloat(effectiveMinWidth)
+  }
+  if (widthKind == "" || widthKind == "auto" || widthKind == "fraction"), let explicitMaxWidth {
+    maxWidth = CGFloat(max(0, explicitMaxWidth))
+  }
+  if heightKind != "px", let effectiveMinHeight = effectiveFrameMinimum(explicitMinHeight, maximum: explicitMaxHeight) {
+    minHeight = CGFloat(effectiveMinHeight)
+  }
+  if (heightKind == "" || heightKind == "auto" || heightKind == "fraction"), let explicitMaxHeight {
+    maxHeight = CGFloat(max(0, explicitMaxHeight))
+  }
+  if widthKind == "fraction", let (_, value) = node.sizeProp("width") {
+    view = AnyView(
+      view.containerRelativeFrame(
+        .horizontal,
+        count: 1000,
+        span: fractionSpan(value),
+        spacing: 0,
+        alignment: frameAlignmentValue(node)
+      )
+    )
+  }
+  if heightKind == "fraction", let (_, value) = node.sizeProp("height") {
+    view = AnyView(
+      view.containerRelativeFrame(
+        .vertical,
+        count: 1000,
+        span: fractionSpan(value),
+        spacing: 0,
+        alignment: frameAlignmentValue(node)
+      )
+    )
   }
   if width != nil || height != nil {
     view = AnyView(view.frame(width: width, height: height, alignment: frameAlignmentValue(node)))
   }
-  if maxWidth != nil || maxHeight != nil {
-    view = AnyView(view.frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: frameAlignmentValue(node)))
+  if minWidth != nil || maxWidth != nil || minHeight != nil || maxHeight != nil {
+    view = AnyView(
+      view.frame(
+        minWidth: minWidth,
+        maxWidth: maxWidth,
+        minHeight: minHeight,
+        maxHeight: maxHeight,
+        alignment: frameAlignmentValue(node)
+      )
+    )
   }
 
   #if os(macOS)
@@ -510,6 +627,11 @@ func commonView(_ base: AnyView, _ node: MirrorNode, materialBackdrop: Bool = tr
   let hint = node.stringProp("accessibility-hint")
   if !hint.isEmpty {
     view = AnyView(view.accessibilityHint(Text(hint)))
+  }
+  // Offset is a post-layout translation of the complete styled node. It does
+  // not reserve space or move siblings.
+  if let (dx, dy) = node.offsetValue(), dx != 0 || dy != 0 {
+    view = AnyView(view.offset(x: CGFloat(dx), y: CGFloat(dy)))
   }
   return view
 }
@@ -817,6 +939,127 @@ struct SemanticTextField: View {
   }
 }
 
+// MARK: - Raster leaves
+
+// Raster commands reuse the core display-list vocabulary, but coordinates are
+// relative to the leaf's own authoring viewport. The semantic mirror remains
+// responsible for the leaf's frame; this painter never performs layout.
+struct RasterCommandModel {
+  let kind: String
+  let x: Double
+  let y: Double
+  let w: Double
+  let h: Double
+  let color: Int32
+  let radius: Double
+  let text: String
+  let size: Double
+  let bold: Bool
+  let maxW: Double
+  let path: String
+  let viewport: Double
+}
+
+struct RasterSpecModel {
+  let viewportWidth: Double
+  let viewportHeight: Double
+  let commands: [RasterCommandModel]
+}
+
+func parseRasterSpecModel(_ value: Any?) -> RasterSpecModel? {
+  guard let object = value as? [String: Any],
+        let rawCommands = object["commands"] as? [[String: Any]] else { return nil }
+  func d(_ v: Any?) -> Double { (v as? NSNumber)?.doubleValue ?? 0 }
+  func s(_ v: Any?) -> String { (v as? String) ?? "" }
+  let commands = rawCommands.map { command in
+    RasterCommandModel(
+      kind: s(command["cmd"]),
+      x: d(command["x"]),
+      y: d(command["y"]),
+      w: d(command["w"]),
+      h: d(command["h"]),
+      color: (command["color"] as? NSNumber)?.int32Value ?? 0,
+      radius: d(command["radius"]),
+      text: s(command["text"]),
+      size: d(command["size"]),
+      bold: (command["bold"] as? NSNumber)?.boolValue ?? false,
+      maxW: d(command["maxW"]),
+      path: s(command["path"]),
+      viewport: d(command["viewport"])
+    )
+  }
+  return RasterSpecModel(
+    viewportWidth: d(object["viewport_width"]),
+    viewportHeight: d(object["viewport_height"]),
+    commands: commands
+  )
+}
+
+private func drawRasterText(_ command: RasterCommandModel, in context: inout GraphicsContext) {
+  let weight: Font.Weight = command.bold ? .semibold : .regular
+  let lines = command.text.split(separator: "\n", omittingEmptySubsequences: false)
+  let lineHeight = max(1, command.size * 1.25)
+  for (index, line) in lines.enumerated() {
+    let text = Text(String(line))
+      .font(.system(size: max(1, command.size), weight: weight))
+      .foregroundColor(colorValue(command.color))
+    context.draw(
+      text,
+      at: CGPoint(x: command.x, y: command.y + Double(index) * lineHeight),
+      anchor: .topLeading
+    )
+  }
+}
+
+private func drawRasterCommand(_ command: RasterCommandModel, in context: inout GraphicsContext, stack: inout [GraphicsContext]) {
+  switch command.kind {
+  case "rect":
+    let rect = CGRect(x: command.x, y: command.y, width: command.w, height: command.h)
+    let radius = max(0, min(command.radius, min(command.w, command.h) / 2))
+    context.fill(
+      Path(roundedRect: rect, cornerRadius: radius),
+      with: .color(colorValue(command.color))
+    )
+  case "text":
+    // v0 raster text supports explicit newlines but not canvas-style word
+    // wrapping; raster leaves are intended primarily for vector/pixel visuals.
+    drawRasterText(command, in: &context)
+  case "shape":
+    let rect = CGRect(x: command.x, y: command.y, width: command.w, height: command.h)
+    let path = VectorShape(pathData: command.path, viewport: CGFloat(max(1, command.viewport))).path(in: rect)
+    context.fill(path, with: .color(colorValue(command.color)))
+  case "clipPush":
+    stack.append(context)
+    let rect = CGRect(x: command.x, y: command.y, width: command.w, height: command.h)
+    context.clip(to: Path(rect))
+  case "clipPop":
+    if let previous = stack.popLast() { context = previous }
+  default:
+    break
+  }
+}
+
+struct RasterLeafView: View {
+  let spec: RasterSpecModel
+
+  var body: some View {
+    Canvas { context, size in
+      guard spec.viewportWidth > 0, spec.viewportHeight > 0 else { return }
+      let factor = min(size.width / spec.viewportWidth, size.height / spec.viewportHeight)
+      let paintedW = spec.viewportWidth * factor
+      let paintedH = spec.viewportHeight * factor
+      var raster = context
+      raster.clip(to: Path(CGRect(origin: .zero, size: size)))
+      raster.translateBy(x: (size.width - paintedW) / 2, y: (size.height - paintedH) / 2)
+      raster.scaleBy(x: factor, y: factor)
+      var clipStack: [GraphicsContext] = []
+      for command in spec.commands {
+        drawRasterCommand(command, in: &raster, stack: &clipStack)
+      }
+    }
+  }
+}
+
 // The styled text mirror. Selection is a parameter rather than a chained
 // modifier because Swift's selectability types are distinct generic
 // instances — `.textSelection(.enabled)` cannot be conditional in-line.
@@ -864,29 +1107,45 @@ struct MirrorNodeView: View {
       })
     case "scroll":
       let anchored = node.boolProp("anchor-bottom")
+      let horizontal = node.stringProp("scroll-axis") == "horizontal"
       let scrollSpace = "denguiScroll\(node.id)"
       var scroll = AnyView(
-        ScrollView {
-          VStack(alignment: .leading, spacing: 0) {
-            // Bottom anchoring is meaningful both before and after overflow:
-            // the zero-length spacer hugs short content to the bottom, while
-            // defaultScrollAnchor keeps an overflowing scroller pinned there.
-            if anchored { Spacer(minLength: 0) }
-            MirrorChildren(node: node, revision: revision)
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .background(
-            GeometryReader { proxy in
-              Color.clear.preference(
-                key: ScrollOffsetPreferenceKey.self,
-                value: [node.id: max(0, -proxy.frame(in: .named(scrollSpace)).minY)]
-              )
+        ScrollView(horizontal ? .horizontal : .vertical) {
+          if horizontal {
+            HStack(alignment: .top, spacing: CGFloat(node.numberProp("gap"))) {
+              MirrorChildren(node: node, revision: revision)
             }
-          )
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(
+              GeometryReader { proxy in
+                Color.clear.preference(
+                  key: ScrollOffsetPreferenceKey.self,
+                  value: [node.id: max(0, -proxy.frame(in: .named(scrollSpace)).minX)]
+                )
+              }
+            )
+          } else {
+            VStack(alignment: .leading, spacing: 0) {
+              // Bottom anchoring is meaningful both before and after overflow:
+              // the zero-length spacer hugs short content to the bottom, while
+              // defaultScrollAnchor keeps an overflowing scroller pinned there.
+              if anchored { Spacer(minLength: 0) }
+              MirrorChildren(node: node, revision: revision)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+              GeometryReader { proxy in
+                Color.clear.preference(
+                  key: ScrollOffsetPreferenceKey.self,
+                  value: [node.id: max(0, -proxy.frame(in: .named(scrollSpace)).minY)]
+                )
+              }
+            )
+          }
         }
         .coordinateSpace(name: scrollSpace)
       )
-      if anchored {
+      if anchored && !horizontal {
         scroll = AnyView(scroll.defaultScrollAnchor(.bottom))
       }
       return AnyView(
@@ -951,6 +1210,11 @@ struct MirrorNodeView: View {
         VectorShape(pathData: node.text, viewport: viewport)
           .fill(fill)
       )
+    case "raster":
+      if let spec = node.raster {
+        return AnyView(RasterLeafView(spec: spec))
+      }
+      return AnyView(Color.clear)
     case "spacer":
       return AnyView(Spacer())
     case "image":

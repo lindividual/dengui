@@ -261,7 +261,7 @@ final class DengView: NSView, NSTextFieldDelegate {
     let pt = convert(event.locationInWindow, from: nil)
     // natural scrolling: fingers up means content up means offset down.
     // the framework's sign convention is offset positive = scrolled down
-    deng_wheel(Double(pt.x), Double(pt.y), -Double(event.scrollingDeltaY))
+    deng_wheel_xy(Double(pt.x), Double(pt.y), -Double(event.scrollingDeltaX), -Double(event.scrollingDeltaY))
     pull()
   }
 

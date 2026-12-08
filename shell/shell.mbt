@@ -18,7 +18,7 @@
 /// the model (including async callbacks with no shell-visible entry).
 pub(open) trait ShellApp {
   fn tap(Self, Double, Double) -> Unit
-  fn wheel(Self, Double, Double, Double) -> Unit
+  fn wheel(Self, Double, Double, Double, Double) -> Unit
   /// Move the pointer without a button press. Returns true when a hover
   /// transition dispatched an app message; dead-space motion must not
   /// invalidate a frame at pointer frequency.
@@ -203,8 +203,13 @@ pub fn handle_pointer_move(x : Double, y : Double) -> Bool {
 }
 
 ///|
-pub fn handle_wheel(x : Double, y : Double, delta_y : Double) -> Unit {
-  with_app("wheel", fn(app) { app.wheel(x, y, delta_y) })
+pub fn handle_wheel(
+  x : Double,
+  y : Double,
+  delta_x : Double,
+  delta_y : Double,
+) -> Unit {
+  with_app("wheel", fn(app) { app.wheel(x, y, delta_x, delta_y) })
 }
 
 ///|

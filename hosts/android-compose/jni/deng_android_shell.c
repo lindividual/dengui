@@ -33,6 +33,7 @@ void deng_setup(void);
 moonbit_string_t deng_ops(void);
 int32_t deng_dirty(void);
 void deng_ui_event(int32_t handler_id, const uint16_t *payload);
+void deng_host_event(const uint16_t *payload);
 void deng_semantic_key(const uint16_t *name);
 void deng_semantic_input_focused(void);
 void deng_output_ack(int64_t seq, int32_t stage);
@@ -158,6 +159,10 @@ static void dispatch_event_array(JNIEnv *env, jobjectArray arr) {
       (*env)->ReleaseStringChars(env, payload, chars);
       deng_audio_position(strtod(narrow, NULL));
     }
+  } else if (type == 10) {
+    moonbit_string_t text = copy_jstring(env, payload);
+    deng_host_event(text);
+    moonbit_decref(text);
   }
   delete_local(env, (jobject)payload);
   delete_local(env, (jobject)arr);

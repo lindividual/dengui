@@ -8,6 +8,8 @@ import {
 // Values
 pub fn draw_ack(Int64) -> Unit
 
+pub fn environment() -> @core.Environment
+
 pub fn handle_debug_command(String) -> String
 
 pub fn handle_frame(Double, Double) -> String
@@ -24,7 +26,9 @@ pub fn handle_submit() -> Unit
 
 pub fn handle_tap(Double, Double) -> Unit
 
-pub fn handle_wheel(Double, Double, Double) -> Unit
+pub fn handle_wheel(Double, Double, Double, Double) -> Unit
+
+pub fn host_event(String) -> Unit
 
 pub fn invalidate() -> Unit
 
@@ -40,11 +44,15 @@ pub fn paint_mark(String) -> Unit
 
 pub fn paint_report() -> String
 
+pub fn parse_environment(String) -> @core.Environment
+
 pub fn perf_report() -> String
 
 pub fn register(&ShellApp) -> Unit
 
 pub fn[Model, Msg] register_canvas_automation(@core.CanvasApp[Model, Msg]) -> Unit
+
+pub fn register_host_event_handler((String) -> Unit) -> Unit
 
 pub fn[Msg] register_semantic(SemanticShell[Msg]) -> Unit
 
@@ -117,7 +125,7 @@ pub fn[Msg] SemanticShell::ops_json(Self[Msg]) -> String
 // Traits
 pub(open) trait ShellApp {
   fn tap(Self, Double, Double) -> Unit
-  fn wheel(Self, Double, Double, Double) -> Unit
+  fn wheel(Self, Double, Double, Double, Double) -> Unit
   fn pointer_move(Self, Double, Double) -> Bool
   fn input(Self, String) -> Unit
   fn submit(Self) -> Unit
