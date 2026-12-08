@@ -109,6 +109,44 @@ fn gfx_summary(text : String) -> Json raise {
 }
 
 ///|
+async fn scroll_event_count(client : AgentClient) -> Double {
+  let state = field(client.cmd({ "cmd": "state" }), "state")
+  num_field(state, "scroll_events")
+}
+
+///|
+/// Wait until the platform scroller has been quiet for consecutive polls.
+/// `wait_settle` only covers framework output ordering; a native fling can
+/// still be between scroll updates then. Return the final event count and the
+/// elapsed time at which the last count change was observed, so late fling
+/// events cannot fall outside the measured window.
+async fn wait_scroll_quiet(
+  client : AgentClient,
+  stream_started : Int64,
+) -> (Double, Double) {
+  let deadline = @async.now() + 4000L
+  let mut last_events = -1.0
+  let mut stable_polls = 0
+  let mut last_change = @async.now()
+  while @async.now() < deadline {
+    let events = scroll_event_count(client)
+    let now = @async.now()
+    if events == last_events {
+      stable_polls = stable_polls + 1
+    } else {
+      stable_polls = 0
+      last_events = events
+      last_change = now
+    }
+    if stable_polls >= 2 {
+      return (events, (last_change - stream_started).to_double())
+    }
+    @async.sleep(75)
+  }
+  fail("native scroll events did not become quiet")
+}
+
+///|
 async fn wait_or_fail(client : AgentClient, context : String) -> Unit {
   let settled = client.cmd({
     "cmd": "wait_settle",
@@ -237,6 +275,7 @@ async fn main {
   }
   let input_wall_ms = (@async.now() - started).to_double()
   wait_or_fail(client, "native swipe stream")
+  let (quiet_event_count, scroll_stream_ms) = wait_scroll_quiet(client, started)
   let total_wall_ms = (@async.now() - started).to_double()
   let native_perf = field(client.cmd({ "cmd": "perf" }), "perf")
   let native_gfx = gfx_summary(
@@ -244,14 +283,17 @@ async fn main {
   )
   let after_state = field(client.cmd({ "cmd": "state" }), "state")
   let event_count = num_field(after_state, "scroll_events") - before_events
+  require(
+    num_field(after_state, "scroll_events") == quiet_event_count,
+    "scroll events continued after the quiet window closed",
+  )
   let counters = field(native_perf, "counters")
   let frame_pulls = num_field(counters, "framePulls")
-  // adb input time excludes the fling tail, while settle time is the closest
-  // observable end of the host-generated event stream. Use the latter for a
-  // conservative end-to-end frequency rather than inflating the rate with only
-  // the injection window.
-  let events_per_second = if total_wall_ms > 0.0 {
-    event_count / (total_wall_ms / 1000.0)
+  // adb input time excludes the fling tail, while the quiet-window poll
+  // records when the last count change was observed. Use that active stream
+  // window rather than either the injection window or the settle/quiet tail.
+  let events_per_second = if scroll_stream_ms > 0.0 {
+    event_count / (scroll_stream_ms / 1000.0)
   } else {
     0.0
   }
@@ -270,6 +312,7 @@ async fn main {
     "target": "android-compose",
     "swipes": swipes,
     "input_wall_ms": input_wall_ms,
+    "scroll_stream_ms": scroll_stream_ms,
     "total_wall_ms": total_wall_ms,
     "scroll_events": event_count,
     "scroll_events_per_second": events_per_second,
