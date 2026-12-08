@@ -551,12 +551,26 @@ shell. `scripts/cmd/trace_tool` implements the file boundary: `capture` writes
 `dengui-trace-v1`, `check` validates a fixture offline, `replay` sends the
 saved events to a running app, and `replay-headless` mounts the fixture's app
 in-process behind the semantic shell and replays it through the same
-`trace_replay` command. `fixtures/traces/virtualprobe-viewport-scroll.trace.json`
-is the CI-checked fixture: CI validates its format and replays it headlessly,
-requiring every semantic intent to dispatch, every raw coordinate/key event to
-be skipped as audit-only, and the resulting model to match
-`headless_expect_state`. That headless expectation is separate from
-`expect_state` because no host facts overwrite the injected intents there. Optional `expect_state` exact matches are
+`trace_replay` command.
+
+`fixtures/traces/virtualprobe-web-dom-real-input.trace.json` is the v0.2
+end-to-end evidence fixture. Its `capture` object records a real headless
+Chromium input session: CDP pointer/wheel input entered the production DOM
+event path, capture-only listeners observed the resulting viewport, hover,
+wheel, and scroll events, the live model/DOM state was cross-checked, and the
+observed DOM semantics were translated into `ui_viewport`, `ui_hover`, and
+`ui_scroll` intents. The raw wheel event remains audit-only. CI recaptures
+this chain in a fresh browser with `node scripts/trace-web-evidence.mjs run`
+and validates both the persistent fixture and the fresh capture with
+`trace_tool check` plus `trace_tool replay-headless`; replay must dispatch
+every semantic intent, skip raw input, and match `headless_expect_state`.
+Fixture provenance and recapture instructions live in `docs/traces/README.md`.
+
+`fixtures/traces/virtualprobe-viewport-scroll.trace.json` is an older
+unprovenanced fixture. It remains useful as a format/headless replay
+regression, but it is not evidence of real input capture. That headless
+expectation is separate from `expect_state` because no host facts overwrite
+the injected intents there. Optional `expect_state` exact matches are
 supported by the tool, but use them only when host facts cannot overwrite the
 injected intent; they are not a deterministic virtual clock.
 
