@@ -8,6 +8,8 @@ import {
 // Values
 pub fn active_lyric(Track, Double) -> Int32
 
+pub fn current_track(MusicModel) -> Track
+
 pub fn music_audio_intent(MusicModel) -> String
 
 pub fn music_update(MusicMsg, MusicModel) -> MusicModel
@@ -24,10 +26,12 @@ pub(all) struct Lyric {
 
 pub(all) struct MusicModel {
   tracks : Array[Track]
-  current : Int32
+  current_id : Int32
   playing : Bool
   position : Double
   position_revision : Int32
+  playlist_scroll_offset : Double
+  playlist_viewport_height : Double
 }
 pub fn MusicModel::new() -> Self
 
@@ -38,6 +42,9 @@ pub(all) enum MusicMsg {
   SelectTrack(Int32)
   PositionMirrored(Double)
   Tick
+  SyncLibrary(Array[Track])
+  PlaylistScrolled(Double)
+  PlaylistViewportChanged(Double)
 }
 
 pub(all) struct Track {
