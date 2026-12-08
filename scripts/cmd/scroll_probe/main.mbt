@@ -109,6 +109,15 @@ fn gfx_summary(text : String) -> Json raise {
 }
 
 ///|
+fn require_complete_perf(perf : Json, context : String) -> Unit raise {
+  let dropped = num_field(field(perf, "counters"), "droppedPaintEvents")
+  require(
+    dropped == 0.0,
+    "paint event history truncated during \{context}; rerun with fewer swipes rather than comparing cumulative counters with partial latency statistics",
+  )
+}
+
+///|
 async fn scroll_event_count(client : AgentClient) -> Double {
   let state = field(client.cmd({ "cmd": "state" }), "state")
   num_field(state, "scroll_events")
@@ -251,6 +260,7 @@ async fn main {
     wait_or_fail(client, "typed baseline")
   }
   let baseline_perf = field(client.cmd({ "cmd": "perf" }), "perf")
+  require_complete_perf(baseline_perf, "typed baseline")
 
   let before_state = field(client.cmd({ "cmd": "state" }), "state")
   let before_events = num_field(before_state, "scroll_events")
@@ -282,6 +292,7 @@ async fn main {
   let (quiet_event_count, scroll_stream_ms) = wait_scroll_quiet(client, started)
   let total_wall_ms = (@async.now() - started).to_double()
   let native_perf = field(client.cmd({ "cmd": "perf" }), "perf")
+  require_complete_perf(native_perf, "native swipe stream")
   let native_gfx = gfx_summary(
     run_capture(adb, ["shell", "dumpsys", "gfxinfo", "ai.dengui.compose"], root),
   )
