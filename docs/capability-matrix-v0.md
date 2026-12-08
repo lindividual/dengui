@@ -46,7 +46,7 @@ Status:
 | `text-input` | partial | yes | yes | yes | canvas uses host overlay rather than a fully retained native control tree |
 | `shape` | yes | yes | yes | no | web DOM currently lacks SVG/path mirroring; deliberate parity gap |
 | `spacer` | yes | yes | yes | yes | spacer is flexible, not a fixed-size box primitive |
-| `image` | placeholder | placeholder | placeholder | placeholder | asset pipeline is not designed yet |
+| `image` | placeholder | yes | placeholder | placeholder | Apple semantic resolves named bundle/asset resources; cross-host asset pipeline is not designed yet |
 | `custom:<name>` | placeholder | fallback | fallback | fallback | no portable custom embedding contract yet |
 
 ## Semantic metadata and accessibility
@@ -100,7 +100,7 @@ These are not accidental omissions:
   can be inspected externally today, but there is no platform-neutral channel.
 - product-grade canvas accessibility: requires a separate accessibility tree;
   raster pixels are not enough.
-- image/asset pipeline and portable custom embedding.
+- cross-host image/asset pipeline and portable custom embedding.
 - full Android/DOM parity for text input modes, semantic state mapping,
   backdrop blur, insertion/removal animation, and web DOM vector shapes.
 - scroll-readback hardening: semantic hosts currently emit continuous,
