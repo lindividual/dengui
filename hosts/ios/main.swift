@@ -75,9 +75,16 @@ func sendPlatformInfo(_ json: String) {
   moonbit_decref(text)
 }
 
+func measuredCanvasSafeAreaInsets(_ view: UIView) -> UIEdgeInsets {
+  if #available(iOS 26.0, macCatalyst 26.0, *) {
+    return view.edgeInsets(for: .safeArea())
+  }
+  return view.safeAreaInsets
+}
+
 func canvasPlatformInfoJSON(window: UIWindow) -> String {
   let frame = window.bounds
-  let safe = window.safeAreaInsets
+  let safe = measuredCanvasSafeAreaInsets(window)
   let object: [String: Any] = [
     "os": "ios",
     "backend": "canvas",

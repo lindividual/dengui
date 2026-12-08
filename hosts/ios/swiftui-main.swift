@@ -333,31 +333,63 @@ func uiSizeClassName(_ value: UIUserInterfaceSizeClass?) -> String {
   }
 }
 
+
+func swiftUISizeClassName(_ value: UserInterfaceSizeClass?) -> String {
+  switch value {
+  case .compact: return "compact"
+  case .regular: return "regular"
+  default: return ""
+  }
+}
+
+func measuredSafeAreaInsets(_ view: UIView) -> UIEdgeInsets {
+  if #available(iOS 26.0, macCatalyst 26.0, *) {
+    return view.edgeInsets(for: .safeArea())
+  }
+  return view.safeAreaInsets
+}
+
+func semanticKeyWindow() -> UIWindow? {
+  for scene in UIApplication.shared.connectedScenes {
+    guard let windowScene = scene as? UIWindowScene else { continue }
+    if let key = windowScene.windows.first(where: { $0.isKeyWindow }) { return key }
+    if let first = windowScene.windows.first { return first }
+  }
+  return nil
+}
+
 func semanticPlatformInfoJSON(
   keyboardVisible: Bool = false,
-  keyboardBottomInset: Double = 0
+  keyboardBottomInset: Double = 0,
+  viewportWidth: Double? = nil,
+  viewportHeight: Double? = nil,
+  safeAreaTop: Double? = nil,
+  safeAreaBottom: Double? = nil,
+  safeAreaLeading: Double? = nil,
+  safeAreaTrailing: Double? = nil,
+  horizontalSizeClassName: String? = nil,
+  verticalSizeClassName: String? = nil
 ) -> String {
-  let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
-  let window = scene?.windows.first
+  let window = semanticKeyWindow()
   let frame = window?.bounds ?? UIScreen.main.bounds
-  let safe = window?.safeAreaInsets ?? .zero
+  let safe = window.map(measuredSafeAreaInsets) ?? .zero
   let traits = window?.traitCollection
   let object: [String: Any] = [
     "os": "ios",
     "backend": "semantic",
     "host": "swiftui-uikit",
-    "viewport_width": Double(frame.width),
-    "viewport_height": Double(frame.height),
+    "viewport_width": viewportWidth ?? Double(frame.width),
+    "viewport_height": viewportHeight ?? Double(frame.height),
     "scale": Double(UIScreen.main.scale),
-    "safe_area_top": Double(safe.top),
-    "safe_area_bottom": Double(safe.bottom),
-    "safe_area_leading": Double(safe.left),
-    "safe_area_trailing": Double(safe.right),
+    "safe_area_top": safeAreaTop ?? Double(safe.top),
+    "safe_area_bottom": safeAreaBottom ?? Double(safe.bottom),
+    "safe_area_leading": safeAreaLeading ?? Double(safe.left),
+    "safe_area_trailing": safeAreaTrailing ?? Double(safe.right),
     "keyboard_visible": keyboardVisible,
     "keyboard_bottom_inset": keyboardBottomInset,
     "reduce_motion": UIAccessibility.isReduceMotionEnabled,
-    "horizontal_size_class": uiSizeClassName(traits?.horizontalSizeClass),
-    "vertical_size_class": uiSizeClassName(traits?.verticalSizeClass),
+    "horizontal_size_class": horizontalSizeClassName ?? uiSizeClassName(traits?.horizontalSizeClass),
+    "vertical_size_class": verticalSizeClassName ?? uiSizeClassName(traits?.verticalSizeClass),
     "content_size_category": traits?.preferredContentSizeCategory.rawValue ?? "",
     "lifecycle": "active",
   ]
@@ -367,14 +399,103 @@ func semanticPlatformInfoJSON(
 }
 
 func keyboardFactsFromWindowFrame(endFrame: CGRect) -> (Bool, Double) {
-  guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-        let window = scene.windows.first else { return (false, 0) }
+  guard let window = semanticKeyWindow() ?? activePlatformFactsMeasurementView?.window else { return (false, 0) }
   let frameInWindow = window.convert(endFrame, from: nil)
   let overlap = max(0, Double(window.bounds.maxY - frameInWindow.minY))
   // keyboard_bottom_inset is additional obstruction beyond the bottom safe
   // area, so callers can subtract both without double-counting the home area.
   let inset = max(0, overlap - Double(window.safeAreaInsets.bottom))
   return (inset > 0.5, inset)
+}
+
+// MARK: - iOS platform fact probe
+
+private weak var activePlatformFactsMeasurementView: UIView?
+
+private final class WindowSafeAreaMeasurementView: UIView {
+  var publish: (UIView) -> Void = { _ in }
+  private var lastPublished: UIEdgeInsets?
+  private var lastPublishedSize: CGSize?
+  private var traitChangeRegistration: (any UITraitChangeRegistration)?
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    if #available(iOS 17.0, macCatalyst 17.0, *), traitChangeRegistration == nil {
+      traitChangeRegistration = registerForTraitChanges(
+        [UITraitHorizontalSizeClass.self, UITraitVerticalSizeClass.self]
+      ) { (view: WindowSafeAreaMeasurementView, _) in
+        view.publishIfNeeded()
+      }
+    }
+  }
+
+  override func safeAreaInsetsDidChange() {
+    super.safeAreaInsetsDidChange()
+    publishIfNeeded()
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    publishIfNeeded()
+  }
+
+  private func publishIfNeeded() {
+    let measured = measuredSafeAreaInsets(self)
+    let size = bounds.size
+    guard window != nil else { return }
+    guard lastPublished != measured || lastPublishedSize != size else { return }
+    lastPublished = measured
+    lastPublishedSize = size
+    publish(self)
+  }
+}
+
+private final class PlatformFactsProbeView: UIView {
+  var publish: (UIView) -> Void = { _ in }
+  private var measurementView: WindowSafeAreaMeasurementView?
+
+  override var intrinsicContentSize: CGSize {
+    CGSize(width: 1, height: 1)
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    guard let window, measurementView == nil else { return }
+    // SwiftUI content is already inside the safe area, so an in-hierarchy
+    // probe inherits zero insets. Measure a transparent full-window overlay:
+    // as a direct edge-to-edge window child it receives the device's real
+    // safe-area insets without intercepting input or affecting presentation.
+    let measurement = WindowSafeAreaMeasurementView()
+    measurement.isUserInteractionEnabled = false
+    measurement.alpha = 0
+    measurement.translatesAutoresizingMaskIntoConstraints = false
+    measurement.publish = { [weak self] measuredView in
+      self?.publish(measuredView)
+    }
+    window.addSubview(measurement)
+    NSLayoutConstraint.activate([
+      measurement.topAnchor.constraint(equalTo: window.topAnchor),
+      measurement.bottomAnchor.constraint(equalTo: window.bottomAnchor),
+      measurement.leadingAnchor.constraint(equalTo: window.leadingAnchor),
+      measurement.trailingAnchor.constraint(equalTo: window.trailingAnchor),
+    ])
+    measurementView = measurement
+    activePlatformFactsMeasurementView = measurement
+  }
+}
+
+private struct PlatformFactsProbe: UIViewRepresentable {
+  var publish: (UIView) -> Void
+
+  func makeUIView(context: Context) -> PlatformFactsProbeView {
+    let view = PlatformFactsProbeView()
+    view.publish = publish
+    return view
+  }
+
+  func updateUIView(_ uiView: PlatformFactsProbeView, context: Context) {
+    uiView.publish = publish
+  }
 }
 
 // MARK: - iOS app
@@ -407,66 +528,79 @@ struct DenguiSemanticIOSApp: App {
     }
   }
 
+  private func publishFacts(geometry: GeometryProxy, measurement: UIView?) {
+    // The direct full-window measurement view is the reliable fact source on
+    // iOS 26+: UIWindowScene.windows can be empty for a SwiftUI scene even
+    // while its view hierarchy is visible. GeometryReader still supplies the
+    // content-layout invalidation signal; window geometry itself comes from
+    // the measured UIKit view.
+    let factView = measurement ?? activePlatformFactsMeasurementView
+    let measuredSize = factView?.bounds.size ?? .zero
+    let measuredInsets = factView.map(measuredSafeAreaInsets)
+    let measuredHorizontal = factView.map { uiSizeClassName($0.traitCollection.horizontalSizeClass) }
+    let measuredVertical = factView.map { uiSizeClassName($0.traitCollection.verticalSizeClass) }
+    MoonbitRuntime.shared.sendPlatformInfo(
+      semanticPlatformInfoJSON(
+        keyboardVisible: keyboardVisible,
+        keyboardBottomInset: keyboardBottomInset,
+        viewportWidth: measuredSize.width > 0 ? Double(measuredSize.width) : nil,
+        viewportHeight: measuredSize.height > 0 ? Double(measuredSize.height) : nil,
+        safeAreaTop: measuredInsets.map { Double($0.top) },
+        safeAreaBottom: measuredInsets.map { Double($0.bottom) },
+        safeAreaLeading: measuredInsets.map { Double($0.left) },
+        safeAreaTrailing: measuredInsets.map { Double($0.right) },
+        horizontalSizeClassName: measuredHorizontal ?? swiftUISizeClassName(horizontalSizeClass),
+        verticalSizeClassName: measuredVertical ?? swiftUISizeClassName(verticalSizeClass)
+      )
+    )
+  }
+
   var body: some Scene {
     WindowGroup {
-      SemanticRootView(store: store)
-        .onAppear {
-          // Capability declaration first (see the macOS host): output_seq 0
-          // closes the settle gate until the first real flush arrives.
-          MoonbitRuntime.shared.enqueue(.geometryFlush(0, 0))
-          store.onGeometryFlush = { outputSeq, revision in
-            MoonbitRuntime.shared.enqueue(.geometryFlush(outputSeq, revision))
+      GeometryReader { geometry in
+        SemanticRootView(store: store)
+          .overlay(
+            PlatformFactsProbe(publish: { measuredView in
+              publishFacts(geometry: geometry, measurement: measuredView)
+            })
+            .frame(width: 1, height: 1),
+            alignment: .topLeading
+          )
+          .onAppear {
+            // Capability declaration first (see the macOS host): output_seq 0
+            // closes the settle gate until the first real flush arrives.
+            MoonbitRuntime.shared.enqueue(.geometryFlush(0, 0))
+            store.onGeometryFlush = { outputSeq, revision in
+              MoonbitRuntime.shared.enqueue(.geometryFlush(outputSeq, revision))
+            }
+            MoonbitRuntime.shared.attach(store)
+            publishFacts(geometry: geometry, measurement: nil)
           }
-          MoonbitRuntime.shared.attach(store)
-          MoonbitRuntime.shared.sendPlatformInfo(semanticPlatformInfoJSON())
-        }
-        .onReceive(pullTimer) { _ in
-          if scenePhase == .active { MoonbitRuntime.shared.requestPull() }
-        }
-        .onChange(of: scenePhase) { _, phase in
-          if phase == .active { MoonbitRuntime.shared.requestPull() }
-        }
-        .onChange(of: horizontalSizeClass) { _, _ in
-          MoonbitRuntime.shared.sendPlatformInfo(
-            semanticPlatformInfoJSON(
-              keyboardVisible: keyboardVisible,
-              keyboardBottomInset: keyboardBottomInset
-            )
-          )
-        }
-        .onChange(of: verticalSizeClass) { _, _ in
-          MoonbitRuntime.shared.sendPlatformInfo(
-            semanticPlatformInfoJSON(
-              keyboardVisible: keyboardVisible,
-              keyboardBottomInset: keyboardBottomInset
-            )
-          )
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
-          MoonbitRuntime.shared.sendPlatformInfo(
-            semanticPlatformInfoJSON(
-              keyboardVisible: keyboardVisible,
-              keyboardBottomInset: keyboardBottomInset
-            )
-          )
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-          guard let endFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-          let facts = keyboardFactsFromWindowFrame(endFrame: endFrame)
-          keyboardVisible = facts.0
-          keyboardBottomInset = facts.1
-          MoonbitRuntime.shared.sendPlatformInfo(
-            semanticPlatformInfoJSON(
-              keyboardVisible: keyboardVisible,
-              keyboardBottomInset: keyboardBottomInset
-            )
-          )
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-          keyboardVisible = false
-          keyboardBottomInset = 0
-          MoonbitRuntime.shared.sendPlatformInfo(semanticPlatformInfoJSON())
-        }
+          .onReceive(pullTimer) { _ in
+            if scenePhase == .active { MoonbitRuntime.shared.requestPull() }
+          }
+          .onChange(of: scenePhase) { _, phase in
+            if phase == .active { MoonbitRuntime.shared.requestPull() }
+          }
+          .onChange(of: geometry.size) { _, _ in publishFacts(geometry: geometry, measurement: nil) }
+          .onChange(of: horizontalSizeClass) { _, _ in publishFacts(geometry: geometry, measurement: nil) }
+          .onChange(of: verticalSizeClass) { _, _ in publishFacts(geometry: geometry, measurement: nil) }
+          .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
+            publishFacts(geometry: geometry, measurement: nil)
+          }
+          .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
+            guard let endFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            let facts = keyboardFactsFromWindowFrame(endFrame: endFrame)
+            keyboardVisible = facts.0
+            keyboardBottomInset = facts.1
+            publishFacts(geometry: geometry, measurement: nil)
+          }
+          .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardVisible = false
+            keyboardBottomInset = 0
+            publishFacts(geometry: geometry, measurement: nil)
+          }
+      }
     }
   }
 }

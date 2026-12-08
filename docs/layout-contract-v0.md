@@ -111,7 +111,7 @@ Do not assume these exist or degrade gracefully:
 - SwiftUI layout priorities
 - full `fixedSize` semantics
 - custom SwiftUI `Layout` implementations
-- automatic safe-area layout policy; apps consume typed environment facts explicitly
+- app-controlled full-bleed/safe-area policy; v0.2 exposes the facts but keeps host root placement conservative
 
 When several of these become real requirements, the correct response is to
 extend the contract by copying the relevant SwiftUI concept, not to invent a
@@ -121,18 +121,21 @@ new one.
 ## Environment facts
 
 Hosts push platform facts as JSON; the shell normalizes them into typed
-`Environment` values for application layout policy. Geometry fields include
-viewport, scale, safe-area insets, keyboard visibility, and keyboard bottom
-inset. `keyboard_bottom_inset` is the additional obstruction beyond the
-bottom safe-area inset, so subtracting both does not double-count a home
-indicator or navigation bar. Capability fields include font scale/content
-size category, reduce motion, horizontal/vertical size class, lifecycle, OS,
-backend, and host.
+`Environment` values for application layout policy. `viewport_width` and
+`viewport_height` are the host window size in logical points before safe-area
+insets are subtracted. `Environment::safe_width()` and
+`Environment::safe_height()` are the derived content-sized viewport.
+`keyboard_bottom_inset` is the additional obstruction beyond the bottom
+safe-area inset, so subtracting both does not double-count a home indicator
+or navigation bar. Capability fields include font scale/content size category,
+reduce motion, horizontal/vertical size class, lifecycle, OS, backend, and
+host.
 
 Unknown facts use conservative defaults rather than failing the frame. A
-platform-facts update invalidates the tree; the framework does not impose a
-global safe-area layout policy. Apps choose whether a root, scroll region, or
-composer consumes those facts.
+platform-facts update invalidates the tree. v0.2 does not yet expose an
+app-controlled full-bleed root mode: native hosts conservatively place normal
+content in the system-safe region, while apps use the typed facts for
+content sizing, composer avoidance, and overlay decisions.
 
 ## Backend truth
 

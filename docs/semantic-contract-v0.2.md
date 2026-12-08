@@ -98,10 +98,13 @@ hosts delegate geometry and gesture arbitration to their native scrollers.
 
 Platform facts are not layout props. Hosts push them through the platform-info
 channel, the shell normalizes Apple-flat and Android-nested dialects, and
-application policy reads the typed `Environment`. Keyboard inset is additional
-bottom obstruction beyond bottom safe-area inset. Facts invalidate the tree;
-they do not automatically inset every root. This keeps safe-area and keyboard
-policy explicit and testable per app surface.
+application policy reads the typed `Environment`. Viewport facts describe the
+host window before safe-area subtraction; the typed environment exposes both
+those raw facts and derived safe dimensions. Keyboard inset is additional
+bottom obstruction beyond bottom safe-area inset. Facts invalidate the tree.
+v0.2 keeps host root placement conservative rather than exposing an
+app-controlled full-bleed mode; apps consume the facts explicitly for sizing,
+keyboard avoidance, and overlay policy.
 
 ## Fallback rules
 

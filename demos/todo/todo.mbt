@@ -192,34 +192,38 @@ fn item_row(it : TodoItem) -> @core.Node[TodoMsg] {
   ]
   let check = if it.done {
     @core.Node::new(
-      @core.Kind::Column,
+      @core.Kind::Overlay,
       props=[
         @core.Width(@core.Size::Px(22.0)),
         @core.Height(@core.Size::Px(22.0)),
         @core.Background(accent),
         @core.CornerRadius(11.0),
-        @core.Padding(4.0),
+        @core.ZStackAlignment(@core.Alignment::Center),
       ],
       children=[
         @core.text("✓", props=[
           @core.FontSize(13.0),
           @core.Bold(true),
           @core.Color(@core.rgb(255, 255, 255)),
-        ]),
+          // Optical centering: the glyph's font metrics sit slightly low in
+          // the circular badge. Offset moves paint and hit-testing without
+          // changing the 22px layout footprint.
+          @core.Offset(0.0, -1.0),
+        ]).test_id("todo.item." + it.id.to_string() + ".checkmark"),
       ],
       on=toggle_on,
     ).test_id("todo.item." + it.id.to_string() + ".toggle")
   } else {
-    // the ring trick: no border primitive exists, so a slightly larger
-    // gray circle with a white circle inlaid reads as an empty ring
+    // The ring is two centered circles in an overlay rather than padding
+    // arithmetic: a slightly larger gray circle with a white circle inlaid.
     @core.Node::new(
-      @core.Kind::Column,
+      @core.Kind::Overlay,
       props=[
         @core.Width(@core.Size::Px(22.0)),
         @core.Height(@core.Size::Px(22.0)),
         @core.Background(@core.rgb(199, 199, 204)),
         @core.CornerRadius(11.0),
-        @core.Padding(2.0),
+        @core.ZStackAlignment(@core.Alignment::Center),
       ],
       children=[
         @core.Node::new(@core.Kind::Column, props=[
@@ -227,7 +231,7 @@ fn item_row(it : TodoItem) -> @core.Node[TodoMsg] {
           @core.Height(@core.Size::Px(18.0)),
           @core.Background(@core.rgb(255, 255, 255)),
           @core.CornerRadius(9.0),
-        ]),
+        ]).test_id("todo.item." + it.id.to_string() + ".ring.inner"),
       ],
       on=toggle_on,
     ).test_id("todo.item." + it.id.to_string() + ".toggle")

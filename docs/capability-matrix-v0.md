@@ -53,7 +53,7 @@ Status:
 
 | fact group | canvas native shell | Apple semantic | Android semantic | web semantic | notes |
 |---|---|---|---|---|---|
-| viewport / scale / safe area | approximate | exact | exact | absent | native shell receives host-pushed facts; semantic Apple/Android emit them; web DOM does not yet push typed facts |
+| viewport / scale / safe area | approximate | exact | exact | absent | viewport means host window before safe-area subtraction; Apple semantic measures a full-window UIKit probe because iOS 26+ scene window enumeration is unreliable; web DOM does not yet push typed facts |
 | keyboard visibility / bottom inset | approximate | exact | exact | absent | inset means additional obstruction beyond bottom safe-area inset; macOS canvas has no portable keyboard inset fact yet |
 | lifecycle / scene phase | approximate | exact | exact | absent | host shell dependent |
 | reduce motion / size class / font scale | approximate | exact | exact | absent | iOS emits reduce-motion, trait size classes, content category; Android emits animator scale, width/height class, font scale |
@@ -102,7 +102,7 @@ Status:
 | pure MoonBit core/canvas | `moon test --target native --deny-warn`; layout/scroll/hover/reconciliation tests |
 | web canvas/DOM | `moon test --target js --deny-warn`; JS syntax checks; browser horizontal-scroll runtime validation passed for canvas wheel geometry and DOM native `scrollLeft` clipping/readback |
 | Android Compose | APK compilation plus emulator `agent_smoke`; reminder smoke validates test tags and accessibility labels/hints in the real `uiautomator` tree; chat smoke validates typed `ui_scroll` intent injection/readback state, while native scroller-generated events still need real-scroll validation |
-| Apple semantic/canvas | macOS/iOS child-session validation: macOS semantic+canvas and iOS semantic+canvas chat builds compile; all four `agent_smoke` targets pass; macOS real-pointer hover passed; macOS wheel and iOS touch-drag scroll readback passed. iOS canvas hover/drag remains unverified because the simulator had no pointer drive |
+| Apple semantic/canvas | macOS/iOS child-session validation: macOS semantic+canvas and iOS semantic+canvas chat builds compile; all four `agent_smoke` targets pass; macOS real-pointer hover passed; macOS wheel and iOS touch-drag scroll readback passed. iOS semantic todo smoke now validates real safe-area facts plus centered/offset overlay geometry through `native_layout`. iOS canvas hover/drag remains unverified because the simulator had no pointer drive |
 
 ## Deliberate deferred items
 
