@@ -301,15 +301,22 @@ test "debug trace records and replays input intent" {
       "{\"cmd\":\"ui_input\",\"test_id\":\"composer\",\"text\":\"traced\"}",
     ),
   )
+  ignore(
+    @shell.handle_debug_command(
+      "{\"cmd\":\"ui_hover\",\"test_id\":\"composer\",\"hovered\":true}",
+    ),
+  )
   let stopped = @shell.handle_debug_command("{\"cmd\":\"trace_stop\"}")
   assert_true(stopped.contains("\"ok\":true"))
   assert_true(stopped.contains("ui_input"))
   assert_true(stopped.contains("\"request\""))
   assert_true(stopped.contains("\"ok\":true"))
   fixture.draft.val = ""
+  fixture.hovers.val = []
   let replayed = @shell.handle_debug_command("{\"cmd\":\"trace_replay\"}")
-  assert_true(replayed.contains("\"replayed\":1"))
+  assert_true(replayed.contains("\"replayed\":2"))
   assert_eq(fixture.draft.val, "traced")
+  assert_eq(fixture.hovers.val, [true])
 }
 
 ///|
