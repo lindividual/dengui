@@ -26,6 +26,22 @@ adb forward tcp:45879 tcp:9879
 moon run -q --target native scripts/cmd/agent_smoke android-compose todo
 ```
 
+## Runtime evidence
+
+After building the relevant APKs, the repeatable emulator/device validation
+entry point is:
+
+```sh
+moon run -q --target native scripts/cmd/android_evidence all
+```
+
+It exercises the snake raster leaf against both the host view capture and an
+`adb screencap`, verifies vertical and horizontal viewport/scroll readback in
+virtualprobe with real `adb input swipe` gestures, and checks bounded music
+playlist materialization/window movement. JSON, XML, PNG, and BMP artifacts
+are written under `dist/android-evidence/`. Pixel conversion currently uses the
+macOS `sips` tool.
+
 ## Architecture notes
 
 - `jni/deng_android_shell.c` owns the runtime loop on a dedicated pthread:
