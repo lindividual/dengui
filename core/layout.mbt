@@ -189,6 +189,25 @@ fn dimension_maximum(props : Array[Prop], axis : String) -> Double {
 }
 
 ///|
+/// Minimum/maximum bounds in one prop scan. Layout calls clamps in its hottest
+/// recursive paths; scanning the prop array twice for every clamp is measurable
+/// in large list-shaped trees.
+fn dimension_bounds(props : Array[Prop], axis : String) -> (Double, Double) {
+  let mut minimum = 0.0
+  let mut maximum = -1.0
+  for p in props {
+    match (axis, p) {
+      ("width", MinWidth(n)) => minimum = max2(0.0, n)
+      ("height", MinHeight(n)) => minimum = max2(0.0, n)
+      ("width", MaxWidth(n)) => maximum = max2(0.0, n)
+      ("height", MaxHeight(n)) => maximum = max2(0.0, n)
+      _ => ()
+    }
+  }
+  (minimum, maximum)
+}
+
+///|
 /// Clamp one border-box dimension. When constraints contradict each other,
 /// the maximum wins: preserving the upper bound is safer for viewport and
 /// safe-area adaptation than forcing overflow through a larger minimum.
@@ -209,20 +228,14 @@ fn clamp_dimension(value : Double, minimum : Double, maximum : Double) -> Double
 
 ///|
 fn clamp_width(props : Array[Prop], value : Double) -> Double {
-  clamp_dimension(
-    value,
-    dimension_minimum(props, "width"),
-    dimension_maximum(props, "width"),
-  )
+  let (minimum, maximum) = dimension_bounds(props, "width")
+  clamp_dimension(value, minimum, maximum)
 }
 
 ///|
 fn clamp_height(props : Array[Prop], value : Double) -> Double {
-  clamp_dimension(
-    value,
-    dimension_minimum(props, "height"),
-    dimension_maximum(props, "height"),
-  )
+  let (minimum, maximum) = dimension_bounds(props, "height")
+  clamp_dimension(value, minimum, maximum)
 }
 
 ///|
@@ -232,6 +245,20 @@ fn effective_dimension_minimum(minimum : Double, maximum : Double) -> Double {
   } else {
     minimum
   }
+}
+
+///|
+fn[Msg] dimension_arrays(
+  children : Array[Node[Msg]],
+  axis : String,
+) -> (Array[Double], Array[Double]) {
+  let minimums : Array[Double] = []
+  let maximums : Array[Double] = []
+  for child in children {
+    minimums.push(dimension_minimum(child.props, axis))
+    maximums.push(dimension_maximum(child.props, axis))
+  }
+  (minimums, maximums)
 }
 
 ///|
@@ -246,7 +273,19 @@ fn distribute_weighted(
   minimums : Array[Double],
   maximums : Array[Double],
 ) -> Array[Double] {
+  let mut any_weight = false
+  for weight in weights {
+    if weight > 0.0 {
+      any_weight = true
+    }
+  }
   let result : Array[Double] = []
+  if !any_weight {
+    for _ in weights {
+      result.push(0.0)
+    }
+    return result
+  }
   let active : Array[Bool] = []
   let mut remaining_weight = 0.0
   let mut minimum_total = 0.0
@@ -845,15 +884,10 @@ fn[Msg] layout_raw(
       // pass 1: measure children at the width they will actually receive
       let heights : Array[Double] = []
       let weights : Array[Double] = []
-      let minimums : Array[Double] = []
-      let maximums : Array[Double] = []
+      let flexible_indices : Array[Int] = []
       let mut auto_total = 0.0
       let mut flexible_minimum_total = 0.0
       for i, child in node.children {
-        let minimum = dimension_minimum(child.props, "height")
-        let maximum = dimension_maximum(child.props, "height")
-        minimums.push(minimum)
-        maximums.push(maximum)
         match prop_size(child.props, "height") {
           Some(Px(n)) => {
             weights.push(0.0)
@@ -865,6 +899,9 @@ fn[Msg] layout_raw(
             let weight = main_axis_weight(child, "height")
             weights.push(weight)
             if weight > 0.0 {
+              flexible_indices.push(i)
+              let minimum = dimension_minimum(child.props, "height")
+              let maximum = dimension_maximum(child.props, "height")
               flexible_minimum_total = flexible_minimum_total +
                 effective_dimension_minimum(minimum, maximum)
               heights.push(0.0)
@@ -902,12 +939,12 @@ fn[Msg] layout_raw(
       // Flexible children share leftover definite space proportionally,
       // with explicit min/max constraints redistributed exactly.
       let flexible_available = node_h - (content_h - flexible_minimum_total)
-      let flexible_heights = distribute_weighted(
-        flexible_available,
-        weights,
-        minimums,
-        maximums,
-      )
+      let flexible_heights = if flexible_indices.length() == 0 {
+        []
+      } else {
+        let (minimums, maximums) = dimension_arrays(node.children, "height")
+        distribute_weighted(flexible_available, weights, minimums, maximums)
+      }
       // pass 2: arrange
       let boxes : Array[Box[Msg]] = []
       let mut cur_y = y + pad.top
@@ -986,12 +1023,9 @@ fn[Msg] layout_raw(
       // pass 1: widths
       let widths : Array[Double] = []
       let weights : Array[Double] = []
-      let minimums : Array[Double] = []
-      let maximums : Array[Double] = []
+      let flexible_indices : Array[Int] = []
       let mut auto_total = 0.0
-      for child in node.children {
-        minimums.push(dimension_minimum(child.props, "width"))
-        maximums.push(dimension_maximum(child.props, "width"))
+      for i, child in node.children {
         match prop_size(child.props, "width") {
           Some(Px(n)) => {
             weights.push(0.0)
@@ -1009,6 +1043,7 @@ fn[Msg] layout_raw(
             let weight = main_axis_weight(child, "width")
             weights.push(weight)
             if weight > 0.0 {
+              flexible_indices.push(i)
               widths.push(0.0)
             } else {
               let w = intrinsic_width(child, measure)
@@ -1018,12 +1053,17 @@ fn[Msg] layout_raw(
           }
         }
       }
-      let flexible_widths = distribute_weighted(
-        inner_w - auto_total - gaps_total,
-        weights,
-        minimums,
-        maximums,
-      )
+      let flexible_widths = if flexible_indices.length() == 0 {
+        []
+      } else {
+        let (minimums, maximums) = dimension_arrays(node.children, "width")
+        distribute_weighted(
+          inner_w - auto_total - gaps_total,
+          weights,
+          minimums,
+          maximums,
+        )
+      }
       // pass 2: arrange along the main axis, then align on the cross axis
       let boxes : Array[Box[Msg]] = []
       let mut cur_x = inner_x
