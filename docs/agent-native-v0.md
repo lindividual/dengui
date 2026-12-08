@@ -528,13 +528,24 @@ timeout response preserves the last nonmatching result and adds
 Trace v1 records audit entries for input commands: original request,
 process `command_seq`, command name, and boolean dispatch outcome. Replay is
 intentionally narrower than recording: only semantic intent (`ui_tap`,
-`ui_input`, `ui_submit`, `ui_hover`, `ui_scroll`) is replayed. Raw canvas coordinate/key/text commands
+`ui_input`, `ui_submit`, `ui_hover`, `ui_scroll`, `ui_viewport`) is replayed. Raw canvas coordinate/key/text commands
 are preserved for audit but skipped, because coordinate replay is not stable
 across layout, viewport, or backend changes. The response is explicit:
 
 ```json
-{"ok":true,"mode":"semantic_intent_only","replayed":2,"skipped":1}
+{"ok":true,"mode":"semantic_intent_only","replayed":2,"failed":0,"skipped":1}
 ```
+
+`trace_replay` normally uses the in-memory capture. For a persistent
+regression substrate it also accepts an explicit `events` array, so a MoonBit
+command can save a capture once and replay exactly those semantic intents in a
+later process without requiring filesystem access inside the synchronous
+shell. `scripts/cmd/trace_tool` implements the file boundary: `capture` writes
+`dengui-trace-v1`, `check` validates a fixture offline, and `replay` sends the
+saved events to a running app. `fixtures/traces/virtualprobe-viewport-scroll.trace.json`
+is the CI-checked format fixture. Optional `expect_state` exact matches are
+supported by the tool, but use them only when host facts cannot overwrite the
+injected intent; they are not a deterministic virtual clock.
 
 This is still not a deterministic virtual-clock trace: effects, timers,
 platform facts, frame clocks, and presentation are future runtime work.
@@ -547,6 +558,7 @@ Current stable demo ids include:
   `todo.filter.active`, `todo.filter.done`, `todo.item.<id>.toggle`,
   `todo.item.<id>.delete`, `todo.items`
 - chat: `chat.composer.input`, `chat.composer.send`, `chat.messages`
+- virtualprobe: `probe.status`, `probe.hover`, `probe.list`
 - reminder: `reminder.sidebar.today`, `reminder.sidebar.scheduled`,
   `reminder.sidebar.all`, `reminder.sidebar.flagged`,
   `reminder.sidebar.list.<name>`, `reminder.composer.input`,

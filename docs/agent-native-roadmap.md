@@ -105,13 +105,23 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
 ## Latest validation snapshot
 
 - Validation snapshots age quickly; use the commands themselves as the truth.
-  Current raster-leaf plus fixed-pitch virtualization branch validation:
-  `moon test --target native --deny-warn` 133/133 passing and
-  `moon test --target js --deny-warn` 108/108 passing.
+  Current raster-leaf, fixed-pitch virtualization, and dynamic viewport branch
+  validation: `moon test --target native --deny-warn` 136/136 passing and
+  `moon test --target js --deny-warn` 109/109 passing.
 - Android Compose todo/reminder APK compilation passes on this VM;
   `scripts/cmd/agent_smoke android-compose reminder` passes on the emulator and
   validates test tags plus accessibility labels/hints in the real `uiautomator`
-  tree; chat smoke validates typed `ui_scroll` intent injection/readback state; native scroller-generated Android events still need real-scroll validation.
+  tree. `scripts/cmd/android_real_input` now validates a native Android swipe,
+  scroll-position readback, viewport-height geometry, virtualized row exposure,
+  and probe test tags in the real accessibility tree. `scripts/cmd/web_real_input`
+  validates real Chrome pointer hover/wheel input, DOM/canvas scroll readback,
+  viewport geometry, and bounded virtual-list materialization through CDP
+  input events.
+- Apple viewport validation completed in the macOS child session: macOS and
+  iOS semantic virtualprobe builds compile, launch, and replace the model's
+  480px estimate with first-layout host viewport facts (657 and 715.67
+  logical units respectively). Resize updates and real-input row-window
+  validation on Apple remain open.
 - Apple validation completed in a macOS child session: macOS/iOS semantic
   and canvas chat builds compile; all four corresponding `agent_smoke` runs
   pass; real macOS pointer input validates hover enter/leave; real macOS wheel
@@ -131,12 +141,14 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
    validation, command parity decisions, and migration of remaining custom
    visuals away from whole-canvas apps.
 3. M3 core ordering is closed. Apple compile plus real hover/scroll input
-   validation is green; next hardening is truthful presentation evidence,
-   Android/web real-input coverage, then M4 real-input/AX validation.
+   validation is green; Android/web real-input scroll validation is now green
+   on the virtualprobe fixture. Next hardening is truthful presentation evidence
+   and broader cross-host accessibility inspection.
 4. P1 fixed-pitch large-list virtualization primitives are implemented with
-   benchmark coverage. Next hardening is real-app adoption evidence,
-   dynamic viewport-height facts, variable-height rows, and scroll-event
-   coalescing — all pulled by measured workload rather than speculative API.
+   benchmark coverage, dynamic viewport-height facts, and Android/web
+   fill-viewport probe validation. Next hardening is real product-app adoption,
+   variable-height rows, and scroll-event coalescing — all pulled by measured
+   workload rather than speculative API.
 5. M5 scheduler restructuring is deliberate deferred: the M3 prerequisite is
    explicit now, but the rewrite should wait for concrete ordering or frame
    scheduling pain rather than happen speculatively.

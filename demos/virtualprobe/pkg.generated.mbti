@@ -1,0 +1,34 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/demos/virtualprobe"
+
+import {
+  "dengui/core",
+}
+
+// Values
+pub fn virtualprobe_state_json(VirtualProbeModel) -> String
+
+pub fn virtualprobe_update(VirtualProbeMsg, VirtualProbeModel) -> VirtualProbeModel
+
+pub fn virtualprobe_view(VirtualProbeModel) -> Array[@core.Node[VirtualProbeMsg]]
+
+// Errors
+
+// Types and methods
+pub(all) struct VirtualProbeModel {
+  count : Int32
+  scroll_offset : Double
+  viewport_height : Double
+  hovered : Bool
+}
+pub fn VirtualProbeModel::new() -> Self
+
+pub(all) enum VirtualProbeMsg {
+  Scrolled(Double)
+  ViewportChanged(Double)
+  HoverChanged(Bool)
+}
+
+// Type aliases
+
+// Traits

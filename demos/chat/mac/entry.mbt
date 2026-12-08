@@ -63,7 +63,7 @@ impl @shell.ShellApp for ChatShellApp with fn render(
   height,
   measure,
 ) {
-  self.canvas.render(width, measure, height~)
+  @shell.render_canvas_frame(self.canvas, width, height, measure)
 }
 
 ///|

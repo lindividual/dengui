@@ -29,8 +29,9 @@ Status:
 | `click` | exact | exact | exact | exact | semantic test-id driving is intent-level and bypasses real hit testing |
 | `input` | exact | exact | exact | exact | controlled text contract; composition text stays host-local until commit |
 | `submit` | exact | exact | exact | exact | |
-| `hover` | exact | exact | unverified | unverified | enter/leave only; raw pointer coordinates do not enter app messages; macOS real-pointer validation passed, while Android/web browser validation is still missing |
-| `scroll` position readback | approximate | exact | unverified | unverified | offset fact only; not a controlled prop or programmatic scroll command; Apple real wheel/touch-drag validation passed, Android/web browser validation is still missing, and canvas does not yet emit framework/anchor-initiated movement |
+| `hover` | exact | exact | unverified | exact | enter/leave only; raw pointer coordinates do not enter app messages; macOS real-pointer validation passed, web DOM browser pointer validation passed, Android hover-capable input is still unverified |
+| `scroll` position readback | approximate | exact | exact | exact | offset fact only; not a controlled prop or programmatic scroll command; Apple real wheel/touch-drag validation passed, Android native swipe and web DOM browser wheel validation passed; canvas still does not emit framework/anchor-initiated movement |
+| `viewport` height readback | exact | approximate | exact | exact | layout-sensitive geometry fact for scroll containers; Android, web DOM, web canvas, and macOS/iOS semantic first-layout readback are validated against real host/frame geometry; Apple resize updates remain unverified |
 | drag/swipe | absent | absent | absent | absent | deliberate deferred; needs continuous gesture state machine and real-input validation |
 | pinch | absent | absent | absent | absent | deliberate deferred; after drag |
 | keyboard shortcuts/focus events | approximate | approximate | approximate | approximate | key names and focus requests exist; product-grade traversal does not |
@@ -54,7 +55,7 @@ Status:
 
 | capability | canvas | Apple semantic | Android semantic | web semantic | notes |
 |---|---|---|---|---|---|
-| fixed-pitch `virtual_list` | exact | unverified | unverified | unverified | pure MoonBit windowing over ordinary scroll/column/spacer/item nodes; headless layout, scroll-readback, reconciliation, and benchmark coverage pass. Semantic hosts need no new protocol, but real large-list host scrolling has not been validated yet |
+| fixed-pitch `virtual_list` | exact | unverified | exact | exact | pure MoonBit windowing over ordinary scroll/column/spacer/item nodes; headless layout/reconciliation/benchmark coverage passes. The `virtualprobe` fixture validates real fill-viewport scrolling on Android Compose and web DOM; Apple first-layout viewport geometry is validated but real-input row-window behavior still needs runtime validation |
 | scroll viewport draw culling | exact | n/a | n/a | n/a | canvas display-list generation omits commands outside scroll clips; semantic hosts use their native control/layout pipeline instead |
 
 ## Platform environment facts
@@ -108,9 +109,9 @@ Status:
 | host/backend | current local verification |
 |---|---|
 | pure MoonBit core/canvas | `moon test --target native --deny-warn`; layout/scroll/hover/reconciliation tests |
-| web canvas/DOM | `moon test --target js --deny-warn`; JS syntax checks; browser horizontal-scroll runtime validation passed for canvas wheel geometry and DOM native `scrollLeft` clipping/readback; raster DOM painter is syntax-checked but not browser-validated |
-| Android Compose | APK compilation plus emulator `agent_smoke`; reminder smoke validates test tags and accessibility labels/hints in the real `uiautomator` tree; chat smoke validates typed `ui_scroll` intent injection/readback state, while native scroller-generated events still need real-scroll validation; raster leaf compile-validated only |
-| Apple semantic/canvas | macOS/iOS child-session validation: macOS semantic+canvas and iOS semantic+canvas chat builds compile; all four `agent_smoke` targets pass; macOS real-pointer hover passed; macOS wheel and iOS touch-drag scroll readback passed. iOS semantic todo smoke now validates real safe-area facts plus centered/offset overlay geometry through `native_layout`. iOS canvas hover/drag remains unverified because the simulator had no pointer drive. Raster leaf: macOS semantic snake visual validation passed; iOS semantic snake compile passed but visual validation is still missing |
+| web canvas/DOM | `moon test --target js --deny-warn`; JS syntax checks; browser horizontal-scroll runtime validation passed for canvas wheel geometry and DOM native `scrollLeft` clipping/readback; `web_real_input` uses Chrome DevTools Protocol input events to validate real pointer hover, wheel scroll readback, viewport geometry, and bounded virtual-list materialization in web DOM plus web canvas; raster DOM painter is syntax-checked but not browser-validated |
+| Android Compose | APK compilation plus emulator `agent_smoke`; reminder smoke validates test tags and accessibility labels/hints in the real `uiautomator` tree; `android_real_input` validates native swipe scroll readback, viewport geometry, virtualized row exposure, and probe test tags in the real tree; raster leaf compile-validated only |
+| Apple semantic/canvas | macOS/iOS child-session validation: macOS semantic+canvas and iOS semantic+canvas chat builds compile; all four `agent_smoke` targets pass; macOS real-pointer hover passed; macOS wheel and iOS touch-drag scroll readback passed. iOS semantic todo smoke validates real safe-area facts plus centered/offset overlay geometry through `native_layout`. The viewport path compiles and launches for macOS/iOS semantic virtualprobe, with first-layout readbacks replacing the model estimate. iOS canvas hover/drag remains unverified because the simulator had no pointer drive. Raster leaf: macOS semantic snake visual validation passed; iOS semantic snake compile passed but visual validation is still missing |
 
 ## Deliberate deferred items
 
@@ -129,9 +130,11 @@ These are not accidental omissions:
   backdrop blur, insertion/removal animation, and web DOM vector shapes.
 - scroll-readback hardening: semantic hosts currently emit continuous,
   potentially per-frame positions without a portable throttle/coalescing
-  policy; canvas also needs a render-side-effect queue before framework or
-  bottom-anchor initiated movement can be reported consistently.
-- variable-height and dynamic-viewport virtualization: current `virtual_list`
-  is fixed pitch and requires callers to supply a positive viewport height.
-  It is also not compatible with `anchor-bottom` until framework/bottom-anchor
-  initiated movement is reported consistently.
+  policy; canvas also needs framework/bottom-anchor initiated movement
+  readback before those moves are truthful app facts.
+- variable-height virtualization: current `virtual_list` is fixed pitch.
+  Dynamic viewport height is now a typed geometry fact, but callers still
+  provide a pre-layout estimate and variable-height measurement caching is
+  not designed. Fixed-pitch virtualization is also not compatible with
+  `anchor-bottom` until framework/bottom-anchor initiated movement is
+  reported consistently.

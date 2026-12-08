@@ -56,12 +56,14 @@ Done:
   the same backend-independent semantic tree as semantic hosts
 - test-id-first driving, screenshots, `native_layout`, trace, smoke/perf
   scripts; macOS semantic/canvas smoke matrix green
+- persistent semantic-intent trace substrate: captures can be saved as
+  `dengui-trace-v1` files, replayed through the runtime with explicit events,
+  and validated offline in CI; raw coordinate/key input remains audit-only
 
 Remaining:
 
 | item | value | cost | notes |
 |---|---|---|---|
-| A4 trace replay as regression substrate | medium | medium | record real interaction once, replay headless in CI; replay is audit-only today |
 | A5 compositor presentation truth | medium | high | nothing proves a frame actually presented; needs platform-specific presentation callbacks |
 | A6 accessibility-tree inspection | medium | medium | second channel for agents to understand screen state (roadmap M4 leftover) |
 
@@ -77,7 +79,7 @@ inside a semantic tree, rather than a parallel whole-canvas product backend.
 | E1 basic controls: toggle/slider/checkbox/picker/tabs | high | medium | cost is in the host matrix, not any single control |
 | E2 layout: grid/wrap, uniform weights, line-limit/truncation | high | medium | music/reminder-style UIs already press the boundary |
 | E3 rich text spans / font families | medium | medium | synced-lyrics highlighting in music already wants this |
-| E4 gestures & scroll: position readback, drag/swipe, wheel unification | medium | medium | typed hover and scroll-position readback exist; drag/pinch are **deliberate deferred** until real-input validation catches up; deeper wheel unification remains |
+| E4 gestures & scroll: position readback, drag/swipe, wheel unification | medium | medium | typed hover and scroll-position readback exist; Android native-swipe and web browser wheel validation now pass. Drag/pinch remain **deliberate deferred**; deeper wheel unification remains |
 | E5 declarative animation | medium | high | needs a host-driven vs framework-driven architectural stance, same family as host-owned services |
 | E6 focus traversal / keyboard shortcuts | medium | medium | required for desktop-grade products |
 | E7 image/asset pipeline | low-medium | medium | Image kind exists and Apple semantic resolves named bundle assets; cross-host asset loading has no unified story |
@@ -143,10 +145,10 @@ These items are consciously deferred rather than forgotten:
   scrolling now makes the cost measurable; still design throttling/coalescing
   and render-side-effect queuing only when traces show event frequency
   dominating real workloads.
-- variable-height/dynamic-viewport virtualization: v0 is deliberately fixed
-  pitch and caller-supplied viewport height. A dynamic fill-viewport fact and
-  variable-height measurement cache are architecture work that should be pulled
-  by a real large-list app rather than guessed now.
+- variable-height virtualization: fixed pitch is deliberate v0. Dynamic
+  viewport-height readback now exists as a typed geometry fact, but variable-height
+  measurement caching remains architecture work that should be pulled by a real
+  large-list app rather than guessed now.
 - M5 scheduler restructuring: the M3 ordering prerequisite is now explicit, but
   the queue/vsync rewrite should still wait for a concrete ordering or frame
   scheduling pain rather than happening as speculative architecture.

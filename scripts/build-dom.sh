@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")/.."
 moon build --target js 2>&1 | grep -v Finished || true
-for demo in chat reminder todo; do
+for demo in chat reminder todo virtualprobe; do
   src="_build/js/debug/build/demos/$demo/dom"
   [ -f "$src/dom.js" ] || { echo "dist/$demo-dom skipped (no bundle)"; continue; }
   out="dist/$demo-dom"

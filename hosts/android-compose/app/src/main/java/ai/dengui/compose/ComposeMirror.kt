@@ -350,6 +350,14 @@ private fun RenderNode(
                     }
                 }
             }
+            node.on["viewport"]?.let { handler ->
+                val density = LocalDensity.current
+                LaunchedEffect(handler, density.density) {
+                    snapshotFlow { scroll.viewportSize }.collect { value ->
+                        if (value > 0) store.postUiEvent(handler, (value / density.density).toString())
+                    }
+                }
+            }
             if (horizontal) {
                 Row(
                     modifier = base.horizontalScroll(scroll),

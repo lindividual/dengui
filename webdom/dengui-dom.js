@@ -488,7 +488,44 @@ function applyProps(el, rec) {
   }
 }
 
+function wireViewportEvent(el, handler, api) {
+  let lastHeight = null;
+  const post = () => {
+    const height = el.clientHeight;
+    if (height > 0 && height !== lastHeight) {
+      lastHeight = height;
+      api.deng_ui_event(handler, String(height));
+    }
+  };
+  if (typeof ResizeObserver !== 'undefined') {
+    const observer = new ResizeObserver(post);
+    observer.observe(el);
+    el.__dengViewportCleanup = () => observer.disconnect();
+  } else {
+    window.addEventListener('resize', post);
+    el.__dengViewportCleanup = () => window.removeEventListener('resize', post);
+  }
+  setTimeout(post, 0);
+}
+
+function cleanupViewportEvent(el) {
+  if (el.__dengViewportCleanup) {
+    el.__dengViewportCleanup();
+    el.__dengViewportCleanup = null;
+  }
+}
+
+function cleanupViewportEventTree(el) {
+  cleanupViewportEvent(el);
+  if (el.querySelectorAll) {
+    for (const child of el.querySelectorAll('*')) {
+      cleanupViewportEvent(child);
+    }
+  }
+}
+
 function wireEvents(el, rec, api) {
+  cleanupViewportEvent(el);
   el.onclick = null;
   el.oninput = null;
   el.onkeydown = null;
@@ -512,6 +549,8 @@ function wireEvents(el, rec, api) {
         handler,
         String(strProp(rec, 'scroll-axis') === 'horizontal' ? el.scrollLeft : el.scrollTop),
       );
+    } else if (name === 'viewport') {
+      wireViewportEvent(el, handler, api);
     } else if (name === 'input') {
       el.oninput = () => api.deng_ui_event(handler, el.value);
     } else if (name === 'submit') {
@@ -597,6 +636,7 @@ function applyOps(doc, api) {
       case 'remove': {
         const rec = nodes.get(op.id);
         if (!rec) break;
+        cleanupViewportEventTree(rec.el);
         dropRasterElement(rec);
         rec.el.remove();
         // drop every record whose element is no longer connected

@@ -64,6 +64,26 @@ pub fn invalidate() -> Unit {
 }
 
 ///|
+/// Render a CanvasApp and apply any geometry facts queued by that render.
+/// Native entries share this wrapper so viewport readback cannot depend on
+/// each demo remembering to invalidate after the drain.
+pub fn[Model, Msg] render_canvas_frame(
+  canvas : @core.CanvasApp[Model, Msg],
+  width : Double,
+  height : Double,
+  measure : (String, Double, Bool, Double) -> (Double, Double),
+) -> @core.Frame {
+  if observing_frame.val {
+    return canvas.render_observation(width, measure, height~)
+  }
+  let frame = canvas.render(width, measure, height~)
+  if canvas.drain_viewport_events() {
+    invalidate()
+  }
+  frame
+}
+
+///|
 // The shell measures text through CoreText. Fixed-point packing:
 // width×64 in the high 32 bits, height×64 in the low 32 bits.
 #borrow(text)
@@ -131,15 +151,24 @@ pub fn handle_frame(width : Double, height : Double) -> String {
 }
 
 ///|
+/// Frame queries are synchronous observation, not presentation. While one is
+/// rendering, canvas wrappers suppress geometry-fact generation so querying
+/// pixels cannot overwrite host geometry or mutate the model as a side effect.
+let observing_frame : Ref[Bool] = { val: false, }
+
+///|
 /// Render at the cached size WITHOUT clearing the dirty flag: a debug
 /// frame query is observation, not consumption — the shell must still
 /// repaint real changes on its own schedule.
 pub fn render_frame_cached() -> String {
   let (w, h) = last_size.val
-  match current.val {
+  observing_frame.val = true
+  let json = match current.val {
     Some(app) => @core.frame_json(app.render(w, h, measure), seq=0L)
     None => "{\"seq\":0,\"commands\":[],\"input\":null}"
   }
+  observing_frame.val = false
+  json
 }
 
 ///|
