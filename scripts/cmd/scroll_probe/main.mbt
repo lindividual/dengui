@@ -365,5 +365,4 @@ async fn main {
     num_field(native_gfx, "janky_percent") > 20.0,
   }
   println(report.stringify())
-  stop_android_demo(adb, root)
 }
