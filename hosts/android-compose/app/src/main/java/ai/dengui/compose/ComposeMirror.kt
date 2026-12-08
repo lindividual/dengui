@@ -235,7 +235,7 @@ private fun RenderNode(
         "scroll" -> {
             val scroll = rememberScrollState()
             val anchor = boolProp(node, "anchor-bottom")
-            LaunchedEffect(anchor, revision) {
+            LaunchedEffect(anchor, scroll.maxValue) {
                 if (anchor) scroll.scrollTo(scroll.maxValue)
             }
             node.on["scroll"]?.let { handler ->
