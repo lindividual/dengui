@@ -1,8 +1,7 @@
 ///|
-/// Todos: the framework's productivity-shaped proof. Controlled text
-/// input, a keyed list that shrinks as well as grows (deletion — the
-/// reconciler case chat never exercises), click handlers on plain
-/// nodes rather than buttons, and filter tabs with ephemeral selection.
+/// Reference v2 application: Todos with persistent host storage, timed toast
+/// notifications, responsive `Environment` layout hints, and zero UI op code.
+let storage_key : String = "dengui.todo.items"
 
 ///|
 #derive(Eq)
@@ -13,6 +12,7 @@ pub(all) enum Filter {
 }
 
 ///|
+#derive(Eq)
 pub(all) struct TodoItem {
   id : Int32
   title : String
@@ -24,347 +24,379 @@ pub(all) struct TodoModel {
   items : Array[TodoItem]
   draft : String
   filter : Filter
-  mut next_id : Int32
+  next_id : Int32
+  toast : String?
+  toast_seq : Int32
+  hydrated : Bool
+  storage_error : String?
 }
 
 ///|
-pub(all) enum TodoMsg {
+pub(all) enum TodoEvent {
   EditDraft(String)
   Add
-  AddHostItem(String)
   Toggle(Int32)
   Delete(Int32)
+  ClearCompleted
   SetFilter(Filter)
+  Hydrated(String?)
+  StorageFailed(String)
+  DismissToast(Int32)
 }
 
 ///|
-pub fn TodoModel::new() -> TodoModel {
-  {
-    items: [
-      { id: 1, title: "Read the framework docs", done: true, },
-      { id: 2, title: "Build something with dengui", done: false, },
-      { id: 3, title: "Ship it", done: false, },
-    ],
+fn seed_items() -> Array[TodoItem] {
+  [
+    { id: 1, title: "Read the architecture docs", done: true, },
+    { id: 2, title: "Build something with dengui", done: false, },
+    { id: 3, title: "Ship it", done: false, },
+  ]
+}
+
+///|
+fn encode_items(items : Array[TodoItem]) -> String {
+  Json::array(
+    items.map(fn(item) {
+      Json::object({
+        "id": Json::number(item.id.to_double()),
+        "title": Json::string(item.title),
+        "done": Json::boolean(item.done),
+      })
+    }),
+  ).stringify()
+}
+
+///|
+fn decode_items(raw : String) -> Array[TodoItem]? {
+  let parsed = @json.parse(raw) catch { _ => return None }
+  guard parsed is Array(arr) else { return None }
+  let items : Array[TodoItem] = []
+  for entry in arr {
+    guard entry is Object(obj) else { return None }
+    let id = match obj.get("id") {
+      Some(Number(n, ..)) => n.to_int()
+      _ => return None
+    }
+    let title = match obj.get("title") {
+      Some(String(s)) => s
+      _ => return None
+    }
+    let done = match obj.get("done") {
+      Some(True) => true
+      Some(False) => false
+      _ => return None
+    }
+    items.push({ id, title, done, })
+  }
+  Some(items)
+}
+
+///|
+fn max_next_id(items : Array[TodoItem]) -> Int32 {
+  let mut max_id = 0
+  for item in items {
+    if item.id > max_id {
+      max_id = item.id
+    }
+  }
+  max_id + 1
+}
+
+///|
+fn handle_storage_get_result(res : Json) -> TodoEvent? {
+  match res {
+    Object(obj) =>
+      match obj.get("ok") {
+        Some(False) => {
+          let err = match obj.get("error") {
+            Some(String(s)) => s
+            _ => "storage read failed"
+          }
+          Some(StorageFailed(err))
+        }
+        _ =>
+          match obj.get("value") {
+            Some(String(raw)) => Some(Hydrated(Some(raw)))
+            _ => Some(Hydrated(None))
+          }
+      }
+    String(raw) => Some(Hydrated(Some(raw)))
+    Null => Some(Hydrated(None))
+    _ => Some(Hydrated(None))
+  }
+}
+
+///|
+fn handle_storage_set_result(res : Json) -> TodoEvent? {
+  match res {
+    Object(obj) =>
+      match obj.get("ok") {
+        Some(False) => {
+          let err = match obj.get("error") {
+            Some(String(s)) => s
+            _ => "storage write failed"
+          }
+          Some(StorageFailed(err))
+        }
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
+pub fn todo_init() -> @core.UpdateResult[TodoModel, TodoEvent] {
+  let model : TodoModel = {
+    items: seed_items(),
     draft: "",
     filter: All,
     next_id: 4,
+    toast: None,
+    toast_seq: 0,
+    hydrated: false,
+    storage_error: None,
   }
+  @core.with_effect(
+    model,
+    @core.effect_storage_get(storage_key, handle_storage_get_result),
+  )
 }
 
 ///|
-pub fn todo_update(msg : TodoMsg, model : TodoModel) -> TodoModel {
-  match msg {
-    EditDraft(s) => { ..model, draft: s, }
+fn persist_with_toast(
+  model : TodoModel,
+  items : Array[TodoItem],
+  toast_msg : String,
+) -> @core.UpdateResult[TodoModel, TodoEvent] {
+  let seq = model.toast_seq + 1
+  let next_model = {
+    ..model,
+    items,
+    toast: Some(toast_msg),
+    toast_seq: seq,
+    storage_error: None,
+  }
+  @core.with_effects(next_model, [
+    @core.effect_storage_set(
+      storage_key,
+      encode_items(items),
+      on_result=Some(handle_storage_set_result),
+    ),
+    @core.effect_timer_after(2500, fn(_) { Some(DismissToast(seq)) }),
+  ])
+}
+
+///|
+pub fn todo_update(
+  event : TodoEvent,
+  model : TodoModel,
+) -> @core.UpdateResult[TodoModel, TodoEvent] {
+  match event {
+    EditDraft(text) => @core.pure({ ..model, draft: text, })
     Add => {
       let title = model.draft.trim().to_owned()
       if title == "" {
-        return model
+        return @core.pure(model)
       }
-      let items = model.items
+      let items = model.items.copy()
       items.push({ id: model.next_id, title, done: false, })
-      { items, draft: "", filter: model.filter, next_id: model.next_id + 1, }
-    }
-    AddHostItem(title) => {
-      let title = title.trim().to_owned()
-      if title == "" {
-        return model
-      }
-      let items = model.items
-      items.push({ id: model.next_id, title, done: false, })
-      { items, draft: model.draft, filter: model.filter, next_id: model.next_id + 1, }
+      let next_model = { ..model, draft: "", next_id: model.next_id + 1, }
+      persist_with_toast(next_model, items, "Added \"" + title + "\"")
     }
     Toggle(id) => {
-      let items = model.items.map(fn(it) {
-        if it.id == id {
-          { ..it, done: !it.done, }
+      let mut found = false
+      let mut now_done = false
+      let items = model.items.map(fn(item) {
+        if item.id == id {
+          found = true
+          now_done = !item.done
+          { ..item, done: !item.done, }
         } else {
-          it
+          item
         }
       })
-      { ..model, items, }
+      if !found {
+        return @core.pure(model)
+      }
+      let label = if now_done { "Completed task" } else { "Reopened task" }
+      persist_with_toast(model, items, label)
     }
     Delete(id) => {
-      let items = model.items.filter(fn(it) { it.id != id })
-      { ..model, items, }
+      let items = model.items.filter(fn(item) { item.id != id })
+      if items.length() == model.items.length() {
+        return @core.pure(model)
+      }
+      persist_with_toast(model, items, "Deleted task")
     }
-    SetFilter(f) => { ..model, filter: f, }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// view
-
-///|
-let accent : UInt32 = @core.rgb(88, 86, 214) // iOS system indigo
-
-///|
-let ink : UInt32 = @core.rgb(28, 28, 30)
-
-///|
-let dim : UInt32 = @core.rgb(142, 142, 147)
-
-///|
-let paper : UInt32 = @core.rgb(242, 242, 247)
-
-///|
-fn spacerw() -> @core.Node[TodoMsg] {
-  @core.Node::new(@core.Kind::Spacer, props=[@core.Width(@core.Size::Fill)])
-}
-
-///|
-fn filter_tab(
-  label : String,
-  f : Filter,
-  current : Filter,
-) -> @core.Node[TodoMsg] {
-  let active = f == current
-  let color = if active { accent } else { dim }
-  @core.Node::new(
-    @core.Kind::Column,
-    props=[
-      @core.Background(
-        if active {
-          @core.argb(28, 88, 86, 214)
-        } else {
-          @core.argb(0, 0, 0, 0)
+    ClearCompleted => {
+      let items = model.items.filter(fn(item) { !item.done })
+      let cleared = model.items.length() - items.length()
+      if cleared == 0 {
+        return @core.pure(model)
+      }
+      persist_with_toast(
+        model,
+        items,
+        "Cleared " + cleared.to_string() + " completed",
+      )
+    }
+    SetFilter(filter) => @core.pure({ ..model, filter, })
+    Hydrated(maybe_raw) =>
+      match maybe_raw {
+        Some(raw) =>
+          match decode_items(raw) {
+            Some(items) =>
+              @core.pure({
+                ..model,
+                items,
+                next_id: max_next_id(items),
+                hydrated: true,
+              })
+            None => @core.pure({ ..model, hydrated: true, })
+          }
+        None => @core.pure({ ..model, hydrated: true, })
+      }
+    StorageFailed(err) => {
+      let seq = model.toast_seq + 1
+      @core.with_effect(
+        {
+          ..model,
+          hydrated: true,
+          storage_error: Some(err),
+          toast: Some("Storage error: " + err),
+          toast_seq: seq,
         },
-      ),
-      @core.CornerRadius(8.0),
-    ],
-    children=[
-      @core.text(label, props=[
-        @core.FontSize(13.0),
-        @core.Bold(active),
-        @core.Color(color),
-        @core.Padding(6.0),
-      ]),
-    ],
-    on=[(@core.Event::Click, @core.Handler::Simple(TodoMsg::SetFilter(f)))],
-  ).test_id("todo.filter." + label)
-}
-
-///|
-fn suggestion_chip(title : String) -> @core.Node[TodoMsg] {
-  @core.Node::new(
-    @core.Kind::Column,
-    props=[
-      @core.Height(@core.Size::Px(30.0)),
-      @core.PaddingLeading(12.0),
-      @core.PaddingTrailing(12.0),
-      @core.Background(@core.rgb(229, 229, 234)),
-      @core.CornerRadius(15.0),
-    ],
-    children=[
-      @core.text(title, props=[
-        @core.FontSize(13.0),
-        @core.Color(ink),
-      ]),
-    ],
-    on=[
-      (@core.Event::Click, @core.Handler::Simple(TodoMsg::AddHostItem(title))),
-    ],
-  ).test_id("todo.suggestion." + title.replace(old=" ", new="-"))
-}
-
-///|
-fn suggestions_row() -> @core.Node[TodoMsg] {
-  let suggestions = [
-    "buy milk", "call mom", "read 20 pages", "book tickets", "water plants",
-    "clean desk", "plan weekend", "pay rent", "stretch", "inbox zero",
-  ]
-  @core.scroll(
-    @core.row(suggestions.map(suggestion_chip), props=[@core.Gap(8.0)]),
-    key="suggestions",
-    axis=@core.ScrollAxis::Horizontal,
-    props=[
-      @core.Width(@core.Size::Fill),
-      @core.Height(@core.Size::Px(34.0)),
-    ],
-  ).test_id("todo.suggestions")
-}
-
-///|
-fn item_row(it : TodoItem) -> @core.Node[TodoMsg] {
-  // the checkbox: a circle that fills when done. Shape carries the
-  // state, not color alone — the check glyph is the second channel
-  let toggle_on : Array[(@core.Event, @core.Handler[TodoMsg])] = [
-    (@core.Event::Click, @core.Handler::Simple(TodoMsg::Toggle(it.id))),
-  ]
-  let check = if it.done {
-    @core.Node::new(
-      @core.Kind::Overlay,
-      props=[
-        @core.Width(@core.Size::Px(22.0)),
-        @core.Height(@core.Size::Px(22.0)),
-        @core.Background(accent),
-        @core.CornerRadius(11.0),
-        @core.ZStackAlignment(@core.Alignment::Center),
-      ],
-      children=[
-        @core.text("✓", props=[
-          @core.FontSize(13.0),
-          @core.Bold(true),
-          @core.Color(@core.rgb(255, 255, 255)),
-          // Optical centering: the glyph's font metrics sit slightly low in
-          // the circular badge. Offset moves paint and hit-testing without
-          // changing the 22px layout footprint.
-          @core.Offset(0.0, -1.0),
-        ]).test_id("todo.item." + it.id.to_string() + ".checkmark"),
-      ],
-      on=toggle_on,
-    ).test_id("todo.item." + it.id.to_string() + ".toggle")
-  } else {
-    // The ring is two centered circles in an overlay rather than padding
-    // arithmetic: a slightly larger gray circle with a white circle inlaid.
-    @core.Node::new(
-      @core.Kind::Overlay,
-      props=[
-        @core.Width(@core.Size::Px(22.0)),
-        @core.Height(@core.Size::Px(22.0)),
-        @core.Background(@core.rgb(199, 199, 204)),
-        @core.CornerRadius(11.0),
-        @core.ZStackAlignment(@core.Alignment::Center),
-      ],
-      children=[
-        @core.Node::new(@core.Kind::Column, props=[
-          @core.Width(@core.Size::Px(18.0)),
-          @core.Height(@core.Size::Px(18.0)),
-          @core.Background(@core.rgb(255, 255, 255)),
-          @core.CornerRadius(9.0),
-        ]).test_id("todo.item." + it.id.to_string() + ".ring.inner"),
-      ],
-      on=toggle_on,
-    ).test_id("todo.item." + it.id.to_string() + ".toggle")
+        @core.effect_timer_after(2500, fn(_) { Some(DismissToast(seq)) }),
+      )
+    }
+    DismissToast(seq) =>
+      if seq == model.toast_seq {
+        @core.pure({ ..model, toast: None, })
+      } else {
+        @core.pure(model)
+      }
   }
-  let title_color = if it.done { dim } else { ink }
-  let title = @core.text(it.title, props=[
-    @core.FontSize(15.0),
-    @core.Color(title_color),
-    @core.Width(@core.Size::Fill),
-    @core.FrameAlignment(@core.Alignment::Leading),
-  ])
-  let delete = @core.Node::new(
-    @core.Kind::Column,
-    children=[
-      @core.text("×", props=[
-        @core.FontSize(18.0),
-        @core.Color(dim),
-        @core.Padding(6.0),
-      ]),
-    ],
-    on=[(@core.Event::Click, @core.Handler::Simple(TodoMsg::Delete(it.id)))],
-  ).test_id("todo.item." + it.id.to_string() + ".delete")
-  @core.row([check, title, delete], props=[
-    @core.Width(@core.Size::Fill),
-    @core.Gap(10.0),
-    @core.Padding(12.0),
-    @core.Background(@core.rgb(255, 255, 255)),
-    @core.CornerRadius(12.0),
-  ]).keyed(it.id.to_string())
 }
 
 ///|
-pub fn todo_view(model : TodoModel) -> Array[@core.Node[TodoMsg]] {
-  let visible = model.items.filter(fn(it) {
+fn filter_name(filter : Filter) -> String {
+  match filter {
+    All => "all"
+    Active => "active"
+    Done => "done"
+  }
+}
+
+///|
+pub fn todo_view_model(model : TodoModel, env : @core.Environment) -> Json {
+  let visible = model.items.filter(fn(item) {
     match model.filter {
       All => true
-      Active => !it.done
-      Done => it.done
+      Active => !item.done
+      Done => item.done
     }
   })
-  let remaining = model.items.filter(fn(it) { !it.done }).length()
-  let rows = visible.map(item_row)
-  let list_child : @core.Node[TodoMsg] = if rows.length() == 0 {
-    let empty_hint = match model.filter {
-      All => "nothing here — add your first task below"
-      Active => "all done — nothing left to do"
-      Done => "nothing finished yet"
+  let mut active_count = 0
+  let mut done_count = 0
+  for item in model.items {
+    if item.done {
+      done_count = done_count + 1
+    } else {
+      active_count = active_count + 1
     }
-    @core.row(
-      [
-        spacerw(),
-        @core.column(
-          [
-            @core.text("☕", props=[@core.FontSize(34.0)]),
-            @core.text(empty_hint, props=[
-              @core.FontSize(14.0),
-              @core.Color(dim),
-            ]),
-          ],
-          props=[@core.Gap(10.0), @core.Padding(30.0)],
-        ),
-        spacerw(),
-      ],
-      props=[@core.Width(@core.Size::Fill)],
-    )
-  } else {
-    @core.column(rows, props=[@core.Gap(8.0), @core.Width(@core.Size::Fill)])
   }
-  let header = @core.row(
-    [
-      @core.text("todos", props=[
-        @core.FontSize(28.0),
-        @core.Bold(true),
-        @core.Color(ink),
-      ]),
-      spacerw(),
-      @core.text(remaining.to_string() + " left", props=[
-        @core.FontSize(13.0),
-        @core.Color(dim),
-      ]),
-    ],
-    props=[@core.Width(@core.Size::Fill), @core.Padding(2.0)],
-  )
-  let tabs = @core.row(
-    [
-      filter_tab("all", All, model.filter),
-      filter_tab("active", Active, model.filter),
-      filter_tab("done", Done, model.filter),
-    ],
-    props=[@core.Gap(4.0)],
-  )
-  let composer = @core.row(
-    [
-      @core.text_input(
-        model.draft,
-        fn(s) { TodoMsg::EditDraft(s) },
-        on_submit=Some(TodoMsg::Add),
-        key="composer",
-        props=[
-          @core.Placeholder("what needs doing?"),
-          @core.Width(@core.Size::Fill),
-        ],
-      ).test_id("todo.composer.input"),
-      @core.button("add", TodoMsg::Add, props=[
-        @core.Background(accent),
-        @core.CornerRadius(10.0),
-      ]).test_id("todo.composer.add"),
-    ],
-    props=[@core.Width(@core.Size::Fill), @core.Gap(8.0), @core.Padding(2.0)],
-  )
-  let page = @core.column(
-    [
-      header,
-      tabs,
-      if model.draft == "" {
-        suggestions_row()
-      } else {
-        @core.column([], props=[@core.Height(@core.Size::Px(0.0))])
-      },
-      @core.scroll(
-        @core.column([list_child], props=[@core.Width(@core.Size::Fill)]),
-        key="todos",
-        props=[@core.Height(@core.Size::Fill), @core.Width(@core.Size::Fill)],
-      ).test_id("todo.items"),
-      composer,
-    ],
-    props=[
-      @core.Width(@core.Size::Fill),
-      @core.Height(@core.Size::Fill),
-      @core.Gap(12.0),
-      @core.Padding(20.0),
-      @core.Background(paper),
-    ],
-  )
-  [page]
+  let empty_message = if visible.length() > 0 {
+    ""
+  } else {
+    match model.filter {
+      All => "Nothing here — add your first task below"
+      Active => "All done — nothing left to do"
+      Done => "Nothing completed yet"
+    }
+  }
+  let toast_json = match model.toast {
+    Some(msg) => Json::string(msg)
+    None => Json::null()
+  }
+  Json::object({
+    "items": Json::array(
+      visible.map(fn(item) {
+        Json::object({
+          "id": Json::number(item.id.to_double()),
+          "title": Json::string(item.title),
+          "done": Json::boolean(item.done),
+        })
+      }),
+    ),
+    "draft": Json::string(model.draft),
+    "can_add": Json::boolean(model.draft.trim() != ""),
+    "filter": Json::string(filter_name(model.filter)),
+    "counts": Json::object({
+      "all": Json::number(model.items.length().to_double()),
+      "active": Json::number(active_count.to_double()),
+      "done": Json::number(done_count.to_double()),
+    }),
+    "can_clear_completed": Json::boolean(done_count > 0),
+    "empty_message": Json::string(empty_message),
+    "toast": toast_json,
+    "hydrated": Json::boolean(model.hydrated),
+    "compact": Json::boolean(env.is_compact()),
+  })
 }
+
+///|
+pub fn todo_decode_event(json : Json) -> Result[TodoEvent, String] {
+  guard json is Object(obj) else { return Err("event must be a JSON object") }
+  let event_type = match obj.get("type") {
+    Some(String(s)) => s
+    _ => return Err("missing event type")
+  }
+  match event_type {
+    "edit_draft" =>
+      match obj.get("text") {
+        Some(String(text)) => Ok(EditDraft(text))
+        _ => Err("edit_draft requires string text")
+      }
+    "add" => Ok(Add)
+    "toggle" =>
+      match obj.get("id") {
+        Some(Number(n, ..)) => Ok(Toggle(n.to_int()))
+        _ => Err("toggle requires numeric id")
+      }
+    "delete" =>
+      match obj.get("id") {
+        Some(Number(n, ..)) => Ok(Delete(n.to_int()))
+        _ => Err("delete requires numeric id")
+      }
+    "clear_completed" => Ok(ClearCompleted)
+    "set_filter" =>
+      match obj.get("filter") {
+        Some(String("all")) => Ok(SetFilter(All))
+        Some(String("active")) => Ok(SetFilter(Active))
+        Some(String("done")) => Ok(SetFilter(Done))
+        _ => Err("set_filter requires all|active|done")
+      }
+    other => Err("unknown todo event: " + other)
+  }
+}
+
+///|
+pub fn spec() -> @core.AppSpec[TodoModel, TodoEvent] {
+  {
+    init: todo_init,
+    update: todo_update,
+    view_model: todo_view_model,
+    decode_event: todo_decode_event,
+  }
+}
+
+///|
+pub fn register() -> Unit {
+  ignore(@bridge.register(spec()))
+}
+
+///|
+pub extend Filter with Eq::{equal, not_equal}
+
+///|
+pub extend TodoItem with Eq::{equal, not_equal}

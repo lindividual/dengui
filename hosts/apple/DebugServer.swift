@@ -9,7 +9,7 @@ import Foundation
 // leave the variable unset.
 
 final class DebugServer {
-  typealias Handler = (String) -> String
+  typealias Handler = @Sendable (String) -> String
 
   static func startIfRequested(handler: @escaping Handler) {
     guard let text = ProcessInfo.processInfo.environment["DENGUI_DEBUG_PORT"],

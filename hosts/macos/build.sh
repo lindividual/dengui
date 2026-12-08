@@ -1,38 +1,64 @@
 #!/bin/bash
-# Build a demo's macOS binary: ./build.sh <demo>
-# MoonBit objects + Swift host, linked as one plain binary.
-set -e
-set -o pipefail
-DEMO="${1:?usage: build.sh <demo>}"
+# Build the macOS SwiftUI Todo shell linked against MoonBit's shared foreign library.
+set -euo pipefail
+
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
+export PATH="$HOME/.moon/bin:$PATH"
 
-echo "== moon build (native) =="
-moon build --target native "demos/$DEMO/mac" 2>&1 | grep -v Finished || true
+ENTRY="${1:-demos/todo/app}"
+OUT_DIR="dist/mac"
+OUT_BIN="$OUT_DIR/todo"
+BUILD_LOG="_build/macos-moon-build.log"
 
-LINK_DIR=$(find "_build/native/debug/build/demos/$DEMO/mac/__moonbit_link_core__" -type d 2>/dev/null | head -1)
-if [ -z "$LINK_DIR" ]; then
-  echo "link objects not found for demos/$DEMO/mac" >&2
+mkdir -p _build "$OUT_DIR"
+
+echo "== moon build (native: $ENTRY) =="
+moon build -q --target native --output-json "$ENTRY" >"$BUILD_LOG"
+
+ARTIFACT_ARCHIVE="$(python3 - "$BUILD_LOG" <<'PY'
+import json
+import sys
+
+path = None
+with open(sys.argv[1], encoding="utf-8") as fh:
+    for line in fh:
+        try:
+            item = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if item.get("$message_type") == "artifact" and item.get("target_backend") == "native":
+            path = item.get("path")
+if not path:
+    raise SystemExit("error: moon build did not report a native artifact")
+print(path)
+PY
+)"
+
+ARTIFACT_DIR="$(dirname "$ARTIFACT_ARCHIVE")"
+LINK_DIR="$ARTIFACT_DIR/__moonbit_link_core__"
+if [ ! -d "$LINK_DIR" ]; then
+  echo "error: link objects not found at $LINK_DIR" >&2
   exit 1
 fi
-OBJS=$(find "$LINK_DIR" -name '*.o')
-# the runtime archive is only emitted in test mode; the objects are the
-# same compilation either way, so archive them ourselves when missing
-RT_A=_build/native/debug/build/libruntime.a
+OBJS="$(find "$LINK_DIR" -name '*.o')"
+
+RT_A="_build/native/debug/build/libruntime.a"
 if [ ! -f "$RT_A" ]; then
   ar rcs "$RT_A" _build/native/debug/build/runtime-*.o
 fi
-DEP_AS="$(find _build/native/debug/build -name '*.a' ! -name 'libruntime.a' 2>/dev/null | grep -v '/demos/' | tr '\n' ' ') $(find "_build/native/debug/build/demos/$DEMO" -name '*.a' 2>/dev/null | tr '\n' ' ')"
+DEP_AS="$(find _build/native/debug/build -name '*.a' ! -name 'libruntime.a' 2>/dev/null | tr '\n' ' ')"
 
-OUT="dist/mac"
-mkdir -p "$OUT"
-
-echo "== swiftc link =="
+echo "== swiftc link ($OUT_BIN) =="
 swiftc -O \
-  hosts/apple/DebugServer.swift hosts/apple/Capture.swift hosts/apple/VectorPath.swift hosts/macos/main.swift hosts/macos/measure.swift \
-  -import-objc-header hosts/macos/bridge.h \
+  hosts/apple/Capture.swift \
+  hosts/apple/DebugServer.swift \
+  hosts/apple/EffectRuntime.swift \
+  hosts/apple/DengCore.swift \
+  hosts/macos/TodoApp.swift \
+  -import-objc-header hosts/apple/bridge.h \
   $OBJS "$RT_A" $DEP_AS "$HOME/.moon/lib/libmoonbitrun.o" \
   -lm "$HOME/.moon/lib/libbacktrace.a" \
-  -o "$OUT/$DEMO" 2>&1 | head -30
+  -o "$OUT_BIN"
 
-echo "built: $OUT/$DEMO"
+echo "built: $OUT_BIN"

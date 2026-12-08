@@ -3,12 +3,21 @@ package "dengui/demos/todo"
 
 import {
   "dengui/core",
+  "moonbitlang/core/json",
 }
 
 // Values
-pub fn todo_update(TodoMsg, TodoModel) -> TodoModel
+pub fn register() -> Unit
 
-pub fn todo_view(TodoModel) -> Array[@core.Node[TodoMsg]]
+pub fn spec() -> @core.AppSpec[TodoModel, TodoEvent]
+
+pub fn todo_decode_event(@json.Json) -> Result[TodoEvent, String]
+
+pub fn todo_init() -> @core.UpdateResult[TodoModel, TodoEvent]
+
+pub fn todo_update(TodoEvent, TodoModel) -> @core.UpdateResult[TodoModel, TodoEvent]
+
+pub fn todo_view_model(TodoModel, @core.Environment) -> @json.Json
 
 // Errors
 
@@ -19,28 +28,39 @@ pub(all) enum Filter {
   Active
   Done
 }
+pub fn Filter::equal(Self, Self) -> Bool
+pub fn Filter::not_equal(Self, Self) -> Bool
 
+pub(all) enum TodoEvent {
+  EditDraft(String)
+  Add
+  Toggle(Int32)
+  Delete(Int32)
+  ClearCompleted
+  SetFilter(Filter)
+  Hydrated(String?)
+  StorageFailed(String)
+  DismissToast(Int32)
+}
+
+#derive(Eq)
 pub(all) struct TodoItem {
   id : Int32
   title : String
   done : Bool
 }
+pub fn TodoItem::equal(Self, Self) -> Bool
+pub fn TodoItem::not_equal(Self, Self) -> Bool
 
 pub(all) struct TodoModel {
   items : Array[TodoItem]
   draft : String
   filter : Filter
-  mut next_id : Int32
-}
-pub fn TodoModel::new() -> Self
-
-pub(all) enum TodoMsg {
-  EditDraft(String)
-  Add
-  AddHostItem(String)
-  Toggle(Int32)
-  Delete(Int32)
-  SetFilter(Filter)
+  next_id : Int32
+  toast : String?
+  toast_seq : Int32
+  hydrated : Bool
+  storage_error : String?
 }
 
 // Type aliases

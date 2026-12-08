@@ -1,3 +1,9 @@
 import {
+  "moonbitlang/core/json",
   "moonbitlang/core/string",
 }
+
+import {
+  "moonbitlang/quickcheck" @qc,
+  "moonbitlang/quickcheck/modifiers" @qcm,
+} for "test"
