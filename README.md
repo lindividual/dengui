@@ -198,6 +198,7 @@ docs/       protocol, layout, agent bridge, capability, roadmap, and goal docume
 - `docs/interaction-protocol-plan.md` — hover/drag/pinch design and status
 - `docs/goals.md` — product goals, evidence-driven backlog, deliberate deferrals
 - `docs/agent-native-roadmap.md` — milestone tracker and validation snapshot
+- `docs/v0.2-plan.md` — next-release scope, hardening priorities, and release gate
 
 ## Status
 
