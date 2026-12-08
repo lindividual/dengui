@@ -10,6 +10,7 @@ pub(all) struct Instance[Msg] {
   key : String
   props : Array[Prop]
   text : String
+  raster : RasterSpec?
   on : Array[(Event, Int32)]
   children : Array[Instance[Msg]]
 }
@@ -163,6 +164,7 @@ fn[Msg] Reconciler::emit_create(
       key=node.key,
       props=node.props,
       text=node.text,
+      raster=node.raster,
       on~,
     ),
   )
@@ -176,6 +178,7 @@ fn[Msg] Reconciler::emit_create(
     key: node.key,
     props: node.props,
     text: node.text,
+    raster: node.raster,
     on,
     children,
   }
@@ -346,8 +349,17 @@ fn[Msg] Reconciler::reuse_node(
   let on = self.refresh_handlers(old.on, node)
   if !props_equal(old.props, node.props) ||
     old.text != node.text ||
+    !raster_option_equal(old.raster, node.raster) ||
     !same_event_set(old.on, node.on) {
-    ops.push(Op::Update(id=old.id, props=node.props, text=node.text, on~))
+    ops.push(
+      Op::Update(
+        id=old.id,
+        props=node.props,
+        text=node.text,
+        raster=node.raster,
+        on~,
+      ),
+    )
   }
   let children = self.reconcile_children(
     old.children,
@@ -355,7 +367,7 @@ fn[Msg] Reconciler::reuse_node(
     old.id,
     ops,
   )
-  { ..old, props: node.props, text: node.text, children, on, }
+  { ..old, props: node.props, text: node.text, raster: node.raster, children, on, }
 }
 
 ///|

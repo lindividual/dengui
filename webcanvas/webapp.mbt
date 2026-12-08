@@ -66,9 +66,10 @@ pub fn[Model, Msg] WebApp::wheel(
   self : WebApp[Model, Msg],
   x : Double,
   y : Double,
+  delta_x : Double,
   delta_y : Double,
 ) -> Unit {
-  if self.app.wheel(x, y, delta_y) {
+  if self.app.wheel_xy(x, y, delta_x, delta_y) {
     self.invalidate()
   }
 }

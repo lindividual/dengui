@@ -45,6 +45,15 @@ pub fn size_json(s : Size) -> Json {
     Auto => { "type": "auto" }
     Px(n) => { "type": "px", "value": n }
     Fill => { "type": "fill" }
+    Fraction(n) => { "type": "fraction", "value": n }
+  }
+}
+
+///|
+fn scroll_axis_string(axis : ScrollAxis) -> String {
+  match axis {
+    Vertical => "vertical"
+    Horizontal => "horizontal"
   }
 }
 
@@ -53,8 +62,20 @@ pub fn prop_json(p : Prop) -> Json {
   match p {
     Width(s) => { "type": "width", "size": size_json(s) }
     Height(s) => { "type": "height", "size": size_json(s) }
+    MinWidth(n) => { "type": "min-width", "value": n }
+    MaxWidth(n) => { "type": "max-width", "value": n }
+    MinHeight(n) => { "type": "min-height", "value": n }
+    MaxHeight(n) => { "type": "max-height", "value": n }
     Gap(n) => { "type": "gap", "value": n }
     Padding(n) => { "type": "padding", "value": n }
+    PaddingTop(n) => { "type": "padding-top", "value": n }
+    PaddingLeading(n) => { "type": "padding-leading", "value": n }
+    PaddingBottom(n) => { "type": "padding-bottom", "value": n }
+    PaddingTrailing(n) => { "type": "padding-trailing", "value": n }
+    LayoutWeight(n) => { "type": "layout-weight", "value": n }
+    ScrollAxis(axis) =>
+      { "type": "scroll-axis", "value": scroll_axis_string(axis) }
+    Offset(x, y) => { "type": "offset", "x": x, "y": y }
     FontSize(n) => { "type": "font-size", "value": n }
     Bold(b) => { "type": "bold", "value": b }
     Strikethrough(b) => { "type": "strikethrough", "value": b }
@@ -106,6 +127,7 @@ pub fn kind_name(k : Kind) -> String {
     Image => "image"
     Spacer => "spacer"
     Shape => "shape"
+    Raster => "raster"
     Custom(name) => "custom:" + name
   }
 }
@@ -143,9 +165,26 @@ fn on_json(on : Array[(Event, Int32)]) -> Json {
 }
 
 ///|
+fn raster_spec_json(spec : RasterSpec) -> Json {
+  {
+    "viewport_width": spec.viewport_width,
+    "viewport_height": spec.viewport_height,
+    "commands": Json::array(spec.commands.map(draw_cmd_json)),
+  }
+}
+
+///|
+fn raster_option_json(raster : RasterSpec?) -> Json {
+  match raster {
+    Some(spec) => raster_spec_json(spec)
+    None => Json::null()
+  }
+}
+
+///|
 pub fn op_json(op : Op) -> Json {
   match op {
-    Create(id~, parent~, index~, kind~, key~, props~, text~, on~) =>
+    Create(id~, parent~, index~, kind~, key~, props~, text~, raster~, on~) =>
       {
         "op": "create",
         "id": id,
@@ -155,14 +194,16 @@ pub fn op_json(op : Op) -> Json {
         "key": key,
         "props": props_json(props),
         "text": text,
+        "raster": raster_option_json(raster),
         "on": on_json(on),
       }
-    Update(id~, props~, text~, on~) =>
+    Update(id~, props~, text~, raster~, on~) =>
       {
         "op": "update",
         "id": id,
         "props": props_json(props),
         "text": text,
+        "raster": raster_option_json(raster),
         "on": on_json(on),
       }
     Remove(id~) => { "op": "remove", "id": id }
@@ -188,6 +229,11 @@ fn write_size_json(out : WireWriter, s : Size) -> Unit {
       out.chr('}')
     }
     Fill => out.raw("{\"type\":\"fill\"}")
+    Fraction(n) => {
+      out.raw("{\"type\":\"fraction\",\"value\":")
+      out.double(n)
+      out.chr('}')
+    }
   }
 }
 
@@ -203,6 +249,22 @@ fn write_prop_json(out : WireWriter, p : Prop) -> Unit {
       out.raw("\"type\":\"height\",\"size\":")
       write_size_json(out, s)
     }
+    MinWidth(n) => {
+      out.raw("\"type\":\"min-width\",\"value\":")
+      out.double(n)
+    }
+    MaxWidth(n) => {
+      out.raw("\"type\":\"max-width\",\"value\":")
+      out.double(n)
+    }
+    MinHeight(n) => {
+      out.raw("\"type\":\"min-height\",\"value\":")
+      out.double(n)
+    }
+    MaxHeight(n) => {
+      out.raw("\"type\":\"max-height\",\"value\":")
+      out.double(n)
+    }
     Gap(n) => {
       out.raw("\"type\":\"gap\",\"value\":")
       out.double(n)
@@ -210,6 +272,36 @@ fn write_prop_json(out : WireWriter, p : Prop) -> Unit {
     Padding(n) => {
       out.raw("\"type\":\"padding\",\"value\":")
       out.double(n)
+    }
+    PaddingTop(n) => {
+      out.raw("\"type\":\"padding-top\",\"value\":")
+      out.double(n)
+    }
+    PaddingLeading(n) => {
+      out.raw("\"type\":\"padding-leading\",\"value\":")
+      out.double(n)
+    }
+    PaddingBottom(n) => {
+      out.raw("\"type\":\"padding-bottom\",\"value\":")
+      out.double(n)
+    }
+    PaddingTrailing(n) => {
+      out.raw("\"type\":\"padding-trailing\",\"value\":")
+      out.double(n)
+    }
+    LayoutWeight(n) => {
+      out.raw("\"type\":\"layout-weight\",\"value\":")
+      out.double(n)
+    }
+    ScrollAxis(axis) => {
+      out.raw("\"type\":\"scroll-axis\",\"value\":")
+      out.json_string(scroll_axis_string(axis))
+    }
+    Offset(x, y) => {
+      out.raw("\"type\":\"offset\",\"x\":")
+      out.double(x)
+      out.raw(",\"y\":")
+      out.double(y)
     }
     FontSize(n) => {
       out.raw("\"type\":\"font-size\",\"value\":")
@@ -348,9 +440,30 @@ fn write_on_json(out : WireWriter, on : Array[(Event, Int32)]) -> Unit {
 }
 
 ///|
+fn write_raster_option_json(out : WireWriter, raster : RasterSpec?) -> Unit {
+  match raster {
+    Some(spec) => {
+      out.raw("{\"viewport_width\":")
+      out.double(spec.viewport_width)
+      out.raw(",\"viewport_height\":")
+      out.double(spec.viewport_height)
+      out.raw(",\"commands\":[")
+      for i, cmd in spec.commands {
+        if i > 0 {
+          out.chr(',')
+        }
+        write_cmd(out, cmd)
+      }
+      out.raw("]}")
+    }
+    None => out.raw("null")
+  }
+}
+
+///|
 fn write_op_json(out : WireWriter, op : Op) -> Unit {
   match op {
-    Create(id~, parent~, index~, kind~, key~, props~, text~, on~) => {
+    Create(id~, parent~, index~, kind~, key~, props~, text~, raster~, on~) => {
       out.raw("{\"op\":\"create\",\"id\":")
       out.int(id)
       out.raw(",\"parent\":")
@@ -365,17 +478,21 @@ fn write_op_json(out : WireWriter, op : Op) -> Unit {
       write_props_json(out, props)
       out.raw(",\"text\":")
       out.json_string(text)
+      out.raw(",\"raster\":")
+      write_raster_option_json(out, raster)
       out.raw(",\"on\":")
       write_on_json(out, on)
       out.chr('}')
     }
-    Update(id~, props~, text~, on~) => {
+    Update(id~, props~, text~, raster~, on~) => {
       out.raw("{\"op\":\"update\",\"id\":")
       out.int(id)
       out.raw(",\"props\":")
       write_props_json(out, props)
       out.raw(",\"text\":")
       out.json_string(text)
+      out.raw(",\"raster\":")
+      write_raster_option_json(out, raster)
       out.raw(",\"on\":")
       write_on_json(out, on)
       out.chr('}')

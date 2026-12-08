@@ -58,9 +58,17 @@ pub fn[Model, Msg] CanvasApp::render(
       found
     }
     let b = if wants_fill && height > 0.0 {
-      layout(node, 0.0, y, width, measure, height_override=height)
+      layout(
+        node,
+        0.0,
+        y,
+        width,
+        measure,
+        height_override=height,
+        height_basis=height,
+      )
     } else {
-      layout(node, 0.0, y, width, measure)
+      layout(node, 0.0, y, width, measure, height_basis=height)
     }
     boxes.push(b)
     y = y + b.h
@@ -92,20 +100,31 @@ fn[Msg] apply_scroll_offsets(
   offsets : Map[String, Double],
 ) -> Unit {
   if b.node.kind is Scroll {
+    let horizontal = scroll_axis_value(b.node.props) is Horizontal
+    let content_extent = if horizontal { b.content_w } else { b.content_h }
+    let viewport_extent = if horizontal { b.w } else { b.h }
     // Bottom-anchored scrollers start at the latest content. The offset is
     // materialized on first layout: without that, the user's first wheel
     // event would be interpreted relative to zero and jump back to the top.
-    if offsets.get(b.node.key) is None && wants_anchor_bottom(b.node) {
-      let max_offset = if b.content_h > b.h { b.content_h - b.h } else { 0.0 }
+    if !horizontal && offsets.get(b.node.key) is None && wants_anchor_bottom(b.node) {
+      let max_offset = if content_extent > viewport_extent {
+        content_extent - viewport_extent
+      } else {
+        0.0
+      }
       if max_offset > 0.0 {
         offsets[b.node.key] = max_offset
       }
     }
-    // Clamp at apply time, not at write time: content height is only
+    // Clamp at apply time, not at write time: content extent is only
     // known here, after layout. This is what makes pin-to-bottom correct —
     // a pinned offset of infinity lands exactly on the newest content
     // no matter how much the content grew since the pin was written.
-    let max_offset = if b.content_h > b.h { b.content_h - b.h } else { 0.0 }
+    let max_offset = if content_extent > viewport_extent {
+      content_extent - viewport_extent
+    } else {
+      0.0
+    }
     let raw = offsets.get(b.node.key).unwrap_or(0.0)
     let offset = if raw > max_offset {
       max_offset
@@ -117,7 +136,11 @@ fn[Msg] apply_scroll_offsets(
     b.scrolled_by = offset
     if offset != 0.0 {
       for child in b.children {
-        translate_box(child, -offset)
+        if horizontal {
+          translate_box_xy(child, -offset, 0.0)
+        } else {
+          translate_box_xy(child, 0.0, -offset)
+        }
       }
     }
   }
@@ -127,10 +150,11 @@ fn[Msg] apply_scroll_offsets(
 }
 
 ///|
-fn[Msg] translate_box(b : Box[Msg], dy : Double) -> Unit {
+fn[Msg] translate_box_xy(b : Box[Msg], dx : Double, dy : Double) -> Unit {
+  b.x = b.x + dx
   b.y = b.y + dy
   for child in b.children {
-    translate_box(child, dy)
+    translate_box_xy(child, dx, dy)
   }
 }
 
@@ -391,40 +415,70 @@ pub fn[Model, Msg] CanvasApp::dispatch(
 }
 
 ///|
-/// Deepest scroll container under the point, with its depth in clicks.
-fn[Msg] find_scroll(b : Box[Msg], x : Double, y : Double) -> Box[Msg]? {
+/// Deepest scroll container under the point that owns the requested axis.
+/// A mismatched nested scroller does not block an outer scroller on the
+/// gesture's actual axis.
+fn[Msg] find_scroll_axis(
+  b : Box[Msg],
+  x : Double,
+  y : Double,
+  axis : ScrollAxis,
+) -> Box[Msg]? {
   if !hit_in_box(b, x, y) {
     return None
   }
   for i = b.children.length() - 1; i >= 0; i = i - 1 {
-    match find_scroll(b.children[i], x, y) {
+    match find_scroll_axis(b.children[i], x, y, axis) {
       Some(s) => return Some(s)
       None => ()
     }
   }
-  if b.node.kind is Scroll {
+  if b.node.kind is Scroll && scroll_axis_value(b.node.props) == axis {
     return Some(b)
   }
   None
 }
 
 ///|
-/// Mouse wheel / trackpad scroll. Adjusts the offset of the scroll
-/// container under the pointer, clamped to its content extent.
-/// Returns true when a scroll container consumed the delta.
-pub fn[Model, Msg] CanvasApp::wheel(
+fn double_abs(n : Double) -> Double {
+  if n < 0.0 {
+    -n
+  } else {
+    n
+  }
+}
+
+///|
+/// Two-dimensional wheel/trackpad scroll. The dominant delta chooses axis
+/// ownership: horizontal scrollers consume x movement and vertical scrollers
+/// consume y movement. A scroller does not consume movement on the other
+/// axis merely because the pointer is inside it.
+pub fn[Model, Msg] CanvasApp::wheel_xy(
   self : CanvasApp[Model, Msg],
   x : Double,
   y : Double,
+  delta_x : Double,
   delta_y : Double,
 ) -> Bool {
+  if delta_x == 0.0 && delta_y == 0.0 {
+    return false
+  }
+  let horizontal = double_abs(delta_x) > double_abs(delta_y)
+  let axis = if horizontal { ScrollAxis::Horizontal } else { ScrollAxis::Vertical }
+  let delta = if horizontal { delta_x } else { delta_y }
   for i = self.boxes.length() - 1; i >= 0; i = i - 1 {
-    match find_scroll(self.boxes[i], x, y) {
+    match find_scroll_axis(self.boxes[i], x, y, axis) {
       Some(scroll_box) => {
         let key = scroll_box.node.key
         let raw_current = self.scroll_offsets.get(key).unwrap_or(0.0)
-        let max_offset = if scroll_box.content_h > scroll_box.h {
-          scroll_box.content_h - scroll_box.h
+        let content_extent = if horizontal {
+          scroll_box.content_w
+        } else {
+          scroll_box.content_h
+        }
+        let viewport_extent = if horizontal { scroll_box.w } else { scroll_box.h }
+        let max_offset = if content_extent > viewport_extent {
+          content_extent - viewport_extent
         } else {
           0.0
         }
@@ -439,7 +493,7 @@ pub fn[Model, Msg] CanvasApp::wheel(
         } else {
           raw_current
         }
-        let mut next = current + delta_y
+        let mut next = current + delta
         if next < 0.0 {
           next = 0.0
         }
@@ -456,6 +510,18 @@ pub fn[Model, Msg] CanvasApp::wheel(
     }
   }
   false
+}
+
+///|
+/// Back-compatible vertical wheel entry. New hosts should use wheel_xy so
+/// horizontal trackpad/touch deltas retain their axis.
+pub fn[Model, Msg] CanvasApp::wheel(
+  self : CanvasApp[Model, Msg],
+  x : Double,
+  y : Double,
+  delta_y : Double,
+) -> Bool {
+  self.wheel_xy(x, y, 0.0, delta_y)
 }
 
 ///|

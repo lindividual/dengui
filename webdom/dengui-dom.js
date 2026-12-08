@@ -35,6 +35,166 @@ function cssColor(v) {
   return `rgba(${r},${g},${b},${(a / 255).toFixed(3)})`;
 }
 
+function fontFor(size, bold) {
+  return (bold ? '600 ' : '400 ') + size + 'px ' + FONT_STACK;
+}
+
+function lineHeight(size) {
+  return size * 1.25;
+}
+
+function atoms(text) {
+  const out = [];
+  const re = /(\s+|[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]|[^\s\u2e80-\u9fff\uf900-\uff00-\uffef]+)/g;
+  let m;
+  while ((m = re.exec(text)) !== null) out.push(m[0]);
+  return out;
+}
+
+function wrapLines(ctx, text, maxW) {
+  const lines = [];
+  for (const para of String(text || '').split('\n')) {
+    if (para === '') { lines.push(''); continue; }
+    if (maxW <= 0 || ctx.measureText(para).width <= maxW) {
+      lines.push(para);
+      continue;
+    }
+    let cur = '';
+    for (const atom of atoms(para)) {
+      const trial = cur + atom;
+      if (cur !== '' && ctx.measureText(trial.trimEnd()).width > maxW) {
+        lines.push(cur.trimEnd());
+        cur = atom.trimStart();
+      } else {
+        cur = trial;
+      }
+    }
+    if (cur !== '') lines.push(cur.trimEnd());
+  }
+  return lines;
+}
+
+function roundRectPath(ctx, x, y, w, h, r) {
+  r = Math.min(Math.max(0, r || 0), w / 2, h / 2);
+  ctx.beginPath();
+  if (r <= 0) {
+    ctx.rect(x, y, w, h);
+    return;
+  }
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawRasterCommand(ctx, cmd) {
+  switch (cmd.cmd) {
+    case 'rect':
+      ctx.fillStyle = cssColor(cmd.color);
+      roundRectPath(ctx, cmd.x, cmd.y, cmd.w, cmd.h, cmd.radius || 0);
+      ctx.fill();
+      break;
+    case 'text': {
+      ctx.font = fontFor(cmd.size || 15, !!cmd.bold);
+      ctx.fillStyle = cssColor(cmd.color);
+      ctx.textBaseline = 'top';
+      const lines = wrapLines(ctx, cmd.text, cmd.maxW || 0);
+      const lh = lineHeight(cmd.size || 15);
+      for (let i = 0; i < lines.length; i++) {
+        ctx.fillText(lines[i], cmd.x, cmd.y + i * lh);
+      }
+      break;
+    }
+    case 'shape': {
+      const viewport = cmd.viewport || 24;
+      const factor = Math.min(cmd.w, cmd.h) / viewport;
+      const width = viewport * factor;
+      const height = viewport * factor;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(cmd.x, cmd.y, cmd.w, cmd.h);
+      ctx.clip();
+      ctx.translate(cmd.x + (cmd.w - width) / 2, cmd.y + (cmd.h - height) / 2);
+      ctx.scale(factor, factor);
+      ctx.fillStyle = cssColor(cmd.color);
+      ctx.fill(new Path2D(cmd.path));
+      ctx.restore();
+      break;
+    }
+    case 'clipPush':
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(cmd.x, cmd.y, cmd.w, cmd.h);
+      ctx.clip();
+      break;
+    case 'clipPop':
+      ctx.restore();
+      break;
+  }
+}
+
+function paintRaster(el, rec) {
+  if (!(el instanceof HTMLCanvasElement)) return;
+  const spec = rec.raster;
+  const w = el.clientWidth;
+  const h = el.clientHeight;
+  if (!spec || w < 1 || h < 1) return;
+  const dpr = window.devicePixelRatio || 1;
+  const pixelW = Math.max(1, Math.round(w * dpr));
+  const pixelH = Math.max(1, Math.round(h * dpr));
+  if (el.width !== pixelW) el.width = pixelW;
+  if (el.height !== pixelH) el.height = pixelH;
+  const ctx = el.getContext('2d');
+  const vw = Number(spec.viewport_width) || 0;
+  const vh = Number(spec.viewport_height) || 0;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (vw <= 0 || vh <= 0 || !Array.isArray(spec.commands)) return;
+  const factor = Math.min(w / vw, h / vh);
+  const paintedW = vw * factor;
+  const paintedH = vh * factor;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, w, h);
+  ctx.clip();
+  ctx.translate((w - paintedW) / 2, (h - paintedH) / 2);
+  ctx.scale(factor, factor);
+  for (const cmd of spec.commands) drawRasterCommand(ctx, cmd);
+  ctx.restore();
+}
+
+const rasterElements = new Map();
+const rasterObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(entries => {
+  for (const entry of entries) {
+    const rec = rasterElements.get(entry.target);
+    if (rec) paintRaster(entry.target, rec);
+  }
+});
+
+function syncRasterElement(rec) {
+  if (rec.kind !== 'raster') return;
+  rasterElements.set(rec.el, rec);
+  if (rasterObserver) rasterObserver.observe(rec.el);
+  paintRaster(rec.el, rec);
+  requestAnimationFrame(() => {
+    if (rasterElements.get(rec.el) === rec) paintRaster(rec.el, rec);
+  });
+}
+
+function dropRasterElement(rec) {
+  const dropTree = el => {
+    const childRec = rasterElements.get(el);
+    if (childRec) {
+      if (rasterObserver) rasterObserver.unobserve(el);
+      rasterElements.delete(el);
+    }
+    for (const child of Array.from(el.children || [])) dropTree(child);
+  };
+  dropTree(rec.el);
+}
+
 function propList(rec) {
   return Array.isArray(rec.props) ? rec.props : [];
 }
@@ -81,6 +241,8 @@ function createElement(kind) {
       return document.createElement('input');
     case 'text':
       return document.createElement('span');
+    case 'raster':
+      return document.createElement('canvas');
     default:
       return document.createElement('div');
   }
@@ -105,12 +267,20 @@ function baseStyles(el, rec) {
       // child and overlaps children in one cell.
       s.display = 'grid';
       break;
-    case 'scroll':
+    case 'scroll': {
+      const horizontal = strProp(rec, 'scroll-axis') === 'horizontal';
       s.display = 'flex';
-      s.flexDirection = 'column';
-      s.overflowY = 'auto';
-      s.minHeight = '0';
+      s.flexDirection = horizontal ? 'row' : 'column';
+      if (horizontal) {
+        s.overflowX = 'auto';
+        s.overflowY = 'hidden';
+        s.minWidth = '0';
+      } else {
+        s.overflowY = 'auto';
+        s.minHeight = '0';
+      }
       break;
+    }
     case 'spacer':
       s.flexGrow = '1';
       s.flexShrink = '1';
@@ -122,6 +292,9 @@ function baseStyles(el, rec) {
       s.padding = '0';
       s.cursor = 'pointer';
       s.font = 'inherit';
+      break;
+    case 'raster':
+      s.display = 'block';
       break;
     case 'text-input':
       // chrome belongs to props, same contract as the Apple .plain style
@@ -180,6 +353,8 @@ function applySizeProps(el, rec) {
       } else {
         s.width = '100%';
       }
+    } else if (w.type === 'fraction') {
+      s.width = (Math.max(0, Math.min(1, w.value)) * 100) + '%';
     }
   }
   if (h) {
@@ -195,6 +370,8 @@ function applySizeProps(el, rec) {
       } else {
         s.height = '100%';
       }
+    } else if (h.type === 'fraction') {
+      s.height = (Math.max(0, Math.min(1, h.value)) * 100) + '%';
     }
   }
 }
@@ -210,10 +387,49 @@ function applyProps(el, rec) {
   const s = el.style;
   applySizeProps(el, rec);
 
+  const maxWidth = numProp(rec, 'max-width');
+  const normalizedMaxWidth = maxWidth === null ? null : Math.max(0, maxWidth);
+  const rawMinWidth = numProp(rec, 'min-width');
+  const normalizedMinWidth = rawMinWidth === null ? null : Math.max(0, rawMinWidth);
+  if (normalizedMinWidth !== null) {
+    s.minWidth = (normalizedMaxWidth === null ? normalizedMinWidth : Math.min(normalizedMinWidth, normalizedMaxWidth)) + 'px';
+  }
+  if (normalizedMaxWidth !== null) s.maxWidth = normalizedMaxWidth + 'px';
+  const maxHeight = numProp(rec, 'max-height');
+  const normalizedMaxHeight = maxHeight === null ? null : Math.max(0, maxHeight);
+  const rawMinHeight = numProp(rec, 'min-height');
+  const normalizedMinHeight = rawMinHeight === null ? null : Math.max(0, rawMinHeight);
+  if (normalizedMinHeight !== null) {
+    s.minHeight = (normalizedMaxHeight === null ? normalizedMinHeight : Math.min(normalizedMinHeight, normalizedMaxHeight)) + 'px';
+  }
+  if (normalizedMaxHeight !== null) s.maxHeight = normalizedMaxHeight + 'px';
   const gap = numProp(rec, 'gap');
   if (gap !== null) s.gap = gap + 'px';
   const padding = numProp(rec, 'padding');
   if (padding !== null) s.padding = padding + 'px';
+  const padTop = numProp(rec, 'padding-top');
+  if (padTop !== null) s.paddingTop = padTop + 'px';
+  const padLeading = numProp(rec, 'padding-leading');
+  if (padLeading !== null) s.paddingInlineStart = padLeading + 'px';
+  const padBottom = numProp(rec, 'padding-bottom');
+  if (padBottom !== null) s.paddingBottom = padBottom + 'px';
+  const padTrailing = numProp(rec, 'padding-trailing');
+  if (padTrailing !== null) s.paddingInlineEnd = padTrailing + 'px';
+  const layoutWeight = numProp(rec, 'layout-weight');
+  if (layoutWeight !== null) {
+    // Weight overrides the implicit flexible behavior of spacer/Fill. CSS
+    // flex-grow is exactly proportional, so no host approximation is needed.
+    s.flexGrow = String(Math.max(0, layoutWeight));
+    const parent = nodes.get(rec.parent);
+    if (parent && parent.kind === 'row' && normalizedMinWidth === null) s.minWidth = '0';
+    if (parent && (parent.kind === 'column' || parent.kind === 'scroll') && normalizedMinHeight === null) s.minHeight = '0';
+  }
+  const offset = findProp(rec, 'offset');
+  if (offset) {
+    const x = typeof offset.x === 'number' ? offset.x : 0;
+    const y = typeof offset.y === 'number' ? offset.y : 0;
+    if (x !== 0 || y !== 0) s.transform = `translate(${x}px, ${y}px)`;
+  }
   const fontSize = numProp(rec, 'font-size');
   if (fontSize !== null) s.fontSize = fontSize + 'px';
   if (boolProp(rec, 'bold')) s.fontWeight = '600';
@@ -292,7 +508,10 @@ function wireEvents(el, rec, api) {
       el.onmouseenter = () => api.deng_ui_event(handler, 'true');
       el.onmouseleave = () => api.deng_ui_event(handler, 'false');
     } else if (name === 'scroll') {
-      el.onscroll = () => api.deng_ui_event(handler, String(el.scrollTop));
+      el.onscroll = () => api.deng_ui_event(
+        handler,
+        String(strProp(rec, 'scroll-axis') === 'horizontal' ? el.scrollLeft : el.scrollTop),
+      );
     } else if (name === 'input') {
       el.oninput = () => api.deng_ui_event(handler, el.value);
     } else if (name === 'submit') {
@@ -336,6 +555,7 @@ function applyOps(doc, api) {
           kind: op.kind,
           key: op.key || '',
           text: op.text || '',
+          raster: op.raster || null,
           props: op.props || [],
           on: op.on || [],
           el: null,
@@ -344,6 +564,7 @@ function applyOps(doc, api) {
         nodes.set(rec.id, rec);
         applyProps(rec.el, rec);
         wireEvents(rec.el, rec, api);
+        syncRasterElement(rec);
         insertAt(parentElement(rec, rec.parent), rec.el, rec.index);
         if (rec.kind === 'scroll' && boolProp(rec, 'anchor-bottom')) anchored.push(rec);
         break;
@@ -353,9 +574,11 @@ function applyOps(doc, api) {
         if (!rec) break;
         rec.props = op.props || [];
         rec.text = op.text || '';
+        rec.raster = op.raster || null;
         rec.on = op.on || [];
         applyProps(rec.el, rec);
         wireEvents(rec.el, rec, api);
+        syncRasterElement(rec);
         if (rec.kind === 'scroll' && boolProp(rec, 'anchor-bottom')) anchored.push(rec);
         break;
       }
@@ -370,6 +593,7 @@ function applyOps(doc, api) {
       case 'remove': {
         const rec = nodes.get(op.id);
         if (!rec) break;
+        dropRasterElement(rec);
         rec.el.remove();
         // drop every record whose element is no longer connected
         for (const [id, r] of nodes) {
@@ -380,6 +604,7 @@ function applyOps(doc, api) {
     }
   }
   for (const rec of anchored) {
+    if (strProp(rec, 'scroll-axis') === 'horizontal') continue;
     // bottom-anchored scroll: when content is short it hugs the bottom
     // (margin-top:auto on the first child — flex-end would clip overflow);
     // when it overflows we pin the viewport to the newest content.

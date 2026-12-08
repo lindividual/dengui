@@ -232,20 +232,6 @@ pub fn snake_update(msg : SnakeMsg, model : SnakeModel) -> SnakeModel {
 // view
 
 ///|
-fn cell(
-  size : Double,
-  color : UInt32,
-  radius~ : Double = 5.0,
-) -> @core.Node[SnakeMsg] {
-  @core.Node::new(@core.Kind::Column, props=[
-    @core.Width(@core.Size::Px(size)),
-    @core.Height(@core.Size::Px(size)),
-    @core.Background(color),
-    @core.CornerRadius(radius),
-  ])
-}
-
-///|
 fn spacerw() -> @core.Node[SnakeMsg] {
   @core.Node::new(@core.Kind::Spacer, props=[@core.Width(@core.Size::Fill)])
 }
@@ -262,19 +248,36 @@ fn hcentered(child : @core.Node[SnakeMsg]) -> @core.Node[SnakeMsg] {
 }
 
 ///|
-pub fn snake_view(model : SnakeModel) -> Array[@core.Node[SnakeMsg]] {
+/// The board is the right granularity for raster: a bounded, paint-only
+/// surface inside an otherwise semantic app. Controls, text, overlay panels
+/// and accessibility structure remain ordinary semantic nodes.
+fn snake_board(model : SnakeModel) -> @core.Node[SnakeMsg] {
   let cellpx = 19.0
   let gap = 2.0
-  // deep-space board, neon snake — games earn their saturation
+  let padding = 10.0
+  let board_w = padding * 2.0 +
+    model.cols.to_double() * cellpx +
+    (model.cols - 1).to_double() * gap
+  let board_h = padding * 2.0 +
+    model.rows.to_double() * cellpx +
+    (model.rows - 1).to_double() * gap
   let board_a = @core.rgb(21, 27, 43)
   let board_b = @core.rgb(18, 23, 37)
   let snake_head = @core.rgb(126, 231, 135)
   let snake_body = @core.rgb(63, 185, 80)
   let snake_tail = @core.rgb(46, 160, 67)
   let food_c = @core.rgb(255, 107, 107)
-  let rows_nodes : Array[@core.Node[SnakeMsg]] = []
+  let commands : Array[@core.DrawCmd] = [
+    @core.DrawCmd::Rect(
+      x=0.0,
+      y=0.0,
+      w=board_w,
+      h=board_h,
+      color=@core.rgb(13, 17, 28),
+      radius=14.0,
+    ),
+  ]
   for y in 0..<model.rows {
-    let cells : Array[@core.Node[SnakeMsg]] = []
     for x in 0..<model.cols {
       let p = { x, y, }
       let mut color = if (x + y) % 2 == 0 { board_a } else { board_b }
@@ -295,16 +298,38 @@ pub fn snake_view(model : SnakeModel) -> Array[@core.Node[SnakeMsg]] {
           radius = if i == 0 { 8.0 } else { 6.0 }
         }
       }
-      cells.push(cell(cellpx, color, radius~))
+      commands.push(
+        @core.DrawCmd::Rect(
+          x=padding + x.to_double() * (cellpx + gap),
+          y=padding + y.to_double() * (cellpx + gap),
+          w=cellpx,
+          h=cellpx,
+          color~,
+          radius~,
+        ),
+      )
     }
-    rows_nodes.push(@core.row(cells, props=[@core.Gap(gap)]))
   }
-  let board = @core.column(rows_nodes, props=[
-    @core.Gap(gap),
-    @core.Padding(10.0),
-    @core.Background(@core.rgb(13, 17, 28)),
-    @core.CornerRadius(14.0),
-  ])
+  @core.raster(
+    commands,
+    viewport_width=board_w,
+    viewport_height=board_h,
+    key="snake-board",
+    props=[
+      @core.Width(@core.Size::Px(board_w)),
+      @core.Height(@core.Size::Px(board_h)),
+      @core.TestId("snake.board"),
+      @core.SemanticRole("image"),
+      @core.AccessibilityLabel(
+        "Snake board, score " + model.score.to_string(),
+      ),
+    ],
+  )
+}
+
+///|
+pub fn snake_view(model : SnakeModel) -> Array[@core.Node[SnakeMsg]] {
+  let board = snake_board(model)
   let ink = @core.rgb(237, 242, 247)
   let dim = @core.rgb(139, 148, 163)
   let title = @core.row(

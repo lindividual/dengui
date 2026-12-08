@@ -247,3 +247,107 @@ test "wheel after programmatic bottom pin moves once and reports no false events
   assert_eq(app.scroll_offset("list"), bottom)
   assert_eq(app.get_model().positions.length(), 3)
 }
+
+///|
+fn horizontal_scroll_view(count : Int32) -> Array[@core.Node[ScrollMsg]] {
+  let items : Array[@core.Node[ScrollMsg]] = []
+  for i = 0; i < count; i = i + 1 {
+    items.push(
+      @core.button("h-item-" + i.to_string(), ScrollMsg::TapItem(i), props=[
+        @core.Width(@core.Size::Px(100.0)),
+        @core.Height(@core.Size::Px(40.0)),
+      ])
+      |> @core.Node::keyed("h-item-" + i.to_string()),
+    )
+  }
+  let scroller = @core.scroll(
+    @core.row(items),
+    key="hlist",
+    axis=@core.ScrollAxis::Horizontal,
+    props=[
+      @core.Prop::Height(@core.Size::Px(80.0)),
+      @core.Prop::Width(@core.Size::Fill),
+    ],
+  ).on_scroll(fn(offset) { ScrollMsg::Scrolled(offset) })
+  [@core.column([scroller], props=[@core.Prop::Height(@core.Size::Fill)])]
+}
+
+///|
+fn make_horizontal_app(count : Int32) -> @core.CanvasApp[ScrollModel, ScrollMsg] {
+  let model : ScrollModel = { taps: [], positions: [], count, }
+  @core.CanvasApp::new(model, scroll_update, fn(m) {
+    horizontal_scroll_view(m.count)
+  })
+}
+
+///|
+fn find_scroll_box(boxes : Array[@core.Box[ScrollMsg]], key : String) -> @core.Box[ScrollMsg]? {
+  for b in boxes {
+    if b.node.kind is @core.Kind::Scroll && b.node.key == key {
+      return Some(b)
+    }
+    match find_scroll_box(b.children, key) {
+      Some(found) => return Some(found)
+      None => ()
+    }
+  }
+  None
+}
+
+///|
+test "horizontal wheel uses x geometry and does not consume vertical deltas" {
+  let app = make_horizontal_app(10)
+  ignore(app.render(300.0, fixed_measure, height=200.0))
+  guard find_scroll_box(app.boxes, "hlist") is Some(initial) else {
+    abort("missing horizontal scroll box")
+  }
+  assert_eq(initial.content_w, 1000.0)
+  assert_eq(initial.children[0].x, 0.0)
+  assert_false(app.wheel(50.0, 40.0, 60.0))
+  assert_eq(app.scroll_offset("hlist"), 0.0)
+  assert_true(app.wheel_xy(50.0, 40.0, 120.0, 0.0))
+  assert_eq(app.scroll_offset("hlist"), 120.0)
+  ignore(app.render(300.0, fixed_measure, height=200.0))
+  guard find_scroll_box(app.boxes, "hlist") is Some(scrolled) else {
+    abort("missing horizontal scroll box")
+  }
+  assert_eq(scrolled.children[0].x, -120.0)
+  assert_eq(app.get_model().positions, [120.0])
+}
+
+///|
+test "horizontal scroll clips hit testing on x and clamps at content width" {
+  let app = make_horizontal_app(10)
+  ignore(app.render(300.0, fixed_measure, height=200.0))
+  assert_true(app.wheel_xy(50.0, 40.0, 100000.0, 0.0))
+  assert_eq(app.scroll_offset("hlist"), 700.0)
+  ignore(app.render(300.0, fixed_measure, height=200.0))
+  let before = app.get_model().taps.length()
+  // item-0 now lies 700px left of the viewport; no x position inside the
+  // 300px viewport may activate it.
+  for x = 0; x < 300; x = x + 5 {
+    ignore(app.tap(x.to_double(), 20.0))
+  }
+  let taps = app.get_model().taps
+  for i = before; i < taps.length(); i = i + 1 {
+    assert_false(taps[i] == 0)
+  }
+}
+
+///|
+test "horizontal scrollbar uses horizontal thumb geometry" {
+  let app = make_horizontal_app(10)
+  let frame = app.render(300.0, fixed_measure, height=200.0)
+  let mut horizontal_thumbs = 0
+  let mut vertical_thumbs = 0
+  for cmd in frame.commands {
+    if cmd is @core.DrawCmd::Rect(h=3.0, ..) {
+      horizontal_thumbs = horizontal_thumbs + 1
+    }
+    if cmd is @core.DrawCmd::Rect(w=3.0, ..) {
+      vertical_thumbs = vertical_thumbs + 1
+    }
+  }
+  assert_eq(horizontal_thumbs, 1)
+  assert_eq(vertical_thumbs, 0)
+}

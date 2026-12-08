@@ -168,15 +168,19 @@ async function main() {
         }
         case 'shape': {
           // Vector shape: SVG path data in a square authoring viewport,
-          // scaled into the target rect. Path2D parses the same `d` format
-          // the framework emits, so the web needs no parser of its own.
+          // aspect-fit and centered inside the target rect. Path2D parses
+          // the same `d` format the framework emits, so the web needs no
+          // parser of its own.
           const viewport = cmd.viewport || 24;
+          const factor = Math.min(cmd.w, cmd.h) / viewport;
+          const width = viewport * factor;
+          const height = viewport * factor;
           ctx.save();
           ctx.beginPath();
           ctx.rect(cmd.x, cmd.y, cmd.w, cmd.h);
           ctx.clip();
-          ctx.translate(cmd.x, cmd.y);
-          ctx.scale(cmd.w / viewport, cmd.h / viewport);
+          ctx.translate(cmd.x + (cmd.w - width) / 2, cmd.y + (cmd.h - height) / 2);
+          ctx.scale(factor, factor);
           ctx.fillStyle = cssColor(cmd.color);
           ctx.fill(new Path2D(cmd.path));
           ctx.restore();
@@ -249,7 +253,11 @@ async function main() {
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
     const [x, y] = point(e);
-    api.deng_wheel(x, y, e.deltaY);
+    if (api.deng_wheel_xy) {
+      api.deng_wheel_xy(x, y, e.deltaX, e.deltaY);
+    } else {
+      api.deng_wheel(x, y, e.deltaY);
+    }
     if (audio) audio.sync();
     pull();
   }, { passive: false });
