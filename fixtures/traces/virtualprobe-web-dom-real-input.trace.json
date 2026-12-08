@@ -5,7 +5,7 @@
   "capture": {
     "kind": "web-dom-real-input",
     "capture_format_version": 1,
-    "captured_at": "2026-12-08T09:54:50.959Z",
+    "captured_at": "2026-12-08T10:24:26.060Z",
     "captured_by": "scripts/trace-web-evidence.mjs",
     "recapture_command": "./scripts/build-dom.sh && node scripts/trace-web-evidence.mjs capture --out fixtures/traces/virtualprobe-web-dom-real-input.trace.json",
     "host_input_path": "CDP Input.dispatchMouseEvent -> Chromium input pipeline -> DOM mouseenter/mouseleave/wheel/scroll listeners -> existing deng_ui_event host path",
@@ -29,52 +29,56 @@
     "observed_events": [
       {
         "type": "instrumented",
-        "height": 636,
-        "at": 37.3999999910593
+        "height": 580,
+        "at": 33
       },
       {
         "type": "viewport",
         "test_id": "probe.list",
-        "height": 636,
-        "at": 39.8999999910593
+        "height": 580,
+        "at": 33.70000000298023
       },
       {
         "type": "mouseenter",
         "test_id": "probe.hover",
-        "at": 105.3999999910593
+        "at": 94.30000001192093
       },
       {
         "type": "mouseleave",
         "test_id": "probe.hover",
-        "at": 122
+        "at": 109.90000000596046
       },
       {
         "type": "wheel",
         "test_id": "probe.list",
         "x": 260,
-        "y": 402,
+        "y": 430,
         "dx": 0,
         "dy": 480,
-        "at": 155.29999999701977
+        "at": 160
       },
       {
         "type": "scroll",
         "test_id": "probe.list",
         "offset": 480,
-        "at": 172
+        "at": 177.90000000596046
       }
     ],
     "final_browser_state": {
       "demo": "virtualprobe",
       "count": 200,
       "scroll_offset": 480,
-      "viewport_height": 636,
+      "viewport_height": 580,
       "hovered": false,
       "scroll_events": 1,
-      "viewport_events": 1
+      "viewport_events": 1,
+      "horizontal_scroll_offset": 0,
+      "horizontal_viewport_height": 41,
+      "horizontal_scroll_events": 0,
+      "horizontal_viewport_events": 1
     },
     "final_dom_metrics": {
-      "clientHeight": 636,
+      "clientHeight": 580,
       "scrollTop": 480
     }
   },
@@ -84,7 +88,7 @@
       "request": {
         "cmd": "ui_viewport",
         "test_id": "probe.list",
-        "height": 636
+        "height": 580
       },
       "ok": true,
       "source_capture_index": 1,
@@ -117,7 +121,7 @@
       "request": {
         "cmd": "wheel",
         "x": 260,
-        "y": 402,
+        "y": 430,
         "dx": 0,
         "dy": 480
       },
@@ -139,7 +143,7 @@
   ],
   "headless_expect_state": {
     "scroll_offset": 480,
-    "viewport_height": 636,
+    "viewport_height": 580,
     "hovered": false,
     "scroll_events": 1,
     "viewport_events": 1
