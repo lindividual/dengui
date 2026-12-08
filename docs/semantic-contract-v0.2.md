@@ -93,6 +93,39 @@ scrollers accumulate x content extent, consume x wheel/touch deltas, clip hit
 testing on x, and report the numeric x offset. `both` remains absent. Semantic
 hosts delegate geometry and gesture arbitration to their native scrollers.
 
+## Raster leaves
+
+`Raster` is a leaf kind for bounded custom painting inside a semantic tree. It
+is not a parallel backend and it is not a container. The semantic tree owns the
+node identity, size constraints, node-level events, test id, role and
+accessibility metadata; the attached raster payload owns only paint commands
+inside the laid-out rectangle.
+
+v0 semantics are intentionally narrow:
+
+- commands are authored in the explicit raster viewport coordinate space;
+- backends aspect-fit that viewport into the laid-out leaf rect, center the
+  unused axis, and clip painting to the leaf bounds;
+- with no explicit height, the default intrinsic height follows the viewport
+  aspect ratio for the resolved width when possible; invalid/missing payloads
+  use the generic 80×80 leaf fallback;
+- leaf children are not meaningful and backends may ignore them;
+- there is no leaf-internal hit testing, focus, text input, selection or
+  accessibility subtree;
+- node-level click/hover remain ordinary semantic events;
+- the leaf is opaque to accessibility: apps should provide a concise
+  `AccessibilityLabel` and place real controls outside the leaf.
+
+Command support is backend-specific v0. Rect is the baseline. Apple and DOM
+also implement text, clip and vector shape; Apple raster text currently
+honors explicit newlines but not word-wrap `maxW`. Compose implements
+rect/vector shape but not raster text or nested clip commands. Unsupported paint commands
+are decorative fallback, not permission to drop semantic controls or labels.
+
+Raster payloads participate in reconciliation like props/text: unchanged
+payloads emit no op; changed payloads update the existing instance and keep
+its identity/handler ids stable.
+
 
 ## Platform environment facts
 

@@ -540,6 +540,16 @@ fn[Msg] intrinsic_height_raw(
     Spacer => 0.0
     Shape => 24.0
     Image => 40.0
+    Raster =>
+      match node.raster {
+        Some(spec) =>
+          if spec.viewport_width > 0.0 && spec.viewport_height > 0.0 {
+            width * spec.viewport_height / spec.viewport_width
+          } else {
+            80.0
+          }
+        None => 80.0
+      }
     Custom(_) => 80.0
   }
 }
@@ -605,6 +615,7 @@ fn[Msg] intrinsic_width_raw(
       total
     }
     Image => 40.0
+    Raster => 80.0
     Custom(_) => 80.0
   }
 }
@@ -1140,6 +1151,19 @@ fn[Msg] layout_raw(
     }
     Image => {
       let h = resolved_node_height(node.props, height_override, height_basis, 40.0)
+      { node, x, y, w: width, h, children: [], content_h: h, content_w: width, scrolled_by: 0.0, }
+    }
+    Raster => {
+      let default_h = match node.raster {
+        Some(spec) =>
+          if spec.viewport_width > 0.0 && spec.viewport_height > 0.0 {
+            width * spec.viewport_height / spec.viewport_width
+          } else {
+            80.0
+          }
+        None => 80.0
+      }
+      let h = resolved_node_height(node.props, height_override, height_basis, default_h)
       { node, x, y, w: width, h, children: [], content_h: h, content_w: width, scrolled_by: 0.0, }
     }
     Custom(_) => {

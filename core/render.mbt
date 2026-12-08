@@ -2,6 +2,7 @@
 /// Display list: what the shell must draw, in paint order.
 /// The shell is a dumb executor — it never hit-tests, never measures
 /// layout, never decides anything. Everything semantic stays in MoonBit.
+#derive(Eq)
 pub(all) enum DrawCmd {
   Rect(
     x~ : Double,
@@ -56,6 +57,46 @@ pub(all) struct Frame {
 }
 
 ///|
+/// Portable raster payload attached to a semantic raster leaf. Commands use
+/// the same display-list vocabulary as the legacy full-canvas renderer, but
+/// their coordinates are relative to this leaf's authoring viewport rather
+/// than to a window.
+pub(all) struct RasterSpec {
+  viewport_width : Double
+  viewport_height : Double
+  commands : Array[DrawCmd]
+}
+
+///|
+fn draw_commands_equal(a : Array[DrawCmd], b : Array[DrawCmd]) -> Bool {
+  if a.length() != b.length() {
+    return false
+  }
+  for i in 0..<a.length() {
+    if a[i] != b[i] {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn raster_spec_equal(a : RasterSpec, b : RasterSpec) -> Bool {
+  a.viewport_width == b.viewport_width &&
+  a.viewport_height == b.viewport_height &&
+  draw_commands_equal(a.commands, b.commands)
+}
+
+///|
+fn raster_option_equal(a : RasterSpec?, b : RasterSpec?) -> Bool {
+  match (a, b) {
+    (None, None) => true
+    (Some(x), Some(y)) => raster_spec_equal(x, y)
+    _ => false
+  }
+}
+
+///|
 fn prop_color(props : Array[Prop], which : String) -> UInt32? {
   for p in props {
     match (which, p) {
@@ -107,6 +148,83 @@ fn prop_string(props : Array[Prop], which : String) -> String? {
     }
   }
   None
+}
+
+///|
+fn scaled_raster_cmd(
+  cmd : DrawCmd,
+  origin_x : Double,
+  origin_y : Double,
+  factor : Double,
+) -> DrawCmd {
+  match cmd {
+    Rect(x~, y~, w~, h~, color~, radius~) =>
+      Rect(
+        x=origin_x + x * factor,
+        y=origin_y + y * factor,
+        w=w * factor,
+        h=h * factor,
+        color~,
+        radius=radius * factor,
+      )
+    TextCmd(x~, y~, text~, size~, bold~, color~, max_w~) =>
+      TextCmd(
+        x=origin_x + x * factor,
+        y=origin_y + y * factor,
+        text~,
+        size=size * factor,
+        bold~,
+        color~,
+        max_w=max_w * factor,
+      )
+    ClipPush(x~, y~, w~, h~) =>
+      ClipPush(
+        x=origin_x + x * factor,
+        y=origin_y + y * factor,
+        w=w * factor,
+        h=h * factor,
+      )
+    ClipPop => ClipPop
+    ShapeCmd(x~, y~, w~, h~, path~, viewport~, color~) =>
+      ShapeCmd(
+        x=origin_x + x * factor,
+        y=origin_y + y * factor,
+        w=w * factor,
+        h=h * factor,
+        path~,
+        viewport~,
+        color~,
+      )
+  }
+}
+
+///|
+/// Emit a raster leaf into the legacy whole-canvas display list. This is
+/// intentionally the same semantic payload semantic hosts consume: canvas is
+/// now a renderer of raster leaves, not a second application model.
+fn emit_raster_spec(
+  b_x : Double,
+  b_y : Double,
+  b_w : Double,
+  b_h : Double,
+  spec : RasterSpec,
+  commands : Array[DrawCmd],
+) -> Unit {
+  if spec.viewport_width <= 0.0 || spec.viewport_height <= 0.0 {
+    return
+  }
+  let factor_x = b_w / spec.viewport_width
+  let factor_y = b_h / spec.viewport_height
+  let factor = if factor_x < factor_y { factor_x } else { factor_y }
+  let painted_w = spec.viewport_width * factor
+  let painted_h = spec.viewport_height * factor
+  let origin_x = b_x + (b_w - painted_w) / 2.0
+  let origin_y = b_y + (b_h - painted_h) / 2.0
+  commands.push(ClipPush(x=b_x, y=b_y, w=b_w, h=b_h))
+  for cmd in spec.commands {
+    commands.push(scaled_raster_cmd(cmd, origin_x, origin_y, factor))
+  }
+  commands.push(ClipPop)
 }
 
 ///|
@@ -209,6 +327,11 @@ fn[Msg] emit_box(
         ShapeCmd(x=b.x, y=b.y, w=b.w, h=b.h, path=b.node.text, viewport~, color~),
       )
     }
+    Raster =>
+      match b.node.raster {
+        Some(spec) => emit_raster_spec(b.x, b.y, b.w, b.h, spec, commands)
+        None => ()
+      }
     TextInput =>
       set_input(
         Some({

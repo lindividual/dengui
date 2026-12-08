@@ -18,7 +18,9 @@ dengui runtime (owner/runtime thread)
   scheduling, semantic actions, debug/trace/automation ordering
 
 backend surface
-  applies one committed batch as native semantic controls or canvas raster
+  applies one committed batch as native semantic controls; bounded raster
+  leaves may paint custom visuals inside that semantic mirror. Whole-canvas
+  raster shells are legacy/reference surfaces rather than the product direction
 ```
 
 The main UI thread should not make unbounded synchronous waits on app logic.
@@ -102,8 +104,9 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
 
 ## Latest validation snapshot
 
-- Current Linux validation after hover/scroll readback: `moon test --target native`
-  99/99 passing, `moon test --target js` 79/79 passing, both with `--deny-warn`.
+- Validation snapshots age quickly; use the commands themselves as the truth.
+  Current raster-leaf branch validation: `moon test --target native --deny-warn`
+  127/127 passing and `moon test --target js --deny-warn` 102/102 passing.
 - Android Compose todo/reminder APK compilation passes on this VM;
   `scripts/cmd/agent_smoke android-compose reminder` passes on the emulator and
   validates test tags plus accessibility labels/hints in the real `uiautomator`
@@ -121,13 +124,17 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
 
 ## Current iteration checklist
 
-1. Keep the M1/M2 vertical slice green for macOS/iOS semantic and canvas builds.
-2. M3 core ordering is closed. Apple compile plus real hover/scroll input
+1. Keep the M1/M2 vertical slice green for semantic hosts; whole-canvas builds
+   only need to remain useful as legacy/reference surfaces.
+2. Raster-leaf vertical slice exists: next hardening is browser/Compose visual
+   validation, command parity decisions, and migration of remaining custom
+   visuals away from whole-canvas apps.
+3. M3 core ordering is closed. Apple compile plus real hover/scroll input
    validation is green; next hardening is truthful presentation evidence,
    Android/web real-input coverage, then M4 real-input/AX validation.
-3. P1 large-list virtualization is now unblocked at the protocol level by typed
+4. P1 large-list virtualization is now unblocked at the protocol level by typed
    scroll-position readback; implement it only with benchmark coverage.
-4. M5 scheduler restructuring is deliberate deferred: the M3 prerequisite is
+5. M5 scheduler restructuring is deliberate deferred: the M3 prerequisite is
    explicit now, but the rewrite should wait for concrete ordering or frame
    scheduling pain rather than happen speculatively.
 
@@ -136,5 +143,6 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
 - copying wei-agent-v2's `wei_run` process ownership model
 - making the debug socket a production feature
 - coordinate-first automation when a semantic test id exists
-- a second protocol for semantic and canvas automation; one command layer
-  should expose backend-appropriate capabilities
+- a parallel whole-canvas product backend or second application runtime;
+  canvas automation remains only for the legacy/reference renderer while
+  raster leaves use the semantic protocol

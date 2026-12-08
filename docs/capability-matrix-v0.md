@@ -17,7 +17,7 @@ Status:
 
 | backend | examples | ownership boundary |
 |---|---|---|
-| canvas | macOS/iOS canvas, web canvas | MoonBit owns layout, hit testing, scroll state and raster display list; host owns window/surface, text overlay, input devices |
+| legacy whole-canvas reference | macOS/iOS canvas, web canvas | MoonBit owns layout, hit testing, scroll state and raster display list; host owns window/surface, text overlay, input devices; retained for reference/stress validation, not as the product backend direction |
 | Apple semantic | macOS/iOS SwiftUI mirror | MoonBit owns model/tree/protocol; SwiftUI owns native control behavior, accessibility, IME, layout details |
 | Android semantic | Compose mirror | same split, with Compose/Android owning native control behavior |
 | web semantic | DOM mirror | same split, with browser/DOM owning native control behavior |
@@ -45,6 +45,7 @@ Status:
 | `button` | exact | exact | exact | exact | canvas draws its own control-like hit area |
 | `text-input` | approximate | exact | exact | exact | canvas uses host overlay rather than a fully retained native control tree |
 | `shape` | exact | exact | exact | absent | web DOM currently lacks SVG/path mirroring; deliberate parity gap |
+| `raster` leaf | exact | approximate | unverified | unverified | core/canvas unit-tested aspect-fit/clipping. macOS semantic snake passed visual runtime validation; iOS semantic compiles but lacks visual validation. Compose compiles but lacks runtime validation; DOM implementation is syntax-checked but not browser-validated. v0 supports rect plus backend-specific subsets: Apple/DOM also text/clip/vector shape (Apple text supports explicit newlines but ignores word-wrap maxW), Compose rect/vector shape; Compose raster text and nested clip are absent |
 | `spacer` | exact | exact | exact | exact | spacer is flexible, not a fixed-size box primitive |
 | `image` | placeholder | exact | placeholder | placeholder | Apple semantic resolves named bundle/asset resources; cross-host asset pipeline is not designed yet |
 | `custom:<name>` | placeholder | fallback | fallback | fallback | no portable custom embedding contract yet |
@@ -100,9 +101,9 @@ Status:
 | host/backend | current local verification |
 |---|---|
 | pure MoonBit core/canvas | `moon test --target native --deny-warn`; layout/scroll/hover/reconciliation tests |
-| web canvas/DOM | `moon test --target js --deny-warn`; JS syntax checks; browser horizontal-scroll runtime validation passed for canvas wheel geometry and DOM native `scrollLeft` clipping/readback |
-| Android Compose | APK compilation plus emulator `agent_smoke`; reminder smoke validates test tags and accessibility labels/hints in the real `uiautomator` tree; chat smoke validates typed `ui_scroll` intent injection/readback state, while native scroller-generated events still need real-scroll validation |
-| Apple semantic/canvas | macOS/iOS child-session validation: macOS semantic+canvas and iOS semantic+canvas chat builds compile; all four `agent_smoke` targets pass; macOS real-pointer hover passed; macOS wheel and iOS touch-drag scroll readback passed. iOS semantic todo smoke now validates real safe-area facts plus centered/offset overlay geometry through `native_layout`. iOS canvas hover/drag remains unverified because the simulator had no pointer drive |
+| web canvas/DOM | `moon test --target js --deny-warn`; JS syntax checks; browser horizontal-scroll runtime validation passed for canvas wheel geometry and DOM native `scrollLeft` clipping/readback; raster DOM painter is syntax-checked but not browser-validated |
+| Android Compose | APK compilation plus emulator `agent_smoke`; reminder smoke validates test tags and accessibility labels/hints in the real `uiautomator` tree; chat smoke validates typed `ui_scroll` intent injection/readback state, while native scroller-generated events still need real-scroll validation; raster leaf compile-validated only |
+| Apple semantic/canvas | macOS/iOS child-session validation: macOS semantic+canvas and iOS semantic+canvas chat builds compile; all four `agent_smoke` targets pass; macOS real-pointer hover passed; macOS wheel and iOS touch-drag scroll readback passed. iOS semantic todo smoke now validates real safe-area facts plus centered/offset overlay geometry through `native_layout`. iOS canvas hover/drag remains unverified because the simulator had no pointer drive. Raster leaf: macOS semantic snake visual validation passed; iOS semantic snake compile passed but visual validation is still missing |
 
 ## Deliberate deferred items
 
@@ -112,9 +113,11 @@ These are not accidental omissions:
   scroll-competition policy, and real-input validation.
 - cross-host accessibility-tree inspection (`tree --ax` equivalent): Android
   can be inspected externally today, but there is no platform-neutral channel.
-- product-grade canvas accessibility: requires a separate accessibility tree;
-  raster pixels are not enough.
-- cross-host image/asset pipeline and portable custom embedding.
+- product-grade whole-canvas accessibility: requires a separate accessibility tree;
+  raster pixels are not enough. Raster leaves avoid this by being opaque
+  accessibility elements whose interactive controls live outside the leaf.
+- cross-host image/asset pipeline and portable host-native custom embedding.
+  MoonBit raster leaves are now the preferred custom-visual direction.
 - full Android/DOM parity for text input modes, semantic state mapping,
   backdrop blur, insertion/removal animation, and web DOM vector shapes.
 - scroll-readback hardening: semantic hosts currently emit continuous,

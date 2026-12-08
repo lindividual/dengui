@@ -19,10 +19,12 @@ class MirrorStore {
         var index: Int,
         initialProps: JSONArray?,
         initialText: String,
+        initialRaster: JSONObject?,
         initialOn: Map<String, Int>,
     ) {
         var props by mutableStateOf(initialProps)
         var text by mutableStateOf(initialText)
+        var raster by mutableStateOf(initialRaster)
         var on by mutableStateOf(initialOn)
     }
 
@@ -90,6 +92,7 @@ class MirrorStore {
                     index = op.optInt("index", 0),
                     initialProps = op.optJSONArray("props"),
                     initialText = op.optString("text", ""),
+                    initialRaster = op.optJSONObject("raster"),
                     initialOn = parseEvents(op.optJSONArray("on")),
                 )
             }
@@ -97,6 +100,7 @@ class MirrorStore {
                 val node = nodes[id] ?: return
                 node.props = op.optJSONArray("props")
                 node.text = op.optString("text", "")
+                node.raster = op.optJSONObject("raster")
                 node.on = parseEvents(op.optJSONArray("on"))
             }
             "remove" -> removeSubtree(id)

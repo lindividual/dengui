@@ -1,17 +1,17 @@
 # Dengui semantic protocol v0.1
 
-Dengui 的权威 UI 模型是 **semantic tree**。平台 shell 只镜像这棵树并回传事件；canvas/display-list 是同一模型的一种 raster backend，不是第二套 UI 协议。
+Dengui 的权威 UI 模型是 **semantic tree**。平台 shell 只镜像这棵树并回传事件；semantic backend 是唯一产品级后端形态。canvas/display-list 不再是与 semantic 平行的完整应用后端，而是 semantic tree 内部的 raster leaf 表达能力；现有 whole-canvas shell 仅保留为 legacy/reference renderer。
 
-目标后端分工：
+目标分工：
 
-- semantic backend：todo、chat 等标准控件界面；平台原生控件带来 IME、accessibility、text selection 与系统键盘行为。
-- canvas backend：snake 与自定义像素界面；保留 display-list 管线。
+- semantic backend：todo、chat、snake 等完整应用界面；平台原生控件带来 IME、accessibility、text selection 与系统键盘行为。
+- raster leaf：snake 棋盘、图表、波形、自定义像素/矢量区域；它只占 semantic tree 中一个有边界的叶子节点。
 
 ## Node 与 identity
 
 每个语义节点有：
 
-- `kind`：`column`、`overlay`、`row`、`scroll`、`text`、`button`、`text-input`、`image`、`spacer`、`shape` 或 `custom:<name>`（wire 上使用连字符）。`image` 的 `text` 槽携带宿主导入资源的名字（Apple 上为 bundle/asset 名），宿主按 fill/crop 渲染进节点盒；无法解析时显示占位符。`shape` 是矢量图形：`text` 槽携带 SVG path data（`d` 属性，M/L/H/V/C/Q/Z），按 `shape-viewport`（默认 24）方形 authoring viewport 等比 aspect-fit 进节点盒并在未占满轴上居中，不做非等比拉伸；`color` prop 填充
+- `kind`：`column`、`overlay`、`row`、`scroll`、`text`、`button`、`text-input`、`image`、`spacer`、`shape`、`raster` 或 `custom:<name>`（wire 上使用连字符）。`image` 的 `text` 槽携带宿主导入资源的名字（Apple 上为 bundle/asset 名），宿主按 fill/crop 渲染进节点盒；无法解析时显示占位符。`shape` 是矢量图形：`text` 槽携带 SVG path data（`d` 属性，M/L/H/V/C/Q/Z），按 `shape-viewport`（默认 24）方形 authoring viewport 等比 aspect-fit 进节点盒并在未占满轴上居中，不做非等比拉伸；`color` prop 填充。`raster` 是 paint-only leaf，结构化绘制 payload 在 op 的 `raster` 字段中携带
 - `key`：reconciliation identity；同层 keyed 节点按 `(key, kind)` 匹配，可移动复用
 - `test-id`：testing/automation 稳定标识，不参与 reconciliation
 - `semantic-role`：语义角色，供 agent 与 accessibility 共用
@@ -24,12 +24,38 @@ Dengui 的权威 UI 模型是 **semantic tree**。平台 shell 只镜像这棵�
 
 `shape` 的 path number grammar 遵循 SVG：sign、decimal、exponent，以及无分隔符的隐式 number boundary（例如 `10-5` 是 `10` 与 `-5`，`1.99.9` 是 `1.99` 与 `.9`）。backend 不得把非法或截断的 path 当作静默成功：允许渲染已成功解析的前缀，但至少应在 host/debug 日志报告 unsupported command、truncated command 或 no renderable verbs。`shape` 默认是 icon/fit 语义：viewport 等比缩放到节点盒能容纳的最大正方形，并在另一轴居中；如果未来需要 fill/stretch，应作为显式 fit-mode prop，而不是改变默认语义。
 
+## Raster leaf v0
+
+`raster` leaf 用来在 semantic UI 内嵌入自定义高频视觉，而不是重新引入第二个应用后端。边界如下：
+
+- semantic tree 仍拥有节点 identity、layout footprint、accessibility metadata 和 node-level events；
+- raster payload 只拥有该叶子矩形内部的像素；v0 不提供 leaf-internal hit testing、text input、focus 或 accessibility subtree；
+- leaf 应是叶子节点。backend 可以忽略其子节点；应用不应依赖 raster children；
+- `click`/`hover` 等 node-level events 仍可按普通语义节点使用，但坐标细节不进入 v0 事件 payload；
+- accessibility 默认是 opaque leaf：用 `accessibility-label`/`hint` 描述整体含义，交互控件应放在 raster leaf 外部。
+
+`create`/`update` 中的 `raster` 字段结构为：
+
+```json
+{
+  "viewport_width": 375,
+  "viewport_height": 375,
+  "commands": [
+    {"cmd":"rect","x":0,"y":0,"w":375,"h":375,"color":-16777216,"radius":14}
+  ]
+}
+```
+
+`commands` 复用 canvas display-list 的 command vocabulary（`rect`、`text`、`clipPush`、`clipPop`、`shape`），但坐标相对于 leaf 的 authoring viewport，而不是 window。backend 将 viewport 等比 aspect-fit 到节点实际矩形并在未占满轴上居中；内容必须 clipped 到节点边界。非 raster 节点的 `raster` 字段为 `null`。
+
+这个字段是结构化协议数据，不是应用手写的 opaque JSON string。MoonBit app 应使用 `@core.raster(...)` 构造 typed `DrawCmd` payload；序列化只发生在 wire boundary。v0 每次 raster 内容变化都会携带完整 payload；不做 command-level delta/compression。只有当测量证明 payload 成为瓶颈时才应引入增量编码，不能为了优化提前增加协议复杂度。
+
 ## Ops wire format
 
 `deng_ops` 返回 JSON object：
 
 ```json
-{"version":1,"seq":12,"ops":[{"op":"create","id":1,"parent":0,"index":0,"kind":"text","key":"","props":[],"text":"hello","on":[]}]}
+{"version":1,"seq":12,"ops":[{"op":"create","id":1,"parent":0,"index":0,"kind":"text","key":"","props":[],"text":"hello","raster":null,"on":[]}]}
 ```
 
 字段：
@@ -41,7 +67,7 @@ Dengui 的权威 UI 模型是 **semantic tree**。平台 shell 只镜像这棵�
 操作：
 
 - `create`：创建节点。当前 reconciler 对新增兄弟采用 append，再通过 `move` 达到目标顺序。
-- `update`：替换 props/text/events；实例 identity 保留，存活事件的 handler id 保持稳定。
+- `update`：替换 props/text/raster/events；实例 identity 保留，存活事件的 handler id 保持稳定。
 - `remove`：递归删除实例，并释放全部 handler id。
 - `move`：`{"op":"move","id":1,"parent":0,"index":2}`，把节点移动到目标父节点的目标位置。v0.1 主要用于同父重排；跨父移动按同一字段定义，backend 必须支持。
 

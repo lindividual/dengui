@@ -127,6 +127,7 @@ pub fn kind_name(k : Kind) -> String {
     Image => "image"
     Spacer => "spacer"
     Shape => "shape"
+    Raster => "raster"
     Custom(name) => "custom:" + name
   }
 }
@@ -164,9 +165,26 @@ fn on_json(on : Array[(Event, Int32)]) -> Json {
 }
 
 ///|
+fn raster_spec_json(spec : RasterSpec) -> Json {
+  {
+    "viewport_width": spec.viewport_width,
+    "viewport_height": spec.viewport_height,
+    "commands": Json::array(spec.commands.map(draw_cmd_json)),
+  }
+}
+
+///|
+fn raster_option_json(raster : RasterSpec?) -> Json {
+  match raster {
+    Some(spec) => raster_spec_json(spec)
+    None => Json::null()
+  }
+}
+
+///|
 pub fn op_json(op : Op) -> Json {
   match op {
-    Create(id~, parent~, index~, kind~, key~, props~, text~, on~) =>
+    Create(id~, parent~, index~, kind~, key~, props~, text~, raster~, on~) =>
       {
         "op": "create",
         "id": id,
@@ -176,14 +194,16 @@ pub fn op_json(op : Op) -> Json {
         "key": key,
         "props": props_json(props),
         "text": text,
+        "raster": raster_option_json(raster),
         "on": on_json(on),
       }
-    Update(id~, props~, text~, on~) =>
+    Update(id~, props~, text~, raster~, on~) =>
       {
         "op": "update",
         "id": id,
         "props": props_json(props),
         "text": text,
+        "raster": raster_option_json(raster),
         "on": on_json(on),
       }
     Remove(id~) => { "op": "remove", "id": id }
@@ -420,9 +440,30 @@ fn write_on_json(out : WireWriter, on : Array[(Event, Int32)]) -> Unit {
 }
 
 ///|
+fn write_raster_option_json(out : WireWriter, raster : RasterSpec?) -> Unit {
+  match raster {
+    Some(spec) => {
+      out.raw("{\"viewport_width\":")
+      out.double(spec.viewport_width)
+      out.raw(",\"viewport_height\":")
+      out.double(spec.viewport_height)
+      out.raw(",\"commands\":[")
+      for i, cmd in spec.commands {
+        if i > 0 {
+          out.chr(',')
+        }
+        write_cmd(out, cmd)
+      }
+      out.raw("]}")
+    }
+    None => out.raw("null")
+  }
+}
+
+///|
 fn write_op_json(out : WireWriter, op : Op) -> Unit {
   match op {
-    Create(id~, parent~, index~, kind~, key~, props~, text~, on~) => {
+    Create(id~, parent~, index~, kind~, key~, props~, text~, raster~, on~) => {
       out.raw("{\"op\":\"create\",\"id\":")
       out.int(id)
       out.raw(",\"parent\":")
@@ -437,17 +478,21 @@ fn write_op_json(out : WireWriter, op : Op) -> Unit {
       write_props_json(out, props)
       out.raw(",\"text\":")
       out.json_string(text)
+      out.raw(",\"raster\":")
+      write_raster_option_json(out, raster)
       out.raw(",\"on\":")
       write_on_json(out, on)
       out.chr('}')
     }
-    Update(id~, props~, text~, on~) => {
+    Update(id~, props~, text~, raster~, on~) => {
       out.raw("{\"op\":\"update\",\"id\":")
       out.int(id)
       out.raw(",\"props\":")
       write_props_json(out, props)
       out.raw(",\"text\":")
       out.json_string(text)
+      out.raw(",\"raster\":")
+      write_raster_option_json(out, raster)
       out.raw(",\"on\":")
       write_on_json(out, on)
       out.chr('}')

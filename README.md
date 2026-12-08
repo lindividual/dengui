@@ -4,24 +4,31 @@ A cross-platform UI framework whose core and application logic are written in
 **MoonBit**. Platform hosts are thin adapters for windows, surfaces, native
 controls, input, IME, accessibility, and OS services.
 
-Dengui has two backend shapes for the same app model:
+Dengui's product architecture is **semantic-first**:
 
-- **canvas**: MoonBit performs layout, hit testing, scrolling, and raster
-  command generation; the host paints a display list.
 - **semantic**: MoonBit reconciles a widget tree into ops; the host mirrors
   those ops as native/browser controls (SwiftUI/UIKit, Jetpack Compose, DOM).
+  This is the product-grade backend shape.
+- **raster leaf**: custom high-frequency visuals live inside bounded leaf
+  nodes of the same semantic tree. MoonBit owns their typed paint commands;
+  the host only paints those leaf rectangles.
+- **legacy whole-canvas**: the original full-app canvas backend remains as a
+  reference/stress renderer, but it is no longer the direction for product UI.
 
 ```text
 app core (pure MoonBit)
-  model → update → view tree
+  model → update → semantic view tree
          │
          ▼
 dengui core (pure MoonBit)
   layout · reconciliation · events · scroll/hover state · automation projection
          │
-         ├─ canvas display list ──▶ macOS / iOS / web canvas painters
+         ├─ semantic ops ─────────▶ SwiftUI / Compose / DOM mirrors
          │
-         └─ semantic ops ─────────▶ SwiftUI / Compose / DOM mirrors
+         └─ raster leaf payloads ─▶ bounded custom paint inside semantic nodes
+
+legacy reference path:
+  the same tree ──▶ whole-canvas display list ─▶ canvas painters
 ```
 
 The MoonBit-native direction is deliberate: portable policy and semantics
@@ -30,8 +37,9 @@ and not duplicated across Swift/Kotlin/JavaScript shells.
 
 ## Core ideas
 
-- **One app, multiple backends.** Demos share the same model/update/view code
-  across canvas and semantic hosts.
+- **One app model, native controls plus custom paint.** Demos share the same
+  model/update/view tree across semantic hosts, while custom visuals are
+  bounded raster leaves rather than a second application runtime.
 - **Typed events, not raw platform noise.** Apps receive semantic intents such
   as click, input, submit, hover enter/leave, and scroll-position facts.
 - **Controlled text input.** The MoonBit model is authoritative; host editors
@@ -54,7 +62,7 @@ and not duplicated across Swift/Kotlin/JavaScript shells.
 
 | demo | shows off |
 |---|---|
-| `snake` | keyboard control, tick-driven game loop, overlay panels |
+| `snake` | keyboard control, tick-driven game loop, overlay panels, embedded raster board |
 | `todo` | controlled text input, filtering, keyed interactive lists |
 | `chat` | scrollable message flow, bottom anchoring, composer row |
 | `reminder` | split view, semantic metadata, cards, flags, completion |
@@ -142,16 +150,17 @@ A dengui app centers on three pure MoonBit pieces:
 2. an update function handling typed messages,
 3. a view function returning the widget tree.
 
-Host entries compose that core with a canvas `ShellApp` or register the same
-view/update pair as a semantic app. See `demos/todo/` for the smallest
-product-shaped example and `demos/snake/` for a custom canvas-style app.
+Host entries compose that core with a semantic app registration. Legacy canvas
+`ShellApp` entries remain for the reference renderer. See `demos/todo/` for
+the smallest product-shaped example and `demos/snake/` for an embedded raster
+leaf inside an otherwise semantic app.
 Asynchronous platform/service results enter through the production host-event
 channel documented in `docs/host-events-v0.md`, not through the debug socket.
 
 ## Repository layout
 
 ```text
-core/       widget tree, layout, reconciliation, canvas pipeline, protocol, events
+core/       widget tree, layout, reconciliation, raster/canvas pipeline, protocol, events
 shell/      ShellApp glue, semantic shell, debug bridge, settle/paint observability
 webcanvas/  web canvas MoonBit package and JavaScript display-list interpreter
 webdom/     web DOM MoonBit package and JavaScript semantic mirror
@@ -175,11 +184,12 @@ docs/       protocol, layout, agent bridge, capability, roadmap, and goal docume
 
 ## Status
 
-Implemented reference backends include web canvas, web DOM, macOS canvas and
-semantic, iOS canvas and semantic, and Android Compose semantic. Typed hover
-and scroll-position readback are implemented in the core protocol and local
-backends; Apple compile plus real macOS pointer/wheel and iOS touch-drag
-validation passed. Android real-scroll and browser-input validation remain open.
+Implemented backends include web DOM, macOS/iOS semantic, and Android Compose
+semantic; whole-canvas web/macOS/iOS renderers remain as legacy/reference
+backends. Typed hover and scroll-position readback are implemented in the core
+protocol and local backends; Apple compile plus real macOS pointer/wheel and
+iOS touch-drag validation passed. Android real-scroll and browser-input
+validation remain open.
 Drag/pinch, product-grade canvas accessibility, cross-host AX inspection, and
 speculative scheduler/encoding rewrites are deliberate deferred items documented
 in `docs/goals.md`.

@@ -35,6 +35,166 @@ function cssColor(v) {
   return `rgba(${r},${g},${b},${(a / 255).toFixed(3)})`;
 }
 
+function fontFor(size, bold) {
+  return (bold ? '600 ' : '400 ') + size + 'px ' + FONT_STACK;
+}
+
+function lineHeight(size) {
+  return size * 1.25;
+}
+
+function atoms(text) {
+  const out = [];
+  const re = /(\s+|[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]|[^\s\u2e80-\u9fff\uf900-\uff00-\uffef]+)/g;
+  let m;
+  while ((m = re.exec(text)) !== null) out.push(m[0]);
+  return out;
+}
+
+function wrapLines(ctx, text, maxW) {
+  const lines = [];
+  for (const para of String(text || '').split('\n')) {
+    if (para === '') { lines.push(''); continue; }
+    if (maxW <= 0 || ctx.measureText(para).width <= maxW) {
+      lines.push(para);
+      continue;
+    }
+    let cur = '';
+    for (const atom of atoms(para)) {
+      const trial = cur + atom;
+      if (cur !== '' && ctx.measureText(trial.trimEnd()).width > maxW) {
+        lines.push(cur.trimEnd());
+        cur = atom.trimStart();
+      } else {
+        cur = trial;
+      }
+    }
+    if (cur !== '') lines.push(cur.trimEnd());
+  }
+  return lines;
+}
+
+function roundRectPath(ctx, x, y, w, h, r) {
+  r = Math.min(Math.max(0, r || 0), w / 2, h / 2);
+  ctx.beginPath();
+  if (r <= 0) {
+    ctx.rect(x, y, w, h);
+    return;
+  }
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawRasterCommand(ctx, cmd) {
+  switch (cmd.cmd) {
+    case 'rect':
+      ctx.fillStyle = cssColor(cmd.color);
+      roundRectPath(ctx, cmd.x, cmd.y, cmd.w, cmd.h, cmd.radius || 0);
+      ctx.fill();
+      break;
+    case 'text': {
+      ctx.font = fontFor(cmd.size || 15, !!cmd.bold);
+      ctx.fillStyle = cssColor(cmd.color);
+      ctx.textBaseline = 'top';
+      const lines = wrapLines(ctx, cmd.text, cmd.maxW || 0);
+      const lh = lineHeight(cmd.size || 15);
+      for (let i = 0; i < lines.length; i++) {
+        ctx.fillText(lines[i], cmd.x, cmd.y + i * lh);
+      }
+      break;
+    }
+    case 'shape': {
+      const viewport = cmd.viewport || 24;
+      const factor = Math.min(cmd.w, cmd.h) / viewport;
+      const width = viewport * factor;
+      const height = viewport * factor;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(cmd.x, cmd.y, cmd.w, cmd.h);
+      ctx.clip();
+      ctx.translate(cmd.x + (cmd.w - width) / 2, cmd.y + (cmd.h - height) / 2);
+      ctx.scale(factor, factor);
+      ctx.fillStyle = cssColor(cmd.color);
+      ctx.fill(new Path2D(cmd.path));
+      ctx.restore();
+      break;
+    }
+    case 'clipPush':
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(cmd.x, cmd.y, cmd.w, cmd.h);
+      ctx.clip();
+      break;
+    case 'clipPop':
+      ctx.restore();
+      break;
+  }
+}
+
+function paintRaster(el, rec) {
+  if (!(el instanceof HTMLCanvasElement)) return;
+  const spec = rec.raster;
+  const w = el.clientWidth;
+  const h = el.clientHeight;
+  if (!spec || w < 1 || h < 1) return;
+  const dpr = window.devicePixelRatio || 1;
+  const pixelW = Math.max(1, Math.round(w * dpr));
+  const pixelH = Math.max(1, Math.round(h * dpr));
+  if (el.width !== pixelW) el.width = pixelW;
+  if (el.height !== pixelH) el.height = pixelH;
+  const ctx = el.getContext('2d');
+  const vw = Number(spec.viewport_width) || 0;
+  const vh = Number(spec.viewport_height) || 0;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (vw <= 0 || vh <= 0 || !Array.isArray(spec.commands)) return;
+  const factor = Math.min(w / vw, h / vh);
+  const paintedW = vw * factor;
+  const paintedH = vh * factor;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, w, h);
+  ctx.clip();
+  ctx.translate((w - paintedW) / 2, (h - paintedH) / 2);
+  ctx.scale(factor, factor);
+  for (const cmd of spec.commands) drawRasterCommand(ctx, cmd);
+  ctx.restore();
+}
+
+const rasterElements = new Map();
+const rasterObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(entries => {
+  for (const entry of entries) {
+    const rec = rasterElements.get(entry.target);
+    if (rec) paintRaster(entry.target, rec);
+  }
+});
+
+function syncRasterElement(rec) {
+  if (rec.kind !== 'raster') return;
+  rasterElements.set(rec.el, rec);
+  if (rasterObserver) rasterObserver.observe(rec.el);
+  paintRaster(rec.el, rec);
+  requestAnimationFrame(() => {
+    if (rasterElements.get(rec.el) === rec) paintRaster(rec.el, rec);
+  });
+}
+
+function dropRasterElement(rec) {
+  const dropTree = el => {
+    const childRec = rasterElements.get(el);
+    if (childRec) {
+      if (rasterObserver) rasterObserver.unobserve(el);
+      rasterElements.delete(el);
+    }
+    for (const child of Array.from(el.children || [])) dropTree(child);
+  };
+  dropTree(rec.el);
+}
+
 function propList(rec) {
   return Array.isArray(rec.props) ? rec.props : [];
 }
@@ -81,6 +241,8 @@ function createElement(kind) {
       return document.createElement('input');
     case 'text':
       return document.createElement('span');
+    case 'raster':
+      return document.createElement('canvas');
     default:
       return document.createElement('div');
   }
@@ -130,6 +292,9 @@ function baseStyles(el, rec) {
       s.padding = '0';
       s.cursor = 'pointer';
       s.font = 'inherit';
+      break;
+    case 'raster':
+      s.display = 'block';
       break;
     case 'text-input':
       // chrome belongs to props, same contract as the Apple .plain style
@@ -390,6 +555,7 @@ function applyOps(doc, api) {
           kind: op.kind,
           key: op.key || '',
           text: op.text || '',
+          raster: op.raster || null,
           props: op.props || [],
           on: op.on || [],
           el: null,
@@ -398,6 +564,7 @@ function applyOps(doc, api) {
         nodes.set(rec.id, rec);
         applyProps(rec.el, rec);
         wireEvents(rec.el, rec, api);
+        syncRasterElement(rec);
         insertAt(parentElement(rec, rec.parent), rec.el, rec.index);
         if (rec.kind === 'scroll' && boolProp(rec, 'anchor-bottom')) anchored.push(rec);
         break;
@@ -407,9 +574,11 @@ function applyOps(doc, api) {
         if (!rec) break;
         rec.props = op.props || [];
         rec.text = op.text || '';
+        rec.raster = op.raster || null;
         rec.on = op.on || [];
         applyProps(rec.el, rec);
         wireEvents(rec.el, rec, api);
+        syncRasterElement(rec);
         if (rec.kind === 'scroll' && boolProp(rec, 'anchor-bottom')) anchored.push(rec);
         break;
       }
@@ -424,6 +593,7 @@ function applyOps(doc, api) {
       case 'remove': {
         const rec = nodes.get(op.id);
         if (!rec) break;
+        dropRasterElement(rec);
         rec.el.remove();
         // drop every record whose element is no longer connected
         for (const [id, r] of nodes) {

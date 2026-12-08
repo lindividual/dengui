@@ -80,16 +80,18 @@ final class MirrorNode: Identifiable {
   var key: String
   var props: [[String: Any]]
   var text: String
+  var raster: RasterSpecModel?
   var on: [String: Int32]
   var children: [MirrorNode] = []
 
-  init(id: Int32, parentId: Int32, kind: String, key: String, props: [[String: Any]], text: String, on: [String: Int32]) {
+  init(id: Int32, parentId: Int32, kind: String, key: String, props: [[String: Any]], text: String, raster: RasterSpecModel?, on: [String: Int32]) {
     self.id = id
     self.parentId = parentId
     self.kind = kind
     self.key = key
     self.props = props
     self.text = text
+    self.raster = raster
     self.on = on
   }
 
@@ -215,6 +217,7 @@ final class MirrorStore: ObservableObject, @unchecked Sendable {
           key: (op["key"] as? String) ?? "",
           props: (op["props"] as? [[String: Any]]) ?? [],
           text: (op["text"] as? String) ?? "",
+          raster: parseRasterSpecModel(op["raster"]),
           on: parseEvents(op["on"])
         )
         nodes[id] = node
@@ -229,6 +232,7 @@ final class MirrorStore: ObservableObject, @unchecked Sendable {
         node.props = (op["props"] as? [[String: Any]]) ?? []
         animatesFade = animatesFade || fadeEnabled(node.props)
         node.text = (op["text"] as? String) ?? ""
+        node.raster = parseRasterSpecModel(op["raster"])
         node.on = parseEvents(op["on"])
       case "remove":
         guard let node = nodes[id] else { continue }
@@ -927,6 +931,127 @@ struct SemanticTextField: View {
   }
 }
 
+// MARK: - Raster leaves
+
+// Raster commands reuse the core display-list vocabulary, but coordinates are
+// relative to the leaf's own authoring viewport. The semantic mirror remains
+// responsible for the leaf's frame; this painter never performs layout.
+struct RasterCommandModel {
+  let kind: String
+  let x: Double
+  let y: Double
+  let w: Double
+  let h: Double
+  let color: Int32
+  let radius: Double
+  let text: String
+  let size: Double
+  let bold: Bool
+  let maxW: Double
+  let path: String
+  let viewport: Double
+}
+
+struct RasterSpecModel {
+  let viewportWidth: Double
+  let viewportHeight: Double
+  let commands: [RasterCommandModel]
+}
+
+func parseRasterSpecModel(_ value: Any?) -> RasterSpecModel? {
+  guard let object = value as? [String: Any],
+        let rawCommands = object["commands"] as? [[String: Any]] else { return nil }
+  func d(_ v: Any?) -> Double { (v as? NSNumber)?.doubleValue ?? 0 }
+  func s(_ v: Any?) -> String { (v as? String) ?? "" }
+  let commands = rawCommands.map { command in
+    RasterCommandModel(
+      kind: s(command["cmd"]),
+      x: d(command["x"]),
+      y: d(command["y"]),
+      w: d(command["w"]),
+      h: d(command["h"]),
+      color: (command["color"] as? NSNumber)?.int32Value ?? 0,
+      radius: d(command["radius"]),
+      text: s(command["text"]),
+      size: d(command["size"]),
+      bold: (command["bold"] as? NSNumber)?.boolValue ?? false,
+      maxW: d(command["maxW"]),
+      path: s(command["path"]),
+      viewport: d(command["viewport"])
+    )
+  }
+  return RasterSpecModel(
+    viewportWidth: d(object["viewport_width"]),
+    viewportHeight: d(object["viewport_height"]),
+    commands: commands
+  )
+}
+
+private func drawRasterText(_ command: RasterCommandModel, in context: inout GraphicsContext) {
+  let weight: Font.Weight = command.bold ? .semibold : .regular
+  let lines = command.text.split(separator: "\n", omittingEmptySubsequences: false)
+  let lineHeight = max(1, command.size * 1.25)
+  for (index, line) in lines.enumerated() {
+    let text = Text(String(line))
+      .font(.system(size: max(1, command.size), weight: weight))
+      .foregroundColor(colorValue(command.color))
+    context.draw(
+      text,
+      at: CGPoint(x: command.x, y: command.y + Double(index) * lineHeight),
+      anchor: .topLeading
+    )
+  }
+}
+
+private func drawRasterCommand(_ command: RasterCommandModel, in context: inout GraphicsContext, stack: inout [GraphicsContext]) {
+  switch command.kind {
+  case "rect":
+    let rect = CGRect(x: command.x, y: command.y, width: command.w, height: command.h)
+    let radius = max(0, min(command.radius, min(command.w, command.h) / 2))
+    context.fill(
+      Path(roundedRect: rect, cornerRadius: radius),
+      with: .color(colorValue(command.color))
+    )
+  case "text":
+    // v0 raster text supports explicit newlines but not canvas-style word
+    // wrapping; raster leaves are intended primarily for vector/pixel visuals.
+    drawRasterText(command, in: &context)
+  case "shape":
+    let rect = CGRect(x: command.x, y: command.y, width: command.w, height: command.h)
+    let path = VectorShape(pathData: command.path, viewport: CGFloat(max(1, command.viewport))).path(in: rect)
+    context.fill(path, with: .color(colorValue(command.color)))
+  case "clipPush":
+    stack.append(context)
+    let rect = CGRect(x: command.x, y: command.y, width: command.w, height: command.h)
+    context.clip(to: Path(rect))
+  case "clipPop":
+    if let previous = stack.popLast() { context = previous }
+  default:
+    break
+  }
+}
+
+struct RasterLeafView: View {
+  let spec: RasterSpecModel
+
+  var body: some View {
+    Canvas { context, size in
+      guard spec.viewportWidth > 0, spec.viewportHeight > 0 else { return }
+      let factor = min(size.width / spec.viewportWidth, size.height / spec.viewportHeight)
+      let paintedW = spec.viewportWidth * factor
+      let paintedH = spec.viewportHeight * factor
+      var raster = context
+      raster.clip(to: Path(CGRect(origin: .zero, size: size)))
+      raster.translateBy(x: (size.width - paintedW) / 2, y: (size.height - paintedH) / 2)
+      raster.scaleBy(x: factor, y: factor)
+      var clipStack: [GraphicsContext] = []
+      for command in spec.commands {
+        drawRasterCommand(command, in: &raster, stack: &clipStack)
+      }
+    }
+  }
+}
+
 // The styled text mirror. Selection is a parameter rather than a chained
 // modifier because Swift's selectability types are distinct generic
 // instances — `.textSelection(.enabled)` cannot be conditional in-line.
@@ -1064,6 +1189,11 @@ struct MirrorNodeView: View {
         VectorShape(pathData: node.text, viewport: viewport)
           .fill(fill)
       )
+    case "raster":
+      if let spec = node.raster {
+        return AnyView(RasterLeafView(spec: spec))
+      }
+      return AnyView(Color.clear)
     case "spacer":
       return AnyView(Spacer())
     case "image":

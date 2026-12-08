@@ -24,11 +24,17 @@ pub fn deng_input_focused() -> Unit
 
 pub fn deng_key(String) -> Unit
 
+pub fn deng_ops() -> String
+
 pub fn deng_output_ack(Int64, Int32) -> Unit
 
 pub fn deng_platform_info(String) -> Unit
 
 pub fn deng_pointer_move(Double, Double) -> Int32
+
+pub fn deng_semantic_input_focused() -> Unit
+
+pub fn deng_semantic_key(String) -> Unit
 
 pub fn deng_setup() -> Unit
 
@@ -39,6 +45,8 @@ pub fn deng_tap(Double, Double) -> Unit
 pub fn deng_tick() -> Unit
 
 pub fn deng_tick_interval_ms() -> Int32
+
+pub fn deng_ui_event(Int32, String) -> Unit
 
 pub fn deng_wheel(Double, Double, Double) -> Unit
 

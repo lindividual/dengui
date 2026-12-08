@@ -187,9 +187,23 @@ test "streaming ops_document_json is byte-identical to the tree encoding" {
       key="k\"ey",
       props~,
       text="héllo\n🤣",
+      raster=Some({
+        viewport_width: 100.0,
+        viewport_height: 50.0,
+        commands: [
+          @core.DrawCmd::Rect(
+            x=1.0,
+            y=2.0,
+            w=3.0,
+            h=4.0,
+            color=4294901760U,
+            radius=1.5,
+          ),
+        ],
+      }),
       on=[(@core.Event::Click, 42), (@core.Event::Input, 43)],
     ),
-    @core.Op::Update(id=7, props=[], text="", on=[]),
+    @core.Op::Update(id=7, props=[], text="", raster=None, on=[]),
     @core.Op::Remove(id=9),
     @core.Op::Move(id=7, parent=1, index=3),
     @core.Op::Create(
@@ -200,6 +214,7 @@ test "streaming ops_document_json is byte-identical to the tree encoding" {
       key="",
       props=[],
       text="",
+      raster=None,
       on=[],
     ),
   ]

@@ -44,8 +44,11 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
@@ -398,6 +401,80 @@ private fun RenderNode(
                 }
             } else {
                 Box(base)
+            }
+        }
+        "raster" -> {
+            val spec = node.raster
+            if (spec == null) {
+                Box(base)
+            } else {
+                Canvas(base) {
+                    val viewportW = spec.optDouble("viewport_width", 0.0).toFloat()
+                    val viewportH = spec.optDouble("viewport_height", 0.0).toFloat()
+                    if (viewportW <= 0f || viewportH <= 0f) return@Canvas
+                    val factor = minOf(size.width / viewportW, size.height / viewportH)
+                    val paintedW = viewportW * factor
+                    val paintedH = viewportH * factor
+                    val originX = (size.width - paintedW) / 2f
+                    val originY = (size.height - paintedH) / 2f
+                    clipRect(0f, 0f, size.width, size.height) {
+                        translate(originX, originY) {
+                            scale(factor, factor, pivot = Offset.Zero) {
+                                val commands = spec.optJSONArray("commands")
+                                if (commands != null) {
+                                    for (i in 0 until commands.length()) {
+                                        val command = commands.optJSONObject(i) ?: continue
+                                        when (command.optString("cmd")) {
+                                            "rect" -> {
+                                                val radius = command.optDouble("radius", 0.0).toFloat()
+                                                    .coerceAtLeast(0f)
+                                                drawRoundRect(
+                                                    color = Color(command.optLong("color", 0).toInt()),
+                                                    topLeft = Offset(
+                                                        command.optDouble("x", 0.0).toFloat(),
+                                                        command.optDouble("y", 0.0).toFloat(),
+                                                    ),
+                                                    size = Size(
+                                                        command.optDouble("w", 0.0).toFloat(),
+                                                        command.optDouble("h", 0.0).toFloat(),
+                                                    ),
+                                                    cornerRadius = CornerRadius(radius, radius),
+                                                )
+                                            }
+                                            "shape" -> {
+                                                val pathData = command.optString("path", "")
+                                                val vectorPath = runCatching {
+                                                    PathParser().parsePathString(pathData).toPath()
+                                                }.getOrNull()
+                                                if (vectorPath != null) {
+                                                    val viewport = command.optDouble("viewport", 24.0).toFloat().coerceAtLeast(1f)
+                                                    val targetW = command.optDouble("w", 0.0).toFloat()
+                                                    val targetH = command.optDouble("h", 0.0).toFloat()
+                                                    val shapeFactor = minOf(targetW, targetH) / viewport
+                                                    val shapeW = viewport * shapeFactor
+                                                    val shapeH = viewport * shapeFactor
+                                                    translate(
+                                                        left = command.optDouble("x", 0.0).toFloat() + (targetW - shapeW) / 2f,
+                                                        top = command.optDouble("y", 0.0).toFloat() + (targetH - shapeH) / 2f,
+                                                    ) {
+                                                        scale(shapeFactor, shapeFactor, pivot = Offset.Zero) {
+                                                            drawPath(
+                                                                vectorPath,
+                                                                color = Color(command.optLong("color", 0).toInt()),
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            // v0 Compose raster supports vector/pixel primitives.
+                                            // Text and nested clip commands intentionally fall back to absent.
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         "spacer" -> Spacer(base)

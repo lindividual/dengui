@@ -97,6 +97,16 @@ viewport-width page. `LayoutWeight` does not distribute space in horizontal
 scroll because the scrolling main axis has no finite leftover space. Vertical
 scroll keeps the existing column semantics.
 
+## Raster leaf sizing
+
+`raster` is a leaf, not a container. Its layout footprint follows the normal
+width/height props. With no explicit height, the preferred height is derived
+from the raster viewport aspect ratio at the resolved width
+(`width * viewport_height / viewport_width`) when the viewport is valid;
+otherwise it uses the generic 80×80 leaf fallback. Painting then aspect-fits
+inside the final rect and is clipped to it. Raster size is layout input; the
+drawing commands do not perform layout and cannot affect siblings.
+
 ## Deliberately unsupported in v0
 
 Do not assume these exist or degrade gracefully:

@@ -11,12 +11,14 @@ pub(all) enum Op {
     key~ : String,
     props~ : Array[Prop],
     text~ : String,
+    raster~ : RasterSpec?,
     on~ : Array[(Event, Int32)],
   )
   Update(
     id~ : Int32,
     props~ : Array[Prop],
     text~ : String,
+    raster~ : RasterSpec?,
     on~ : Array[(Event, Int32)],
   )
   Remove(id~ : Int32)

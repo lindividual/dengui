@@ -22,6 +22,10 @@ pub(all) enum Kind {
   /// live here — the portable answer to font glyphs, which depend on platform
   /// font coverage.
   Shape
+  /// Paint-only raster leaf. The semantic tree owns the node's identity,
+  /// layout footprint, accessibility metadata and events; the attached
+  /// RasterSpec owns only the pixels inside that bounded rect.
+  Raster
   Custom(String)
 }
 
@@ -212,6 +216,7 @@ pub(all) struct Node[Msg] {
   props : Array[Prop]
   on : Array[(Event, Handler[Msg])]
   text : String
+  raster : RasterSpec?
   children : Array[Node[Msg]]
 }
 
@@ -222,9 +227,32 @@ pub fn[Msg] Node::new(
   props~ : Array[Prop] = [],
   on~ : Array[(Event, Handler[Msg])] = [],
   text~ : String = "",
+  raster~ : RasterSpec? = None,
   children~ : Array[Node[Msg]] = [],
 ) -> Node[Msg] {
-  { kind, key, props, on, text, children, }
+  { kind, key, props, on, text, raster, children, }
+}
+
+///|
+/// Construct a portable raster leaf. Commands are authored in the explicit
+/// viewport coordinate space, then aspect-fit into the laid-out node rect by
+/// the backend. The leaf is paint-only in v0: node-level click/hover events
+/// are ordinary semantic events, but there is no leaf-internal hit testing.
+pub fn[Msg] raster(
+  commands : Array[DrawCmd],
+  viewport_width~ : Double,
+  viewport_height~ : Double,
+  key~ : String = "",
+  props~ : Array[Prop] = [],
+  on~ : Array[(Event, Handler[Msg])] = [],
+) -> Node[Msg] {
+  Node::new(
+    Raster,
+    key~,
+    props~,
+    on~,
+    raster=Some({ viewport_width, viewport_height, commands }),
+  )
 }
 
 ///|

@@ -48,18 +48,23 @@ impl @shell.ShellApp for SnakeShellApp with fn submit(_self) {
 }
 
 ///|
-impl @shell.ShellApp for SnakeShellApp with fn key(self, name) {
+fn dispatch_snake_key(
+  canvas : @core.CanvasApp[@snake.SnakeModel, @snake.SnakeMsg],
+  name : String,
+) -> Unit {
   match name {
-    "up" | "w" => self.canvas.dispatch(@snake.SnakeMsg::Turn(@snake.Dir::Up))
-    "down" | "s" =>
-      self.canvas.dispatch(@snake.SnakeMsg::Turn(@snake.Dir::Down))
-    "left" | "a" =>
-      self.canvas.dispatch(@snake.SnakeMsg::Turn(@snake.Dir::Left))
-    "right" | "d" =>
-      self.canvas.dispatch(@snake.SnakeMsg::Turn(@snake.Dir::Right))
-    "enter" | "space" => self.canvas.dispatch(@snake.SnakeMsg::Restart)
+    "up" | "w" => canvas.dispatch(@snake.SnakeMsg::Turn(@snake.Dir::Up))
+    "down" | "s" => canvas.dispatch(@snake.SnakeMsg::Turn(@snake.Dir::Down))
+    "left" | "a" => canvas.dispatch(@snake.SnakeMsg::Turn(@snake.Dir::Left))
+    "right" | "d" => canvas.dispatch(@snake.SnakeMsg::Turn(@snake.Dir::Right))
+    "enter" | "space" => canvas.dispatch(@snake.SnakeMsg::Restart)
     _ => ()
   }
+}
+
+///|
+impl @shell.ShellApp for SnakeShellApp with fn key(self, name) {
+  dispatch_snake_key(self.canvas, name)
 }
 
 ///|
@@ -102,6 +107,13 @@ pub fn deng_setup() -> Unit {
     phase +
     "\"}"
   })
+  ignore(
+    @shell.register_semantic_app(
+      fn() { @snake.snake_view(the_app.canvas.get_model()) },
+      fn(msg) { the_app.canvas.dispatch(msg) },
+      key=fn(name) { dispatch_snake_key(the_app.canvas, name) },
+    ),
+  )
   @shell.register_canvas_automation(the_app.canvas)
 }
 
@@ -121,6 +133,30 @@ pub fn deng_debug_command(line : String) -> String {
 #export_name("deng_platform_info")
 pub fn deng_platform_info(json : String) -> Unit {
   @shell.set_platform_info(json)
+}
+
+///|
+#export_name("deng_ops")
+pub fn deng_ops() -> String {
+  @shell.semantic_ops_json()
+}
+
+///|
+#export_name("deng_ui_event")
+pub fn deng_ui_event(handler_id : Int32, payload : String) -> Unit {
+  @shell.semantic_event(handler_id, payload)
+}
+
+///|
+#export_name("deng_semantic_key")
+pub fn deng_semantic_key(name : String) -> Unit {
+  @shell.semantic_key(name)
+}
+
+///|
+#export_name("deng_semantic_input_focused")
+pub fn deng_semantic_input_focused() -> Unit {
+  @shell.semantic_input_focused()
 }
 
 ///|
