@@ -1,5 +1,7 @@
 import {
   "dengui/scripts/lib",
+  "dengui/shell",
+  "dengui/demos/virtualprobe",
   "moonbitlang/core/argparse",
   "moonbitlang/core/async",
   "moonbitlang/core/async/fs",

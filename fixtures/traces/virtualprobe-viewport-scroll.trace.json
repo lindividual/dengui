@@ -34,5 +34,12 @@
       },
       "ok": true
     }
-  ]
+  ],
+  "headless_expect_state": {
+    "scroll_offset": 240,
+    "viewport_height": 500,
+    "scroll_events": 1,
+    "viewport_events": 1,
+    "hovered": false
+  }
 }
