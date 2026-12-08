@@ -29,7 +29,7 @@ pub(all) struct Instance[Msg] {
 /// transformed with explicit moves.
 pub(all) struct Reconciler[Msg] {
   mut next_id : Int32
-  handlers : Map[Int32, Handler[Msg]]
+  handlers : Map[Int32, (Event, Handler[Msg])]
   mut instances : Array[Instance[Msg]]
 }
 
@@ -74,7 +74,7 @@ fn[Msg] Reconciler::register_handlers(
   for pair in node.on {
     let (event, handler) = pair
     let id = self.alloc()
-    self.handlers[id] = handler
+    self.handlers[id] = (event, handler)
     ids.push((event, id))
   }
   ids
@@ -103,7 +103,7 @@ fn[Msg] Reconciler::refresh_handlers(
     }
     if same_sequence {
       for i in 0..<old_on.length() {
-        self.handlers[old_on[i].1] = node.on[i].1
+        self.handlers[old_on[i].1] = (node.on[i].0, node.on[i].1)
       }
       return old_on
     }
@@ -113,12 +113,12 @@ fn[Msg] Reconciler::refresh_handlers(
     let (event, handler) = pair
     match event_id(old_on, event) {
       Some(id) => {
-        self.handlers[id] = handler
+        self.handlers[id] = (event, handler)
         ids.push((event, id))
       }
       None => {
         let id = self.alloc()
-        self.handlers[id] = handler
+        self.handlers[id] = (event, handler)
         ids.push((event, id))
       }
     }
@@ -520,7 +520,22 @@ pub fn[Msg] Reconciler::handler(
   self : Reconciler[Msg],
   id : Int32,
 ) -> Handler[Msg]? {
-  self.handlers.get(id)
+  match self.handlers.get(id) {
+    Some(pair) => Some(pair.1)
+    None => None
+  }
+}
+
+///|
+/// Look up which semantic event a live handler id belongs to.
+pub fn[Msg] Reconciler::handler_event(
+  self : Reconciler[Msg],
+  id : Int32,
+) -> Event? {
+  match self.handlers.get(id) {
+    Some(pair) => Some(pair.0)
+    None => None
+  }
 }
 
 ///|

@@ -245,4 +245,8 @@ test "streaming ops_document_json is byte-identical to the tree encoding" {
   ]
   assert_eq(@core.ops_document_json(ops, 17L), ref_ops_document_json(ops, 17L))
   assert_eq(@core.ops_document_json([], 0L), ref_ops_document_json([], 0L))
+  assert_eq(
+    @core.ops_document_json_with_input_seq([], 3L, 2L),
+    "{\"version\":1,\"seq\":3,\"input_seq\":2,\"ops\":[]}",
+  )
 }

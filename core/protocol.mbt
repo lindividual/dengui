@@ -529,10 +529,21 @@ fn write_op_json(out : WireWriter, op : Op) -> Unit {
 }
 
 ///|
-pub fn ops_document_json(ops : Array[Op], seq : Int64) -> String {
+fn write_ops_document_json(
+  ops : Array[Op],
+  seq : Int64,
+  input_seq : Int64?,
+) -> String {
   let out = WireWriter::new()
   out.raw("{\"version\":1,\"seq\":")
   out.double(seq.to_double())
+  match input_seq {
+    Some(value) => {
+      out.raw(",\"input_seq\":")
+      out.double(value.to_double())
+    }
+    None => ()
+  }
   out.raw(",\"ops\":[")
   for i, op in ops {
     if i > 0 {
@@ -542,6 +553,24 @@ pub fn ops_document_json(ops : Array[Op], seq : Int64) -> String {
   }
   out.raw("]}")
   out.finish()
+}
+
+///|
+pub fn ops_document_json(ops : Array[Op], seq : Int64) -> String {
+  write_ops_document_json(ops, seq, None)
+}
+
+///|
+/// Semantic-shell op document with the causal input cursor. `input_seq` is
+/// the number of `input` events the core had accepted into the app's update
+/// queue before rendering this batch; backends compare it with the local
+/// sequence numbers they assign to committed text candidates.
+pub fn ops_document_json_with_input_seq(
+  ops : Array[Op],
+  seq : Int64,
+  input_seq : Int64,
+) -> String {
+  write_ops_document_json(ops, seq, Some(input_seq))
 }
 
 ///|

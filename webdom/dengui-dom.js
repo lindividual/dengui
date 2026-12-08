@@ -529,9 +529,16 @@ function applyProps(el, rec) {
     const placeholder = strProp(rec, 'placeholder');
     if (placeholder !== null) el.placeholder = placeholder;
     s.caretColor = boolProp(rec, 'caret-hidden') ? 'transparent' : 'auto';
-    // value sync without caret destruction: only write when the model's
-    // text differs from what the user currently sees.
-    if (el.value !== rec.text) el.value = rec.text;
+    // Only creation initializes the native value. Later writes must go
+    // through echo/reset reconciliation at the end of an op batch; writing
+    // here would destroy input typed after that batch was produced.
+    if (!el.__dengControlledInputInitialized) {
+      el.value = rec.text;
+      el.__dengControlledInputInitialized = true;
+      el.__dengAuthoritativeText = rec.text;
+      el.__dengPendingEchoes = [];
+      el.__dengInputGeneration = 0;
+    }
   }
 
   // focus management: the model owns focus as a prop
@@ -595,11 +602,98 @@ function cleanupViewportEventTree(el) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// controlled text input reconciliation. Browser input elements own their
+// transient editing state; MoonBit owns the authoritative text. Every local
+// committed candidate is an echo until an applied op batch acknowledges it.
+// A batch with no ops is still a sync point: typing can cancel itself out
+// before the core pulls, in which case reconciliation emits no text diff.
+
+var inputSequence = 0;
+
+function inputEchoes(el) {
+  if (!Array.isArray(el.__dengPendingEchoes)) el.__dengPendingEchoes = [];
+  return el.__dengPendingEchoes;
+}
+
+function postInputCandidate(el, handler, api) {
+  const value = el.value;
+  const generation = el.__dengInputGeneration || 0;
+  // compositionend is followed by an input event for the same committed text
+  // in several browsers. Suppress only exact consecutive duplicates within
+  // one authoritative generation; after any op batch the same string may be
+  // a meaningful new candidate and must cross the bridge again.
+  if (
+    el.__dengLastPostedInput === value &&
+    el.__dengLastPostedInputGeneration === generation
+  ) {
+    return;
+  }
+  el.__dengLastPostedInput = value;
+  el.__dengLastPostedInputGeneration = generation;
+  inputSequence += 1;
+  inputEchoes(el).push({ seq: inputSequence, value });
+  api.deng_ui_event(handler, value);
+}
+
+function reconcileControlledInput(rec, coreInputSeq) {
+  const el = rec.el;
+  if (!el) return;
+  const echoes = inputEchoes(el);
+  el.__dengInputGeneration = (el.__dengInputGeneration || 0) + 1;
+  const authoritative = rec.text;
+  const authoritativeChanged = el.__dengAuthoritativeText !== authoritative;
+  el.__dengAuthoritativeText = authoritative;
+  let latestProcessed = -1;
+  for (let i = echoes.length - 1; i >= 0; i--) {
+    if (echoes[i].seq <= coreInputSeq) {
+      latestProcessed = i;
+      break;
+    }
+  }
+  if (latestProcessed >= 0) {
+    if (echoes[latestProcessed].value === authoritative) {
+      // Acknowledged echo: retire it and every older in-flight echo, but never
+      // rewrite the control — later local input may already extend that value.
+      echoes.splice(0, latestProcessed + 1);
+      return;
+    }
+    // The newest processed echo did not survive as the authoritative value,
+    // so this is a rejection/reset/transform rather than an acknowledgement.
+    echoes.length = 0;
+    if (el.__dengComposing) return;
+    if (el.value !== authoritative) el.value = authoritative;
+    return;
+  }
+  // A batch produced before this input's first echo reached the core is not
+  // evidence of rejection. Only an independently changed authoritative value
+  // is a reset in that case.
+  if (!authoritativeChanged) return;
+  echoes.length = 0;
+  if (el.__dengComposing) return;
+  if (el.value !== authoritative) el.value = authoritative;
+}
+
+function reconcileControlledInputs(touched, coreInputSeq) {
+  const touchedSet = new Set(touched);
+  for (const rec of nodes.values()) {
+    if (rec.kind !== 'text-input') continue;
+    const echoes = inputEchoes(rec.el);
+    if (touchedSet.has(rec) || echoes.length > 0) {
+      reconcileControlledInput(rec, coreInputSeq);
+    }
+  }
+}
+
 function wireEvents(el, rec, api) {
   let viewportHandler = null;
+  let inputHandler = null;
+  let submitHandler = null;
   el.onclick = null;
   el.oninput = null;
   el.onkeydown = null;
+  el.oncompositionstart = null;
+  el.oncompositionend = null;
   el.onmouseenter = null;
   el.onmouseleave = null;
   el.onscroll = null;
@@ -622,10 +716,32 @@ function wireEvents(el, rec, api) {
     } else if (name === 'viewport') {
       viewportHandler = handler;
     } else if (name === 'input') {
-      el.oninput = () => api.deng_ui_event(handler, el.value);
+      inputHandler = handler;
     } else if (name === 'submit') {
+      submitHandler = handler;
+    }
+  }
+  if (rec.kind === 'text-input') {
+    // Composition state lives on the element because update ops rewire these
+    // closures while an IME session may already be active.
+    el.oncompositionstart = () => {
+      el.__dengComposing = true;
+    };
+    el.oncompositionend = () => {
+      el.__dengComposing = false;
+      if (inputHandler !== null) postInputCandidate(el, inputHandler, api);
+    };
+    if (inputHandler !== null) {
+      el.oninput = (e) => {
+        if (el.__dengComposing || (e && e.isComposing)) return;
+        postInputCandidate(el, inputHandler, api);
+      };
+    }
+    if (submitHandler !== null) {
       el.onkeydown = (e) => {
-        if (e.key === 'Enter') api.deng_ui_event(handler, '');
+        if (e.key === 'Enter' && !e.isComposing && !el.__dengComposing) {
+          api.deng_ui_event(submitHandler, '');
+        }
       };
     }
   }
@@ -662,6 +778,8 @@ function parentElement(rec, parentId) {
 function applyOps(doc, api) {
   if (!doc || !Array.isArray(doc.ops)) return;
   const anchored = [];
+  const touchedInputs = [];
+  const coreInputSeq = typeof doc.input_seq === 'number' ? doc.input_seq : inputSequence;
   for (const op of doc.ops) {
     if (!op) continue;
     switch (op.op) {
@@ -685,6 +803,7 @@ function applyOps(doc, api) {
         syncRasterElement(rec);
         insertAt(parentElement(rec, rec.parent), rec.el, rec.index);
         if (rec.kind === 'scroll' && boolProp(rec, 'anchor-bottom')) anchored.push(rec);
+        if (rec.kind === 'text-input') touchedInputs.push(rec);
         break;
       }
       case 'update': {
@@ -698,6 +817,7 @@ function applyOps(doc, api) {
         wireEvents(rec.el, rec, api);
         syncRasterElement(rec);
         if (rec.kind === 'scroll' && boolProp(rec, 'anchor-bottom')) anchored.push(rec);
+        if (rec.kind === 'text-input') touchedInputs.push(rec);
         break;
       }
       case 'move': {
@@ -722,6 +842,7 @@ function applyOps(doc, api) {
       }
     }
   }
+  reconcileControlledInputs(touchedInputs, coreInputSeq);
   for (const rec of anchored) {
     if (strProp(rec, 'scroll-axis') === 'horizontal') continue;
     // bottom-anchored scroll: when content is short it hugs the bottom
