@@ -91,8 +91,10 @@ jobs:
 
       - name: Validate persistent trace fixture
         run: |
-          moon run -q --target native scripts/cmd/trace_tool check \
-            --file fixtures/traces/virtualprobe-viewport-scroll.trace.json
+          set -euo pipefail
+          trace=fixtures/traces/virtualprobe-viewport-scroll.trace.json
+          moon run -q --target native scripts/cmd/trace_tool check --file "$trace"
+          moon run -q --target native scripts/cmd/trace_tool replay-headless --file "$trace"
 
       - name: Resolve benchmark comparison base
         id: bench_base
