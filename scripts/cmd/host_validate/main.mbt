@@ -7,9 +7,11 @@ using @lib {
   num_field,
   string_field,
   array_field,
+  walk_nodes,
   connect_agent,
   free_port,
   run_capture,
+  run_capture_allow_failure,
   run_ok,
 }
 
@@ -196,6 +198,367 @@ fn geometry_text(frame : Json) -> String {
   "," +
   num_field(frame, "h").to_string() +
   ")"
+}
+
+///|
+async fn write_json_artifact(path : String, json : Json) -> Unit {
+  @fs.write_text(
+    path,
+    json.stringify() + "\n",
+    create_mode=@fs.CreateMode::CreateOrTruncate,
+  )
+}
+
+///|
+fn contains_string(items : Array[String], needle : String) -> Bool {
+  for item in items {
+    if item == needle {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn tree_test_ids(response : Json, prefix : String) -> Array[String] {
+  let out : Array[String] = []
+  for root_node in array_field(field(response, "ui_tree"), "tree") {
+    let nodes : Array[Json] = []
+    walk_nodes(root_node, nodes)
+    for node in nodes {
+      let test_id = string_field(node, "test_id")
+      if test_id.has_prefix(prefix) && !contains_string(out, test_id) {
+        out.push(test_id)
+      }
+    }
+  }
+  out
+}
+
+///|
+fn native_test_ids(native : Json, prefix : String) -> Array[String] {
+  let out : Array[String] = []
+  for frame in array_field(field(native, "native_layout"), "frames") {
+    let test_id = string_field(frame, "test_id")
+    if test_id.has_prefix(prefix) && !contains_string(out, test_id) {
+      out.push(test_id)
+    }
+  }
+  out
+}
+
+///|
+fn same_string_set(left : Array[String], right : Array[String]) -> Bool {
+  if left.length() != right.length() {
+    return false
+  }
+  for item in left {
+    if !contains_string(right, item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn music_track_index(test_id : String) -> Int32 {
+  let mut index = -1
+  for part in test_id.split(".") {
+    index = @string.parse_int(part.to_owned()) catch { _ => -1 }
+  }
+  index
+}
+
+///|
+fn require_native_fixed_pitch_rows(
+  native : Json,
+  row_ids : Array[String],
+  playlist_frame : Json,
+  context : String,
+) -> Unit raise {
+  let indexes : Array[Int32] = []
+  for test_id in row_ids {
+    let index = music_track_index(test_id)
+    require(index >= 0, "\{context} has non-numeric music row id \{test_id}")
+    indexes.push(index)
+  }
+  indexes.sort()
+  for i, index in indexes {
+    let frame = find_frame(native, "music.track." + index.to_string())
+    require(
+      close_enough(num_field(frame, "w"), num_field(playlist_frame, "w"), 0.75) &&
+      close_enough(num_field(frame, "h"), 48.0, 0.75),
+      "\{context} native row frame does not match the fixed-pitch product row: index=\{index} frame=\{frame.stringify()} playlist=\{playlist_frame.stringify()}",
+    )
+    if i > 0 {
+      let previous = find_frame(
+        native,
+        "music.track." + indexes[i - 1].to_string(),
+      )
+      require(
+        indexes[i] == indexes[i - 1] + 1 &&
+        close_enough(
+          num_field(frame, "y") - num_field(previous, "y"),
+          50.0,
+          0.75,
+        ),
+        "\{context} native row pitch is not contiguous 50pt geometry: previous=\{previous.stringify()} current=\{frame.stringify()}",
+      )
+    }
+  }
+}
+
+///|
+async fn mobilebuildmcp_available(root : String) -> String {
+  let version = run_capture_allow_failure("mobilebuildmcp", ["--version"], root)
+    .trim()
+    .to_owned()
+  if version == "" || version == "unknown" {
+    ""
+  } else {
+    version
+  }
+}
+
+///|
+async fn mobilebuildmcp_json(
+  root : String,
+  args : Array[String],
+  context : String,
+) -> Json {
+  let text = run_capture("mobilebuildmcp", args, root)
+  let parsed = @json.parse(text) catch {
+    err => fail("\{context} returned non-JSON mobilebuildmcp output: \{text} (\{err})")
+  }
+  require(
+    !bool_field(parsed, "didError"),
+    "\{context} failed in mobilebuildmcp: \{parsed.stringify()}",
+  )
+  parsed
+}
+
+///|
+fn json_array_contains_string(items : Array[Json], needle : String) -> Bool {
+  for item in items {
+    match item {
+      String(text) => if text == needle { return true }
+      _ => ()
+    }
+  }
+  false
+}
+
+///|
+fn find_playlist_swipe_ref(snapshot : Json, playlist_frame : Json) -> String raise {
+  let capture = field(field(snapshot, "data"), "capture")
+  for element in array_field(capture, "elements") {
+    if string_field(element, "role") == "scroll-view" {
+      let frame = field(element, "frame")
+      if close_enough(
+          num_field(frame, "width"),
+          num_field(playlist_frame, "w"),
+          2.0,
+        ) &&
+        close_enough(
+          num_field(frame, "height"),
+          num_field(playlist_frame, "h"),
+          2.0,
+        ) &&
+        json_array_contains_string(array_field(element, "actions"), "swipeWithin") {
+        return string_field(element, "ref")
+      }
+    }
+  }
+  fail(
+    "mobilebuildmcp runtime snapshot has no playlist scroll-view matching native frame \{playlist_frame.stringify()}: \{snapshot.stringify()}",
+  )
+}
+
+///|
+async fn wait_music_real_scroll(
+  client : AgentClient,
+  context : String,
+) -> Json {
+  let mut latest = Json::empty_object()
+  let mut previous_offset = -1.0
+  for _ in 0..<50 {
+    latest = field(client.cmd({ "cmd": "state" }), "state")
+    let offset = num_field(latest, "playlist_scroll_offset")
+    if offset >= 300.0 &&
+      previous_offset >= 0.0 &&
+      close_enough(offset, previous_offset, 0.5) {
+      return latest
+    }
+    if offset >= 300.0 {
+      previous_offset = offset
+    }
+    @async.sleep(100)
+  }
+  fail("\{context} did not produce a stable real-scroll offset: \{latest.stringify()}")
+}
+
+///|
+fn music_index_bounds(row_ids : Array[String]) -> (Int32, Int32) {
+  let mut min_index = 2147483647
+  let mut max_index = -1
+  for test_id in row_ids {
+    let index = music_track_index(test_id)
+    if index >= 0 {
+      if index < min_index {
+        min_index = index
+      }
+      if index > max_index {
+        max_index = index
+      }
+    }
+  }
+  (min_index, max_index)
+}
+
+///|
+async fn mac_window_geometry(root : String, process_name : String) -> Json {
+  let text = run_capture(
+    "osascript",
+    [
+      "-e",
+      "tell application \"System Events\" to tell process \"" + process_name + "\"",
+      "-e", "set p to position of window 1",
+      "-e", "set s to size of window 1",
+      "-e",
+      "return \"{\\\"x\\\":\" & (item 1 of p) & \",\\\"y\\\":\" & (item 2 of p) & \",\\\"w\\\":\" & (item 1 of s) & \",\\\"h\\\":\" & (item 2 of s) & \"}\"",
+      "-e", "end tell",
+    ],
+    root,
+  )
+  let parsed = @json.parse(text) catch {
+    err =>
+      fail(
+        "could not read macOS window geometry for \{process_name}: \{text} (\{err})",
+      )
+  }
+  require(
+    num_field(parsed, "w") > 0.0 && num_field(parsed, "h") > 0.0,
+    "invalid macOS window geometry for \{process_name}: \{text}",
+  )
+  parsed
+}
+
+///|
+async fn resize_mac_window(
+  root : String,
+  process_name : String,
+  width : Int32,
+  height : Int32,
+) -> Unit {
+  run_ok(
+    "osascript",
+    [
+      "-e",
+      "tell application \"System Events\" to tell process \"" +
+      process_name +
+      "\" to set size of window 1 to {" +
+      width.to_string() +
+      ", " +
+      height.to_string() +
+      "}",
+    ],
+    root,
+  )
+}
+
+///|
+async fn ensure_mac_click_helper(
+  root : String,
+  artifact_dir : String,
+) -> String {
+  let binary = artifact_dir + "/macos-click"
+  run_ok(
+    "swiftc",
+    ["-O", root + "/scripts/cmd/host_validate/macos_click.swift", "-o", binary],
+    root,
+  )
+  binary
+}
+
+///|
+async fn set_mac_clipboard(root : String, text : String) -> Unit {
+  run_ok("osascript", ["-e", "set the clipboard to \"" + text + "\""], root)
+}
+
+///|
+async fn mac_key_code(root : String, script_tail : String) -> Unit {
+  run_ok(
+    "osascript",
+    ["-e", "tell application \"System Events\" to " + script_tail],
+    root,
+  )
+}
+
+///|
+async fn mac_paste_then_return(root : String) -> Unit {
+  run_ok(
+    "osascript",
+    [
+      "-e", "tell application \"System Events\" to key code 9 using command down",
+      "-e", "tell application \"System Events\" to key code 36",
+    ],
+    root,
+  )
+}
+
+///|
+async fn mac_text_field_value(root : String, process_name : String) -> String {
+  run_capture(
+    "osascript",
+    [
+      "-e",
+      "tell application \"System Events\" to tell process \"" +
+      process_name +
+      "\" to return value of text field 1 of group 1 of window 1",
+    ],
+    root,
+  )
+  .trim()
+  .to_owned()
+}
+
+///|
+async fn wait_controlled_text(
+  client : AgentClient,
+  wanted : String,
+  context : String,
+) -> Json {
+  let mut latest = Json::empty_object()
+  for _ in 0..<50 {
+    latest = client.cmd({ "cmd": "ui_tree", "test_id": "reminder.composer.input" })
+    let tree = array_field(field(latest, "ui_tree"), "tree")
+    if tree.length() == 1 && string_field(tree[0], "text") == wanted {
+      return latest
+    }
+    @async.sleep(100)
+  }
+  fail("\{context} did not reach controlled text `\{wanted}`: \{latest.stringify()}")
+}
+
+///|
+async fn wait_reminder_model(
+  client : AgentClient,
+  draft_len : Int32,
+  reminders : Int32,
+  context : String,
+) -> Json {
+  let mut latest = Json::empty_object()
+  for _ in 0..<50 {
+    latest = field(client.cmd({ "cmd": "state" }), "state")
+    if num_field(latest, "draft_len").to_int() == draft_len &&
+      num_field(latest, "reminders").to_int() == reminders {
+      return latest
+    }
+    @async.sleep(100)
+  }
+  fail(
+    "\{context} did not reach draft_len=\{draft_len} reminders=\{reminders}: \{latest.stringify()}",
+  )
 }
 
 ///|
@@ -458,11 +821,162 @@ async fn validate_mac_virtualprobe(
     )
     let png_path = artifact_dir + "/mac-virtualprobe.png"
     ignore(capture_png(client, png_path, "mac-virtualprobe-capture"))
+    write_json_artifact(
+      artifact_dir + "/mac-virtualprobe-state-initial.json",
+      state,
+    )
+    write_json_artifact(
+      artifact_dir + "/mac-virtualprobe-native-initial.json",
+      native,
+    )
     evidence.push(
       "- macOS semantic virtualprobe first-layout viewport: viewport=`520x720` probe.list=`\{geometry_text(frame)}` state_height=`\{num_field(state, "viewport_height")}` events=`\{num_field(state, "viewport_events")}` screenshot=`\{png_path}`",
     )
+
+    // Dynamic resize evidence uses the real windowing path: AppleScript UI
+    // scripting changes the NSWindow frame, AppKit sends windowDidResize, the
+    // host publishes platform facts, and SwiftUI layout emits viewport facts.
+    // There is no debug-only resize shortcut in this validation path.
+    let initial_platform = field(client.cmd({ "cmd": "platform" }), "platform")
+    let initial_window = mac_window_geometry(root, "virtualprobe-semantic")
+    let chrome_height = num_field(initial_window, "h") -
+      num_field(initial_platform, "viewport_height")
+    require(
+      close_enough(
+        num_field(initial_window, "w"),
+        num_field(initial_platform, "viewport_width"),
+        0.5,
+      ) &&
+      chrome_height >= 0.0 &&
+      chrome_height < 80.0,
+      "unexpected macOS window/content geometry relationship: window=\{initial_window.stringify()} platform=\{initial_platform.stringify()}",
+    )
+    let initial_window_w = num_field(initial_window, "w").to_int()
+    let initial_window_h = num_field(initial_window, "h").to_int()
+    let resized_window_w = initial_window_w + 80
+    let resized_window_h = initial_window_h - 120
+    let expected_resized_width = resized_window_w.to_double()
+    let expected_resized_height = resized_window_h.to_double() - chrome_height
+    resize_mac_window(
+      root, "virtualprobe-semantic", resized_window_w, resized_window_h,
+    )
+    let initial_viewport_events = num_field(state, "viewport_events")
+    let mut resized_platform = initial_platform
+    let mut resized_state = state
+    let mut resized_ready = false
+    for _ in 0..<50 {
+      resized_platform = field(client.cmd({ "cmd": "platform" }), "platform")
+      resized_state = field(client.cmd({ "cmd": "state" }), "state")
+      if close_enough(
+          num_field(resized_platform, "viewport_width"),
+          expected_resized_width,
+          1.0,
+        ) &&
+        close_enough(
+          num_field(resized_platform, "viewport_height"),
+          expected_resized_height,
+          1.0,
+        ) &&
+        num_field(resized_state, "viewport_events") > initial_viewport_events {
+        resized_ready = true
+        break
+      }
+      @async.sleep(100)
+    }
+    require(
+      resized_ready,
+      "mac virtualprobe did not observe the AppleScript window resize: state=\{resized_state.stringify()} platform=\{resized_platform.stringify()}",
+    )
+    require_semantic_settle(client, "mac virtualprobe resized")
+    let resized_native = client.cmd({ "cmd": "native_layout" })
+    let resized_frame = find_frame(resized_native, "probe.list")
+    require(
+      close_enough(
+        num_field(resized_state, "viewport_height"),
+        num_field(resized_frame, "h"),
+        1.0,
+      ),
+      "mac resized viewport fact diverged from native scroll geometry: state=\{resized_state.stringify()} frame=\{resized_frame.stringify()}",
+    )
+    require(
+      close_enough(num_field(resized_frame, "w"), expected_resized_width, 1.0) &&
+      close_enough(
+        num_field(resized_frame, "y") + num_field(resized_frame, "h"),
+        expected_resized_height,
+        1.0,
+      ),
+      "mac resized probe.list does not fill the new content geometry: frame=\{resized_frame.stringify()} expected=\{expected_resized_width}x\{expected_resized_height}",
+    )
+    let resized_png = artifact_dir + "/mac-virtualprobe-resized.png"
+    ignore(capture_png(client, resized_png, "mac-virtualprobe-resized-capture"))
+    write_json_artifact(
+      artifact_dir + "/mac-virtualprobe-state-resized.json",
+      resized_state,
+    )
+    write_json_artifact(
+      artifact_dir + "/mac-virtualprobe-native-resized.json",
+      resized_native,
+    )
+
+    resize_mac_window(
+      root, "virtualprobe-semantic", initial_window_w, initial_window_h,
+    )
+    let resized_viewport_events = num_field(resized_state, "viewport_events")
+    let mut restored_platform = resized_platform
+    let mut restored_state = resized_state
+    let mut restore_ready = false
+    for _ in 0..<50 {
+      restored_platform = field(client.cmd({ "cmd": "platform" }), "platform")
+      restored_state = field(client.cmd({ "cmd": "state" }), "state")
+      if close_enough(
+          num_field(restored_platform, "viewport_width"),
+          num_field(initial_platform, "viewport_width"),
+          1.0,
+        ) &&
+        close_enough(
+          num_field(restored_platform, "viewport_height"),
+          num_field(initial_platform, "viewport_height"),
+          1.0,
+        ) &&
+        num_field(restored_state, "viewport_events") > resized_viewport_events {
+        restore_ready = true
+        break
+      }
+      @async.sleep(100)
+    }
+    require(
+      restore_ready,
+      "mac virtualprobe did not observe the original-window restore: state=\{restored_state.stringify()} platform=\{restored_platform.stringify()}",
+    )
+    require_semantic_settle(client, "mac virtualprobe resize restore")
+    let restored_native = client.cmd({ "cmd": "native_layout" })
+    let restored_frame = find_frame(restored_native, "probe.list")
+    require(
+      close_enough(
+        num_field(restored_state, "viewport_height"),
+        num_field(state, "viewport_height"),
+        1.0,
+      ) &&
+      close_enough(
+        num_field(restored_frame, "h"),
+        num_field(frame, "h"),
+        1.0,
+      ),
+      "mac viewport geometry did not restore: initial_state=\{state.stringify()} restored_state=\{restored_state.stringify()} initial_frame=\{frame.stringify()} restored_frame=\{restored_frame.stringify()}",
+    )
+    write_json_artifact(
+      artifact_dir + "/mac-virtualprobe-state-restored.json",
+      restored_state,
+    )
+    write_json_artifact(
+      artifact_dir + "/mac-virtualprobe-native-restored.json",
+      restored_native,
+    )
+    evidence.push(
+      "- macOS semantic virtualprobe dynamic resize: mechanism=`AppleScript System Events AX window resize -> real NSWindow frame update` window_frame=`\{initial_window_w}x\{initial_window_h}->\{resized_window_w}x\{resized_window_h}->\{initial_window_w}x\{initial_window_h}` content_viewport=`\{num_field(initial_platform, "viewport_width")}x\{num_field(initial_platform, "viewport_height")}->\{num_field(resized_platform, "viewport_width")}x\{num_field(resized_platform, "viewport_height")}->\{num_field(restored_platform, "viewport_width")}x\{num_field(restored_platform, "viewport_height")}` state_height=`\{num_field(state, "viewport_height")}->\{num_field(resized_state, "viewport_height")}->\{num_field(restored_state, "viewport_height")}` native_h=`\{num_field(frame, "h")}->\{num_field(resized_frame, "h")}->\{num_field(restored_frame, "h")}` viewport_events=`\{initial_viewport_events}->\{resized_viewport_events}->\{num_field(restored_state, "viewport_events")}` screenshot=`\{resized_png}`",
+    )
     println(
-      "mac semantic virtualprobe passed: viewport_fact=\{num_field(state, "viewport_height")} native_h=\{num_field(frame, "h")} viewport_events=\{num_field(state, "viewport_events")} screenshot=\{png_path}",
+      "mac semantic virtualprobe passed: first=\{num_field(state, "viewport_height")} resized=\{num_field(resized_state, "viewport_height")} restored=\{num_field(restored_state, "viewport_height")} viewport_events=\{initial_viewport_events}->\{resized_viewport_events}->\{num_field(restored_state, "viewport_events")} resize_mechanism=applescript_window_frame",
     )
     process.cancel()
   })
@@ -891,6 +1405,377 @@ async fn validate_ios_horizontal_geometry(
 }
 
 ///|
+async fn validate_mac_controlled_input(
+  root : String,
+  artifact_dir : String,
+  evidence : Array[String],
+) -> Unit {
+  let binary = root + "/dist/mac/reminder-semantic"
+  require(@fs.exists(binary), "missing \{binary}; build it first")
+  let width = 520
+  let height = 720
+  let port = free_port()
+  @async.with_task_group(group => {
+    let process = @process.spawn(
+      group,
+      binary,
+      [],
+      extra_env=mac_env(port, width, height),
+      cwd=root,
+      stdout=Discard,
+      stderr=Discard,
+      no_wait=true,
+    )
+    let client = connect_agent(port)
+    defer client.close()
+    require_platform(client, 520.0, 720.0, "mac reminder controlled input")
+    require_semantic_settle(client, "mac reminder controlled input initial")
+
+    let initial_state = field(client.cmd({ "cmd": "state" }), "state")
+    require(
+      string_field(initial_state, "demo") == "reminder" &&
+      num_field(initial_state, "draft_len") == 0.0,
+      "unexpected initial reminder state: \{initial_state.stringify()}",
+    )
+    let initial_reminders = num_field(initial_state, "reminders").to_int()
+    write_json_artifact(
+      artifact_dir + "/mac-reminder-input-state-initial.json",
+      initial_state,
+    )
+
+    let initial_native = client.cmd({ "cmd": "native_layout" })
+    let input_frame = find_frame(initial_native, "reminder.composer.input")
+    require(
+      num_field(input_frame, "w") > 0.0 &&
+      num_field(input_frame, "h") > 0.0,
+      "reminder composer input native frame missing: \{initial_native.stringify()}",
+    )
+    let platform = field(client.cmd({ "cmd": "platform" }), "platform")
+    let window = mac_window_geometry(root, "reminder-semantic")
+    let chrome_height = num_field(window, "h") -
+      num_field(platform, "viewport_height")
+    require(
+      chrome_height >= 0.0 && chrome_height < 80.0,
+      "unexpected reminder window/content geometry relationship: window=\{window.stringify()} platform=\{platform.stringify()}",
+    )
+    let click_x = num_field(window, "x") +
+      num_field(input_frame, "x") +
+      num_field(input_frame, "w") / 2.0
+    let click_y = num_field(window, "y") +
+      chrome_height +
+      num_field(input_frame, "y") +
+      num_field(input_frame, "h") / 2.0
+    let click_helper = ensure_mac_click_helper(root, artifact_dir)
+    run_ok(
+      "osascript",
+      [
+        "-e",
+        "tell application \"System Events\" to set frontmost of process \"reminder-semantic\" to true",
+      ],
+      root,
+    )
+    @async.sleep(150)
+    run_ok(
+      click_helper,
+      [click_x.to_int().to_string(), click_y.to_int().to_string()],
+      root,
+    )
+    @async.sleep(150)
+
+    // Paste is still real host input here: the key events go to the focused
+    // native NSTextField through the macOS keyboard/input pipeline. Paste is
+    // deliberately used instead of literal ASCII key events because this host
+    // account has a Chinese IME input source active; raw ASCII keystrokes are
+    // legitimately consumed as marked text rather than committed input.
+    set_mac_clipboard(root, "orbit")
+    mac_key_code(root, "key code 9 using command down")
+    let typed_tree = wait_controlled_text(
+      client, "orbit", "mac reminder real paste",
+    )
+    ignore(wait_reminder_model(client, 5, initial_reminders, "mac reminder typed model"))
+    let native_typed = mac_text_field_value(root, "reminder-semantic")
+    require(
+      native_typed == "orbit",
+      "native macOS text field does not contain the typed controlled value: `\{native_typed}`",
+    )
+    write_json_artifact(
+      artifact_dir + "/mac-reminder-input-tree-typed.json",
+      typed_tree,
+    )
+
+    // Paste one more character and press Return in the same automation burst.
+    // The reset therefore races a just-emitted native echo instead of being a
+    // trivial quiescent-field clear. The expected causal outcome is that the
+    // app's authoritative empty value wins and the stale/pending echo does not
+    // reappear in the native control.
+    set_mac_clipboard(root, "x")
+    mac_paste_then_return(root)
+    let reset_state = wait_reminder_model(
+      client, 0, initial_reminders + 1, "mac reminder authoritative reset",
+    )
+    let reset_tree = wait_controlled_text(
+      client, "", "mac reminder authoritative reset",
+    )
+    require_semantic_settle(client, "mac reminder controlled input reset")
+    let native_reset = mac_text_field_value(root, "reminder-semantic")
+    require(
+      native_reset == "",
+      "authoritative reset did not win in the native macOS text field: `\{native_reset}`",
+    )
+    write_json_artifact(
+      artifact_dir + "/mac-reminder-input-state-reset.json",
+      reset_state,
+    )
+    write_json_artifact(
+      artifact_dir + "/mac-reminder-input-tree-reset.json",
+      reset_tree,
+    )
+    let png_path = artifact_dir + "/mac-reminder-controlled-input.png"
+    ignore(capture_png(client, png_path, "mac-reminder-controlled-input-capture"))
+    evidence.push(
+      "- macOS semantic reminder controlled input: input=`real synthesized host input: CGEvent mouse click + System Events Cmd+V/Return into native NSTextField; no debug ui_input` typed=`orbit` native_typed=`\{native_typed}` reset_race=`paste x + Return in one burst` final_native=`empty` reminders=`\{initial_reminders}->\{num_field(reset_state, "reminders")}` draft_len=`5->0` screenshot=`\{png_path}`",
+    )
+    println(
+      "mac controlled input passed: real_paste=orbit native_typed=\{native_typed} reset=native_empty reminders=\{initial_reminders}->\{num_field(reset_state, "reminders")} input_path=cgevent_click_plus_system_events_keyboard",
+    )
+    process.cancel()
+  })
+}
+
+///|
+async fn validate_ios_music(
+  root : String,
+  artifact_dir : String,
+  evidence : Array[String],
+) -> Unit {
+  let udid = simulator_udid(root)
+  require(
+    set_ios_orientation(root, udid, "portrait"),
+    "devicectl could not prepare the simulator in portrait orientation",
+  )
+  let port = free_port()
+  launch_ios_app(root, "music", port, udid)
+  defer @async.protect_from_cancel(() => {
+    ignore(set_ios_orientation(root, udid, "portrait"))
+    terminate_ios_app(root, udid)
+  })
+  let client = connect_agent(port)
+  defer client.close()
+  ignore(wait_ios_platform(client, "ios music"))
+  require_semantic_settle(client, "ios music initial")
+
+  let mut initial_state = Json::empty_object()
+  for _ in 0..<40 {
+    initial_state = field(client.cmd({ "cmd": "state" }), "state")
+    if string_field(initial_state, "demo") == "music" &&
+      !close_enough(
+        num_field(initial_state, "playlist_viewport_height"),
+        480.0,
+        0.1,
+      ) {
+      break
+    }
+    @async.sleep(100)
+  }
+  require(
+    string_field(initial_state, "demo") == "music",
+    "unexpected ios music state: \{initial_state.stringify()}",
+  )
+  let track_count = num_field(initial_state, "tracks").to_int()
+  require(
+    track_count >= 100,
+    "ios music fixture lost its large library: \{initial_state.stringify()}",
+  )
+  write_json_artifact(
+    artifact_dir + "/ios-music-state-initial.json",
+    initial_state,
+  )
+
+  let initial_native = client.cmd({ "cmd": "native_layout" })
+  write_json_artifact(
+    artifact_dir + "/ios-music-native-initial.json",
+    initial_native,
+  )
+  let playlist_frame = find_frame(initial_native, "music.playlist.scroll")
+  require(
+    num_field(playlist_frame, "w") > 0.0 &&
+    num_field(playlist_frame, "h") > 0.0,
+    "ios music playlist native frame missing: \{initial_native.stringify()}",
+  )
+  require(
+    close_enough(
+      num_field(initial_state, "playlist_viewport_height"),
+      num_field(playlist_frame, "h"),
+      1.0,
+    ),
+    "ios music playlist viewport fact diverged from native scroll geometry: state=\{initial_state.stringify()} frame=\{playlist_frame.stringify()}",
+  )
+
+  let initial_tree = client.cmd({ "cmd": "ui_tree", "test_id": "music.playlist" })
+  write_json_artifact(
+    artifact_dir + "/ios-music-tree-initial.json",
+    initial_tree,
+  )
+  let initial_ids = tree_test_ids(initial_tree, "music.track.")
+  require(
+    initial_ids.length() > 0,
+    "ios music playlist materialized no rows initially",
+  )
+  require(
+    initial_ids.length() < 45 && initial_ids.length() < track_count,
+    "ios music playlist is not bounded/materializing too much of the library: rows=\{initial_ids.length()} tracks=\{track_count}",
+  )
+  require(
+    contains_string(initial_ids, "music.track.0"),
+    "ios initial music playlist window does not contain row zero",
+  )
+  let initial_native_ids = native_test_ids(initial_native, "music.track.")
+  require(
+    same_string_set(initial_ids, initial_native_ids),
+    "ios initial semantic/native materialized row sets diverged: semantic=\{initial_ids.length()} native=\{initial_native_ids.length()}",
+  )
+  require_native_fixed_pitch_rows(
+    initial_native, initial_ids, playlist_frame, "ios initial music",
+  )
+
+  let mbm_version = mobilebuildmcp_available(root)
+  let use_real_touch = mbm_version != ""
+  let input_kind = if use_real_touch {
+    "real_touch_mobilebuildmcp"
+  } else {
+    "semantic_ui_scroll"
+  }
+  let input_detail = if use_real_touch {
+    "real synthesized touch input via mobilebuildmcp " +
+    mbm_version +
+    " ui-automation snapshot-ui/swipe (AXe backend) into the booted iOS simulator; no debug ui_scroll"
+  } else {
+    "semantic debug ui_scroll only; mobilebuildmcp CLI unavailable, so no real touch injection"
+  }
+  let target_offset = 500.0
+  let mut after_state = Json::empty_object()
+  if use_real_touch {
+    let snapshot = mobilebuildmcp_json(
+      root,
+      [
+        "ui-automation", "snapshot-ui", "--simulator-id", udid, "--output", "json",
+        "--verbose",
+      ],
+      "ios music runtime snapshot",
+    )
+    write_json_artifact(
+      artifact_dir + "/ios-music-runtime-snapshot.json",
+      snapshot,
+    )
+    let swipe_ref = find_playlist_swipe_ref(snapshot, playlist_frame)
+    require(
+      swipe_ref != "",
+      "mobilebuildmcp runtime snapshot did not expose a playlist swipe reference",
+    )
+    let swipe = mobilebuildmcp_json(
+      root,
+      [
+        "ui-automation", "swipe", "--simulator-id", udid, "--within-element-ref",
+        swipe_ref, "--direction", "up", "--distance", "0.55", "--output", "json",
+      ],
+      "ios music real playlist swipe",
+    )
+    write_json_artifact(artifact_dir + "/ios-music-real-swipe.json", swipe)
+    let action = field(field(swipe, "data"), "action")
+    require(
+      string_field(action, "type") == "swipe" &&
+      string_field(action, "direction") == "up",
+      "mobilebuildmcp did not report the expected playlist swipe action: \{swipe.stringify()}",
+    )
+    after_state = wait_music_real_scroll(client, "ios music real touch scroll")
+  } else {
+    ignore(
+      client.cmd({
+        "cmd": "ui_scroll",
+        "test_id": "music.playlist.scroll",
+        "offset": target_offset,
+      }),
+    )
+    require_semantic_settle(client, "ios music semantic scroll")
+    after_state = field(client.cmd({ "cmd": "state" }), "state")
+  }
+  require_semantic_settle(client, "ios music post-scroll")
+  after_state = field(client.cmd({ "cmd": "state" }), "state")
+  write_json_artifact(
+    artifact_dir + "/ios-music-state-after-scroll.json",
+    after_state,
+  )
+  let after_offset = num_field(after_state, "playlist_scroll_offset")
+  if use_real_touch {
+    require(
+      after_offset >= 300.0,
+      "ios music real touch swipe did not scroll the native playlist: \{after_state.stringify()}",
+    )
+  } else {
+    require(
+      close_enough(after_offset, target_offset, 0.1),
+      "ios music semantic scroll intent did not update playlist readback state: \{after_state.stringify()}",
+    )
+  }
+  let after_tree = client.cmd({ "cmd": "ui_tree", "test_id": "music.playlist" })
+  write_json_artifact(
+    artifact_dir + "/ios-music-tree-after-scroll.json",
+    after_tree,
+  )
+  let after_ids = tree_test_ids(after_tree, "music.track.")
+  require(
+    after_ids.length() > 0 && after_ids.length() < 45,
+    "ios music playlist lost bounded materialization after scroll: rows=\{after_ids.length()} input=\{input_kind}",
+  )
+  require(
+    !contains_string(after_ids, "music.track.0"),
+    "ios music playlist window did not move after scroll; row zero is still materialized (input=\{input_kind})",
+  )
+  let (first_after_index, last_after_index) = music_index_bounds(after_ids)
+  require(
+    first_after_index > 0 && last_after_index >= first_after_index,
+    "ios music post-scroll row window has invalid indexes: first=\{first_after_index} last=\{last_after_index} input=\{input_kind}",
+  )
+  if !use_real_touch {
+    require(
+      contains_string(after_ids, "music.track.8"),
+      "ios music semantic playlist window does not contain the expected first overscan row after offset 500",
+    )
+  }
+  let after_native = client.cmd({ "cmd": "native_layout" })
+  write_json_artifact(
+    artifact_dir + "/ios-music-native-after-scroll.json",
+    after_native,
+  )
+  let after_native_ids = native_test_ids(after_native, "music.track.")
+  require(
+    same_string_set(after_ids, after_native_ids),
+    "ios post-scroll semantic/native materialized row sets diverged: semantic=\{after_ids.length()} native=\{after_native_ids.length()} input=\{input_kind}",
+  )
+  let after_playlist_frame = find_frame(after_native, "music.playlist.scroll")
+  require(
+    close_enough(
+      num_field(after_state, "playlist_viewport_height"),
+      num_field(after_playlist_frame, "h"),
+      1.0,
+    ),
+    "ios post-scroll playlist viewport fact diverged from native scroll geometry: state=\{after_state.stringify()} frame=\{after_playlist_frame.stringify()}",
+  )
+  require_native_fixed_pitch_rows(
+    after_native, after_ids, after_playlist_frame, "ios post-scroll music",
+  )
+  let png_path = artifact_dir + "/ios-music.png"
+  ignore(capture_png(client, png_path, "ios-music-capture"))
+  evidence.push(
+    "- iOS semantic music fixed-pitch playlist: input=`\{input_detail}` udid=`\{udid}` tracks=`\{track_count}` rows=`\{initial_ids.length()}->\{after_ids.length()}` window=`row0->row\{first_after_index}+` viewport=`\{num_field(initial_state, "playlist_viewport_height")}/native_h=\{num_field(playlist_frame, "h")}` offset=`\{after_offset}` semantic_native_rows=`exact-set` pitch=`50pt` screenshot=`\{png_path}`",
+  )
+  println(
+    "ios semantic music passed: tracks=\{track_count} rows=\{initial_ids.length()}->\{after_ids.length()} native_sets=exact viewport=\{num_field(after_state, "playlist_viewport_height")}/native_h=\{num_field(after_playlist_frame, "h")} offset=\{after_offset} input=\{input_kind} screenshot=\{png_path}",
+  )
+
+}
+
+///|
 async fn write_evidence(
   artifact_dir : String,
   evidence : Array[String],
@@ -922,11 +1807,13 @@ async fn main {
   let evidence = []
   validate_mac_snake(root, artifact_dir, evidence)
   validate_mac_virtualprobe(root, artifact_dir, evidence)
+  validate_mac_controlled_input(root, artifact_dir, evidence)
   validate_ios_snake(root, artifact_dir, evidence)
   validate_ios_virtualprobe(root, artifact_dir, evidence)
   validate_ios_horizontal_geometry(root, artifact_dir, evidence)
+  validate_ios_music(root, artifact_dir, evidence)
   write_evidence(artifact_dir, evidence)
   println(
-    "host validation passed: mac/ios semantic snake raster + virtualprobe viewport/resize + horizontal cross-axis geometry",
+    "host validation passed: mac/ios raster + viewport/resize + horizontal geometry + controlled input + music row-window validation",
   )
 }
