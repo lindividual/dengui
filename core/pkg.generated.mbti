@@ -66,6 +66,10 @@ pub fn[Msg] text(String, props? : Array[Prop]) -> Node[Msg]
 
 pub fn[Msg] text_input(String, (String) -> Msg, on_submit? : Msg?, key? : String, props? : Array[Prop]) -> Node[Msg]
 
+pub fn[Msg] virtual_list(Int32, Double, Double, Double, (Int32) -> Node[Msg], overscan? : Double, key? : String, props? : Array[Prop]) -> Node[Msg]
+
+pub fn virtual_window(Int32, Double, Double, Double, overscan? : Double) -> VirtualWindow
+
 pub fn[Msg] vstack(Array[Node[Msg]], alignment? : HorizontalAlignment, spacing? : Double, props? : Array[Prop]) -> Node[Msg]
 
 pub fn[Msg] zstack(Array[Node[Msg]], alignment? : Alignment, props? : Array[Prop]) -> Node[Msg]
@@ -300,6 +304,13 @@ pub(all) enum VerticalAlignment {
 }
 pub fn VerticalAlignment::equal(Self, Self) -> Bool
 pub fn VerticalAlignment::not_equal(Self, Self) -> Bool
+
+pub(all) struct VirtualWindow {
+  start : Int32
+  end : Int32
+  leading : Double
+  trailing : Double
+}
 
 // Type aliases
 

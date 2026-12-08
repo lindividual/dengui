@@ -45,9 +45,16 @@ Status:
 | `button` | yes | yes | yes | yes | canvas draws its own control-like hit area |
 | `text-input` | partial | yes | yes | yes | canvas uses host overlay rather than a fully retained native control tree |
 | `shape` | yes | yes | yes | no | web DOM currently lacks SVG/path mirroring; deliberate parity gap |
-| `spacer` | yes | yes | yes | yes | spacer is flexible, not a fixed-size box primitive |
+| `spacer` | yes | yes | yes | yes | spacer is flexible by default; explicit `Width`/`Height(Px)` gives the fixed extent that fixed-pitch virtualization uses |
 | `image` | placeholder | yes | placeholder | placeholder | Apple semantic resolves named bundle/asset resources; cross-host asset pipeline is not designed yet |
 | `custom:<name>` | placeholder | fallback | fallback | fallback | no portable custom embedding contract yet |
+
+## Performance capabilities
+
+| capability | canvas | Apple semantic | Android semantic | web semantic | notes |
+|---|---|---|---|---|---|
+| fixed-pitch `virtual_list` | yes | unverified | unverified | unverified | pure MoonBit windowing over ordinary scroll/column/spacer/item nodes; headless layout, scroll-readback, reconciliation, and benchmark coverage pass. Semantic hosts need no new protocol, but real large-list host scrolling has not been validated yet |
+| scroll viewport draw culling | yes | n/a | n/a | n/a | canvas display-list generation omits commands outside scroll clips; semantic hosts use their native control/layout pipeline instead |
 
 ## Semantic metadata and accessibility
 
@@ -107,3 +114,7 @@ These are not accidental omissions:
   potentially per-frame positions without a portable throttle/coalescing
   policy; canvas also needs a render-side-effect queue before framework or
   bottom-anchor initiated movement can be reported consistently.
+- variable-height and dynamic-viewport virtualization: current `virtual_list`
+  is fixed pitch and requires callers to supply a positive viewport height.
+  It is also not compatible with `anchor-bottom` until framework/bottom-anchor
+  initiated movement is reported consistently.

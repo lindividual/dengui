@@ -122,6 +122,72 @@ fn bench_tree(
 }
 
 ///|
+/// Fixed-pitch rows for the virtualization benchmark. Unlike the variable
+/// content in bench_tree, these rows satisfy the v0 virtual-list contract:
+/// every row slot is exactly 44 logical pixels tall and keyed by stable row
+/// identity.
+fn fixed_bench_row(index : Int32) -> @core.Node[Unit] {
+  @core.hstack(
+    [
+      label("Row \{index}: fixed virtual row", 14.0, @core.rgb(30, 30, 30)),
+      label(
+        "metadata \{index % 7} · fixed pitch",
+        12.0,
+        @core.rgb(110, 110, 115),
+      ),
+    ],
+    spacing=8.0,
+    props=[
+      @core.Padding(4.0),
+      @core.Width(@core.Fill),
+      @core.Height(@core.Size::Px(44.0)),
+      @core.Background(@core.rgb(245, 245, 247)),
+    ],
+  ).keyed("bench.fixed-row.\{index}")
+}
+
+///|
+fn fixed_virtual_scroll_tree(
+  rows : Int32,
+  scroll_offset : Double,
+) -> @core.Node[Unit] {
+  let content = @core.virtual_list(
+    rows,
+    44.0,
+    scroll_offset,
+    480.0,
+    fixed_bench_row,
+    overscan=120.0,
+    key="bench.virtual-rows",
+    props=[@core.Width(@core.Fill)],
+  )
+  @core.scroll(content, key="bench.scroll", props=[
+    @core.Width(@core.Fill),
+    @core.Height(@core.Size::Px(480.0)),
+  ])
+}
+
+///|
+fn fixed_scroll_tree(rows : Int32, virtualized : Bool) -> @core.Node[Unit] {
+  if virtualized {
+    // The raw layout/render benchmark has no CanvasApp scroll-state pass.
+    // Measure the top window so virtual rows are positioned exactly where
+    // the unshifted box tree will paint them; window size is independent of
+    // scroll position, and movement correctness is covered by core tests.
+    return fixed_virtual_scroll_tree(rows, 0.0)
+  }
+  let children : Array[@core.Node[Unit]] = []
+  for i in 0..<rows {
+    children.push(fixed_bench_row(i))
+  }
+  let content = @core.column(children, props=[@core.Width(@core.Fill)])
+  @core.scroll(content, key="bench.scroll", props=[
+    @core.Width(@core.Fill),
+    @core.Height(@core.Size::Px(480.0)),
+  ])
+}
+
+///|
 fn count_nodes(node : @core.Node[Unit]) -> Int32 {
   let mut total = 1
   for child in node.children {
@@ -296,6 +362,179 @@ fn run_suite(rows : Int32, iterations : Int32, inner : Int32) -> Unit {
     let next_frame = @core.render_frame([next_layout])
     ignore(@core.frame_json(next_frame, seq=0L))
   })
+
+  let plain_scroll_tree = fixed_scroll_tree(rows, false)
+  let virtual_scroll_tree = fixed_scroll_tree(rows, true)
+  let plain_scroll_nodes = count_nodes(plain_scroll_tree)
+  let virtual_scroll_nodes = count_nodes(virtual_scroll_tree)
+  let plain_scroll_base = { ..empty_meta(), nodes: plain_scroll_nodes, }
+  let virtual_scroll_base = { ..empty_meta(), nodes: virtual_scroll_nodes, }
+
+  run_case("scroll_tree_build", rows, iterations, inner, plain_scroll_base, fn() {
+    ignore(fixed_scroll_tree(rows, false))
+  })
+  run_case(
+    "virtual_scroll_tree_build",
+    rows,
+    iterations,
+    inner,
+    virtual_scroll_base,
+    fn() { ignore(fixed_scroll_tree(rows, true)) },
+  )
+
+  let plain_scroll_layout = @core.layout(
+    plain_scroll_tree, 0.0, 0.0, 800.0, deterministic_measure,
+  )
+  let plain_scroll_frame = @core.render_frame([plain_scroll_layout])
+  let plain_scroll_wire = @core.frame_json(plain_scroll_frame, seq=0L)
+  let plain_scroll_meta = {
+    ..plain_scroll_base,
+    commands: plain_scroll_frame.commands.length(),
+    payload_bytes: utf8_byte_len(plain_scroll_wire),
+  }
+  let virtual_scroll_layout = @core.layout(
+    virtual_scroll_tree, 0.0, 0.0, 800.0, deterministic_measure,
+  )
+  let virtual_scroll_frame = @core.render_frame([virtual_scroll_layout])
+  let virtual_scroll_wire = @core.frame_json(virtual_scroll_frame, seq=0L)
+  let virtual_scroll_meta = {
+    ..virtual_scroll_base,
+    commands: virtual_scroll_frame.commands.length(),
+    payload_bytes: utf8_byte_len(virtual_scroll_wire),
+  }
+  run_case(
+    "scroll_canvas_pipeline_e2e",
+    rows,
+    iterations,
+    inner,
+    plain_scroll_meta,
+    fn() {
+      let next_tree = fixed_scroll_tree(rows, false)
+      let next_layout = @core.layout(
+        next_tree, 0.0, 0.0, 800.0, deterministic_measure,
+      )
+      let next_frame = @core.render_frame([next_layout])
+      ignore(@core.frame_json(next_frame, seq=0L))
+    },
+  )
+  run_case(
+    "virtual_scroll_canvas_pipeline_e2e",
+    rows,
+    iterations,
+    inner,
+    virtual_scroll_meta,
+    fn() {
+      let next_tree = fixed_scroll_tree(rows, true)
+      let next_layout = @core.layout(
+        next_tree, 0.0, 0.0, 800.0, deterministic_measure,
+      )
+      let next_frame = @core.render_frame([next_layout])
+      ignore(@core.frame_json(next_frame, seq=0L))
+    },
+  )
+
+  let plain_scroll_reconciler : @core.Reconciler[Unit] = @core.Reconciler::new()
+  let plain_scroll_ops : Array[@core.Op] = []
+  plain_scroll_reconciler.render([plain_scroll_tree], 0, plain_scroll_ops)
+  let (plain_creates, plain_updates, plain_removes, plain_moves) = count_ops(
+    plain_scroll_ops,
+  )
+  let plain_scroll_ops_wire = @core.ops_document_json(plain_scroll_ops, 0L)
+  let plain_scroll_initial_meta = {
+    ..plain_scroll_base,
+    payload_bytes: utf8_byte_len(plain_scroll_ops_wire),
+    creates: plain_creates,
+    updates: plain_updates,
+    removes: plain_removes,
+    moves: plain_moves,
+    ops: plain_scroll_ops.length(),
+  }
+  let virtual_scroll_reconciler : @core.Reconciler[Unit] = @core.Reconciler::new()
+  let virtual_scroll_ops : Array[@core.Op] = []
+  virtual_scroll_reconciler.render([virtual_scroll_tree], 0, virtual_scroll_ops)
+  let (virtual_creates, virtual_updates, virtual_removes, virtual_moves) = count_ops(
+    virtual_scroll_ops,
+  )
+  let virtual_scroll_ops_wire = @core.ops_document_json(virtual_scroll_ops, 0L)
+  let virtual_scroll_initial_meta = {
+    ..virtual_scroll_base,
+    payload_bytes: utf8_byte_len(virtual_scroll_ops_wire),
+    creates: virtual_creates,
+    updates: virtual_updates,
+    removes: virtual_removes,
+    moves: virtual_moves,
+    ops: virtual_scroll_ops.length(),
+  }
+  run_case(
+    "scroll_semantic_initial_reconcile",
+    rows,
+    iterations,
+    inner,
+    plain_scroll_initial_meta,
+    fn() {
+      let reconciler : @core.Reconciler[Unit] = @core.Reconciler::new()
+      let ops : Array[@core.Op] = []
+      reconciler.render([fixed_scroll_tree(rows, false)], 0, ops)
+      ignore(ops.length())
+    },
+  )
+  run_case(
+    "virtual_scroll_semantic_initial_reconcile",
+    rows,
+    iterations,
+    inner,
+    virtual_scroll_initial_meta,
+    fn() {
+      let reconciler : @core.Reconciler[Unit] = @core.Reconciler::new()
+      let ops : Array[@core.Op] = []
+      reconciler.render([fixed_scroll_tree(rows, true)], 0, ops)
+      ignore(ops.length())
+    },
+  )
+
+  // Steady-state virtual scrolling: moving one row pitch should reuse all
+  // overlapping keyed rows and emit a bounded create/remove/update batch
+  // independent of total list length.
+  let virtual_step_a = fixed_virtual_scroll_tree(rows, 200.0)
+  let virtual_step_b = fixed_virtual_scroll_tree(rows, 244.0)
+  let virtual_step_reconciler : @core.Reconciler[Unit] = @core.Reconciler::new()
+  let virtual_step_warmup : Array[@core.Op] = []
+  virtual_step_reconciler.render([virtual_step_a], 0, virtual_step_warmup)
+  let virtual_step_ops : Array[@core.Op] = []
+  virtual_step_reconciler.render([virtual_step_b], 0, virtual_step_ops)
+  let (step_creates, step_updates, step_removes, step_moves) = count_ops(
+    virtual_step_ops,
+  )
+  let virtual_step_wire = @core.ops_document_json(virtual_step_ops, 0L)
+  let virtual_step_meta = {
+    ..virtual_scroll_base,
+    nodes: count_nodes(virtual_step_b),
+    payload_bytes: utf8_byte_len(virtual_step_wire),
+    creates: step_creates,
+    updates: step_updates,
+    removes: step_removes,
+    moves: step_moves,
+    ops: virtual_step_ops.length(),
+  }
+  let mut virtual_step_alternate = false
+  run_case(
+    "virtual_scroll_reconcile_step",
+    rows,
+    iterations,
+    inner,
+    virtual_step_meta,
+    fn() {
+      virtual_step_alternate = !virtual_step_alternate
+      let next = if virtual_step_alternate {
+        virtual_step_a
+      } else {
+        virtual_step_b
+      }
+      let ops : Array[@core.Op] = []
+      virtual_step_reconciler.render([next], 0, ops)
+      ignore(ops.length())
+    },
+  )
 
   let automation_wire = @core.automation_tree_json([tree])
   let automation_meta = {

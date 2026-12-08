@@ -8,7 +8,7 @@ profiles, and whatever real apps actually hit.
 
 ## Goal 1 — performance
 
-Done (2026-12-07, commit `78b32f8`):
+Done so far:
 
 - diff-aware reconciliation: unchanged frames emit zero ops
   (1.35MB → 30 bytes at 8201 nodes; one-text-change → 156 bytes)
@@ -21,12 +21,19 @@ Done (2026-12-07, commit `78b32f8`):
   `scripts/cmd/agent_perf`; scaling is linear everywhere at 1000→2000 rows
 - CI regression gate: native `moon check`/`moon test`, command-package builds,
   and same-runner base-vs-candidate core benchmark comparison
+- fixed-pitch large-list virtualization primitives: `virtual_window` and
+  `virtual_list` materialize only the visible keyed row window plus overscan,
+  while leading/trailing spacers preserve the full scroll extent as ordinary
+  backend-independent nodes; canvas rendering also culls draw commands outside
+  scroll viewport clips. In the current Linux benchmark at 2000 rows, virtual
+  cases scale flat at 1000→2000 rows; canvas scroll pipeline is about 1.9ms
+  unvirtualized vs 0.023ms virtualized, semantic initial reconcile about 1.7ms
+  vs 0.011ms, and one-row virtual window movement emits a bounded 7-op batch
 
 Remaining, in rough priority order:
 
 | item | value | cost | notes |
 |---|---|---|---|
-| P1 large-list virtualization primitives | high | medium | scroll-viewport culling is the real answer for big lists; typed scroll position readback now exists, so this is the next performance primitive |
 | P2 frame incrementality (dirty subtree / persistent layout) | medium | **high** | the one true architectural item. canvas is still O(tree) per frame. Deliberately deferred until a real workload hits the frame budget — even 8201-node stress is ~2.5ms |
 | P4 re-profile allocation after streaming encoders | medium | low | tree building itself may now dominate allocation; measure before acting |
 | P5 binary/compact batch encoding | low | high | **deliberate deferred**: payload is no longer the bottleneck; only revisit if IPC bandwidth becomes one |
@@ -129,9 +136,14 @@ These items are consciously deferred rather than forgotten:
   AX APIs and should not be approximated by re-exporting dengui's own
   automation projection.
 - scroll-readback hardening: semantic hosts may emit per-frame positions, and
-  canvas cannot yet report framework/bottom-anchor initiated movement; design
-  throttling/coalescing and render-side-effect queuing when P1 virtualization
-  supplies the concrete workload.
+  canvas cannot yet report framework/bottom-anchor initiated movement. Virtual
+  scrolling now makes the cost measurable; still design throttling/coalescing
+  and render-side-effect queuing only when traces show event frequency
+  dominating real workloads.
+- variable-height/dynamic-viewport virtualization: v0 is deliberately fixed
+  pitch and caller-supplied viewport height. A dynamic fill-viewport fact and
+  variable-height measurement cache are architecture work that should be pulled
+  by a real large-list app rather than guessed now.
 - M5 scheduler restructuring: the M3 ordering prerequisite is now explicit, but
   the queue/vsync rewrite should still wait for a concrete ordering or frame
   scheduling pain rather than happening as speculative architecture.

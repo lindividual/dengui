@@ -76,6 +76,47 @@ fn make_app(count : Int32) -> @core.CanvasApp[ScrollModel, ScrollMsg] {
 }
 
 ///|
+fn count_text_commands(frame : @core.Frame) -> Int32 {
+  let mut count = 0
+  for cmd in frame.commands {
+    if cmd is @core.DrawCmd::TextCmd(..) {
+      count = count + 1
+    }
+  }
+  count
+}
+
+///|
+fn frame_has_text(frame : @core.Frame, text : String) -> Bool {
+  for cmd in frame.commands {
+    if cmd is @core.DrawCmd::TextCmd(text=cmd_text, ..) && cmd_text == text {
+      return true
+    }
+  }
+  false
+}
+
+///|
+test "scroll render culls draw commands outside the viewport" {
+  let app = make_app(100)
+  let initial = app.render(300.0, fixed_measure, height=600.0)
+  let initial_texts = count_text_commands(initial)
+  assert_true(initial_texts > 0)
+  assert_true(initial_texts < 10)
+  assert_true(frame_has_text(initial, "item-0"))
+
+  assert_true(app.wheel(50.0, 50.0, 500.0))
+  let scrolled = app.render(300.0, fixed_measure, height=600.0)
+  let scrolled_texts = count_text_commands(scrolled)
+  assert_true(scrolled_texts > 0)
+  assert_true(scrolled_texts < 10)
+  assert_false(frame_has_text(scrolled, "item-0"))
+  assert_true(
+    frame_has_text(scrolled, "item-13") || frame_has_text(scrolled, "item-14"),
+  )
+}
+
+///|
 test "wheel scrolls within content bounds and clamps" {
   let app = make_app(20)
   ignore(app.render(300.0, fixed_measure, height=600.0))
