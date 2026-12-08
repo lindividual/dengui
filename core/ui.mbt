@@ -140,6 +140,10 @@ pub(all) enum Prop {
   /// HTML-like autocapitalization token: `none`, `sentences`, `words`, or
   /// `characters`. Hosts without the concept may ignore it.
   AutoCapitalize(String)
+  /// Hide the insertion caret while keeping the native input fully interactive.
+  /// Intended for inputs whose visual editing chrome is custom (for example
+  /// OTP boxes); use sparingly because a hidden caret harms ordinary editing.
+  CaretHidden(Bool)
   CornerRadius(Double)
   /// Strength hint for blurring content behind this node's background.
   /// Backends may map the continuous value to a platform material when
