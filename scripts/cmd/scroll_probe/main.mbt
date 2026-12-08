@@ -146,6 +146,7 @@ async fn main {
   let port = if port_text == "" { 0 } else { @string.parse_int(port_text) }
   let actual_port = if port == 0 { free_port() } else { port }
   let swipes = @string.parse_int(one_value(matches, "swipes"))
+  require(swipes > 0, "--swipes must be positive")
   let adb = launch_android_demo(root, "virtualprobe", actual_port)
   let client : AgentClient = connect_agent(actual_port)
   defer client.close()
