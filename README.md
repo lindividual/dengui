@@ -147,12 +147,29 @@ moon run -q --target native scripts/cmd/agent_smoke android-compose reminder
 moon run -q --target native scripts/cmd/android_real_input
 moon run -q --target native scripts/cmd/web_real_input
 
-# persistent semantic-intent trace fixture validation
+# persistent semantic-intent trace fixture validation: format check, then
+# in-process semantic replay against the fixture's app (no host required)
 moon run -q --target native scripts/cmd/trace_tool check \
+  --file fixtures/traces/virtualprobe-viewport-scroll.trace.json
+moon run -q --target native scripts/cmd/trace_tool replay-headless \
   --file fixtures/traces/virtualprobe-viewport-scroll.trace.json
 
 # Android scroll frequency/frame-health measurement probe
 moon run -q --target native scripts/cmd/scroll_probe --swipes 2
+```
+
+## Coverage
+
+CI generates native line coverage (coveralls JSON, Cobertura XML, HTML) and
+uploads it as the `native-coverage` artifact. `scripts/cmd/coverage_gate`
+enforces conservative per-package line-rate floors (`core >= 0.80`,
+`shell >= 0.65`); they guard against large regressions, not a coverage target.
+
+```sh
+mkdir -p _build/coverage
+moon coverage analyze -- -f coveralls -o _build/coverage/coveralls.json
+moon run -q --target native scripts/cmd/coverage_gate -- \
+  --report _build/coverage/coveralls.json --gate core=0.80 --gate shell=0.65
 ```
 
 Automation entrypoints are ordinary executable MoonBit packages under

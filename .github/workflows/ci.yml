@@ -34,6 +34,38 @@ jobs:
       - name: Run native tests
         run: moon test --target native --deny-warn
 
+      - name: Check JS packages
+        run: moon check --target js --deny-warn
+
+      - name: Run JS tests
+        run: moon test --target js --deny-warn
+
+      - name: Generate native coverage reports
+        run: |
+          set -euo pipefail
+          mkdir -p _build/coverage
+          moon coverage analyze -- -f coveralls -o _build/coverage/coveralls.json
+          moon coverage report -f cobertura -o _build/coverage/cobertura.xml
+          moon coverage report -f html -o _build/coverage/html
+
+      - name: Enforce native coverage gates
+        run: |
+          set -euo pipefail
+          moon run -q --target native scripts/cmd/coverage_gate -- \
+            --report _build/coverage/coveralls.json \
+            --gate core=0.80 \
+            --gate shell=0.65 \
+            --markdown-out _build/coverage/summary.md
+          cat _build/coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-coverage
+          path: _build/coverage/
+          if-no-files-found: ignore
+
       - name: Run web DOM regression tests
         run: |
           node --check webdom/dengui-dom.js
@@ -48,6 +80,7 @@ jobs:
             scripts/cmd/android_smoke \
             scripts/cmd/bench_compare \
             scripts/cmd/bench_core_report \
+            scripts/cmd/coverage_gate \
             scripts/cmd/web_real_input \
             scripts/cmd/android_real_input \
             scripts/cmd/trace_tool \
