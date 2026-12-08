@@ -686,7 +686,7 @@ fn main_pane(model : ReminderModel) -> @core.Node[ReminderMsg] {
         ),
         key="reminders",
         props=[@core.Width(@core.Size::Fill), @core.Height(@core.Size::Fill)],
-      ),
+      ).test_id("reminder.items"),
       composer,
     ],
     props=[

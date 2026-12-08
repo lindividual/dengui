@@ -16,6 +16,7 @@ pub fn chat_view(ChatModel) -> Array[@core.Node[ChatMsg]]
 pub(all) struct ChatModel {
   messages : Array[Message]
   draft : String
+  scroll_offset : Double
   mut next_id : Int32
 }
 pub fn ChatModel::new() -> Self
@@ -24,6 +25,7 @@ pub(all) enum ChatMsg {
   EditDraft(String)
   Send
   Receive(String)
+  Scrolled(Double)
 }
 
 pub(all) struct Message {

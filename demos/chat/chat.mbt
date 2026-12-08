@@ -12,6 +12,9 @@ pub(all) struct Message {
 pub(all) struct ChatModel {
   messages : Array[Message]
   draft : String
+  /// Last reported viewport position. This is readback for observability and
+  /// virtualization decisions, not the authoritative scroll control value.
+  scroll_offset : Double
   mut next_id : Int32
 }
 
@@ -20,6 +23,7 @@ pub(all) enum ChatMsg {
   EditDraft(String)
   Send
   Receive(String)
+  Scrolled(Double)
 }
 
 ///|
@@ -35,6 +39,7 @@ pub fn ChatModel::new() -> ChatModel {
       },
     ],
     draft: "",
+    scroll_offset: 0.0,
     next_id: 3,
   }
 }
@@ -54,13 +59,19 @@ pub fn chat_update(msg : ChatMsg, model : ChatModel) -> ChatModel {
         body: model.draft,
         outgoing: true,
       })
-      { messages, draft: "", next_id: model.next_id + 1, }
+      {
+        messages,
+        draft: "",
+        scroll_offset: model.scroll_offset,
+        next_id: model.next_id + 1,
+      }
     }
     Receive(body) => {
       let messages = model.messages
       messages.push({ id: model.next_id, author: "Lin", body, outgoing: false, })
       { ..model, next_id: model.next_id + 1, }
     }
+    Scrolled(offset) => { ..model, scroll_offset: offset, }
   }
 }
 
@@ -123,7 +134,9 @@ pub fn chat_view(model : ChatModel) -> Array[@core.Node[ChatMsg]] {
             @core.Width(@core.Size::Fill),
             @core.AnchorBottom(true),
           ],
-        ),
+        ).test_id("chat.messages").on_scroll(fn(offset) {
+          ChatMsg::Scrolled(offset)
+        }),
         @core.row(
           [
             @core.text_input(
