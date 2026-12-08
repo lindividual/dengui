@@ -232,13 +232,16 @@ async function main() {
     pull();
   });
 
-  canvas.addEventListener('mousemove', e => {
+  function forwardPointerMove(e) {
     if (!api.deng_pointer_move) return;
     const [x, y] = point(e);
     if (api.deng_pointer_move(x, y) !== 0) pull();
-  });
+  }
 
-  canvas.addEventListener('mouseleave', () => {
+  canvas.addEventListener('mousemove', forwardPointerMove);
+  input.addEventListener('mousemove', forwardPointerMove);
+
+  root.addEventListener('mouseleave', () => {
     if (!api.deng_pointer_move) return;
     if (api.deng_pointer_move(-1, -1) !== 0) pull();
   });
