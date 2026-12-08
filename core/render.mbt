@@ -217,21 +217,6 @@ fn min_double(a : Double, b : Double) -> Double {
 }
 
 ///|
-fn rect_intersects_clip(
-  x : Double,
-  y : Double,
-  w : Double,
-  h : Double,
-  clip : (Double, Double, Double, Double)?,
-) -> Bool {
-  match clip {
-    Some((cx, cy, cw, ch)) =>
-      x < cx + cw && x + w > cx && y < cy + ch && y + h > cy
-    None => true
-  }
-}
-
-///|
 fn intersect_clip(
   x : Double,
   y : Double,
@@ -304,7 +289,11 @@ fn[Msg] emit_box(
   set_input : (InputOverlay?) -> Unit,
   clip : (Double, Double, Double, Double)?,
 ) -> Unit {
-  let visible = rect_intersects_clip(b.x, b.y, b.w, b.h, clip)
+  let visible = match clip {
+    Some((cx, cy, cw, ch)) =>
+      b.x < cx + cw && b.x + b.w > cx && b.y < cy + ch && b.y + b.h > cy
+    None => true
+  }
   // background first
   if visible {
     match prop_color(b.node.props, "background") {
