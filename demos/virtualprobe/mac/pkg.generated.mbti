@@ -16,6 +16,8 @@ pub fn deng_frame(Double, Double) -> String
 
 pub fn deng_geometry_flush(Int64, Int64) -> Unit
 
+pub fn deng_host_event(String) -> Unit
+
 pub fn deng_input(String) -> Unit
 
 pub fn deng_input_focused() -> Unit
