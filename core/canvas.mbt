@@ -422,11 +422,22 @@ pub fn[Model, Msg] CanvasApp::wheel(
     match find_scroll(self.boxes[i], x, y) {
       Some(scroll_box) => {
         let key = scroll_box.node.key
-        let current = self.scroll_offsets.get(key).unwrap_or(0.0)
+        let raw_current = self.scroll_offsets.get(key).unwrap_or(0.0)
         let max_offset = if scroll_box.content_h > scroll_box.h {
           scroll_box.content_h - scroll_box.h
         } else {
           0.0
+        }
+        // Bottom pins and other out-of-range stored values are clamped on
+        // render. Read the effective position before applying the delta;
+        // otherwise the first wheel after a pin is a no-op that falsely
+        // reports movement from the raw sentinel to the same bottom offset.
+        let current = if raw_current > max_offset {
+          max_offset
+        } else if raw_current < 0.0 {
+          0.0
+        } else {
+          raw_current
         }
         let mut next = current + delta_y
         if next < 0.0 {

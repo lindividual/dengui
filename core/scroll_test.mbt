@@ -226,3 +226,24 @@ test "bottom-anchored scroll starts at latest content and first wheel continues 
   ignore(app.wheel(20.0, 50.0, -40.0))
   assert_eq(app.scroll_offset("list"), initial - 40.0)
 }
+
+///|
+test "wheel after programmatic bottom pin moves once and reports no false events" {
+  let app = make_app(20)
+  ignore(app.render(300.0, fixed_measure, height=600.0))
+  assert_true(app.wheel(50.0, 50.0, 100000.0))
+  let bottom = app.scroll_offset("list")
+  assert_true(bottom > 0.0)
+  assert_eq(app.get_model().positions.length(), 1)
+  app.scroll_to_bottom("list")
+  assert_true(app.scroll_offset("list") > bottom)
+  assert_true(app.wheel(50.0, 50.0, -40.0))
+  assert_eq(app.scroll_offset("list"), bottom - 40.0)
+  assert_eq(app.get_model().positions[1], bottom - 40.0)
+  assert_true(app.wheel(50.0, 50.0, 40.0))
+  assert_eq(app.scroll_offset("list"), bottom)
+  assert_eq(app.get_model().positions[2], bottom)
+  assert_true(app.wheel(50.0, 50.0, 40.0))
+  assert_eq(app.scroll_offset("list"), bottom)
+  assert_eq(app.get_model().positions.length(), 3)
+}
