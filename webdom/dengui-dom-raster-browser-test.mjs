@@ -213,6 +213,7 @@ async function main() {
   const browser = spawn(chrome, [
     '--headless=new',
     '--disable-gpu',
+    '--disable-dev-shm-usage',
     '--no-sandbox',
     '--no-first-run',
     '--no-default-browser-check',
