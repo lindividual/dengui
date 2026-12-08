@@ -379,6 +379,12 @@ test "debug trace records and replays input intent" {
   assert_true(mismatched_replay.contains("\"replayed\":0"))
   assert_true(mismatched_replay.contains("\"skipped\":1"))
   assert_eq(fixture.keys.val, [])
+  fixture.draft.val = ""
+  let malformed_replay = @shell.handle_debug_command(
+    "{\"cmd\":\"trace_replay\",\"events\":{}}",
+  )
+  assert_true(malformed_replay.contains("\"replayed\":0"))
+  assert_eq(fixture.draft.val, "")
 }
 
 ///|

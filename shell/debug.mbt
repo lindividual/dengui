@@ -560,7 +560,8 @@ fn dispatch_debug_inner(line : String) -> String {
       // without requiring filesystem access inside the synchronous shell.
       let events = match obj.get("events") {
         Some(Array(saved)) => saved
-        _ => trace_events.val.copy()
+        Some(_) => []
+        None => trace_events.val.copy()
       }
       let mut replayed = 0
       let mut failed = 0
