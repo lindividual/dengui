@@ -29,8 +29,8 @@ Status:
 | `click` | yes | yes | yes | yes | semantic test-id driving is intent-level and bypasses real hit testing |
 | `input` | yes | yes | yes | yes | controlled text contract; composition text stays host-local until commit |
 | `submit` | yes | yes | yes | yes | |
-| `hover` | yes | unverified | unverified | unverified | enter/leave only; raw pointer coordinates do not enter app messages; semantic host adapters exist but still need real-pointer/browser validation |
-| `scroll` position readback | yes | unverified | unverified | unverified | offset fact only; not a controlled prop or programmatic scroll command; semantic host adapters exist but still need real-scroll/browser validation |
+| `hover` | yes | yes | unverified | unverified | enter/leave only; raw pointer coordinates do not enter app messages; macOS real-pointer validation passed, while Android/web browser validation is still missing |
+| `scroll` position readback | partial | yes | unverified | unverified | offset fact only; not a controlled prop or programmatic scroll command; Apple real wheel/touch-drag validation passed, Android/web browser validation is still missing, and canvas does not yet emit framework/anchor-initiated movement |
 | drag/swipe | no | no | no | no | deliberate deferred; needs continuous gesture state machine and real-input validation |
 | pinch | no | no | no | no | deliberate deferred; after drag |
 | keyboard shortcuts/focus events | partial | partial | partial | partial | key names and focus requests exist; product-grade traversal does not |
@@ -88,7 +88,7 @@ Status:
 | pure MoonBit core/canvas | `moon test --target native --deny-warn`; layout/scroll/hover/reconciliation tests |
 | web canvas/DOM | `moon test --target js --deny-warn`; JS syntax checks; browser runtime verification is not part of CI yet |
 | Android Compose | APK compilation plus emulator `agent_smoke`; reminder smoke validates test tags and accessibility labels/hints in the real `uiautomator` tree; chat smoke validates typed `ui_scroll` intent injection/readback state, while native scroller-generated events still need real-scroll validation |
-| Apple semantic/canvas | not verifiable on the Linux VM; requires macOS/iOS child-session compile and real-input validation before hover/scroll can be marked yes there |
+| Apple semantic/canvas | macOS/iOS child-session validation: macOS semantic+canvas and iOS semantic+canvas chat builds compile; all four `agent_smoke` targets pass; macOS real-pointer hover passed; macOS wheel and iOS touch-drag scroll readback passed. iOS canvas hover/drag remains unverified because the simulator had no pointer drive |
 
 ## Deliberate deferred items
 
@@ -103,3 +103,7 @@ These are not accidental omissions:
 - image/asset pipeline and portable custom embedding.
 - full Android/DOM parity for text input modes, semantic state mapping,
   backdrop blur, insertion/removal animation, and web DOM vector shapes.
+- scroll-readback hardening: semantic hosts currently emit continuous,
+  potentially per-frame positions without a portable throttle/coalescing
+  policy; canvas also needs a render-side-effect queue before framework or
+  bottom-anchor initiated movement can be reported consistently.

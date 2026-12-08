@@ -49,7 +49,7 @@ Dengui 的权威 UI 模型是 **semantic tree**。平台 shell 只镜像这棵�
 - `input`：完整候选 text，不是增量 key event
 - `submit`：无 payload
 - `hover`：字符串 `"true"` / `"false"`，分别表示 enter / leave；裸指针坐标只属于 backend hit testing，不进入 `Msg` 层
-- `scroll`：十进制数字字符串，表示纵向滚动偏移（host logical units）。这是位置 readback，不是 controlled prop 或滚动命令；只有节点显式 opt-in 时，canvas 在 wheel 改变偏移后合成同一事件，semantic host 在原生 scroller 实际移动后上报
+- `scroll`：十进制数字字符串，表示纵向滚动偏移（host logical units）。这是位置 readback，不是 controlled prop 或滚动命令；只有节点显式 opt-in 时，canvas 目前在 wheel 改变偏移后合成同一事件（framework/bottom-anchor 自发移动尚未统一上报）；semantic host 在原生 scroller 实际移动后上报，连续滚动可能按帧产生一串位置事实，消费者需要按自身策略合并
 
 ## Controlled text input contract v1
 

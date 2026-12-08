@@ -169,7 +169,8 @@ docs/       protocol, layout, agent bridge, capability, roadmap, and goal docume
 Implemented reference backends include web canvas, web DOM, macOS canvas and
 semantic, iOS canvas and semantic, and Android Compose semantic. Typed hover
 and scroll-position readback are implemented in the core protocol and local
-backends; Apple real-pointer validation still requires a macOS/iOS host run.
+backends; Apple compile plus real macOS pointer/wheel and iOS touch-drag
+validation passed. Android real-scroll and browser-input validation remain open.
 Drag/pinch, product-grade canvas accessibility, cross-host AX inspection, and
 speculative scheduler/encoding rewrites are deliberate deferred items documented
 in `docs/goals.md`.
