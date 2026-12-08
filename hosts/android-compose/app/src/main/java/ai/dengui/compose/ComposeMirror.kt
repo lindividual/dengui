@@ -48,9 +48,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -58,18 +60,27 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.ceil
 import org.json.JSONObject
+
+private const val MAX_RASTER_TEXT_MEASURE_WIDTH = 100000
 
 private fun prop(node: MirrorStore.MirrorNode, type: String): JSONObject? {
     val props = node.props ?: return null
@@ -132,6 +143,19 @@ private fun edgePadding(node: MirrorStore.MirrorNode): EdgePadding? {
 
 private fun optionalNumberProp(node: MirrorStore.MirrorNode, type: String): Float? =
     prop(node, type)?.optDouble("value")?.toFloat()
+
+private fun finiteCommandValue(command: JSONObject, key: String, fallback: Float = 0f): Float {
+    val value = command.optDouble(key, fallback.toDouble())
+    return if (!value.isNaN() && !value.isInfinite()) value.toFloat() else fallback
+}
+
+private fun intersectRects(a: Rect, b: Rect): Rect? {
+    val left = maxOf(a.left, b.left)
+    val top = maxOf(a.top, b.top)
+    val right = minOf(a.right, b.right)
+    val bottom = minOf(a.bottom, b.bottom)
+    return if (right > left && bottom > top) Rect(left, top, right, bottom) else null
+}
 
 private fun effectiveMinimum(minimum: Float?, maximum: Float?): Float? {
     val minValue = minimum?.coerceAtLeast(0f) ?: return null
@@ -440,6 +464,8 @@ private fun RenderNode(
             if (spec == null) {
                 Box(base)
             } else {
+                val textMeasurer = rememberTextMeasurer()
+                val density = LocalDensity.current
                 Canvas(base) {
                     val viewportW = spec.optDouble("viewport_width", 0.0).toFloat()
                     val viewportH = spec.optDouble("viewport_height", 0.0).toFloat()
@@ -452,46 +478,111 @@ private fun RenderNode(
                     clipRect(0f, 0f, size.width, size.height) {
                         translate(originX, originY) {
                             scale(factor, factor, pivot = Offset.Zero) {
+                                var activeClip: Rect? = null
+                                var clipIsEmpty = false
+                                val clipStates = mutableListOf<Pair<Rect?, Boolean>>()
+
+                                fun DrawScope.paintClipped(paint: DrawScope.() -> Unit) {
+                                    if (clipIsEmpty) return
+                                    val clip = activeClip
+                                    if (clip == null) {
+                                        this.paint()
+                                    } else {
+                                        clipRect(clip.left, clip.top, clip.right, clip.bottom) {
+                                            this.paint()
+                                        }
+                                    }
+                                }
+
                                 val commands = spec.optJSONArray("commands")
                                 if (commands != null) {
                                     for (i in 0 until commands.length()) {
                                         val command = commands.optJSONObject(i) ?: continue
                                         when (command.optString("cmd")) {
-                                            "rect" -> {
-                                                val radius = command.optDouble("radius", 0.0).toFloat()
+                                            "rect" -> paintClipped {
+                                                val radius = finiteCommandValue(command, "radius")
                                                     .coerceAtLeast(0f)
                                                 drawRoundRect(
                                                     color = Color(command.optLong("color", 0).toInt()),
                                                     topLeft = Offset(
-                                                        command.optDouble("x", 0.0).toFloat(),
-                                                        command.optDouble("y", 0.0).toFloat(),
+                                                        finiteCommandValue(command, "x"),
+                                                        finiteCommandValue(command, "y"),
                                                     ),
                                                     size = Size(
-                                                        command.optDouble("w", 0.0).toFloat(),
-                                                        command.optDouble("h", 0.0).toFloat(),
+                                                        finiteCommandValue(command, "w"),
+                                                        finiteCommandValue(command, "h"),
                                                     ),
                                                     cornerRadius = CornerRadius(radius, radius),
                                                 )
                                             }
-                                            "shape" -> {
+                                            "text" -> {
+                                                val rasterText = command.optString("text", "")
+                                                val textSize = finiteCommandValue(command, "size", 15f)
+                                                if (rasterText.isNotEmpty() && textSize > 0f) {
+                                                    val maxW = finiteCommandValue(command, "maxW")
+                                                    val wraps = maxW > 0f
+                                                    val constraintW = if (wraps) {
+                                                        ceil(maxW.coerceAtMost(MAX_RASTER_TEXT_MEASURE_WIDTH.toFloat()).toDouble())
+                                                            .toInt()
+                                                            .coerceAtLeast(1)
+                                                    } else {
+                                                        MAX_RASTER_TEXT_MEASURE_WIDTH
+                                                    }
+                                                    val fontDivisor = density.density * density.fontScale
+                                                    val unitDivisor = if (fontDivisor > 0f) fontDivisor else 1f
+                                                    val style = TextStyle(
+                                                        color = Color(command.optLong("color", 0).toInt()),
+                                                        fontSize = (textSize / unitDivisor).sp,
+                                                        lineHeight = (textSize * 1.25f / unitDivisor).sp,
+                                                        fontWeight = if (command.optBoolean("bold", false)) {
+                                                            FontWeight.Bold
+                                                        } else {
+                                                            FontWeight.Normal
+                                                        },
+                                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                                    )
+                                                    val layout = textMeasurer.measure(
+                                                        text = rasterText,
+                                                        style = style,
+                                                        overflow = TextOverflow.Clip,
+                                                        softWrap = wraps,
+                                                        maxLines = Int.MAX_VALUE,
+                                                        constraints = Constraints(
+                                                            maxWidth = constraintW,
+                                                            maxHeight = Constraints.Infinity,
+                                                        ),
+                                                    )
+                                                    paintClipped {
+                                                        drawText(
+                                                            textLayoutResult = layout,
+                                                            color = Color(command.optLong("color", 0).toInt()),
+                                                            topLeft = Offset(
+                                                                finiteCommandValue(command, "x"),
+                                                                finiteCommandValue(command, "y"),
+                                                            ),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            "shape" -> paintClipped {
                                                 val pathData = command.optString("path", "")
                                                 val vectorPath = runCatching {
                                                     PathParser().parsePathString(pathData).toPath()
                                                 }.getOrNull()
                                                 if (vectorPath != null) {
-                                                    val legacyViewport = command.optDouble("viewport", 24.0).toFloat().coerceAtLeast(1f)
-                                                    val rawViewportW = command.optDouble("viewport_width", Double.NaN).toFloat()
-                                                    val rawViewportH = command.optDouble("viewport_height", Double.NaN).toFloat()
-                                                    val viewportW = if (!rawViewportW.isNaN() && rawViewportW > 0f) rawViewportW else legacyViewport
-                                                    val viewportH = if (!rawViewportH.isNaN() && rawViewportH > 0f) rawViewportH else legacyViewport
-                                                    val targetW = command.optDouble("w", 0.0).toFloat()
-                                                    val targetH = command.optDouble("h", 0.0).toFloat()
-                                                    val shapeFactor = minOf(targetW / viewportW, targetH / viewportH)
-                                                    val shapeW = viewportW * shapeFactor
-                                                    val shapeH = viewportH * shapeFactor
+                                                    val legacyViewport = finiteCommandValue(command, "viewport", 24f).coerceAtLeast(1f)
+                                                    val rawViewportW = finiteCommandValue(command, "viewport_width", Float.NaN)
+                                                    val rawViewportH = finiteCommandValue(command, "viewport_height", Float.NaN)
+                                                    val shapeViewportW = if (!rawViewportW.isNaN() && rawViewportW > 0f) rawViewportW else legacyViewport
+                                                    val shapeViewportH = if (!rawViewportH.isNaN() && rawViewportH > 0f) rawViewportH else legacyViewport
+                                                    val targetW = finiteCommandValue(command, "w")
+                                                    val targetH = finiteCommandValue(command, "h")
+                                                    val shapeFactor = minOf(targetW / shapeViewportW, targetH / shapeViewportH)
+                                                    val shapeW = shapeViewportW * shapeFactor
+                                                    val shapeH = shapeViewportH * shapeFactor
                                                     translate(
-                                                        left = command.optDouble("x", 0.0).toFloat() + (targetW - shapeW) / 2f,
-                                                        top = command.optDouble("y", 0.0).toFloat() + (targetH - shapeH) / 2f,
+                                                        left = finiteCommandValue(command, "x") + (targetW - shapeW) / 2f,
+                                                        top = finiteCommandValue(command, "y") + (targetH - shapeH) / 2f,
                                                     ) {
                                                         scale(shapeFactor, shapeFactor, pivot = Offset.Zero) {
                                                             drawPath(
@@ -502,8 +593,38 @@ private fun RenderNode(
                                                     }
                                                 }
                                             }
-                                            // v0 Compose raster supports vector/pixel primitives.
-                                            // Text and nested clip commands intentionally fall back to absent.
+                                            "clipPush" -> {
+                                                clipStates.add(activeClip to clipIsEmpty)
+                                                if (!clipIsEmpty) {
+                                                    val x = finiteCommandValue(command, "x")
+                                                    val y = finiteCommandValue(command, "y")
+                                                    val w = finiteCommandValue(command, "w")
+                                                    val h = finiteCommandValue(command, "h")
+                                                    if (w <= 0f || h <= 0f) {
+                                                        clipIsEmpty = true
+                                                    } else {
+                                                        val pushed = Rect(x, y, x + w, y + h)
+                                                        val prior = activeClip
+                                                        if (prior == null) {
+                                                            activeClip = pushed
+                                                        } else {
+                                                            val intersection = intersectRects(prior, pushed)
+                                                            if (intersection == null) {
+                                                                clipIsEmpty = true
+                                                            } else {
+                                                                activeClip = intersection
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            "clipPop" -> {
+                                                val previous = clipStates.removeLastOrNull()
+                                                if (previous != null) {
+                                                    activeClip = previous.first
+                                                    clipIsEmpty = previous.second
+                                                }
+                                            }
                                         }
                                     }
                                 }

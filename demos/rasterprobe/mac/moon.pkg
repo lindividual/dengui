@@ -1,0 +1,13 @@
+import {
+  "dengui/core",
+  "dengui/shell",
+  "dengui/demos/rasterprobe",
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  targets: { "entry.mbt": [ "native" ] },
+)
+
+warnings = "-unused_package"
