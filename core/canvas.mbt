@@ -185,6 +185,18 @@ fn[Msg] find_click_clipped(
 }
 
 ///|
+fn[Msg] hover_path_segment(node : Node[Msg], index : Int) -> String {
+  "/" +
+  index.to_string() +
+  "#" +
+  kind_name(node.kind) +
+  ":" +
+  node.key +
+  ":" +
+  node_test_id(node)
+}
+
+///|
 priv struct HoverTarget[Msg] {
   path : String
   handler : Handler[Msg]
@@ -226,7 +238,7 @@ fn[Msg] collect_hover_clipped(
       x,
       y,
       clip=child_clip,
-      path + "/" + i.to_string(),
+      path + hover_path_segment(b.children[i].node, i),
       out,
     ) {
       found = true
@@ -286,7 +298,7 @@ pub fn[Model, Msg] CanvasApp::pointer_move(
       x,
       y,
       clip=None,
-      "/" + i.to_string(),
+      hover_path_segment(self.boxes[i].node, i),
       deepest,
     ) {
       break

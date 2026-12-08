@@ -71,3 +71,31 @@ test "pointer move emits parent/child enter and leave transitions once" {
   assert_false(app.pointer_move(250.0, 81.0))
   assert_eq(app.get_model().events.length(), 4)
 }
+
+///|
+test "keyed replacement at same geometry emits leave and enter" {
+  let replacement : Ref[Bool] = { val: false, }
+  let app = @core.CanvasApp::new({ events: [], }, hover_update, fn(_model) {
+    let name = if replacement.val { "replacement" } else { "original" }
+    let child = @core.text(
+      "child",
+      props=[@core.Width(@core.Size::Px(100.0)), @core.Height(@core.Size::Px(20.0))],
+    ).on_hover(fn(inside) { HoverMsg::Hover(name, inside) }).keyed(name)
+    [
+      @core.column(
+        [child],
+        props=[@core.Width(@core.Size::Px(200.0)), @core.Height(@core.Size::Px(40.0))],
+      ),
+    ]
+  })
+  ignore(app.render(300.0, hover_measure, height=100.0))
+  assert_true(app.pointer_move(5.0, 5.0))
+  assert_eq(app.get_model().events, ["original:enter"])
+  replacement.val = true
+  ignore(app.render(300.0, hover_measure, height=100.0))
+  assert_true(app.pointer_move(6.0, 5.0))
+  assert_eq(
+    app.get_model().events,
+    ["original:enter", "original:leave", "replacement:enter"],
+  )
+}
