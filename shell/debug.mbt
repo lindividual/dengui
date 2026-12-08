@@ -574,13 +574,17 @@ fn dispatch_debug_inner(line : String) -> String {
             | (Some(request), "ui_submit")
             | (Some(request), "ui_hover")
             | (Some(request), "ui_scroll")
-            | (Some(request), "ui_viewport") => {
-              if trace_response_ok(dispatch_debug(request.stringify())) {
-                replayed = replayed + 1
+            | (Some(request), "ui_viewport") =>
+              if request is Object(request_obj) &&
+                json_string_field(request_obj, "cmd") == cmd {
+                if trace_response_ok(dispatch_debug(request.stringify())) {
+                  replayed = replayed + 1
+                } else {
+                  failed = failed + 1
+                }
               } else {
-                failed = failed + 1
+                skipped = skipped + 1
               }
-            }
             (Some(_), _) => skipped = skipped + 1
             (None, _) => skipped = skipped + 1
           }
