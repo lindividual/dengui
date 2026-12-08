@@ -110,9 +110,11 @@ pub struct CanvasApp[Model, Msg] {
   mut boxes : Array[Box[Msg]]
   mut frame : Frame
   scroll_offsets : Map[String, Double]
+  viewport_heights : Map[String, Double]
   // private fields
 }
 pub fn[Model, Msg] CanvasApp::dispatch(Self[Model, Msg], Msg) -> Unit
+pub fn[Model, Msg] CanvasApp::drain_viewport_events(Self[Model, Msg]) -> Bool
 pub fn[Model, Msg] CanvasApp::get_model(Self[Model, Msg]) -> Model
 pub fn[Model, Msg] CanvasApp::new(Model, (Msg, Model) -> Model, (Model) -> Array[Node[Msg]]) -> Self[Model, Msg]
 pub fn[Model, Msg] CanvasApp::pointer_move(Self[Model, Msg], Double, Double) -> Bool
@@ -138,6 +140,7 @@ pub(all) enum Event {
   Submit
   Hover
   Scroll
+  Viewport
 }
 pub fn Event::equal(Self, Self) -> Bool
 pub fn Event::not_equal(Self, Self) -> Bool
@@ -214,6 +217,7 @@ pub fn[Msg] Node::new(Kind, key? : String, props? : Array[Prop], on? : Array[(Ev
 pub fn[Msg] Node::on_click(Self[Msg], Msg) -> Self[Msg]
 pub fn[Msg] Node::on_hover(Self[Msg], (Bool) -> Msg) -> Self[Msg]
 pub fn[Msg] Node::on_scroll(Self[Msg], (Double) -> Msg) -> Self[Msg]
+pub fn[Msg] Node::on_viewport(Self[Msg], (Double) -> Msg) -> Self[Msg]
 pub fn[Msg] Node::semantic_state(Self[Msg], String) -> Self[Msg]
 pub fn[Msg] Node::test_id(Self[Msg], String) -> Self[Msg]
 pub fn[Msg] Node::with_prop(Self[Msg], Prop) -> Self[Msg]

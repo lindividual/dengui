@@ -102,15 +102,20 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
 
 ## Latest validation snapshot
 
-- Current Linux validation after fixed-pitch virtualization: `moon test --target native`
-  108/108 passing, `moon test --target js` 88/88 passing, both with `--deny-warn`.
+- Current Linux validation after dynamic viewport/readback validation: `moon test --target native`
+  110/110 passing, `moon test --target js` 89/89 passing, both with `--deny-warn`.
   The core benchmark now includes fixed-pitch scroll workloads: virtualized
   tree/reconcile cases scale approximately flat at 1000→2000 rows while the
   unvirtualized controls scale linearly.
 - Android Compose todo/reminder APK compilation passes on this VM;
   `scripts/cmd/agent_smoke android-compose reminder` passes on the emulator and
   validates test tags plus accessibility labels/hints in the real `uiautomator`
-  tree; chat smoke validates typed `ui_scroll` intent injection/readback state; native scroller-generated Android events still need real-scroll validation.
+  tree. `scripts/cmd/android_real_input` now validates a native Android swipe,
+  scroll-position readback, viewport-height geometry, virtualized row exposure,
+  and probe test tags in the real accessibility tree. `scripts/cmd/web_real_input`
+  validates real Chrome pointer hover/wheel input, DOM/canvas scroll readback,
+  viewport geometry, and bounded virtual-list materialization through CDP
+  input events.
 - Apple validation completed in a macOS child session: macOS/iOS semantic
   and canvas chat builds compile; all four corresponding `agent_smoke` runs
   pass; real macOS pointer input validates hover enter/leave; real macOS wheel
@@ -126,12 +131,14 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
 
 1. Keep the M1/M2 vertical slice green for macOS/iOS semantic and canvas builds.
 2. M3 core ordering is closed. Apple compile plus real hover/scroll input
-   validation is green; next hardening is truthful presentation evidence,
-   Android/web real-input coverage, then M4 real-input/AX validation.
+   validation is green; Android/web real-input scroll validation is now green
+   on the virtualprobe fixture. Next hardening is truthful presentation evidence
+   and broader cross-host accessibility inspection.
 3. P1 fixed-pitch large-list virtualization primitives are implemented with
-   benchmark coverage. Next hardening is real-app adoption evidence,
-   dynamic viewport-height facts, variable-height rows, and scroll-event
-   coalescing — all pulled by measured workload rather than speculative API.
+   benchmark coverage, dynamic viewport-height facts, and Android/web
+   fill-viewport probe validation. Next hardening is real product-app adoption,
+   variable-height rows, and scroll-event coalescing — all pulled by measured
+   workload rather than speculative API.
 4. M5 scheduler restructuring is deliberate deferred: the M3 prerequisite is
    explicit now, but the rewrite should wait for concrete ordering or frame
    scheduling pain rather than happen speculatively.

@@ -326,6 +326,7 @@ fn event_from_name(name : String) -> @core.Event? {
     "submit" => Some(@core.Event::Submit)
     "hover" => Some(@core.Event::Hover)
     "scroll" => Some(@core.Event::Scroll)
+    "viewport" => Some(@core.Event::Viewport)
     _ => None
   }
 }

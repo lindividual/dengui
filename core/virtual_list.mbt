@@ -12,7 +12,10 @@
 ///   visual spacing the row leaves inside that slot;
 /// - item builders must key rows by stable item identity, not by position;
 /// - callers supply the current scroll offset (normally from `on_scroll`) and
-///   a positive viewport height;
+///   a positive viewport height. For fill-height containers, keep a reasonable
+///   pre-layout estimate in the model and correct it through `on_viewport`;
+///   the first frame necessarily uses that estimate because real geometry only
+///   exists after layout;
 /// - vertical padding around the list is not included in the pitch math — put
 ///   it outside the scroll content or inside each row slot;
 /// - `anchor-bottom` is not compatible with v0 because framework/bottom-anchor

@@ -33,7 +33,8 @@ and not duplicated across Swift/Kotlin/JavaScript shells.
 - **One app, multiple backends.** Demos share the same model/update/view code
   across canvas and semantic hosts.
 - **Typed events, not raw platform noise.** Apps receive semantic intents such
-  as click, input, submit, hover enter/leave, and scroll-position facts.
+  as click, input, submit, hover enter/leave, scroll-position facts, and
+  scroll viewport-height facts.
 - **Controlled text input.** The MoonBit model is authoritative; host editors
   keep IME/composition local until committed text crosses the event boundary.
 - **Agent-native inspection.** Development shells expose a loopback newline-JSON
@@ -44,7 +45,8 @@ and not duplicated across Swift/Kotlin/JavaScript shells.
   denominator abstractions.
 - **Evidence-driven performance.** Large fixed-pitch lists can use pure
   MoonBit virtualization primitives that materialize only the visible keyed
-  window; canvas rendering also culls commands clipped away by scrollports.
+  window; viewport-height readback lets real fill-height scroll containers
+  drive that window, and canvas rendering also culls clipped commands.
 
 ## Demos
 
@@ -62,6 +64,7 @@ and not duplicated across Swift/Kotlin/JavaScript shells.
 | `chat` | scrollable message flow, bottom anchoring, composer row |
 | `reminder` | split view, semantic metadata, cards, flags, completion |
 | `music` | transport controls, vector shapes, host-owned audio service |
+| `virtualprobe` | validation fixture for fill-height virtualization, hover, scroll, and viewport readback |
 
 Each demo has a platform-independent MoonBit package plus small host entry
 packages. Shared logic is validated by native MoonBit tests.
@@ -126,6 +129,14 @@ coordinates. Smoke coverage is itself written in MoonBit:
 ```sh
 moon run -q --target native scripts/cmd/agent_smoke mac-semantic todo
 moon run -q --target native scripts/cmd/agent_smoke android-compose reminder
+
+# real-input probes, when the emulator/browser dependencies are running
+moon run -q --target native scripts/cmd/android_real_input
+moon run -q --target native scripts/cmd/web_real_input
+
+# persistent semantic-intent trace fixture validation
+moon run -q --target native scripts/cmd/trace_tool check \
+  --file fixtures/traces/virtualprobe-viewport-scroll.trace.json
 ```
 
 Automation entrypoints are ordinary executable MoonBit packages under
@@ -152,7 +163,7 @@ shell/      ShellApp glue, semantic shell, debug bridge, settle/paint observabil
 webcanvas/  web canvas MoonBit package and JavaScript display-list interpreter
 webdom/     web DOM MoonBit package and JavaScript semantic mirror
 hosts/      macOS, iOS, Android Compose, shared Apple code, legacy Android WebView
-demos/      snake, todo, chat, reminder, music
+demos/      snake, todo, chat, reminder, music, virtualprobe
 scripts/    build scripts plus MoonBit automation packages in cmd/ and lib/
 docs/       protocol, layout, agent bridge, capability, roadmap, and goal documents
 ```
@@ -170,14 +181,15 @@ docs/       protocol, layout, agent bridge, capability, roadmap, and goal docume
 ## Status
 
 Implemented reference backends include web canvas, web DOM, macOS canvas and
-semantic, iOS canvas and semantic, and Android Compose semantic. Typed hover
-and scroll-position readback are implemented in the core protocol and local
-backends; Apple compile plus real macOS pointer/wheel and iOS touch-drag
-validation passed. Android real-scroll and browser-input validation remain open.
-Drag/pinch, product-grade canvas accessibility, cross-host AX inspection,
-variable-height/dynamic-viewport virtualization, and speculative
-scheduler/encoding rewrites are deliberate deferred items documented in
-`docs/goals.md`.
+semantic, iOS canvas and semantic, and Android Compose semantic. Typed hover,
+scroll-position readback, and viewport-height readback are implemented in the
+core protocol and local backends. Apple compile plus real macOS pointer/wheel
+and iOS touch-drag validation passed earlier; Android native-swipe and web
+browser pointer/wheel validation now pass on `virtualprobe`. Apple validation
+of the new viewport host path is still pending. Drag/pinch, product-grade
+canvas accessibility, cross-host AX inspection, variable-height virtualization,
+and speculative scheduler/encoding rewrites are deliberate deferred items
+documented in `docs/goals.md`.
 
 This framework was extracted from a production codebase. It is young; expect
 sharp edges, and please report them.

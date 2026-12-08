@@ -291,7 +291,8 @@ fn is_trace_recorded_command(cmd : String) -> Bool {
     | "ui_input"
     | "ui_submit"
     | "ui_hover"
-    | "ui_scroll" => true
+    | "ui_scroll"
+    | "ui_viewport" => true
     _ => false
   }
 }
@@ -532,6 +533,12 @@ fn dispatch_debug_inner(line : String) -> String {
           ui_action_response(obj, "scroll", payload=offset.to_string())
         None => "{\"ok\":false,\"error\":\"missing offset\"}"
       }
+    "ui_viewport" =>
+      match json_num(obj, "height") {
+        Some(height) =>
+          ui_action_response(obj, "viewport", payload=height.to_string())
+        None => "{\"ok\":false,\"error\":\"missing height\"}"
+      }
     "settle" => settle_json(settle_ready())
     "wait_settle" => settle_json(settle_ready())
     "wait_for" => wait_for_once_response(obj)
@@ -547,8 +554,16 @@ fn dispatch_debug_inner(line : String) -> String {
     }
     "trace_replay" => {
       trace_active.val = false
-      let events = trace_events.val.copy()
+      // In-memory events are the interactive capture path. An explicit
+      // `events` array is the persistent-regression path: trace tooling can
+      // save a capture once and replay the exact semantic intents later
+      // without requiring filesystem access inside the synchronous shell.
+      let events = match obj.get("events") {
+        Some(Array(saved)) => saved
+        _ => trace_events.val.copy()
+      }
       let mut replayed = 0
+      let mut failed = 0
       let mut skipped = 0
       for event in events {
         if event is Object(entry) {
@@ -558,9 +573,13 @@ fn dispatch_debug_inner(line : String) -> String {
             | (Some(request), "ui_input")
             | (Some(request), "ui_submit")
             | (Some(request), "ui_hover")
-            | (Some(request), "ui_scroll") => {
-              ignore(dispatch_debug(request.stringify()))
-              replayed = replayed + 1
+            | (Some(request), "ui_scroll")
+            | (Some(request), "ui_viewport") => {
+              if trace_response_ok(dispatch_debug(request.stringify())) {
+                replayed = replayed + 1
+              } else {
+                failed = failed + 1
+              }
             }
             (Some(_), _) => skipped = skipped + 1
             (None, _) => skipped = skipped + 1
@@ -569,6 +588,8 @@ fn dispatch_debug_inner(line : String) -> String {
       }
       "{\"ok\":true,\"mode\":\"semantic_intent_only\",\"replayed\":" +
       replayed.to_string() +
+      ",\"failed\":" +
+      failed.to_string() +
       ",\"skipped\":" +
       skipped.to_string() +
       "}"

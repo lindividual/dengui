@@ -282,6 +282,14 @@ struct ScrollOffsetPreferenceKey: PreferenceKey {
   }
 }
 
+struct ScrollViewportPreferenceKey: PreferenceKey {
+  static let defaultValue: [Int32: CGFloat] = [:]
+
+  static func reduce(value: inout [Int32: CGFloat], nextValue: () -> [Int32: CGFloat]) {
+    value.merge(nextValue()) { _, new in new }
+  }
+}
+
 // MARK: - Style decoding
 
 func colorValue(_ argb: Int32) -> Color {
@@ -882,10 +890,23 @@ struct MirrorNodeView: View {
         scroll = AnyView(scroll.defaultScrollAnchor(.bottom))
       }
       return AnyView(
-        scroll.onPreferenceChange(ScrollOffsetPreferenceKey.self) { offsets in
-          guard let handler = node.on["scroll"], let offset = offsets[node.id] else { return }
-          sendUIEvent(handler, String(Double(offset)))
-        }
+        scroll
+          .background(
+            GeometryReader { proxy in
+              Color.clear.preference(
+                key: ScrollViewportPreferenceKey.self,
+                value: [node.id: proxy.size.height]
+              )
+            }
+          )
+          .onPreferenceChange(ScrollViewportPreferenceKey.self) { heights in
+            guard let handler = node.on["viewport"], let height = heights[node.id], height > 0 else { return }
+            sendUIEvent(handler, String(Double(height)))
+          }
+          .onPreferenceChange(ScrollOffsetPreferenceKey.self) { offsets in
+            guard let handler = node.on["scroll"], let offset = offsets[node.id] else { return }
+            sendUIEvent(handler, String(Double(offset)))
+          }
       )
     case "text":
       return mirrorText(node, selectable: !interactive)

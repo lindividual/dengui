@@ -7,6 +7,7 @@ priv enum SemanticTestMsg {
   Submit
   Hover(Bool)
   Scrolled(Double)
+  ViewportChanged(Double)
 }
 
 ///|
@@ -16,6 +17,7 @@ priv struct SemanticFixture {
   focuses : Ref[Int32]
   hovers : Ref[Array[Bool]]
   scroll_positions : Ref[Array[Double]]
+  viewport_heights : Ref[Array[Double]]
 }
 
 ///|
@@ -25,6 +27,7 @@ fn semantic_fixture() -> SemanticFixture {
   let focuses : Ref[Int32] = { val: 0, }
   let hovers : Ref[Array[Bool]] = { val: [], }
   let scroll_positions : Ref[Array[Double]] = { val: [], }
+  let viewport_heights : Ref[Array[Double]] = { val: [], }
   ignore(
     @shell.register_semantic_app(
       fn() {
@@ -36,7 +39,8 @@ fn semantic_fixture() -> SemanticFixture {
             key="composer",
           ).test_id("composer").on_hover(fn(inside) {
             SemanticTestMsg::Hover(inside)
-          }).on_scroll(fn(offset) { SemanticTestMsg::Scrolled(offset) }),
+          }).on_scroll(fn(offset) { SemanticTestMsg::Scrolled(offset) })
+          .on_viewport(fn(height) { SemanticTestMsg::ViewportChanged(height) }),
         ]
       },
       fn(msg) {
@@ -45,13 +49,14 @@ fn semantic_fixture() -> SemanticFixture {
           SemanticTestMsg::Submit => draft.val = ""
           SemanticTestMsg::Hover(inside) => hovers.val.push(inside)
           SemanticTestMsg::Scrolled(offset) => scroll_positions.val.push(offset)
+          SemanticTestMsg::ViewportChanged(height) => viewport_heights.val.push(height)
         }
       },
       key=fn(name) { keys.val.push(name) },
       input_focused=fn() { focuses.val = focuses.val + 1 },
     ),
   )
-  { draft, keys, focuses, hovers, scroll_positions, }
+  { draft, keys, focuses, hovers, scroll_positions, viewport_heights, }
 }
 
 ///|
@@ -145,6 +150,19 @@ test "semantic scroll event round trip preserves numeric position" {
 }
 
 ///|
+test "semantic viewport event round trip preserves numeric height" {
+  let fixture = semantic_fixture()
+  let initial = @shell.semantic_ops_json()
+  @shell.draw_ack(semantic_output_seq(initial))
+  let viewport_id = event_id_from_json(initial, "viewport")
+  @shell.semantic_event(viewport_id, "613.5")
+  assert_eq(fixture.viewport_heights.val, [613.5])
+  assert_eq(@shell.is_dirty(), 1)
+  let pulled = @shell.semantic_ops_json()
+  @shell.draw_ack(semantic_output_seq(pulled))
+}
+
+///|
 test "debug ui_tree exposes semantic automation projection" {
   let fixture = semantic_fixture()
   let response = @shell.handle_debug_command("{\"cmd\":\"ui_tree\"}")
@@ -152,7 +170,9 @@ test "debug ui_tree exposes semantic automation projection" {
   assert_true(response.contains("\"backend\":\"semantic\""))
   assert_true(response.contains("\"test_id\":\"composer\""))
   assert_true(
-    response.contains("\"events\":[\"input\",\"submit\",\"hover\",\"scroll\"]"),
+    response.contains(
+      "\"events\":[\"input\",\"submit\",\"hover\",\"scroll\",\"viewport\"]",
+    ),
   )
   ignore(fixture)
 }
@@ -179,6 +199,7 @@ test "automation tree queries reuse the invalidation generation cache" {
           SemanticTestMsg::Submit => draft.val = ""
           SemanticTestMsg::Hover(_) => ()
           SemanticTestMsg::Scrolled(_) => ()
+          SemanticTestMsg::ViewportChanged(_) => ()
         }
       },
     ),
@@ -346,6 +367,12 @@ test "debug trace records and replays input intent" {
   assert_eq(fixture.draft.val, "traced")
   assert_eq(fixture.hovers.val, [true])
   assert_eq(fixture.scroll_positions.val, [7.25])
+  fixture.draft.val = ""
+  let saved_replay = @shell.handle_debug_command(
+    "{\"cmd\":\"trace_replay\",\"events\":[{\"cmd\":\"ui_input\",\"request\":{\"cmd\":\"ui_input\",\"test_id\":\"composer\",\"text\":\"persisted\"}}]}",
+  )
+  assert_true(saved_replay.contains("\"replayed\":1"))
+  assert_eq(fixture.draft.val, "persisted")
 }
 
 ///|

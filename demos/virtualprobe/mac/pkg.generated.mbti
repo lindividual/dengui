@@ -1,0 +1,57 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/demos/virtualprobe/mac"
+
+// Values
+pub fn deng_audio_intent() -> String
+
+pub fn deng_audio_position(Double) -> Unit
+
+pub fn deng_debug_command(String) -> String
+
+pub fn deng_dirty() -> Int32
+
+pub fn deng_draw_ack(Int64) -> Unit
+
+pub fn deng_frame(Double, Double) -> String
+
+pub fn deng_geometry_flush(Int64, Int64) -> Unit
+
+pub fn deng_input(String) -> Unit
+
+pub fn deng_input_focused() -> Unit
+
+pub fn deng_key(String) -> Unit
+
+pub fn deng_ops() -> String
+
+pub fn deng_output_ack(Int64, Int32) -> Unit
+
+pub fn deng_platform_info(String) -> Unit
+
+pub fn deng_pointer_move(Double, Double) -> Int32
+
+pub fn deng_semantic_input_focused() -> Unit
+
+pub fn deng_semantic_key(String) -> Unit
+
+pub fn deng_setup() -> Unit
+
+pub fn deng_submit() -> Unit
+
+pub fn deng_tap(Double, Double) -> Unit
+
+pub fn deng_tick() -> Unit
+
+pub fn deng_tick_interval_ms() -> Int32
+
+pub fn deng_ui_event(Int32, String) -> Unit
+
+pub fn deng_wheel(Double, Double, Double) -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

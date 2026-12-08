@@ -13,6 +13,8 @@ using @lib {
   run_capture,
   run_ok,
   choose_adb,
+  launch_android_demo,
+  stop_android_demo,
 }
 
 ///|
@@ -793,41 +795,11 @@ async fn run_ios(
 
 ///|
 async fn run_android(root : String, demo : String, port : Int32) -> Unit {
-  let apk = root + "/dist/android-compose/" + demo + ".apk"
-  require(
-    @fs.exists(apk),
-    "missing \{apk}; build it first with hosts/android-compose/build.sh \{demo} build",
-  )
-  let adb = choose_adb()
-  run_ok(adb, ["wait-for-device"], root)
-  run_ok(adb, ["install", "-r", apk], root)
-  @process.run(
-    adb,
-    ["shell", "am", "force-stop", "ai.dengui.compose"],
-    stdout=Discard,
-    stderr=Discard,
-    cwd=root,
-    accepted_exit_code=_ => true,
-  )
-  |> ignore
-  run_ok(
-    adb,
-    ["shell", "am", "start", "-n", "ai.dengui.compose/.MainActivity"],
-    root,
-  )
-  run_ok(adb, ["forward", "tcp:\{port}", "tcp:9879"], root)
+  let adb = launch_android_demo(root, demo, port)
   let client = connect_agent(port)
   defer client.close()
   run_smoke(client, "android-compose", demo, adb)
-  @process.run(
-    adb,
-    ["shell", "am", "force-stop", "ai.dengui.compose"],
-    stdout=Discard,
-    stderr=Discard,
-    cwd=root,
-    accepted_exit_code=_ => true,
-  )
-  |> ignore
+  stop_android_demo(adb, root)
 }
 
 ///|

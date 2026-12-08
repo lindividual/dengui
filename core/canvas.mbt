@@ -15,6 +15,11 @@ pub struct CanvasApp[Model, Msg] {
   /// viewport position is not user-meaningful data, must survive model
   /// updates, and has no business in the journal.
   scroll_offsets : Map[String, Double]
+  /// Last viewport height fact emitted per scroll key. These facts are
+  /// backend geometry, not model state; they are queued rather than applied
+  /// re-entrantly while a frame is being produced.
+  viewport_heights : Map[String, Double]
+  priv mut pending_viewport_messages : Array[Msg]
   priv mut hover_path : Array[HoverTarget[Msg]]
 }
 
@@ -31,6 +36,8 @@ pub fn[Model, Msg] CanvasApp::new(
     boxes: [],
     frame: { commands: [], input: None, },
     scroll_offsets: {},
+    viewport_heights: {},
+    pending_viewport_messages: [],
     hover_path: [],
   }
 }
@@ -67,10 +74,59 @@ pub fn[Model, Msg] CanvasApp::render(
   }
   for b in boxes {
     apply_scroll_offsets(b, self.scroll_offsets)
+    queue_viewport_events(b, self.viewport_heights, self.pending_viewport_messages)
   }
   self.boxes = boxes
   self.frame = render_frame(boxes)
   self.frame
+}
+
+///|
+/// Queue viewport-height facts for scroll nodes whose laid-out height changed.
+/// The message is not dispatched here: render is a pull and must not mutate
+/// the model re-entrantly. Shells drain the queue after accepting the frame,
+/// then invalidate so the next frame uses the corrected geometry fact.
+fn[Msg] queue_viewport_events(
+  b : Box[Msg],
+  heights : Map[String, Double],
+  out : Array[Msg],
+) -> Unit {
+  if b.node.kind is Scroll && b.h.is_finite() && b.h > 0.0 {
+    let unchanged = match heights.get(b.node.key) {
+      Some(old) => old == b.h
+      None => false
+    }
+    if !unchanged {
+      heights[b.node.key] = b.h
+      for pair in b.node.on {
+        if pair.0 is Viewport && pair.1 is Handler::Number(make_msg) {
+          out.push(make_msg(b.h))
+        }
+      }
+    }
+  }
+  for child in b.children {
+    queue_viewport_events(child, heights, out)
+  }
+}
+
+///|
+/// Apply viewport-height messages queued by the previous render. Returns
+/// true when at least one message mutated the model and the caller should
+/// invalidate/pull another frame. The already returned frame is not wrong —
+/// it is the best frame possible with the previous geometry fact.
+pub fn[Model, Msg] CanvasApp::drain_viewport_events(
+  self : CanvasApp[Model, Msg],
+) -> Bool {
+  if self.pending_viewport_messages.length() == 0 {
+    return false
+  }
+  let pending = self.pending_viewport_messages.copy()
+  self.pending_viewport_messages = []
+  for msg in pending {
+    self.model = (self.update)(msg, self.model)
+  }
+  true
 }
 
 ///|

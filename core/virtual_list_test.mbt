@@ -1,6 +1,7 @@
 ///|
 priv enum VirtualMsg {
   Scrolled(Double)
+  ViewportChanged(Double)
 }
 
 ///|
@@ -132,12 +133,14 @@ test "virtual list preserves full scroll extent with bounded children" {
 priv struct VirtualModel {
   count : Int32
   scroll_offset : Double
+  viewport_height : Double
 }
 
 ///|
 fn virtual_update(msg : VirtualMsg, model : VirtualModel) -> VirtualModel {
   match msg {
     Scrolled(offset) => { ..model, scroll_offset: offset }
+    ViewportChanged(height) => { ..model, viewport_height: height }
   }
 }
 
@@ -149,7 +152,7 @@ fn virtual_view(model : VirtualModel) -> Array[@core.Node[VirtualMsg]] {
         model.count,
         40.0,
         model.scroll_offset,
-        220.0,
+        model.viewport_height,
         fixed_row,
         overscan=80.0,
         key="rows",
@@ -160,14 +163,16 @@ fn virtual_view(model : VirtualModel) -> Array[@core.Node[VirtualMsg]] {
         @core.Height(@core.Size::Px(220.0)),
         @core.Width(@core.Size::Fill),
       ],
-    ).on_scroll(fn(offset) { VirtualMsg::Scrolled(offset) }),
+    )
+    .on_scroll(fn(offset) { VirtualMsg::Scrolled(offset) })
+    .on_viewport(fn(height) { VirtualMsg::ViewportChanged(height) }),
   ]
 }
 
 ///|
 test "scroll readback moves the materialized virtual window" {
   let app = @core.CanvasApp::new(
-    { count: 1000, scroll_offset: 0.0 },
+    { count: 1000, scroll_offset: 0.0, viewport_height: 220.0 },
     virtual_update,
     virtual_view,
   )
@@ -184,6 +189,45 @@ test "scroll readback moves the materialized virtual window" {
   assert_true(key_exists(scrolled_nodes[0], "row.10"))
   assert_true(key_exists(scrolled_nodes[0], "row.19"))
   assert_false(key_exists(scrolled_nodes[0], "row.20"))
+}
+
+///|
+fn virtual_fill_view(model : VirtualModel) -> Array[@core.Node[VirtualMsg]] {
+  [
+    @core.scroll(
+      @core.virtual_list(
+        model.count,
+        40.0,
+        model.scroll_offset,
+        model.viewport_height,
+        fixed_row,
+        overscan=80.0,
+        key="rows",
+        props=[@core.Width(@core.Size::Fill)],
+      ),
+      key="list",
+      props=[@core.Height(@core.Size::Fill), @core.Width(@core.Size::Fill)],
+    ).on_viewport(fn(height) { VirtualMsg::ViewportChanged(height) }),
+  ]
+}
+
+///|
+test "canvas viewport fact is queued then applied without render reentrancy" {
+  let app = @core.CanvasApp::new(
+    { count: 1000, scroll_offset: 0.0, viewport_height: 80.0 },
+    virtual_update,
+    virtual_fill_view,
+  )
+  ignore(app.render(400.0, virtual_measure, height=320.0))
+  assert_eq(app.get_model().viewport_height, 80.0)
+  assert_true(app.drain_viewport_events())
+  assert_eq(app.get_model().viewport_height, 320.0)
+  assert_false(app.drain_viewport_events())
+
+  ignore(app.render(400.0, virtual_measure, height=320.0))
+  let nodes = virtual_fill_view(app.get_model())
+  assert_true(key_exists(nodes[0], "row.9"))
+  assert_false(key_exists(nodes[0], "row.12"))
 }
 
 ///|

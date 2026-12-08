@@ -252,6 +252,14 @@ private fun RenderNode(
                     }
                 }
             }
+            node.on["viewport"]?.let { handler ->
+                val density = LocalDensity.current
+                LaunchedEffect(handler, density.density) {
+                    snapshotFlow { scroll.viewportSize }.collect { value ->
+                        if (value > 0) store.postUiEvent(handler, (value / density.density).toString())
+                    }
+                }
+            }
             Column(
                 modifier = base.verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(numberProp(node, "gap").dp),

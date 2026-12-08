@@ -47,10 +47,18 @@ jobs:
             scripts/cmd/agent_perf \
             scripts/cmd/android_smoke \
             scripts/cmd/bench_compare \
-            scripts/cmd/bench_core_report
+            scripts/cmd/bench_core_report \
+            scripts/cmd/web_real_input \
+            scripts/cmd/android_real_input \
+            scripts/cmd/trace_tool
           do
             moon run -q --target native --build-only "$pkg"
           done
+
+      - name: Validate persistent trace fixture
+        run: |
+          moon run -q --target native scripts/cmd/trace_tool check \
+            --file fixtures/traces/virtualprobe-viewport-scroll.trace.json
 
       - name: Resolve benchmark comparison base
         id: bench_base

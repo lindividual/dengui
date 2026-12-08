@@ -28,8 +28,8 @@ gesture recognizer 组装出同样语义的事件，app 代码两端一致。
 
 状态：v0 已落地 core、CanvasApp、semantic event round-trip、macOS/iOS
 canvas FFI、Apple semantic、Android Compose、web canvas/DOM 与 debug
-`ui_hover`。macOS real-pointer 验证已通过；iOS canvas hover、Android/web
-真实输入验证仍未覆盖。drag/pinch 仍未实现。
+`ui_hover`。macOS real-pointer 与 web DOM browser-pointer 验证已通过；
+iOS canvas hover、Android hover-capable 输入验证仍未覆盖。drag/pinch 仍未实现。
 
 最简单，用于验证事件通道基建。
 

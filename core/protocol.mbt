@@ -127,6 +127,7 @@ pub fn event_name(e : Event) -> String {
     Submit => "submit"
     Hover => "hover"
     Scroll => "scroll"
+    Viewport => "viewport"
   }
 }
 

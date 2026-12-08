@@ -45,7 +45,11 @@ pub fn[Model, Msg] WebApp::frame(
   height : Double,
 ) -> String {
   self.dirty = false
-  @core.frame_json(self.app.render(width, measure, height~))
+  let frame = self.app.render(width, measure, height~)
+  if self.app.drain_viewport_events() {
+    self.invalidate()
+  }
+  @core.frame_json(frame)
 }
 
 ///|

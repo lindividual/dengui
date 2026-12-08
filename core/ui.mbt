@@ -155,6 +155,10 @@ pub(all) enum Event {
   Submit
   Hover
   Scroll
+  /// Scroll containers only: the viewport height fact in host logical units.
+  /// This is readback for layout-sensitive policies such as virtualization,
+  /// not a controlled size prop.
+  Viewport
 }
 
 ///|
@@ -364,7 +368,6 @@ pub fn[Msg] Node::on_hover(
 }
 
 ///|
-///|
 /// Attach a typed scroll-position readback handler. The payload is the
 /// scroll container's current vertical offset in host logical units. Canvas
 /// synthesizes the same event from wheel scrolling; semantic hosts report
@@ -376,6 +379,20 @@ pub fn[Msg] Node::on_scroll(
 ) -> Node[Msg] {
   let on = self.on.copy()
   on.push((Scroll, Handler::Number(make_msg)))
+  { ..self, on, }
+}
+
+///|
+/// Attach a typed scroll viewport-height readback handler. Semantic hosts
+/// report native viewport geometry after layout/resize; canvas queues the
+/// same fact after framework layout. Use a unique scroll key: viewport facts
+/// share the scroll-state identity slot documented on `CanvasApp`.
+pub fn[Msg] Node::on_viewport(
+  self : Node[Msg],
+  make_msg : (Double) -> Msg,
+) -> Node[Msg] {
+  let on = self.on.copy()
+  on.push((Viewport, Handler::Number(make_msg)))
   { ..self, on, }
 }
 

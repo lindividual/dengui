@@ -14,11 +14,15 @@ pub async fn choose_adb() -> String
 
 pub async fn connect_agent(Int32, timeout_ms? : Int32, retry_interval_ms? : Int32) -> AgentClient
 
+pub async fn connect_cdp(Int32) -> CdpClient
+
 pub fn field(@json.Json, String) -> @json.Json
 
 pub fn fixed(Double, Int32) -> String
 
 pub async fn free_port() -> Int32
+
+pub async fn launch_android_demo(String, String, Int32) -> String
 
 pub fn num_field(@json.Json, String) -> Double
 
@@ -29,6 +33,8 @@ pub async fn run_capture(String, Array[String], String) -> String
 pub async fn run_capture_allow_failure(String, Array[String], String) -> String
 
 pub async fn run_ok(String, Array[String], String) -> Unit
+
+pub async fn stop_android_demo(String, String) -> Unit
 
 pub fn string_field(@json.Json, String) -> String
 
@@ -43,6 +49,15 @@ pub struct AgentClient {
 pub fn AgentClient::close(Self) -> Unit
 pub async fn AgentClient::cmd(Self, @json.Json) -> @json.Json
 pub async fn AgentClient::cmd_allow_failure(Self, @json.Json) -> @json.Json
+
+pub struct CdpClient {
+  // private fields
+}
+pub fn CdpClient::close(Self) -> Unit
+pub async fn CdpClient::cmd(Self, String, @json.Json) -> @json.Json
+pub async fn CdpClient::evaluate(Self, String, await_promise? : Bool) -> @json.Json
+pub async fn CdpClient::mouse(Self, String, Double, Double, delta_y? : Double) -> Unit
+pub async fn CdpClient::navigate(Self, String) -> Unit
 
 // Type aliases
 

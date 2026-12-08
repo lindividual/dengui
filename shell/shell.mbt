@@ -64,6 +64,23 @@ pub fn invalidate() -> Unit {
 }
 
 ///|
+/// Render a CanvasApp and apply any geometry facts queued by that render.
+/// Native entries share this wrapper so viewport readback cannot depend on
+/// each demo remembering to invalidate after the drain.
+pub fn[Model, Msg] render_canvas_frame(
+  canvas : @core.CanvasApp[Model, Msg],
+  width : Double,
+  height : Double,
+  measure : (String, Double, Bool, Double) -> (Double, Double),
+) -> @core.Frame {
+  let frame = canvas.render(width, measure, height~)
+  if canvas.drain_viewport_events() {
+    invalidate()
+  }
+  frame
+}
+
+///|
 // The shell measures text through CoreText. Fixed-point packing:
 // width×64 in the high 32 bits, height×64 in the low 32 bits.
 #borrow(text)

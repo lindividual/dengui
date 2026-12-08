@@ -1,0 +1,27 @@
+{
+  "format": "dengui-trace-v1",
+  "boundary": "semantic_intent_only",
+  "app": "virtualprobe",
+  "events": [
+    {
+      "seq": 1,
+      "cmd": "ui_viewport",
+      "request": {
+        "cmd": "ui_viewport",
+        "test_id": "probe.list",
+        "height": 500
+      },
+      "ok": true
+    },
+    {
+      "seq": 2,
+      "cmd": "ui_scroll",
+      "request": {
+        "cmd": "ui_scroll",
+        "test_id": "probe.list",
+        "offset": 240
+      },
+      "ok": true
+    }
+  ]
+}
