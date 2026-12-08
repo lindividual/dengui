@@ -290,7 +290,8 @@ fn is_trace_recorded_command(cmd : String) -> Bool {
     | "ui_tap"
     | "ui_input"
     | "ui_submit"
-    | "ui_hover" => true
+    | "ui_hover"
+    | "ui_scroll" => true
     _ => false
   }
 }
@@ -525,6 +526,12 @@ fn dispatch_debug_inner(line : String) -> String {
       }
       ui_action_response(obj, "hover", payload~)
     }
+    "ui_scroll" =>
+      match json_num(obj, "offset") {
+        Some(offset) =>
+          ui_action_response(obj, "scroll", payload=offset.to_string())
+        None => "{\"ok\":false,\"error\":\"missing offset\"}"
+      }
     "settle" => settle_json(settle_ready())
     "wait_settle" => settle_json(settle_ready())
     "wait_for" => wait_for_once_response(obj)
@@ -550,7 +557,8 @@ fn dispatch_debug_inner(line : String) -> String {
             (Some(request), "ui_tap")
             | (Some(request), "ui_input")
             | (Some(request), "ui_submit")
-            | (Some(request), "ui_hover") => {
+            | (Some(request), "ui_hover")
+            | (Some(request), "ui_scroll") => {
               ignore(dispatch_debug(request.stringify()))
               replayed = replayed + 1
             }

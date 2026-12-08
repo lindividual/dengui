@@ -87,6 +87,34 @@ async fn booted_simulator_udid(root : String) -> String {
 }
 
 ///|
+async fn verify_android_accessibility_tree(adb : String, root : String) -> Unit {
+  run_ok(
+    adb,
+    ["shell", "uiautomator", "dump", "/sdcard/dengui-window.xml"],
+    root,
+  )
+  let xml = run_capture(adb, ["shell", "cat", "/sdcard/dengui-window.xml"], root)
+  require(
+    xml.contains("resource-id=\"reminder.composer.add\""),
+    "platform accessibility tree lost the composer test tag",
+  )
+  require(
+    xml.contains(
+      "content-desc=\"Add reminder, Add the entered reminder\"",
+    ),
+    "platform accessibility tree lost composer label/hint",
+  )
+  require(
+    xml.contains("content-desc=\"Today, Show reminders in Today\""),
+    "platform accessibility tree lost sidebar label/hint",
+  )
+  require(
+    xml.contains("content-desc=\"Mark complete,"),
+    "platform accessibility tree lost reminder completion labels",
+  )
+}
+
+///|
 async fn verify_android_file(adb : String, device_path : String) -> Unit {
   let result = @process.run(
     adb,
@@ -286,6 +314,22 @@ async fn verify_agent_infrastructure(
 }
 
 ///|
+async fn wait_platform(client : AgentClient, target : String) -> Json {
+  let expected = expected_os(target)
+  let deadline = @async.now() + 2000L
+  let mut latest = Json::empty_object()
+  while @async.now() < deadline {
+    latest = client.cmd({ "cmd": "platform" })
+    let platform = field(latest, "platform")
+    if string_field(platform, "os") == expected {
+      return platform
+    }
+    @async.sleep(100)
+  }
+  fail("wrong platform os: \{field(latest, "platform").stringify()}")
+}
+
+///|
 async fn run_smoke(
   client : AgentClient,
   target : String,
@@ -298,12 +342,7 @@ async fn run_smoke(
     "bad ping response: \{pong.stringify()}",
   )
 
-  let platform_response = client.cmd({ "cmd": "platform" })
-  let platform = field(platform_response, "platform")
-  require(
-    string_field(platform, "os") == expected_os(target),
-    "wrong platform os: \{platform.stringify()}",
-  )
+  let platform = wait_platform(client, target)
   require(
     string_field(platform, "backend") ==
     (if semantic_target(target) { "semantic" } else { "canvas" }),
@@ -317,7 +356,7 @@ async fn run_smoke(
     return
   }
   if demo == "reminder" {
-    run_reminder_smoke(client, target)
+    run_reminder_smoke(client, target, adb)
     return
   }
 
@@ -432,6 +471,17 @@ async fn run_chat_smoke(client : AgentClient) -> Unit {
     num_field(state, "messages") == 2.0,
     "expected 2 initial messages: \{state.stringify()}",
   )
+  client.cmd({
+    "cmd": "ui_scroll",
+    "test_id": "chat.messages",
+    "offset": 32.5,
+  })
+  |> ignore
+  let scrolled = field(client.cmd({ "cmd": "state" }), "state")
+  require(
+    num_field(scrolled, "scroll_offset") == 32.5,
+    "ui_scroll did not update chat scroll readback state: \{scrolled.stringify()}",
+  )
 
   client.cmd({
     "cmd": "ui_input",
@@ -488,7 +538,11 @@ fn native_frames_by_id(native : Json) -> Map[String, Json] {
 }
 
 ///|
-async fn run_reminder_smoke(client : AgentClient, target : String) -> Unit {
+async fn run_reminder_smoke(
+  client : AgentClient,
+  target : String,
+  adb : String,
+) -> Unit {
   let tree_response = client.cmd({ "cmd": "ui_tree" })
   let tree_text = field(tree_response, "ui_tree").stringify()
   for
@@ -506,6 +560,10 @@ async fn run_reminder_smoke(client : AgentClient, target : String) -> Unit {
     tree_nodes.iter().any(node => string_field(node, "role") == "button"),
     "clickable sidebar/composer rows do not expose button roles",
   )
+
+  if target == "android-compose" {
+    verify_android_accessibility_tree(adb, root_dir())
+  }
 
   let state = field(client.cmd({ "cmd": "state" }), "state")
   require(

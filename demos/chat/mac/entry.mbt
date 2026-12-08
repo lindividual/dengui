@@ -80,6 +80,8 @@ pub fn deng_setup() -> Unit {
     m.messages.length().to_string() +
     ",\"draft_len\":" +
     m.draft.length().to_string() +
+    ",\"scroll_offset\":" +
+    m.scroll_offset.to_string() +
     "}"
   })
   ignore(

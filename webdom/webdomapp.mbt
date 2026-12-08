@@ -72,6 +72,8 @@ pub fn[Model, Msg] WebDomApp::event(
     Some(@core.Handler::Text(f)) => Some(f(payload))
     Some(@core.Handler::Bool(f)) =>
       Some(f(payload == "true" || payload == "1"))
+    Some(@core.Handler::Number(f)) =>
+      Some(f(@core.event_number_payload(payload)))
     None => None
   }
   match msg {

@@ -154,6 +154,7 @@ pub(all) enum Event {
   Input
   Submit
   Hover
+  Scroll
 }
 
 ///|
@@ -163,6 +164,7 @@ pub(all) enum Handler[Msg] {
   Simple(Msg)
   Text((String) -> Msg)
   Bool((Bool) -> Msg)
+  Number((Double) -> Msg)
 }
 
 ///|
@@ -358,6 +360,22 @@ pub fn[Msg] Node::on_hover(
 ) -> Node[Msg] {
   let on = self.on.copy()
   on.push((Hover, Handler::Bool(make_msg)))
+  { ..self, on, }
+}
+
+///|
+///|
+/// Attach a typed scroll-position readback handler. The payload is the
+/// scroll container's current vertical offset in host logical units. Canvas
+/// synthesizes the same event from wheel scrolling; semantic hosts report
+/// their native scroller position. Raw wheel deltas remain backend input
+/// mechanism rather than app messages.
+pub fn[Msg] Node::on_scroll(
+  self : Node[Msg],
+  make_msg : (Double) -> Msg,
+) -> Node[Msg] {
+  let on = self.on.copy()
+  on.push((Scroll, Handler::Number(make_msg)))
   { ..self, on, }
 }
 

@@ -7,6 +7,7 @@
 ///|
 priv enum ScrollMsg {
   TapItem(Int32)
+  Scrolled(Double)
 }
 
 ///|
@@ -35,13 +36,14 @@ fn scroll_view(count : Int32) -> Array[@core.Node[ScrollMsg]] {
       @core.Prop::Height(@core.Size::Px(100.0)),
       @core.Prop::Width(@core.Size::Fill),
     ],
-  )
+  ).on_scroll(fn(offset) { ScrollMsg::Scrolled(offset) })
   [@core.column([scroller], props=[@core.Prop::Height(@core.Size::Fill)])]
 }
 
 ///|
 priv struct ScrollModel {
   taps : Array[Int32]
+  positions : Array[Double]
   count : Int32
 }
 
@@ -56,12 +58,20 @@ fn scroll_update(msg : ScrollMsg, model : ScrollModel) -> ScrollModel {
           model.taps
         },
       }
+    Scrolled(offset) =>
+      {
+        ..model,
+        positions: {
+          model.positions.push(offset)
+          model.positions
+        },
+      }
   }
 }
 
 ///|
 fn make_app(count : Int32) -> @core.CanvasApp[ScrollModel, ScrollMsg] {
-  let model : ScrollModel = { taps: [], count, }
+  let model : ScrollModel = { taps: [], positions: [], count, }
   @core.CanvasApp::new(model, scroll_update, fn(m) { scroll_view(m.count) })
 }
 
@@ -150,6 +160,20 @@ test "content scrolled outside the viewport is not clickable" {
 }
 
 ///|
+test "wheel reports typed scroll position readback" {
+  let app = make_app(20)
+  ignore(app.render(300.0, fixed_measure, height=600.0))
+  assert_eq(app.get_model().positions, [])
+  assert_true(app.wheel(50.0, 50.0, 60.0))
+  assert_true(app.wheel(50.0, 50.0, -20.0))
+  assert_true(app.wheel(50.0, 50.0, -100.0))
+  // Once clamped at zero, another upward wheel does not move the scroller,
+  // so no duplicate position event is emitted.
+  assert_true(app.wheel(50.0, 50.0, -100.0))
+  assert_eq(app.get_model().positions, [60.0, 40.0, 0.0])
+}
+
+///|
 test "scrollbar thumb appears only when content overflows" {
   let app = make_app(20) // overflows 100px viewport
   let frame = app.render(300.0, fixed_measure, height=600.0)
@@ -189,7 +213,7 @@ test "bottom-anchored scroll starts at latest content and first wheel continues 
       @core.Prop::AnchorBottom(true),
     ],
   )
-  let app = @core.CanvasApp::new({ taps: [], count: 20, }, scroll_update, fn(
+  let app = @core.CanvasApp::new({ taps: [], positions: [], count: 20, }, scroll_update, fn(
     _m,
   ) {
     [@core.column([scroller], props=[@core.Prop::Height(@core.Size::Fill)])]
@@ -201,4 +225,25 @@ test "bottom-anchored scroll starts at latest content and first wheel continues 
   // it must not jump back to the top before applying the delta.
   ignore(app.wheel(20.0, 50.0, -40.0))
   assert_eq(app.scroll_offset("list"), initial - 40.0)
+}
+
+///|
+test "wheel after programmatic bottom pin moves once and reports no false events" {
+  let app = make_app(20)
+  ignore(app.render(300.0, fixed_measure, height=600.0))
+  assert_true(app.wheel(50.0, 50.0, 100000.0))
+  let bottom = app.scroll_offset("list")
+  assert_true(bottom > 0.0)
+  assert_eq(app.get_model().positions.length(), 1)
+  app.scroll_to_bottom("list")
+  assert_true(app.scroll_offset("list") > bottom)
+  assert_true(app.wheel(50.0, 50.0, -40.0))
+  assert_eq(app.scroll_offset("list"), bottom - 40.0)
+  assert_eq(app.get_model().positions[1], bottom - 40.0)
+  assert_true(app.wheel(50.0, 50.0, 40.0))
+  assert_eq(app.scroll_offset("list"), bottom)
+  assert_eq(app.get_model().positions[2], bottom)
+  assert_true(app.wheel(50.0, 50.0, 40.0))
+  assert_eq(app.scroll_offset("list"), bottom)
+  assert_eq(app.get_model().positions.length(), 3)
 }

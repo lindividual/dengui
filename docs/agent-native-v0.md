@@ -380,6 +380,8 @@ choose a deterministic logical window size for visual iteration.
 {"cmd":"ui_tap","test_id":"todo.composer.add"}
 {"cmd":"ui_input","test_id":"todo.composer.input","text":"write the roadmap"}
 {"cmd":"ui_submit","test_id":"todo.composer.input"}
+{"cmd":"ui_hover","test_id":"todo.composer.add","hovered":true}
+{"cmd":"ui_scroll","test_id":"chat.messages","offset":120}
 ```
 
 These resolve `test_id + event` against the current pure semantic tree and
@@ -395,6 +397,7 @@ Current event mapping:
 | `ui_input` | `input` | `text` |
 | `ui_submit` | `submit` | none |
 | `ui_hover` | `hover` | optional `hovered` bool, default true |
+| `ui_scroll` | `scroll` | required numeric `offset` |
 
 ### Canvas input
 
@@ -520,7 +523,7 @@ timeout response preserves the last nonmatching result and adds
 Trace v1 records audit entries for input commands: original request,
 process `command_seq`, command name, and boolean dispatch outcome. Replay is
 intentionally narrower than recording: only semantic intent (`ui_tap`,
-`ui_input`, `ui_submit`, `ui_hover`) is replayed. Raw canvas coordinate/key/text commands
+`ui_input`, `ui_submit`, `ui_hover`, `ui_scroll`) is replayed. Raw canvas coordinate/key/text commands
 are preserved for audit but skipped, because coordinate replay is not stable
 across layout, viewport, or backend changes. The response is explicit:
 
@@ -537,12 +540,13 @@ Current stable demo ids include:
 
 - todo: `todo.composer.input`, `todo.composer.add`, `todo.filter.all`,
   `todo.filter.active`, `todo.filter.done`, `todo.item.<id>.toggle`,
-  `todo.item.<id>.delete`
-- chat: `chat.composer.input`, `chat.composer.send`
+  `todo.item.<id>.delete`, `todo.items`
+- chat: `chat.composer.input`, `chat.composer.send`, `chat.messages`
 - reminder: `reminder.sidebar.today`, `reminder.sidebar.scheduled`,
   `reminder.sidebar.all`, `reminder.sidebar.flagged`,
   `reminder.sidebar.list.<name>`, `reminder.composer.input`,
   `reminder.composer.add`, `reminder.item.<id>.toggle`,
-  `reminder.item.<id>.flag`, `reminder.item.<id>.title`
+  `reminder.item.<id>.flag`, `reminder.item.<id>.title`,
+  `reminder.items`
 
 Treat these as automation contracts. Rename them only deliberately.
