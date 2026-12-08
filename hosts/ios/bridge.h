@@ -20,6 +20,7 @@ void deng_submit(void);
 void deng_key(const uint16_t *name);
 void deng_input_focused(void);
 void deng_ui_event(int32_t handler, const uint16_t *payload);
+void deng_host_event(const uint16_t *payload);
 void deng_semantic_key(const uint16_t *name);
 void deng_semantic_input_focused(void);
 void deng_draw_ack(int64_t seq);

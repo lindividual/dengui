@@ -26,6 +26,8 @@ pub fn handle_tap(Double, Double) -> Unit
 
 pub fn handle_wheel(Double, Double, Double) -> Unit
 
+pub fn host_event(String) -> Unit
+
 pub fn invalidate() -> Unit
 
 pub fn is_dirty() -> Int32
@@ -45,6 +47,8 @@ pub fn perf_report() -> String
 pub fn register(&ShellApp) -> Unit
 
 pub fn[Model, Msg] register_canvas_automation(@core.CanvasApp[Model, Msg]) -> Unit
+
+pub fn register_host_event_handler((String) -> Unit) -> Unit
 
 pub fn[Msg] register_semantic(SemanticShell[Msg]) -> Unit
 

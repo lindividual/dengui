@@ -136,6 +136,12 @@ pub fn deng_output_ack(seq : Int64, stage : Int32) -> Unit {
 }
 
 ///|
+#export_name("deng_host_event")
+pub fn deng_host_event(payload : String) -> Unit {
+  @shell.host_event(payload)
+}
+
+///|
 #export_name("deng_frame")
 pub fn deng_frame(width : Double, height : Double) -> String {
   @shell.handle_frame(width, height)

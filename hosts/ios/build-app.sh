@@ -180,6 +180,19 @@ if [ "${#TARGET_FILES[@]}" -eq 0 ]; then
   echo "error: entry contains no non-test .mbt files: $ENTRY" >&2
   exit 1
 fi
+# `deng_host_event` is part of the production ABI. MoonBit requires exports
+# to live in the foreign-library entry package, so the scaffold supplies the
+# forwarding shim unless the application already exports it explicitly.
+if ! grep -q 'deng_host_event' "$GENERATED_ENTRY"/*.mbt 2>/dev/null; then
+  cat > "$GENERATED_ENTRY/host_event_export.mbt" <<'EOF'
+///|
+#export_name("deng_host_event")
+pub fn deng_host_event(payload : String) -> Unit {
+  @shell.host_event(payload)
+}
+EOF
+  TARGET_FILES+=("host_event_export.mbt")
+fi
 
 {
   printf 'import {\n'

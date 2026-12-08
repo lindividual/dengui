@@ -98,6 +98,9 @@ pub fn deng_setup() -> Unit {
     ),
   )
   @shell.register_canvas_automation(the_app.canvas)
+  @shell.register_host_event_handler(fn(payload) {
+    the_app.canvas.dispatch(@todo.TodoMsg::AddHostItem(payload))
+  })
 }
 
 ///|
@@ -152,6 +155,12 @@ pub fn deng_debug_command(line : String) -> String {
 #export_name("deng_platform_info")
 pub fn deng_platform_info(json : String) -> Unit {
   @shell.set_platform_info(json)
+}
+
+///|
+#export_name("deng_host_event")
+pub fn deng_host_event(payload : String) -> Unit {
+  @shell.host_event(payload)
 }
 
 ///|

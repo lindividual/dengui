@@ -11,6 +11,7 @@ import Combine
 
 enum ShellCommand {
   case uiEvent(Int32, String)
+  case hostEvent(String)
   case key(String)
   case inputFocused
   case pull((String) -> Void)
@@ -193,6 +194,10 @@ final class MoonbitRuntime: @unchecked Sendable {
       guard let text = makeMoonbitString(payload) else { return }
       deng_ui_event(handler, text)
       moonbit_decref(text)
+    case .hostEvent(let payload):
+      guard let text = makeMoonbitString(payload) else { return }
+      deng_host_event(text)
+      moonbit_decref(text)
     case .key(let name):
       guard let text = makeMoonbitString(name) else { return }
       deng_semantic_key(text)
@@ -302,6 +307,15 @@ func sendUIEvent(_ handler: Int32, _ payload: String) {
   nudgeAudioService()
 }
 
+/// Enqueue an application-defined asynchronous platform fact. Safe to call
+/// from any thread; the runtime queue preserves FIFO order before the FFI
+/// crosses into MoonBit. The payload is opaque to the host — JSON is common,
+/// but the schema belongs to the application.
+func sendHostEvent(_ payload: String) {
+  MoonbitRuntime.shared.enqueue(.hostEvent(payload))
+  nudgeAudioService()
+}
+
 func sendKey(_ name: String) {
   MoonbitRuntime.shared.enqueue(.key(name))
   nudgeAudioService()
@@ -347,6 +361,14 @@ struct DenguiSemanticIOSApp: App {
     // Seed facts before opening the socket; onAppear later replaces this
     // screen-sized snapshot with the real window/safe-area facts.
     MoonbitRuntime.shared.sendPlatformInfo(semanticPlatformInfoJSON())
+    // Simulator/smoke-test hook: deliberately independent of the debug
+    // socket, so it exercises the same production FIFO host-event path an
+    // HTTP or authorization callback uses. It is inert unless explicitly set.
+    if let smokePayload = ProcessInfo.processInfo.environment["DENGUI_HOST_EVENT_SMOKE"] {
+      DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
+        sendHostEvent(smokePayload)
+      }
+    }
     DebugServer.startIfRequested { line in
       MoonbitRuntime.shared.debugCommandSync(line)
     }

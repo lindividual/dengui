@@ -27,6 +27,23 @@ func sendInputFocused() {
   deng_semantic_input_focused()
 }
 
+/// Enqueue an application-defined asynchronous platform fact. The macOS
+/// semantic shell owns MoonBit FFI on the main thread, so callbacks from
+/// URLSession/authorization services are marshalled there before crossing.
+func sendHostEvent(_ payload: String) {
+  let execute = {
+    guard let text = makeMoonbitString(payload) else { return }
+    deng_host_event(text)
+    moonbit_decref(text)
+    semanticDelegate.audioService?.sync()
+  }
+  if Thread.isMainThread {
+    execute()
+  } else {
+    DispatchQueue.main.async(execute: execute)
+  }
+}
+
 func callDebugCommand(_ line: String) -> String {
   guard let input = makeMoonbitString(line) else {
     return "{\"ok\":false,\"error\":\"string allocation failed\"}"

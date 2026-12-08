@@ -31,6 +31,7 @@ pub(all) struct TodoModel {
 pub(all) enum TodoMsg {
   EditDraft(String)
   Add
+  AddHostItem(String)
   Toggle(Int32)
   Delete(Int32)
   SetFilter(Filter)
@@ -62,6 +63,15 @@ pub fn todo_update(msg : TodoMsg, model : TodoModel) -> TodoModel {
       let items = model.items
       items.push({ id: model.next_id, title, done: false, })
       { items, draft: "", filter: model.filter, next_id: model.next_id + 1, }
+    }
+    AddHostItem(title) => {
+      let title = title.trim().to_owned()
+      if title == "" {
+        return model
+      }
+      let items = model.items
+      items.push({ id: model.next_id, title, done: false, })
+      { items, draft: model.draft, filter: model.filter, next_id: model.next_id + 1, }
     }
     Toggle(id) => {
       let items = model.items.map(fn(it) {

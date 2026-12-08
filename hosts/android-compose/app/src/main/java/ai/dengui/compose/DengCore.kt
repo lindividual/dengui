@@ -102,6 +102,13 @@ class DengCore(private val store: MirrorStore) {
         events.offer(Event(9, 0, position.toString(), 0))
     }
 
+    /** Enqueue an application-defined asynchronous platform fact. FIFO with
+     * UI events; payload schema belongs to the application. */
+    fun postHostEvent(payload: String) {
+        events.offer(Event(10, 0, payload, 0))
+        onEventPosted?.invoke()
+    }
+
     @Suppress("unused")
     private fun onAudioIntent(json: String) {
         audioResponse?.offer(json)
