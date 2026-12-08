@@ -16,11 +16,11 @@ pub(all) enum Kind {
   Image
   Spacer
   /// Vector shape: SVG path data in the node's `text` slot, authored in
-  /// a square viewport of `ShapeViewport` units (default 24), aspect-fit
-  /// and centered inside the node's box without distortion. Filled with
-  /// the `Color` prop. Icons, transport glyphs and simple vector graphics
-  /// live here — the portable answer to font glyphs, which depend on platform
-  /// font coverage.
+  /// a square viewport of `ShapeViewport` units (default 24) or an explicit
+  /// rectangular `ShapeViewportSize`, aspect-fit and centered inside the
+  /// node's box without distortion. Filled with the `Color` prop. Icons,
+  /// transport glyphs and simple vector graphics live here — the portable
+  /// answer to font glyphs, which depend on platform font coverage.
   Shape
   /// Paint-only raster leaf. The semantic tree owns the node's identity,
   /// layout footprint, accessibility metadata and events; the attached
@@ -140,6 +140,10 @@ pub(all) enum Prop {
   /// HTML-like autocapitalization token: `none`, `sentences`, `words`, or
   /// `characters`. Hosts without the concept may ignore it.
   AutoCapitalize(String)
+  /// Hide the insertion caret while keeping the native input fully interactive.
+  /// Intended for inputs whose visual editing chrome is custom (for example
+  /// OTP boxes); use sparingly because a hidden caret harms ordinary editing.
+  CaretHidden(Bool)
   CornerRadius(Double)
   /// Strength hint for blurring content behind this node's background.
   /// Backends may map the continuous value to a platform material when
@@ -183,6 +187,10 @@ pub(all) enum Prop {
   /// Square viewport edge the path data of a Shape node is authored in.
   /// The shape aspect-fits into the node's box and centers on the unused axis.
   ShapeViewport(Double)
+  /// Rectangular viewport size the path data of a Shape node is authored in.
+  /// When present with two positive finite dimensions it is more specific
+  /// than `ShapeViewport`; otherwise the square compatibility viewport is used.
+  ShapeViewportSize(Double, Double)
 }
 
 ///|
@@ -195,7 +203,9 @@ pub(all) enum Event {
   Submit
   Hover
   Scroll
-  /// Scroll containers only: the viewport height fact in host logical units.
+  /// Scroll containers only: the height of the scroll container's visible
+  /// box in host logical units, on every `ScrollAxis`. For a horizontal
+  /// scroller this is the cross-axis height, never the main-axis width.
   /// This is readback for layout-sensitive policies such as virtualization,
   /// not a controlled size prop.
   Viewport
@@ -331,16 +341,27 @@ pub fn[Msg] spacer(weight~ : Double = 1.0) -> Node[Msg] {
 ///|
 /// A vector shape filled with the `Color` prop. `path` is SVG path data
 /// (the `d` attribute: M/L/H/V/C/Q/Z commands), authored in a square
-/// `viewport` × `viewport` coordinate space, aspect-fit and centered inside
-/// the node's box. Size comes from `Width`/`Height` props, defaulting to 24×24 —
-/// the icon grid the viewport convention matches.
+/// `viewport` × `viewport` coordinate space by default, aspect-fit and centered
+/// inside the node's box. Positive finite `viewport_width` and
+/// `viewport_height` select a rectangular authoring space such as an SVG
+/// viewBox while preserving the same aspect-fit semantics. Size comes from
+/// `Width`/`Height` props, defaulting to 24×24 — the icon grid the square
+/// viewport convention matches.
 pub fn[Msg] shape(
   path : String,
   viewport~ : Double = 24.0,
+  viewport_width~ : Double = 0.0,
+  viewport_height~ : Double = 0.0,
   props~ : Array[Prop] = [],
 ) -> Node[Msg] {
   let all = props.copy()
   all.push(ShapeViewport(viewport))
+  if viewport_width.is_finite() &&
+    viewport_width > 0.0 &&
+    viewport_height.is_finite() &&
+    viewport_height > 0.0 {
+    all.push(ShapeViewportSize(viewport_width, viewport_height))
+  }
   Node::new(Shape, props=all, text=path)
 }
 
@@ -456,9 +477,11 @@ pub fn[Msg] Node::on_scroll(
 }
 
 ///|
-/// Attach a typed scroll viewport-height readback handler. Semantic hosts
-/// report native viewport geometry after layout/resize; canvas queues the
-/// same fact after framework layout. Use a unique scroll key: viewport facts
+/// Attach a typed scroll viewport-height readback handler. The payload is
+/// always the visible box height, including on horizontal scrollers; a
+/// width-only change is not a new fact. Semantic hosts report native
+/// viewport geometry after layout/resize; canvas queues the same fact after
+/// framework layout. Use a unique scroll key: viewport facts
 /// share the scroll-state identity slot documented on `CanvasApp`.
 pub fn[Msg] Node::on_viewport(
   self : Node[Msg],

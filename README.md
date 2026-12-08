@@ -147,12 +147,33 @@ moon run -q --target native scripts/cmd/agent_smoke android-compose reminder
 moon run -q --target native scripts/cmd/android_real_input
 moon run -q --target native scripts/cmd/web_real_input
 
-# persistent semantic-intent trace fixture validation
+# macOS semantic raster/viewport validation, after building the snake and
+# virtualprobe semantic hosts
+moon run -q --target native scripts/cmd/host_validate
+
+# persistent semantic-intent trace fixture validation: format check, then
+# in-process semantic replay against the fixture's app (no host required)
 moon run -q --target native scripts/cmd/trace_tool check \
+  --file fixtures/traces/virtualprobe-viewport-scroll.trace.json
+moon run -q --target native scripts/cmd/trace_tool replay-headless \
   --file fixtures/traces/virtualprobe-viewport-scroll.trace.json
 
 # Android scroll frequency/frame-health measurement probe
 moon run -q --target native scripts/cmd/scroll_probe --swipes 2
+```
+
+## Coverage
+
+CI generates native line coverage (coveralls JSON, Cobertura XML, HTML) and
+uploads it as the `native-coverage` artifact. `scripts/cmd/coverage_gate`
+enforces conservative per-package line-rate floors (`core >= 0.80`,
+`shell >= 0.65`); they guard against large regressions, not a coverage target.
+
+```sh
+mkdir -p _build/coverage
+moon coverage analyze -- -f coveralls -o _build/coverage/coveralls.json
+moon run -q --target native scripts/cmd/coverage_gate -- \
+  --report _build/coverage/coveralls.json --gate core=0.80 --gate shell=0.65
 ```
 
 Automation entrypoints are ordinary executable MoonBit packages under
@@ -192,6 +213,7 @@ docs/       protocol, layout, agent bridge, capability, roadmap, and goal docume
 - `docs/protocol-v0.1.md` — semantic node/op/event contract
 - `docs/semantic-contract-v0.2.md` — Tree/Fact/Effect boundary, prop precedence, layout fallback rules
 - `docs/layout-contract-v0.md` — layout ownership and geometry truth
+- `docs/layout-issues-v0.2-audit.md` — issue #12/#24 capability audit and remaining layout gaps
 - `docs/agent-native-v0.md` — debug socket commands and ordering semantics
 - `docs/host-events-v0.md` — production host-to-application asynchronous event contract
 - `docs/capability-matrix-v0.md` — conservative per-host capability truth table

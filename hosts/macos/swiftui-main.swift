@@ -149,6 +149,7 @@ final class SemanticMacDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     )
     window.title = ProcessInfo.processInfo.environment["DENGUI_TITLE"] ?? "dengui semantic"
     let hosting = NSHostingView(rootView: SemanticRootView(store: store))
+    hosting.sizingOptions = []
     hosting.autoresizingMask = [.width, .height]
     hosting.frame = window.contentView!.bounds
     window.contentView = hosting

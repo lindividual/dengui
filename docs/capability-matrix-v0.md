@@ -31,7 +31,7 @@ Status:
 | `submit` | exact | exact | exact | exact | |
 | `hover` | exact | exact | unverified | exact | enter/leave only; raw pointer coordinates do not enter app messages; macOS real-pointer validation passed, web DOM browser pointer validation passed, Android hover-capable input is still unverified |
 | `scroll` position readback | approximate | exact | exact | exact | offset fact only; not a controlled prop or programmatic scroll command; Apple real wheel/touch-drag validation passed, Android native swipe and web DOM browser wheel validation passed; canvas still does not emit framework/anchor-initiated movement |
-| `viewport` height readback | exact | approximate | exact | exact | layout-sensitive geometry fact for scroll containers; Android, web DOM, web canvas, and macOS/iOS semantic first-layout readback are validated against real host/frame geometry; Apple resize updates remain unverified |
+| `viewport` height readback | exact | approximate | exact | exact | layout-sensitive geometry fact for scroll containers; the payload is the visible box height on both scroll axes (horizontal scrollers report cross-axis height, never width). Android, web DOM, web canvas, and macOS/iOS semantic first-layout readback of vertical scrollers are validated against real host/frame geometry; horizontal-scroll viewport readback is unit/regression-tested for canvas and web DOM and compile-validated on Android, but not runtime-validated on Android/Apple; Apple resize updates remain unverified |
 | drag/swipe | absent | absent | absent | absent | deliberate deferred; needs continuous gesture state machine and real-input validation |
 | pinch | absent | absent | absent | absent | deliberate deferred; after drag |
 | keyboard shortcuts/focus events | approximate | approximate | approximate | approximate | key names and focus requests exist; product-grade traversal does not |
@@ -45,8 +45,8 @@ Status:
 | `text` | exact | exact | exact | exact | semantic backends expose native/browser text behavior |
 | `button` | exact | exact | exact | exact | canvas draws its own control-like hit area |
 | `text-input` | approximate | exact | exact | exact | canvas uses host overlay rather than a fully retained native control tree |
-| `shape` | exact | exact | exact | absent | web DOM currently lacks SVG/path mirroring; deliberate parity gap |
-| `raster` leaf | exact | approximate | unverified | unverified | core/canvas unit-tested aspect-fit/clipping. macOS semantic snake passed visual runtime validation; iOS semantic compiles but lacks visual validation. Compose compiles but lacks runtime validation; DOM implementation is syntax-checked but not browser-validated. v0 supports rect plus backend-specific subsets: Apple/DOM also text/clip/vector shape (Apple text supports explicit newlines but ignores word-wrap maxW), Compose rect/vector shape; Compose raster text and nested clip are absent |
+| `shape` | exact | exact | exact | exact | all hosts apply square/rectangular authoring viewports with centered uniform aspect-fit |
+| `raster` leaf | exact | approximate | unverified | unverified | core/canvas unit-tested aspect-fit/clipping. macOS semantic snake passed visual runtime validation; iOS semantic compiles but lacks visual validation. Compose compiles but lacks runtime validation; DOM implementation is covered by deterministic vm tests and real headless-Chrome pixel validation. v0 supports rect plus backend-specific subsets: Apple/DOM also text/clip/vector shape (Apple text supports explicit newlines but ignores word-wrap maxW), Compose rect/vector shape; Compose raster text and nested clip are absent |
 | `spacer` | exact | exact | exact | exact | spacer is flexible by default; explicit `Width`/`Height(Px)` gives the fixed extent that fixed-pitch virtualization uses |
 | `image` | placeholder | exact | placeholder | placeholder | Apple semantic resolves named bundle/asset resources; cross-host asset pipeline is not designed yet |
 | `custom:<name>` | placeholder | fallback | fallback | fallback | no portable custom embedding contract yet |
@@ -82,10 +82,10 @@ Status:
 
 | prop group | canvas | Apple semantic | Android semantic | web semantic | notes |
 |---|---|---|---|---|---|
-| authoritative value / echo reconciliation | exact | exact | exact | exact | core contract is implemented in all input paths |
+| authoritative value / echo reconciliation | exact | exact | exact | exact | causal `input_seq` echo reconciliation is implemented in all semantic input paths; Android/Apple runtime validation remains platform-specific |
 | placeholder | exact | exact | exact | exact | |
 | focus request | exact | exact | exact | exact | focus result is not yet a separate typed event |
-| IME composition protection | approximate | exact | exact | exact | canvas depends on the host overlay implementation |
+| IME composition protection | approximate | exact | exact | exact | canvas depends on the host overlay implementation; web DOM composition protection is regression-tested at the mirror boundary |
 | `input-mode` / autocomplete / correction / capitalization | approximate | approximate | absent | absent | iOS has the strongest mapping; macOS has fewer equivalent concepts; Android/DOM parity is deliberate deferred |
 
 ## Presentation props

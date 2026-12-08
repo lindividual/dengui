@@ -82,6 +82,7 @@ final class MirrorNode: Identifiable {
   var text: String
   var raster: RasterSpecModel?
   var on: [String: Int32]
+  var appliedInputSeq: Int64 = 0
   var children: [MirrorNode] = []
 
   init(id: Int32, parentId: Int32, kind: String, key: String, props: [[String: Any]], text: String, raster: RasterSpecModel?, on: [String: Int32]) {
@@ -155,6 +156,13 @@ final class MirrorNode: Identifiable {
       (value["y"] as? NSNumber)?.doubleValue ?? 0
     )
   }
+}
+
+private var mirrorInputSequence: Int64 = 0
+
+func nextMirrorInputSequence() -> Int64 {
+  mirrorInputSequence += 1
+  return mirrorInputSequence
 }
 
 // Apply/pull closures cross the iOS runtime boundary before dispatching back
@@ -262,6 +270,10 @@ final class MirrorStore: ObservableObject, @unchecked Sendable {
         // Backend contract: unknown ops are ignored, never fatal.
         break
       }
+    }
+    let batchInputSeq = (root["input_seq"] as? NSNumber)?.int64Value ?? mirrorInputSequence
+    for node in nodes.values {
+      node.appliedInputSeq = batchInputSeq
     }
     if animatesFade {
       withAnimation(.easeInOut(duration: 0.18)) {
@@ -441,6 +453,18 @@ func semanticRole(_ node: MirrorNode) -> String {
   case "image": return "image"
   default: return "container"
   }
+}
+
+func shapeViewportSize(_ node: MirrorNode) -> (CGFloat, CGFloat) {
+  let square = CGFloat(node.numberProp("shape-viewport", default: 24))
+  guard let rect = node.prop("shape-viewport-size"),
+        let width = (rect["width"] as? NSNumber)?.doubleValue,
+        let height = (rect["height"] as? NSNumber)?.doubleValue,
+        width.isFinite, width > 0,
+        height.isFinite, height > 0 else {
+    return (square, square)
+  }
+  return (CGFloat(width), CGFloat(height))
 }
 
 func fractionSpan(_ value: Double) -> Int {
@@ -740,6 +764,7 @@ struct SemanticUITextField: UIViewRepresentable {
   let autoComplete: String
   let autoCorrect: Bool?
   let autoCapitalize: String
+  let caretHidden: Bool
   let focusDesired: Bool
   let focusToken: Int
   let onInput: (String) -> Void
@@ -806,6 +831,7 @@ struct SemanticUITextField: UIViewRepresentable {
     field.textContentType = uiTextContentTypeValue(autoComplete)
     field.autocorrectionType = autoCorrect.map { $0 ? .yes : .no } ?? .default
     field.autocapitalizationType = uiAutocapitalizationTypeValue(autoCapitalize)
+    field.tintColor = caretHidden ? .clear : nil
     let traits = UITraitCollection(preferredContentSizeCategory: uiContentSizeCategory(sizeCategory))
     let font = UIFont.systemFont(ofSize: baseSize)
     field.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: font, compatibleWith: traits)
@@ -840,11 +866,17 @@ struct SemanticUITextField: UIViewRepresentable {
 }
 #endif
 
+struct InputEcho {
+  let seq: Int64
+  let text: String
+}
+
 struct SemanticTextField: View {
   let node: MirrorNode
   let revision: Int
   @State private var text = ""
-  @State private var pendingEchoes: [String] = []
+  @State private var pendingEchoes: [InputEcho] = []
+  @State private var lastAuthoritativeText: String? = nil
   #if os(macOS)
   @FocusState private var focused: Bool
   #else
@@ -853,8 +885,9 @@ struct SemanticTextField: View {
   #endif
 
   private func handleInput(_ value: String) {
-    if value != node.text, let handler = node.on["input"] {
-      pendingEchoes.append(value)
+    if (value != node.text || !pendingEchoes.isEmpty), let handler = node.on["input"] {
+      let seq = nextMirrorInputSequence()
+      pendingEchoes.append(InputEcho(seq: seq, text: value))
       sendUIEvent(handler, value)
     }
   }
@@ -863,15 +896,25 @@ struct SemanticTextField: View {
     // node.text is mutable class state, so keying onChange directly to it is
     // unreliable. Each applied op batch is the authoritative sync point.
     let value = node.text
-    if let echoIndex = pendingEchoes.lastIndex(of: value) {
-      // Acknowledged echo: discard it and every older in-flight echo.
-      pendingEchoes.removeFirst(echoIndex + 1)
-    } else if value != text {
-      // Not an acknowledgement of local echo, so this is an authoritative
-      // reset/transform. Local typing is only echo until MoonBit accepts it.
-      pendingEchoes.removeAll()
-      text = value
+    let authoritativeChanged = lastAuthoritativeText != Optional(value)
+    var reset = false
+    if let latestProcessed = pendingEchoes.lastIndex(where: { $0.seq <= node.appliedInputSeq }) {
+      if pendingEchoes[latestProcessed].text == value {
+        // Acknowledged echo: discard it and every older in-flight echo.
+        pendingEchoes.removeFirst(latestProcessed + 1)
+      } else {
+        reset = true
+      }
+    } else if authoritativeChanged {
+      reset = true
     }
+    if reset {
+      // Not an acknowledgement of the newest processed echo, so this is an
+      // authoritative rejection/reset/transform.
+      pendingEchoes.removeAll()
+      if value != text { text = value }
+    }
+    lastAuthoritativeText = value
   }
 
   var body: some View {
@@ -880,9 +923,11 @@ struct SemanticTextField: View {
       .textFieldStyle(.plain)
       .font(.system(size: fontSize(node)))
       .foregroundStyle(node.colorProp("color").map(colorValue) ?? .primary)
+      .tint(node.boolProp("caret-hidden") ? Color.clear : nil)
       .focused($focused)
       .onAppear {
         text = node.text
+        lastAuthoritativeText = node.text
         focused = node.boolProp("focused")
       }
       .onSubmit {
@@ -910,6 +955,7 @@ struct SemanticTextField: View {
       autoComplete: node.stringProp("auto-complete"),
       autoCorrect: node.optionalBoolProp("auto-correct"),
       autoCapitalize: node.stringProp("auto-capitalize"),
+      caretHidden: node.boolProp("caret-hidden"),
       focusDesired: focusDesired,
       focusToken: focusToken,
       onInput: handleInput,
@@ -925,6 +971,7 @@ struct SemanticTextField: View {
     .fixedSize(horizontal: false, vertical: true)
     .onAppear {
       text = node.text
+      lastAuthoritativeText = node.text
       focusDesired = node.boolProp("focused")
       focusToken += 1
     }
@@ -958,6 +1005,8 @@ struct RasterCommandModel {
   let maxW: Double
   let path: String
   let viewport: Double
+  let viewportWidth: Double
+  let viewportHeight: Double
 }
 
 struct RasterSpecModel {
@@ -985,7 +1034,9 @@ func parseRasterSpecModel(_ value: Any?) -> RasterSpecModel? {
       bold: (command["bold"] as? NSNumber)?.boolValue ?? false,
       maxW: d(command["maxW"]),
       path: s(command["path"]),
-      viewport: d(command["viewport"])
+      viewport: d(command["viewport"]),
+      viewportWidth: d(command["viewport_width"]),
+      viewportHeight: d(command["viewport_height"])
     )
   }
   return RasterSpecModel(
@@ -1026,7 +1077,14 @@ private func drawRasterCommand(_ command: RasterCommandModel, in context: inout 
     drawRasterText(command, in: &context)
   case "shape":
     let rect = CGRect(x: command.x, y: command.y, width: command.w, height: command.h)
-    let path = VectorShape(pathData: command.path, viewport: CGFloat(max(1, command.viewport))).path(in: rect)
+    let legacyViewport = max(1, command.viewport)
+    let viewportWidth = command.viewportWidth > 0 ? command.viewportWidth : legacyViewport
+    let viewportHeight = command.viewportHeight > 0 ? command.viewportHeight : legacyViewport
+    let path = VectorShape(
+      pathData: command.path,
+      viewportWidth: CGFloat(viewportWidth),
+      viewportHeight: CGFloat(viewportHeight)
+    ).path(in: rect)
     context.fill(path, with: .color(colorValue(command.color)))
   case "clipPush":
     stack.append(context)
@@ -1152,6 +1210,8 @@ struct MirrorNodeView: View {
         scroll
           .background(
             GeometryReader { proxy in
+              // Viewport fact is visible height on both axes, never the
+              // horizontal main-axis width.
               Color.clear.preference(
                 key: ScrollViewportPreferenceKey.self,
                 value: [node.id: proxy.size.height]
@@ -1204,11 +1264,15 @@ struct MirrorNodeView: View {
     case "text-input":
       return AnyView(SemanticTextField(node: node, revision: revision))
     case "shape":
-      let viewport = CGFloat(node.numberProp("shape-viewport", default: 24))
+      let (viewportWidth, viewportHeight) = shapeViewportSize(node)
       let fill = node.colorProp("color").map(colorValue) ?? Color.primary
       return AnyView(
-        VectorShape(pathData: node.text, viewport: viewport)
-          .fill(fill)
+        VectorShape(
+          pathData: node.text,
+          viewportWidth: viewportWidth,
+          viewportHeight: viewportHeight
+        )
+        .fill(fill)
       )
     case "raster":
       if let spec = node.raster {

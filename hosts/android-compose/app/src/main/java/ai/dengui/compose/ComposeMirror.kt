@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -48,6 +50,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -79,6 +82,20 @@ private fun prop(node: MirrorStore.MirrorNode, type: String): JSONObject? {
 
 private fun numberProp(node: MirrorStore.MirrorNode, type: String, fallback: Float = 0f): Float =
     prop(node, type)?.optDouble("value", fallback.toDouble())?.toFloat() ?: fallback
+
+private fun shapeViewport(node: MirrorStore.MirrorNode): Pair<Float, Float> {
+    val square = numberProp(node, "shape-viewport", 24f).coerceAtLeast(1f)
+    val rect = prop(node, "shape-viewport-size") ?: return square to square
+    val width = rect.optDouble("width", Double.NaN).toFloat()
+    val height = rect.optDouble("height", Double.NaN).toFloat()
+    return if (!width.isNaN() && !width.isInfinite() && width > 0f &&
+        !height.isNaN() && !height.isInfinite() && height > 0f
+    ) {
+        width to height
+    } else {
+        square to square
+    }
+}
 
 private fun boolProp(node: MirrorStore.MirrorNode, type: String): Boolean =
     prop(node, type)?.optBoolean("value", false) == true
@@ -350,17 +367,27 @@ private fun RenderNode(
                     }
                 }
             }
-            node.on["viewport"]?.let { handler ->
+            // The viewport fact is the visible box height on every scroll
+            // axis. ScrollState.viewportSize is main-axis extent (width for
+            // horizontalScroll), so it is not used here.
+            val viewportHeightPx = remember { mutableIntStateOf(0) }
+            val viewportHandler = node.on["viewport"]
+            viewportHandler?.let { handler ->
                 val density = LocalDensity.current
                 LaunchedEffect(handler, density.density) {
-                    snapshotFlow { scroll.viewportSize }.collect { value ->
+                    snapshotFlow { viewportHeightPx.intValue }.collect { value ->
                         if (value > 0) store.postUiEvent(handler, (value / density.density).toString())
                     }
                 }
             }
+            val measured = if (viewportHandler != null) {
+                base.onSizeChanged { viewportHeightPx.intValue = it.height }
+            } else {
+                base
+            }
             if (horizontal) {
                 Row(
-                    modifier = base.horizontalScroll(scroll),
+                    modifier = measured.horizontalScroll(scroll),
                     horizontalArrangement = Arrangement.spacedBy(numberProp(node, "gap").dp),
                     verticalAlignment = verticalAlignmentOf(node),
                 ) {
@@ -368,7 +395,7 @@ private fun RenderNode(
                 }
             } else {
                 Column(
-                    modifier = base.verticalScroll(scroll),
+                    modifier = measured.verticalScroll(scroll),
                     verticalArrangement = Arrangement.spacedBy(numberProp(node, "gap").dp),
                     horizontalAlignment = horizontalAlignmentOf(node),
                 ) {
@@ -380,11 +407,11 @@ private fun RenderNode(
         "button" -> SemanticButton(store, node, base)
         "text-input" -> SemanticInput(store, node, base)
         "shape" -> {
-            // Vector shape: SVG path data authored in a square viewport,
-            // scaled into the node's box. PathParser is the same SVG `d`
-            // format the framework emits, so icons render identically to
-            // every other host.
-            val viewport = numberProp(node, "shape-viewport", 24f).coerceAtLeast(1f)
+            // Vector shape: SVG path data authored in a square or rectangular
+            // viewport, uniformly aspect-fit into the node's box. PathParser is
+            // the same SVG `d` format the framework emits, so icons render
+            // identically to every other host.
+            val (viewportWidth, viewportHeight) = shapeViewport(node)
             val fill = colorProp(node, "color") ?: Color.Black
             val pathData = node.text
             val vectorPath = remember(pathData) {
@@ -392,12 +419,9 @@ private fun RenderNode(
             }
             if (vectorPath != null) {
                 Canvas(base) {
-                    // Aspect-fit the square authoring viewport into the target
-                    // rect and center it on the unused axis, matching the
-                    // Apple and web canvas shape contract.
-                    val factor = minOf(size.width, size.height) / viewport
-                    val width = viewport * factor
-                    val height = viewport * factor
+                    val factor = minOf(size.width / viewportWidth, size.height / viewportHeight)
+                    val width = viewportWidth * factor
+                    val height = viewportHeight * factor
                     translate(
                         left = (size.width - width) / 2f,
                         top = (size.height - height) / 2f,
@@ -455,12 +479,16 @@ private fun RenderNode(
                                                     PathParser().parsePathString(pathData).toPath()
                                                 }.getOrNull()
                                                 if (vectorPath != null) {
-                                                    val viewport = command.optDouble("viewport", 24.0).toFloat().coerceAtLeast(1f)
+                                                    val legacyViewport = command.optDouble("viewport", 24.0).toFloat().coerceAtLeast(1f)
+                                                    val rawViewportW = command.optDouble("viewport_width", Double.NaN).toFloat()
+                                                    val rawViewportH = command.optDouble("viewport_height", Double.NaN).toFloat()
+                                                    val viewportW = if (!rawViewportW.isNaN() && rawViewportW > 0f) rawViewportW else legacyViewport
+                                                    val viewportH = if (!rawViewportH.isNaN() && rawViewportH > 0f) rawViewportH else legacyViewport
                                                     val targetW = command.optDouble("w", 0.0).toFloat()
                                                     val targetH = command.optDouble("h", 0.0).toFloat()
-                                                    val shapeFactor = minOf(targetW, targetH) / viewport
-                                                    val shapeW = viewport * shapeFactor
-                                                    val shapeH = viewport * shapeFactor
+                                                    val shapeFactor = minOf(targetW / viewportW, targetH / viewportH)
+                                                    val shapeW = viewportW * shapeFactor
+                                                    val shapeH = viewportH * shapeFactor
                                                     translate(
                                                         left = command.optDouble("x", 0.0).toFloat() + (targetW - shapeW) / 2f,
                                                         top = command.optDouble("y", 0.0).toFloat() + (targetH - shapeH) / 2f,
@@ -576,22 +604,36 @@ private fun SemanticButton(store: MirrorStore, node: MirrorStore.MirrorNode, mod
     }
 }
 
+private data class InputEcho(val seq: Long, val text: String)
+
 @Composable
 private fun SemanticInput(store: MirrorStore, node: MirrorStore.MirrorNode, modifier: Modifier) {
     var localValue by remember(node.id) {
         mutableStateOf(TextFieldValue(node.text, selection = TextRange(node.text.length)))
     }
-    val pendingEchoes = remember(node.id) { mutableStateListOf<String>() }
-    LaunchedEffect(node.id, node.text) {
-        val echoIndex = pendingEchoes.lastIndexOf(node.text)
-        if (echoIndex >= 0) {
-            repeat(echoIndex + 1) { pendingEchoes.removeAt(0) }
-        } else if (localValue.text != node.text) {
+    val pendingEchoes = remember(node.id) { mutableStateListOf<InputEcho>() }
+    val lastAuthoritative = remember(node.id) { mutableStateOf(node.text) }
+    LaunchedEffect(node.id, store.revision) {
+        val authoritative = node.text
+        val authoritativeChanged = lastAuthoritative.value != authoritative
+        val latestProcessed = pendingEchoes.indexOfLast { it.seq <= store.appliedInputSeq }
+        var reset = false
+        if (latestProcessed >= 0) {
+            if (pendingEchoes[latestProcessed].text == authoritative) {
+                repeat(latestProcessed + 1) { pendingEchoes.removeAt(0) }
+            } else {
+                reset = true
+            }
+        } else if (authoritativeChanged) {
+            reset = true
+        }
+        if (reset) {
             pendingEchoes.clear()
-            if (localValue.composition == null) {
-                localValue = TextFieldValue(node.text, selection = TextRange(node.text.length))
+            if (localValue.composition == null && localValue.text != authoritative) {
+                localValue = TextFieldValue(authoritative, selection = TextRange(authoritative.length))
             }
         }
+        lastAuthoritative.value = authoritative
     }
     val focusRequester = remember(node.id) { FocusRequester() }
     val focused = boolProp(node, "focused")
@@ -609,8 +651,10 @@ private fun SemanticInput(store: MirrorStore, node: MirrorStore.MirrorNode, modi
             // Composition text is transient platform-editor state. It must not
             // cross the semantic bridge before the IME commits it.
             if (value.composition == null && (textChanged || compositionEnded)) {
-                pendingEchoes.add(value.text)
-                node.on["input"]?.let { handler -> store.postUiEvent(handler, value.text) }
+                node.on["input"]?.let { handler ->
+                    val seq = store.postInputEvent(handler, value.text)
+                    pendingEchoes.add(InputEcho(seq, value.text))
+                }
             }
         },
         modifier = modifier
@@ -621,6 +665,7 @@ private fun SemanticInput(store: MirrorStore, node: MirrorStore.MirrorNode, modi
             fontSize = numberProp(node, "font-size", 14f).sp,
         ),
         singleLine = true,
+        cursorBrush = SolidColor(if (boolProp(node, "caret-hidden")) Color.Transparent else textColor),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = {
             node.on["submit"]?.let { handler -> store.postUiEvent(handler, "") }

@@ -42,6 +42,8 @@ pub fn op_json(Op) -> @json.Json
 
 pub fn ops_document_json(Array[Op], Int64) -> String
 
+pub fn ops_document_json_with_input_seq(Array[Op], Int64, Int64) -> String
+
 pub fn[Msg] overlay(Array[Node[Msg]], key? : String, props? : Array[Prop]) -> Node[Msg]
 
 pub fn prop_json(Prop) -> @json.Json
@@ -58,7 +60,7 @@ pub fn[Msg] row(Array[Node[Msg]], props? : Array[Prop]) -> Node[Msg]
 
 pub fn[Msg] scroll(Node[Msg], key? : String, axis? : ScrollAxis, props? : Array[Prop]) -> Node[Msg]
 
-pub fn[Msg] shape(String, viewport? : Double, props? : Array[Prop]) -> Node[Msg]
+pub fn[Msg] shape(String, viewport? : Double, viewport_width? : Double, viewport_height? : Double, props? : Array[Prop]) -> Node[Msg]
 
 pub fn size_json(Size) -> @json.Json
 
@@ -137,6 +139,7 @@ pub(all) enum DrawCmd {
   ClipPush(x~ : Double, y~ : Double, w~ : Double, h~ : Double)
   ClipPop
   ShapeCmd(x~ : Double, y~ : Double, w~ : Double, h~ : Double, path~ : String, viewport~ : Double, color~ : UInt32)
+  ShapeRectCmd(x~ : Double, y~ : Double, w~ : Double, h~ : Double, path~ : String, viewport_width~ : Double, viewport_height~ : Double, color~ : UInt32)
 }
 
 pub(all) struct Environment {
@@ -292,6 +295,7 @@ pub(all) enum Prop {
   AutoComplete(String)
   AutoCorrect(Bool)
   AutoCapitalize(String)
+  CaretHidden(Bool)
   CornerRadius(Double)
   BackdropBlur(Double)
   FadeTransition(Bool)
@@ -307,6 +311,7 @@ pub(all) enum Prop {
   AccessibilityHint(String)
   SemanticState(String)
   ShapeViewport(Double)
+  ShapeViewportSize(Double, Double)
 }
 pub fn Prop::equal(Self, Self) -> Bool
 pub fn Prop::not_equal(Self, Self) -> Bool
@@ -319,11 +324,12 @@ pub(all) struct RasterSpec {
 
 pub(all) struct Reconciler[Msg] {
   mut next_id : Int32
-  handlers : Map[Int32, Handler[Msg]]
+  handlers : Map[Int32, (Event, Handler[Msg])]
   mut instances : Array[Instance[Msg]]
 }
 pub fn[Msg] Reconciler::handler(Self[Msg], Int32) -> Handler[Msg]?
 pub fn[Msg] Reconciler::handler_count(Self[Msg]) -> Int32
+pub fn[Msg] Reconciler::handler_event(Self[Msg], Int32) -> Event?
 pub fn[Msg] Reconciler::new() -> Self[Msg]
 pub fn[Msg] Reconciler::render(Self[Msg], Array[Node[Msg]], Int32, Array[Op]) -> Unit
 

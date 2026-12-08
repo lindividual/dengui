@@ -167,14 +167,18 @@ async function main() {
           break;
         }
         case 'shape': {
-          // Vector shape: SVG path data in a square authoring viewport,
-          // aspect-fit and centered inside the target rect. Path2D parses
-          // the same `d` format the framework emits, so the web needs no
-          // parser of its own.
-          const viewport = cmd.viewport || 24;
-          const factor = Math.min(cmd.w, cmd.h) / viewport;
-          const width = viewport * factor;
-          const height = viewport * factor;
+          // Vector shape: SVG path data in a square or explicitly rectangular
+          // authoring viewport, aspect-fit and centered inside the target
+          // rect. Path2D parses the same `d` format the framework emits, so
+          // the web needs no parser of its own.
+          const legacyViewport = Number(cmd.viewport) || 24;
+          const rawViewportW = Number(cmd.viewport_width);
+          const rawViewportH = Number(cmd.viewport_height);
+          const viewportW = Number.isFinite(rawViewportW) && rawViewportW > 0 ? rawViewportW : legacyViewport;
+          const viewportH = Number.isFinite(rawViewportH) && rawViewportH > 0 ? rawViewportH : legacyViewport;
+          const factor = Math.min(cmd.w / viewportW, cmd.h / viewportH);
+          const width = viewportW * factor;
+          const height = viewportH * factor;
           ctx.save();
           ctx.beginPath();
           ctx.rect(cmd.x, cmd.y, cmd.w, cmd.h);

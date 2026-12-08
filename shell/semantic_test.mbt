@@ -123,6 +123,23 @@ test "semantic event round trip updates model through app dispatch" {
 }
 
 ///|
+test "semantic input returning to its initial value still yields a sync batch" {
+  let fixture = semantic_fixture()
+  let initial = @shell.semantic_ops_json()
+  @shell.draw_ack(semantic_output_seq(initial))
+  let input_id = event_id_from_json(initial, "input")
+  @shell.semantic_event(input_id, "a")
+  @shell.semantic_event(input_id, "")
+  assert_eq(fixture.draft.val, "")
+  assert_eq(@shell.is_dirty(), 1)
+  let pulled = @shell.semantic_ops_json()
+  assert_true(pulled.contains("\"ops\":[]"))
+  assert_true(pulled.contains("\"input_seq\":2"))
+  assert_eq(@shell.is_dirty(), 0)
+  @shell.draw_ack(semantic_output_seq(pulled))
+}
+
+///|
 test "semantic key and input focus route to app policy" {
   let fixture = semantic_fixture()
   @shell.semantic_key("escape")

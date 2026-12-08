@@ -87,6 +87,7 @@ pub fn prop_json(p : Prop) -> Json {
     AutoComplete(s) => { "type": "auto-complete", "value": s }
     AutoCorrect(b) => { "type": "auto-correct", "value": b }
     AutoCapitalize(s) => { "type": "auto-capitalize", "value": s }
+    CaretHidden(b) => { "type": "caret-hidden", "value": b }
     CornerRadius(n) => { "type": "corner-radius", "value": n }
     BackdropBlur(n) => { "type": "backdrop-blur", "value": n }
     FadeTransition(b) => { "type": "fade-transition", "value": b }
@@ -106,6 +107,8 @@ pub fn prop_json(p : Prop) -> Json {
     AccessibilityHint(s) => { "type": "accessibility-hint", "value": s }
     SemanticState(s) => { "type": "semantic-state", "value": s }
     ShapeViewport(n) => { "type": "shape-viewport", "value": n }
+    ShapeViewportSize(w, h) =>
+      { "type": "shape-viewport-size", "width": w, "height": h }
   }
 }
 
@@ -348,6 +351,10 @@ fn write_prop_json(out : WireWriter, p : Prop) -> Unit {
       out.raw("\"type\":\"auto-capitalize\",\"value\":")
       out.json_string(s)
     }
+    CaretHidden(b) => {
+      out.raw("\"type\":\"caret-hidden\",\"value\":")
+      out.boolean(b)
+    }
     CornerRadius(n) => {
       out.raw("\"type\":\"corner-radius\",\"value\":")
       out.double(n)
@@ -407,6 +414,12 @@ fn write_prop_json(out : WireWriter, p : Prop) -> Unit {
     ShapeViewport(n) => {
       out.raw("\"type\":\"shape-viewport\",\"value\":")
       out.double(n)
+    }
+    ShapeViewportSize(w, h) => {
+      out.raw("\"type\":\"shape-viewport-size\",\"width\":")
+      out.double(w)
+      out.raw(",\"height\":")
+      out.double(h)
     }
   }
   out.chr('}')
@@ -516,10 +529,21 @@ fn write_op_json(out : WireWriter, op : Op) -> Unit {
 }
 
 ///|
-pub fn ops_document_json(ops : Array[Op], seq : Int64) -> String {
+fn write_ops_document_json(
+  ops : Array[Op],
+  seq : Int64,
+  input_seq : Int64?,
+) -> String {
   let out = WireWriter::new()
   out.raw("{\"version\":1,\"seq\":")
   out.double(seq.to_double())
+  match input_seq {
+    Some(value) => {
+      out.raw(",\"input_seq\":")
+      out.double(value.to_double())
+    }
+    None => ()
+  }
   out.raw(",\"ops\":[")
   for i, op in ops {
     if i > 0 {
@@ -529,6 +553,24 @@ pub fn ops_document_json(ops : Array[Op], seq : Int64) -> String {
   }
   out.raw("]}")
   out.finish()
+}
+
+///|
+pub fn ops_document_json(ops : Array[Op], seq : Int64) -> String {
+  write_ops_document_json(ops, seq, None)
+}
+
+///|
+/// Semantic-shell op document with the causal input cursor. `input_seq` is
+/// the number of `input` events the core had accepted into the app's update
+/// queue before rendering this batch; backends compare it with the local
+/// sequence numbers they assign to committed text candidates.
+pub fn ops_document_json_with_input_seq(
+  ops : Array[Op],
+  seq : Int64,
+  input_seq : Int64,
+) -> String {
+  write_ops_document_json(ops, seq, Some(input_seq))
 }
 
 ///|

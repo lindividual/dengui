@@ -42,6 +42,19 @@ fn ref_cmd_json(cmd : @core.DrawCmd) -> Json {
         "viewport": viewport,
         "color": color.reinterpret_as_int(),
       }
+    @core.DrawCmd::ShapeRectCmd(x~, y~, w~, h~, path~, viewport_width~, viewport_height~, color~) =>
+      {
+        "cmd": "shape",
+        "x": x,
+        "y": y,
+        "w": w,
+        "h": h,
+        "path": path,
+        "viewport": viewport_width,
+        "viewport_width": viewport_width,
+        "viewport_height": viewport_height,
+        "color": color.reinterpret_as_int(),
+      }
   }
 }
 
@@ -96,6 +109,16 @@ test "streaming frame_json is byte-identical to the tree encoding" {
       h=24.0,
       path="M12 3v18 M3 12h18",
       viewport=24.0,
+      color=@core.rgb(255, 255, 255),
+    ),
+    @core.DrawCmd::ShapeRectCmd(
+      x=7.0,
+      y=8.0,
+      w=130.0,
+      h=58.0,
+      path="M0 0h65v29h-65z",
+      viewport_width=65.0,
+      viewport_height=29.0,
       color=@core.rgb(255, 255, 255),
     ),
     @core.DrawCmd::TextCmd(
@@ -177,6 +200,8 @@ test "streaming ops_document_json is byte-identical to the tree encoding" {
     @core.Prop::AccessibilityLabel("labél"),
     @core.Prop::AccessibilityHint("hint🤣"),
     @core.Prop::SemanticState("checked"),
+    @core.Prop::ShapeViewport(24.0),
+    @core.Prop::ShapeViewportSize(65.0, 29.0),
   ]
   let ops : Array[@core.Op] = [
     @core.Op::Create(
@@ -220,4 +245,8 @@ test "streaming ops_document_json is byte-identical to the tree encoding" {
   ]
   assert_eq(@core.ops_document_json(ops, 17L), ref_ops_document_json(ops, 17L))
   assert_eq(@core.ops_document_json([], 0L), ref_ops_document_json([], 0L))
+  assert_eq(
+    @core.ops_document_json_with_input_seq([], 3L, 2L),
+    "{\"version\":1,\"seq\":3,\"input_seq\":2,\"ops\":[]}",
+  )
 }

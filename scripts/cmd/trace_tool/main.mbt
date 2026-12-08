@@ -102,7 +102,6 @@ async fn replay(port : Int32, file : String) -> Unit {
   )
 }
 
-
 ///|
 fn json_has_string_field(json : Json, key : String) -> Bool {
   field(json, key) is String(_)
@@ -179,6 +178,95 @@ async fn check(file : String) -> Unit {
 }
 
 ///|
+/// Mount a checked-in trace's app in-process behind the semantic shell, with
+/// no host, window or socket. Only apps with a pure TEA model are listed.
+fn register_headless_app(app : String) -> Unit raise {
+  match app {
+    "virtualprobe" => {
+      let model : Ref[@virtualprobe.VirtualProbeModel] = {
+        val: @virtualprobe.VirtualProbeModel::new(),
+      }
+      @shell.register_state_provider(fn() {
+        @virtualprobe.virtualprobe_state_json(model.val)
+      })
+      ignore(
+        @shell.register_semantic_app(
+          fn() { @virtualprobe.virtualprobe_view(model.val) },
+          fn(msg) {
+            model.val = @virtualprobe.virtualprobe_update(msg, model.val)
+          },
+        ),
+      )
+    }
+    _ => fail("replay-headless has no headless harness for app \{app}")
+  }
+}
+
+///|
+fn debug_command(request : Json) -> Json raise {
+  @json.parse(@shell.handle_debug_command(request.stringify()))
+}
+
+///|
+/// Replay a persistent trace in-process through the same `trace_replay`
+/// debug command a live host serves. Semantic intents are dispatched by
+/// test_id; raw coordinate/key events must be skipped (audit-only), and the
+/// resulting model must match the fixture's `headless_expect_state`.
+async fn replay_headless(file : String) -> Unit {
+  let parsed = @json.parse(@fs.read_text(file))
+  register_headless_app(string_field(parsed, "app"))
+  // A host pulls the initial ops before any input; mirror that so semantic
+  // actions resolve against a mounted tree.
+  ignore(@shell.semantic_ops_json())
+  let events = match events_from_trace_file(parsed) {
+    Array(items) => items
+    _ => []
+  }
+  let mut expected_replayed = 0
+  for event in events {
+    if replayable_semantic_request(
+        string_field(event, "cmd"),
+        field(event, "request"),
+      ) {
+      expected_replayed = expected_replayed + 1
+    }
+  }
+  require(
+    expected_replayed > 0,
+    "trace file has no replayable semantic intents",
+  )
+  let expected_skipped = events.length() - expected_replayed
+  let result = debug_command({
+    "cmd": "trace_replay",
+    "events": Json::array(events),
+  })
+  require(
+    string_field(result, "mode") == "semantic_intent_only",
+    "headless replay did not run in semantic-intent-only mode: \{result.stringify()}",
+  )
+  require(
+    num_field(result, "replayed") == expected_replayed.to_double() &&
+    num_field(result, "failed") == 0.0 &&
+    num_field(result, "skipped") == expected_skipped.to_double(),
+    "headless replay expected \{expected_replayed} replayed / \{expected_skipped} skipped / 0 failed, got \{result.stringify()}",
+  )
+  ignore(@shell.semantic_ops_json())
+  let expected = field(parsed, "headless_expect_state")
+  let keys = object_keys(expected)
+  require(keys.length() > 0, "trace file has no headless_expect_state")
+  let state = field(debug_command({ "cmd": "state" }), "state")
+  for key in keys {
+    require(
+      field(state, key).stringify() == field(expected, key).stringify(),
+      "headless state mismatch for \{key}: expected \{field(expected, key).stringify()}, got \{field(state, key).stringify()}",
+    )
+  }
+  println(
+    "headless replay of \{file}: \{expected_replayed} semantic intents dispatched, \{expected_skipped} audit-only skipped, \{keys.length()} state fields matched",
+  )
+}
+
+///|
 async fn main {
   let command = @argparse.Command(
     "trace-tool",
@@ -200,6 +288,12 @@ async fn main {
     check(file)
     return
   }
+  if mode == "replay-headless" {
+    let file = one_value(matches, "file")
+    require(file != "", "replay-headless requires --file")
+    replay_headless(file)
+    return
+  }
   let port = @string.parse_int(one_value(matches, "port"))
   if mode == "capture" {
     let out = one_value(matches, "out")
@@ -210,6 +304,8 @@ async fn main {
     require(file != "", "replay requires --file")
     replay(port, file)
   } else {
-    fail("unsupported mode \{mode}; expected capture or replay")
+    fail(
+      "unsupported mode \{mode}; expected check, replay-headless, capture or replay",
+    )
   }
 }

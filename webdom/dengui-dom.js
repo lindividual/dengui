@@ -108,10 +108,14 @@ function drawRasterCommand(ctx, cmd) {
       break;
     }
     case 'shape': {
-      const viewport = cmd.viewport || 24;
-      const factor = Math.min(cmd.w, cmd.h) / viewport;
-      const width = viewport * factor;
-      const height = viewport * factor;
+      const legacyViewport = Number(cmd.viewport) || 24;
+      const rawViewportW = Number(cmd.viewport_width);
+      const rawViewportH = Number(cmd.viewport_height);
+      const viewportW = Number.isFinite(rawViewportW) && rawViewportW > 0 ? rawViewportW : legacyViewport;
+      const viewportH = Number.isFinite(rawViewportH) && rawViewportH > 0 ? rawViewportH : legacyViewport;
+      const factor = Math.min(cmd.w / viewportW, cmd.h / viewportH);
+      const width = viewportW * factor;
+      const height = viewportH * factor;
       ctx.save();
       ctx.beginPath();
       ctx.rect(cmd.x, cmd.y, cmd.w, cmd.h);
@@ -161,7 +165,20 @@ function paintRaster(el, rec) {
   ctx.clip();
   ctx.translate((w - paintedW) / 2, (h - paintedH) / 2);
   ctx.scale(factor, factor);
-  for (const cmd of spec.commands) drawRasterCommand(ctx, cmd);
+  // Raster payloads are hand-authorable protocol data, so malformed clip
+  // balancing must not corrupt the canvas state for later paints. Extra pops
+  // are ignored; missing pops are closed before the leaf's own state restore.
+  let clipDepth = 0;
+  for (const cmd of spec.commands) {
+    if (cmd.cmd === 'clipPop' && clipDepth === 0) continue;
+    drawRasterCommand(ctx, cmd);
+    if (cmd.cmd === 'clipPush') clipDepth += 1;
+    if (cmd.cmd === 'clipPop') clipDepth -= 1;
+  }
+  while (clipDepth > 0) {
+    ctx.restore();
+    clipDepth -= 1;
+  }
   ctx.restore();
 }
 
@@ -226,6 +243,17 @@ function boolProp(rec, type) {
   return p ? p.value === true : false;
 }
 
+function shapeViewport(rec) {
+  const square = numProp(rec, 'shape-viewport') || 24;
+  const rect = findProp(rec, 'shape-viewport-size');
+  const width = rect ? Number(rect.width) : NaN;
+  const height = rect ? Number(rect.height) : NaN;
+  if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0) {
+    return [width, height];
+  }
+  return [square, square];
+}
+
 // ---------------------------------------------------------------------------
 // element construction: kind -> element with base styles. Props are applied
 // separately and reapplied wholesale on every update.
@@ -243,6 +271,8 @@ function createElement(kind) {
       return document.createElement('span');
     case 'raster':
       return document.createElement('canvas');
+    case 'shape':
+      return document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     default:
       return document.createElement('div');
   }
@@ -295,6 +325,12 @@ function baseStyles(el, rec) {
       break;
     case 'raster':
       s.display = 'block';
+      break;
+    case 'shape':
+      s.display = 'block';
+      s.width = '24px';
+      s.height = '24px';
+      s.flexShrink = '0';
       break;
     case 'text-input':
       // chrome belongs to props, same contract as the Apple .plain style
@@ -473,13 +509,36 @@ function applyProps(el, rec) {
     if (el.textContent !== rec.text) el.textContent = rec.text;
   }
 
+  // SVG vector shape. `preserveAspectRatio="xMidYMid meet"` is exactly the
+  // portable contract: uniform aspect-fit plus centering, never stretch.
+  if (rec.kind === 'shape') {
+    const [viewportW, viewportH] = shapeViewport(rec);
+    el.setAttribute('viewBox', `0 0 ${viewportW} ${viewportH}`);
+    el.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    let path = el.firstElementChild;
+    if (!path) {
+      path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('fill', 'currentColor');
+      el.appendChild(path);
+    }
+    if (path.getAttribute('d') !== rec.text) path.setAttribute('d', rec.text);
+  }
+
   // input specifics
   if (rec.kind === 'text-input') {
     const placeholder = strProp(rec, 'placeholder');
     if (placeholder !== null) el.placeholder = placeholder;
-    // value sync without caret destruction: only write when the model's
-    // text differs from what the user currently sees.
-    if (el.value !== rec.text) el.value = rec.text;
+    s.caretColor = boolProp(rec, 'caret-hidden') ? 'transparent' : 'auto';
+    // Only creation initializes the native value. Later writes must go
+    // through echo/reset reconciliation at the end of an op batch; writing
+    // here would destroy input typed after that batch was produced.
+    if (!el.__dengControlledInputInitialized) {
+      el.value = rec.text;
+      el.__dengControlledInputInitialized = true;
+      el.__dengAuthoritativeText = rec.text;
+      el.__dengPendingEchoes = [];
+      el.__dengInputGeneration = 0;
+    }
   }
 
   // focus management: the model owns focus as a prop
@@ -488,13 +547,29 @@ function applyProps(el, rec) {
   }
 }
 
+// The viewport fact is the scroll element's visible height (clientHeight) on
+// every scroll axis; a horizontal scroller reports its cross-axis height,
+// never its width. Update ops rewire events on every patch; when the handler
+// id is unchanged the existing observer and last reported height are kept,
+// because a fresh observer would re-post the same height to the model.
 function wireViewportEvent(el, handler, api) {
+  if (el.__dengViewportCleanup && el.__dengViewportHandler === handler) {
+    el.__dengViewportApi = api;
+    return;
+  }
+  cleanupViewportEvent(el);
+  const token = {};
+  el.__dengViewportToken = token;
+  el.__dengViewportHandler = handler;
+  el.__dengViewportApi = api;
   let lastHeight = null;
   const post = () => {
+    // a deferred post from a cleaned-up wiring must not fire
+    if (el.__dengViewportToken !== token) return;
     const height = el.clientHeight;
     if (height > 0 && height !== lastHeight) {
       lastHeight = height;
-      api.deng_ui_event(handler, String(height));
+      el.__dengViewportApi.deng_ui_event(handler, String(height));
     }
   };
   if (typeof ResizeObserver !== 'undefined') {
@@ -513,6 +588,9 @@ function cleanupViewportEvent(el) {
     el.__dengViewportCleanup();
     el.__dengViewportCleanup = null;
   }
+  el.__dengViewportToken = null;
+  el.__dengViewportHandler = null;
+  el.__dengViewportApi = null;
 }
 
 function cleanupViewportEventTree(el) {
@@ -524,16 +602,102 @@ function cleanupViewportEventTree(el) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// controlled text input reconciliation. Browser input elements own their
+// transient editing state; MoonBit owns the authoritative text. Every local
+// committed candidate is an echo until an applied op batch acknowledges it.
+// A batch with no ops is still a sync point: typing can cancel itself out
+// before the core pulls, in which case reconciliation emits no text diff.
+
+var inputSequence = 0;
+
+function inputEchoes(el) {
+  if (!Array.isArray(el.__dengPendingEchoes)) el.__dengPendingEchoes = [];
+  return el.__dengPendingEchoes;
+}
+
+function postInputCandidate(el, handler, api) {
+  const value = el.value;
+  const generation = el.__dengInputGeneration || 0;
+  // compositionend is followed by an input event for the same committed text
+  // in several browsers. Suppress only exact consecutive duplicates within
+  // one authoritative generation; after any op batch the same string may be
+  // a meaningful new candidate and must cross the bridge again.
+  if (
+    el.__dengLastPostedInput === value &&
+    el.__dengLastPostedInputGeneration === generation
+  ) {
+    return;
+  }
+  el.__dengLastPostedInput = value;
+  el.__dengLastPostedInputGeneration = generation;
+  inputSequence += 1;
+  inputEchoes(el).push({ seq: inputSequence, value });
+  api.deng_ui_event(handler, value);
+}
+
+function reconcileControlledInput(rec, coreInputSeq) {
+  const el = rec.el;
+  if (!el) return;
+  const echoes = inputEchoes(el);
+  el.__dengInputGeneration = (el.__dengInputGeneration || 0) + 1;
+  const authoritative = rec.text;
+  const authoritativeChanged = el.__dengAuthoritativeText !== authoritative;
+  el.__dengAuthoritativeText = authoritative;
+  let latestProcessed = -1;
+  for (let i = echoes.length - 1; i >= 0; i--) {
+    if (echoes[i].seq <= coreInputSeq) {
+      latestProcessed = i;
+      break;
+    }
+  }
+  if (latestProcessed >= 0) {
+    if (echoes[latestProcessed].value === authoritative) {
+      // Acknowledged echo: retire it and every older in-flight echo, but never
+      // rewrite the control — later local input may already extend that value.
+      echoes.splice(0, latestProcessed + 1);
+      return;
+    }
+    // The newest processed echo did not survive as the authoritative value,
+    // so this is a rejection/reset/transform rather than an acknowledgement.
+    echoes.length = 0;
+    if (el.__dengComposing) return;
+    if (el.value !== authoritative) el.value = authoritative;
+    return;
+  }
+  // A batch produced before this input's first echo reached the core is not
+  // evidence of rejection. Only an independently changed authoritative value
+  // is a reset in that case.
+  if (!authoritativeChanged) return;
+  echoes.length = 0;
+  if (el.__dengComposing) return;
+  if (el.value !== authoritative) el.value = authoritative;
+}
+
+function reconcileControlledInputs(touched, coreInputSeq) {
+  const touchedSet = new Set(touched);
+  for (const rec of nodes.values()) {
+    if (rec.kind !== 'text-input') continue;
+    const echoes = inputEchoes(rec.el);
+    if (touchedSet.has(rec) || echoes.length > 0) {
+      reconcileControlledInput(rec, coreInputSeq);
+    }
+  }
+}
+
 function wireEvents(el, rec, api) {
-  cleanupViewportEvent(el);
+  let viewportHandler = null;
+  let inputHandler = null;
+  let submitHandler = null;
   el.onclick = null;
   el.oninput = null;
   el.onkeydown = null;
+  el.oncompositionstart = null;
+  el.oncompositionend = null;
   el.onmouseenter = null;
   el.onmouseleave = null;
   el.onscroll = null;
-  if (!Array.isArray(rec.on)) return;
-  for (const pair of rec.on) {
+  for (const pair of Array.isArray(rec.on) ? rec.on : []) {
     if (!Array.isArray(pair)) continue;
     const [name, handler] = pair;
     if (name === 'click') {
@@ -550,14 +714,41 @@ function wireEvents(el, rec, api) {
         String(strProp(rec, 'scroll-axis') === 'horizontal' ? el.scrollLeft : el.scrollTop),
       );
     } else if (name === 'viewport') {
-      wireViewportEvent(el, handler, api);
+      viewportHandler = handler;
     } else if (name === 'input') {
-      el.oninput = () => api.deng_ui_event(handler, el.value);
+      inputHandler = handler;
     } else if (name === 'submit') {
-      el.onkeydown = (e) => {
-        if (e.key === 'Enter') api.deng_ui_event(handler, '');
+      submitHandler = handler;
+    }
+  }
+  if (rec.kind === 'text-input') {
+    // Composition state lives on the element because update ops rewire these
+    // closures while an IME session may already be active.
+    el.oncompositionstart = () => {
+      el.__dengComposing = true;
+    };
+    el.oncompositionend = () => {
+      el.__dengComposing = false;
+      if (inputHandler !== null) postInputCandidate(el, inputHandler, api);
+    };
+    if (inputHandler !== null) {
+      el.oninput = (e) => {
+        if (el.__dengComposing || (e && e.isComposing)) return;
+        postInputCandidate(el, inputHandler, api);
       };
     }
+    if (submitHandler !== null) {
+      el.onkeydown = (e) => {
+        if (e.key === 'Enter' && !e.isComposing && !el.__dengComposing) {
+          api.deng_ui_event(submitHandler, '');
+        }
+      };
+    }
+  }
+  if (viewportHandler === null) {
+    cleanupViewportEvent(el);
+  } else {
+    wireViewportEvent(el, viewportHandler, api);
   }
 }
 
@@ -587,6 +778,8 @@ function parentElement(rec, parentId) {
 function applyOps(doc, api) {
   if (!doc || !Array.isArray(doc.ops)) return;
   const anchored = [];
+  const touchedInputs = [];
+  const coreInputSeq = typeof doc.input_seq === 'number' ? doc.input_seq : inputSequence;
   for (const op of doc.ops) {
     if (!op) continue;
     switch (op.op) {
@@ -610,6 +803,7 @@ function applyOps(doc, api) {
         syncRasterElement(rec);
         insertAt(parentElement(rec, rec.parent), rec.el, rec.index);
         if (rec.kind === 'scroll' && boolProp(rec, 'anchor-bottom')) anchored.push(rec);
+        if (rec.kind === 'text-input') touchedInputs.push(rec);
         break;
       }
       case 'update': {
@@ -623,6 +817,7 @@ function applyOps(doc, api) {
         wireEvents(rec.el, rec, api);
         syncRasterElement(rec);
         if (rec.kind === 'scroll' && boolProp(rec, 'anchor-bottom')) anchored.push(rec);
+        if (rec.kind === 'text-input') touchedInputs.push(rec);
         break;
       }
       case 'move': {
@@ -647,6 +842,7 @@ function applyOps(doc, api) {
       }
     }
   }
+  reconcileControlledInputs(touchedInputs, coreInputSeq);
   for (const rec of anchored) {
     if (strProp(rec, 'scroll-axis') === 'horizontal') continue;
     // bottom-anchored scroll: when content is short it hugs the bottom

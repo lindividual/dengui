@@ -117,6 +117,8 @@ fn[Model, Msg] CanvasApp::render_internal(
 
 ///|
 /// Queue viewport-height facts for scroll nodes whose laid-out height changed.
+/// The fact is `b.h` on both scroll axes; horizontal main-axis width is not
+/// part of this contract.
 /// The message is not dispatched here: render is a pull and must not mutate
 /// the model re-entrantly. Shells drain the queue after accepting the frame,
 /// then invalidate so the next frame uses the corrected geometry fact.

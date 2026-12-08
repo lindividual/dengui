@@ -548,9 +548,15 @@ regression substrate it also accepts an explicit `events` array, so a MoonBit
 command can save a capture once and replay exactly those semantic intents in a
 later process without requiring filesystem access inside the synchronous
 shell. `scripts/cmd/trace_tool` implements the file boundary: `capture` writes
-`dengui-trace-v1`, `check` validates a fixture offline, and `replay` sends the
-saved events to a running app. `fixtures/traces/virtualprobe-viewport-scroll.trace.json`
-is the CI-checked format fixture. Optional `expect_state` exact matches are
+`dengui-trace-v1`, `check` validates a fixture offline, `replay` sends the
+saved events to a running app, and `replay-headless` mounts the fixture's app
+in-process behind the semantic shell and replays it through the same
+`trace_replay` command. `fixtures/traces/virtualprobe-viewport-scroll.trace.json`
+is the CI-checked fixture: CI validates its format and replays it headlessly,
+requiring every semantic intent to dispatch, every raw coordinate/key event to
+be skipped as audit-only, and the resulting model to match
+`headless_expect_state`. That headless expectation is separate from
+`expect_state` because no host facts overwrite the injected intents there. Optional `expect_state` exact matches are
 supported by the tool, but use them only when host facts cannot overwrite the
 injected intent; they are not a deterministic virtual clock.
 
