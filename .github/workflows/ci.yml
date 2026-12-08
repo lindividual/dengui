@@ -94,12 +94,23 @@ jobs:
             moon run -q --target native --build-only "$pkg"
           done
 
-      - name: Validate persistent trace fixture
+      - name: Validate persistent trace fixtures
         run: |
           set -euo pipefail
-          trace=fixtures/traces/virtualprobe-viewport-scroll.trace.json
-          moon run -q --target native scripts/cmd/trace_tool check --file "$trace"
-          moon run -q --target native scripts/cmd/trace_tool replay-headless --file "$trace"
+          for trace in \
+            fixtures/traces/virtualprobe-viewport-scroll.trace.json \
+            fixtures/traces/virtualprobe-web-dom-real-input.trace.json
+          do
+            moon run -q --target native scripts/cmd/trace_tool check --file "$trace"
+            moon run -q --target native scripts/cmd/trace_tool replay-headless --file "$trace"
+          done
+          node --test scripts/trace-web-evidence.test.mjs
+
+      - name: Run web trace evidence end to end
+        run: |
+          set -euo pipefail
+          ./scripts/build-dom.sh
+          node scripts/trace-web-evidence.mjs run
 
       - name: Resolve benchmark comparison base
         id: bench_base
