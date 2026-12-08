@@ -71,7 +71,7 @@ button/text_input/spacer/image/custom — demo-grade, not product-grade.
 | E4 gestures & scroll: position readback, drag/swipe, wheel unification | medium | medium | typed hover and scroll-position readback exist; drag/pinch are **deliberate deferred** until real-input validation catches up; deeper wheel unification remains |
 | E5 declarative animation | medium | high | needs a host-driven vs framework-driven architectural stance, same family as host-owned services |
 | E6 focus traversal / keyboard shortcuts | medium | medium | required for desktop-grade products |
-| E7 image/asset pipeline | low-medium | medium | Image kind exists; cross-host asset loading has no unified story |
+| E7 image/asset pipeline | low-medium | medium | Image kind exists and Apple semantic resolves named bundle assets; cross-host asset loading has no unified story |
 
 ## Goal 4 — multi-platform support
 
