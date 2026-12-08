@@ -2,11 +2,9 @@
 // deterministic rect/text/vector/clip payload into an actual canvas and checks
 // pixels, while this runner drives Chrome/Chromium headless over HTTP.
 
-import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import http from 'node:http';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { killChrome, launchChrome } from '../scripts/chrome-browser.mjs';
 
 const chromeCandidates = [
   process.env.CHROME_BIN,
@@ -179,29 +177,6 @@ async function openCdpSocket(wsUrl) {
   };
 }
 
-async function browserWebsocketUrl(processHandle, profile) {
-  // Chrome's stderr advertisement is useful on macOS but is not reliable in
-  // every Linux runner/launcher combination. DevToolsActivePort is written by
-  // Chrome itself for --remote-debugging-port=0 and is the stable interface.
-  let stderr = '';
-  processHandle.stderr.on('data', chunk => {
-    stderr += chunk.toString();
-  });
-  const activePort = join(profile, 'DevToolsActivePort');
-  const deadline = Date.now() + 10000;
-  while (Date.now() < deadline) {
-    if (existsSync(activePort)) {
-      const lines = readFileSync(activePort, 'utf8').split(/\r?\n/);
-      if (lines[0] && lines[1]) return `ws://127.0.0.1:${lines[0]}${lines[1]}`;
-    }
-    if (processHandle.exitCode !== null) {
-      throw new Error(`Chrome exited before DevTools startup (${processHandle.exitCode})\n${stderr}`);
-    }
-    await wait(100);
-  }
-  throw new Error('Chrome did not expose a DevTools websocket\n' + stderr);
-}
-
 async function listen(serverHandle) {
   await new Promise(resolve => serverHandle.listen(0, '127.0.0.1', resolve));
   return serverHandle.address().port;
@@ -209,23 +184,15 @@ async function listen(serverHandle) {
 
 async function main() {
   const port = await listen(server);
-  const profile = mkdtempSync(join(tmpdir(), 'dengui-raster-chrome-'));
-  const browser = spawn(chrome, [
-    '--headless=new',
-    '--disable-gpu',
-    '--disable-dev-shm-usage',
-    '--no-sandbox',
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--disable-component-update',
-    '--remote-debugging-port=0',
-    `--user-data-dir=${profile}`,
-    'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const launched = await launchChrome(chrome, {
+    profilePrefix: 'dengui-raster-chrome-',
+  });
+  const browser = launched.browser;
+  const profile = launched.profile;
 
   let targetSocket = null;
   try {
-    const browserWs = await browserWebsocketUrl(browser, profile);
+    const browserWs = launched.browserWs;
     const debugPort = new URL(browserWs).port;
     const targetUrl = `http://127.0.0.1:${port}/index.html`;
     const created = await fetch(
@@ -253,14 +220,7 @@ async function main() {
     }
   } finally {
     if (targetSocket) targetSocket.close();
-    if (browser.exitCode === null) {
-      browser.kill('SIGTERM');
-      await Promise.race([
-        new Promise(resolve => browser.once('exit', resolve)),
-        wait(1500),
-      ]);
-    }
-    if (browser.exitCode === null) browser.kill('SIGKILL');
+    await killChrome(browser);
     server.close();
     try {
       rmSync(profile, { recursive: true, force: true });

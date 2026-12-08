@@ -6,19 +6,18 @@
 // observed DOM semantics into dengui semantic intents, and can hand the
 // persistent trace to trace_tool for headless replay/final-state validation.
 
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import http from 'node:http';
-import { tmpdir } from 'node:os';
 import { dirname, join, normalize, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { killChrome, launchChrome } from './chrome-browser.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const defaultDist = join(repoRoot, 'dist', 'virtualprobe-dom');
@@ -133,26 +132,6 @@ async function openCdpSocket(wsUrl) {
       socket.close();
     },
   };
-}
-
-async function browserWebsocketUrl(processHandle, profile) {
-  let stderr = '';
-  processHandle.stderr.on('data', chunk => {
-    stderr += chunk.toString();
-  });
-  const activePort = join(profile, 'DevToolsActivePort');
-  const deadline = Date.now() + 10000;
-  while (Date.now() < deadline) {
-    if (existsSync(activePort)) {
-      const lines = readFileSync(activePort, 'utf8').split(/\r?\n/);
-      if (lines[0] && lines[1]) return `ws://127.0.0.1:${lines[0]}${lines[1]}`;
-    }
-    if (processHandle.exitCode !== null) {
-      fail(`Chrome exited before DevTools startup (${processHandle.exitCode})\n${stderr}`);
-    }
-    await wait(100);
-  }
-  fail(`Chrome did not expose a DevTools websocket\n${stderr}`);
 }
 
 // This function is stringified and evaluated in the page before the app bundle
@@ -507,22 +486,14 @@ async function captureSession({ dist }) {
   const chrome = findChrome();
   const server = serveStatic(dist);
   const port = await listen(server);
-  const profile = mkdtempSync(join(tmpdir(), 'dengui-trace-chrome-'));
-  const browser = spawn(chrome, [
-    '--headless=new',
-    '--disable-gpu',
-    '--disable-dev-shm-usage',
-    '--no-sandbox',
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--disable-component-update',
-    '--remote-debugging-port=0',
-    `--user-data-dir=${profile}`,
-    'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const launched = await launchChrome(chrome, {
+    profilePrefix: 'dengui-trace-chrome-',
+  });
+  const browser = launched.browser;
+  const profile = launched.profile;
   let targetSocket = null;
   try {
-    const browserWs = await browserWebsocketUrl(browser, profile);
+    const browserWs = launched.browserWs;
     const debugPort = new URL(browserWs).port;
     const created = await fetch(
       `http://127.0.0.1:${debugPort}/json/new?${encodeURIComponent('about:blank')}`,
@@ -597,14 +568,7 @@ async function captureSession({ dist }) {
     };
   } finally {
     if (targetSocket) targetSocket.close();
-    if (browser.exitCode === null) {
-      browser.kill('SIGTERM');
-      await Promise.race([
-        new Promise(resolveExit => browser.once('exit', resolveExit)),
-        wait(1500),
-      ]);
-    }
-    if (browser.exitCode === null) browser.kill('SIGKILL');
+    await killChrome(browser);
     server.close();
     try {
       rmSync(profile, { recursive: true, force: true });
