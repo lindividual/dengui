@@ -54,13 +54,13 @@ pub fn rgb(Int32, Int32, Int32) -> UInt32
 
 pub fn[Msg] row(Array[Node[Msg]], props? : Array[Prop]) -> Node[Msg]
 
-pub fn[Msg] scroll(Node[Msg], key? : String, props? : Array[Prop]) -> Node[Msg]
+pub fn[Msg] scroll(Node[Msg], key? : String, axis? : ScrollAxis, props? : Array[Prop]) -> Node[Msg]
 
 pub fn[Msg] shape(String, viewport? : Double, props? : Array[Prop]) -> Node[Msg]
 
 pub fn size_json(Size) -> @json.Json
 
-pub fn[Msg] spacer() -> Node[Msg]
+pub fn[Msg] spacer(weight? : Double) -> Node[Msg]
 
 pub fn[Msg] text(String, props? : Array[Prop]) -> Node[Msg]
 
@@ -90,7 +90,7 @@ pub fn Alignment::not_equal(Self, Self) -> Bool
 
 pub(all) struct Box[Msg] {
   node : Node[Msg]
-  x : Double
+  mut x : Double
   mut y : Double
   w : Double
   h : Double
@@ -228,6 +228,13 @@ pub(all) enum Prop {
   Height(Size)
   Gap(Double)
   Padding(Double)
+  PaddingTop(Double)
+  PaddingLeading(Double)
+  PaddingBottom(Double)
+  PaddingTrailing(Double)
+  LayoutWeight(Double)
+  ScrollAxis(ScrollAxis)
+  Offset(Double, Double)
   FontSize(Double)
   Bold(Bool)
   Strikethrough(Bool)
@@ -282,6 +289,14 @@ pub fn[Model, Msg] Runtime::drain(Self[Model, Msg]) -> Array[Op]
 pub fn[Model, Msg] Runtime::get_model(Self[Model, Msg]) -> Model
 pub fn[Model, Msg] Runtime::new(Model, (Msg, Model) -> Model, (Model) -> Array[Node[Msg]], mount? : Int32) -> Self[Model, Msg]
 pub fn[Model, Msg] Runtime::start(Self[Model, Msg]) -> Array[Op]
+
+#derive(Eq)
+pub(all) enum ScrollAxis {
+  Vertical
+  Horizontal
+}
+pub fn ScrollAxis::equal(Self, Self) -> Bool
+pub fn ScrollAxis::not_equal(Self, Self) -> Bool
 
 #derive(Eq)
 pub(all) enum Size {

@@ -251,3 +251,85 @@ test "spacer expands on the row main axis" {
   assert_eq(b.children[1].w, 55.0)
   assert_eq(b.children[2].x, 77.5)
 }
+
+///|
+fn close_enough(a : Double, b : Double) -> Bool {
+  let d = a - b
+  let magnitude = if d < 0.0 { -d } else { d }
+  magnitude < 0.0001
+}
+
+///|
+test "edge padding overrides uniform padding independent of prop order" {
+  let tree : @core.Node[LMsg] = @core.vstack(
+    [@core.text("aaa")],
+    alignment=@core.HorizontalAlignment::Leading,
+    props=[
+      @core.PaddingTop(20.0),
+      @core.Padding(10.0),
+      @core.PaddingLeading(30.0),
+    ],
+  )
+  let b = @core.layout(tree, 0.0, 0.0, 200.0, mock_measure)
+  assert_eq(b.children[0].x, 30.0)
+  assert_eq(b.children[0].y, 20.0)
+  // text is one mock-measured line tall; top 20 + content 18 + bottom 10.
+  assert_eq(b.h, 48.0)
+}
+
+///|
+test "edge padding positions canvas text command" {
+  let tree : @core.Node[LMsg] = @core.text("aaa", props=[
+    @core.PaddingTop(20.0),
+    @core.Padding(10.0),
+    @core.PaddingLeading(30.0),
+  ])
+  let b = @core.layout(tree, 0.0, 0.0, 100.0, mock_measure)
+  let frame = @core.render_frame([b])
+  match frame.commands[0] {
+    @core.DrawCmd::TextCmd(x~, y~, max_w~, ..) => {
+      assert_eq(x, 30.0)
+      assert_eq(y, 20.0)
+      assert_eq(max_w, 60.0)
+    }
+    _ => assert_true(false)
+  }
+}
+
+///|
+test "layout weight distributes column leftover proportionally" {
+  let tree : @core.Node[LMsg] = @core.column(
+    [@core.spacer(weight=1.0), @core.spacer(weight=2.0)],
+    props=[@core.Height(@core.Size::Px(90.0))],
+  )
+  let b = @core.layout(tree, 0.0, 0.0, 100.0, mock_measure)
+  assert_true(close_enough(b.children[0].h, 30.0))
+  assert_true(close_enough(b.children[1].h, 60.0))
+  assert_true(close_enough(b.children[1].y, 30.0))
+}
+
+///|
+test "layout weight distributes row leftover proportionally" {
+  let tree : @core.Node[LMsg] = @core.row([
+    @core.column([], props=[
+      @core.Width(@core.Size::Px(10.0)),
+      @core.Height(@core.Size::Px(10.0)),
+    ]),
+    @core.spacer(weight=1.0),
+    @core.spacer(weight=3.0),
+  ])
+  let b = @core.layout(tree, 0.0, 0.0, 110.0, mock_measure)
+  assert_true(close_enough(b.children[1].w, 25.0))
+  assert_true(close_enough(b.children[2].w, 75.0))
+  assert_true(close_enough(b.children[2].x, 35.0))
+}
+
+///|
+test "offset moves the subtree without changing layout footprint" {
+  let shifted = @core.text("bbb", props=[@core.Offset(7.0, 10.0)])
+  let tree : @core.Node[LMsg] = @core.column([@core.text("aaa"), shifted])
+  let b = @core.layout(tree, 0.0, 0.0, 200.0, mock_measure)
+  assert_eq(b.h, 36.0)
+  assert_eq(b.children[1].x, 7.0)
+  assert_eq(b.children[1].y, 28.0)
+}

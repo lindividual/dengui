@@ -122,6 +122,33 @@ final class MirrorNode: Identifiable {
           let kind = size["type"] as? String else { return nil }
     return (kind, (size["value"] as? NSNumber)?.doubleValue ?? 0)
   }
+
+  func edgeInsets() -> EdgeInsets {
+    let uniform = (prop("padding")?["value"] as? NSNumber)?.doubleValue ?? 0
+    func edge(_ type: String) -> CGFloat {
+      CGFloat((prop(type)?["value"] as? NSNumber)?.doubleValue ?? uniform)
+    }
+    return EdgeInsets(
+      top: edge("padding-top"),
+      leading: edge("padding-leading"),
+      bottom: edge("padding-bottom"),
+      trailing: edge("padding-trailing")
+    )
+  }
+
+  func hasPadding() -> Bool {
+    prop("padding") != nil || prop("padding-top") != nil ||
+      prop("padding-leading") != nil || prop("padding-bottom") != nil ||
+      prop("padding-trailing") != nil
+  }
+
+  func offsetValue() -> (Double, Double)? {
+    guard let value = prop("offset") else { return nil }
+    return (
+      (value["x"] as? NSNumber)?.doubleValue ?? 0,
+      (value["y"] as? NSNumber)?.doubleValue ?? 0
+    )
+  }
 }
 
 // Apply/pull closures cross the iOS runtime boundary before dispatching back
@@ -402,9 +429,8 @@ func semanticRole(_ node: MirrorNode) -> String {
 
 func commonView(_ base: AnyView, _ node: MirrorNode, materialBackdrop: Bool = true) -> AnyView {
   var view = base
-  let padding = node.numberProp("padding")
-  if padding > 0 {
-    view = AnyView(view.padding(CGFloat(padding)))
+  if node.hasPadding() {
+    view = AnyView(view.padding(node.edgeInsets()))
   }
 
   var width: CGFloat? = nil
@@ -502,6 +528,11 @@ func commonView(_ base: AnyView, _ node: MirrorNode, materialBackdrop: Bool = tr
   let hint = node.stringProp("accessibility-hint")
   if !hint.isEmpty {
     view = AnyView(view.accessibilityHint(Text(hint)))
+  }
+  // Offset is a post-layout translation of the complete styled node. It does
+  // not reserve space or move siblings.
+  if let (dx, dy) = node.offsetValue(), dx != 0 || dy != 0 {
+    view = AnyView(view.offset(x: CGFloat(dx), y: CGFloat(dy)))
   }
   return view
 }
@@ -856,29 +887,45 @@ struct MirrorNodeView: View {
       })
     case "scroll":
       let anchored = node.boolProp("anchor-bottom")
+      let horizontal = node.stringProp("scroll-axis") == "horizontal"
       let scrollSpace = "denguiScroll\(node.id)"
       var scroll = AnyView(
-        ScrollView {
-          VStack(alignment: .leading, spacing: 0) {
-            // Bottom anchoring is meaningful both before and after overflow:
-            // the zero-length spacer hugs short content to the bottom, while
-            // defaultScrollAnchor keeps an overflowing scroller pinned there.
-            if anchored { Spacer(minLength: 0) }
-            MirrorChildren(node: node, revision: revision)
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .background(
-            GeometryReader { proxy in
-              Color.clear.preference(
-                key: ScrollOffsetPreferenceKey.self,
-                value: [node.id: max(0, -proxy.frame(in: .named(scrollSpace)).minY)]
-              )
+        ScrollView(horizontal ? .horizontal : .vertical) {
+          if horizontal {
+            HStack(alignment: .top, spacing: 0) {
+              MirrorChildren(node: node, revision: revision)
             }
-          )
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(
+              GeometryReader { proxy in
+                Color.clear.preference(
+                  key: ScrollOffsetPreferenceKey.self,
+                  value: [node.id: max(0, -proxy.frame(in: .named(scrollSpace)).minX)]
+                )
+              }
+            )
+          } else {
+            VStack(alignment: .leading, spacing: 0) {
+              // Bottom anchoring is meaningful both before and after overflow:
+              // the zero-length spacer hugs short content to the bottom, while
+              // defaultScrollAnchor keeps an overflowing scroller pinned there.
+              if anchored { Spacer(minLength: 0) }
+              MirrorChildren(node: node, revision: revision)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+              GeometryReader { proxy in
+                Color.clear.preference(
+                  key: ScrollOffsetPreferenceKey.self,
+                  value: [node.id: max(0, -proxy.frame(in: .named(scrollSpace)).minY)]
+                )
+              }
+            )
+          }
         }
         .coordinateSpace(name: scrollSpace)
       )
-      if anchored {
+      if anchored && !horizontal {
         scroll = AnyView(scroll.defaultScrollAnchor(.bottom))
       }
       return AnyView(

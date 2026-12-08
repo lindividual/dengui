@@ -26,6 +26,16 @@ pub(all) enum Kind {
 }
 
 ///|
+/// Main scrolling direction. Vertical remains the default when the prop is
+/// absent; horizontal scroll containers use x-axis geometry on hosts that
+/// support it.
+#derive(Eq)
+pub(all) enum ScrollAxis {
+  Vertical
+  Horizontal
+}
+
+///|
 /// Layout sizes in logical pixels.
 #derive(Eq)
 pub(all) enum Size {
@@ -77,7 +87,22 @@ pub(all) enum Prop {
   Width(Size)
   Height(Size)
   Gap(Double)
+  /// Uniform logical-pixel padding shorthand. Edge-specific padding props
+  /// override individual edges independently of prop array order.
   Padding(Double)
+  PaddingTop(Double)
+  PaddingLeading(Double)
+  PaddingBottom(Double)
+  PaddingTrailing(Double)
+  /// Proportional main-axis share in Row/Column/vertical Scroll. A plain
+  /// Spacer or main-axis Fill child has implicit weight 1; this prop overrides
+  /// that implicit weight. Non-positive values are not flexible.
+  LayoutWeight(Double)
+  /// Main axis of a Scroll container. Absent means Vertical.
+  ScrollAxis(ScrollAxis)
+  /// Visual and hit-test translation that does not affect measurement,
+  /// layout footprint, or sibling positions.
+  Offset(Double, Double)
   FontSize(Double)
   Bold(Bool)
   /// Text decoration for completed/inactive content. Backends that cannot
@@ -251,8 +276,14 @@ pub fn[Msg] zstack(
 }
 
 ///|
-pub fn[Msg] spacer() -> Node[Msg] {
-  Node::new(Spacer)
+pub fn[Msg] spacer(weight~ : Double = 1.0) -> Node[Msg] {
+  // Plain spacers keep their historical implicit weight on the wire. Only a
+  // non-default proportional share needs an explicit LayoutWeight prop.
+  if weight == 1.0 {
+    Node::new(Spacer)
+  } else {
+    Node::new(Spacer, props=[LayoutWeight(weight)])
+  }
 }
 
 ///|
@@ -284,9 +315,12 @@ pub fn[Msg] overlay(
 pub fn[Msg] scroll(
   child : Node[Msg],
   key~ : String = "",
+  axis~ : ScrollAxis = ScrollAxis::Vertical,
   props~ : Array[Prop] = [],
 ) -> Node[Msg] {
-  Node::new(Scroll, key~, props~, children=[child])
+  let all = props.copy()
+  all.push(ScrollAxis(axis))
+  Node::new(Scroll, key~, props=all, children=[child])
 }
 
 ///|
@@ -427,6 +461,9 @@ pub extend Kind with Eq::{equal, not_equal}
 
 ///|
 pub extend Size with Eq::{equal, not_equal}
+
+///|
+pub extend ScrollAxis with Eq::{equal, not_equal}
 
 ///|
 pub extend HorizontalAlignment with Eq::{equal, not_equal}

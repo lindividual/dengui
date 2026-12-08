@@ -40,7 +40,7 @@ Status:
 | kind | canvas | Apple semantic | Android semantic | web semantic | notes |
 |---|---|---|---|---|---|
 | `column` / `row` / `overlay` | yes | yes | yes | yes | exact layout details remain backend-owned |
-| `scroll` | yes | yes | yes | yes | `anchor-bottom` is implemented in all four classes |
+| `scroll` | yes | yes | yes | yes | `anchor-bottom` is implemented for vertical scrollers in all four classes |
 | `text` | yes | yes | yes | yes | semantic backends expose native/browser text behavior |
 | `button` | yes | yes | yes | yes | canvas draws its own control-like hit area |
 | `text-input` | partial | yes | yes | yes | canvas uses host overlay rather than a fully retained native control tree |
@@ -74,7 +74,10 @@ Status:
 
 | prop group | canvas | Apple semantic | Android semantic | web semantic | notes |
 |---|---|---|---|---|---|
-| size, gap, padding, alignment subset | yes | yes | yes | yes | exact measurement remains host/browser layout truth on semantic backends |
+| size, gap, uniform/edge padding, alignment subset | yes | yes | yes | yes | exact measurement remains host/browser layout truth on semantic backends |
+| `LayoutWeight` | yes | partial | yes | yes | canvas/Compose/DOM are proportional; Apple semantic keeps implicit flexible behavior but does not yet map arbitrary ratios |
+| `Offset` | yes | yes | yes | yes | post-layout translation; does not reserve sibling space |
+| `scroll-axis=horizontal` | no | yes | yes | yes | canvas remains vertical-only until x/y scroll geometry lands; `anchor-bottom` is vertical-only |
 | color/background/corner radius | yes | yes | yes | yes | |
 | font size/bold/strikethrough | yes | yes | yes | yes | canvas text measurement is approximate compared with native text shaping |
 | `backdrop-blur` | no | yes | no | yes | Apple maps to materials/overlay blur; DOM uses `backdrop-filter` |

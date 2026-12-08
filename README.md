@@ -164,6 +164,7 @@ docs/       protocol, layout, agent bridge, capability, roadmap, and goal docume
 ## Documentation map
 
 - `docs/protocol-v0.1.md` — semantic node/op/event contract
+- `docs/semantic-contract-v0.2.md` — Tree/Fact/Effect boundary, prop precedence, layout fallback rules
 - `docs/layout-contract-v0.md` — layout ownership and geometry truth
 - `docs/agent-native-v0.md` — debug socket commands and ordering semantics
 - `docs/host-events-v0.md` — production host-to-application asynchronous event contract

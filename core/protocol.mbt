@@ -49,12 +49,28 @@ pub fn size_json(s : Size) -> Json {
 }
 
 ///|
+fn scroll_axis_string(axis : ScrollAxis) -> String {
+  match axis {
+    Vertical => "vertical"
+    Horizontal => "horizontal"
+  }
+}
+
+///|
 pub fn prop_json(p : Prop) -> Json {
   match p {
     Width(s) => { "type": "width", "size": size_json(s) }
     Height(s) => { "type": "height", "size": size_json(s) }
     Gap(n) => { "type": "gap", "value": n }
     Padding(n) => { "type": "padding", "value": n }
+    PaddingTop(n) => { "type": "padding-top", "value": n }
+    PaddingLeading(n) => { "type": "padding-leading", "value": n }
+    PaddingBottom(n) => { "type": "padding-bottom", "value": n }
+    PaddingTrailing(n) => { "type": "padding-trailing", "value": n }
+    LayoutWeight(n) => { "type": "layout-weight", "value": n }
+    ScrollAxis(axis) =>
+      { "type": "scroll-axis", "value": scroll_axis_string(axis) }
+    Offset(x, y) => { "type": "offset", "x": x, "y": y }
     FontSize(n) => { "type": "font-size", "value": n }
     Bold(b) => { "type": "bold", "value": b }
     Strikethrough(b) => { "type": "strikethrough", "value": b }
@@ -210,6 +226,36 @@ fn write_prop_json(out : WireWriter, p : Prop) -> Unit {
     Padding(n) => {
       out.raw("\"type\":\"padding\",\"value\":")
       out.double(n)
+    }
+    PaddingTop(n) => {
+      out.raw("\"type\":\"padding-top\",\"value\":")
+      out.double(n)
+    }
+    PaddingLeading(n) => {
+      out.raw("\"type\":\"padding-leading\",\"value\":")
+      out.double(n)
+    }
+    PaddingBottom(n) => {
+      out.raw("\"type\":\"padding-bottom\",\"value\":")
+      out.double(n)
+    }
+    PaddingTrailing(n) => {
+      out.raw("\"type\":\"padding-trailing\",\"value\":")
+      out.double(n)
+    }
+    LayoutWeight(n) => {
+      out.raw("\"type\":\"layout-weight\",\"value\":")
+      out.double(n)
+    }
+    ScrollAxis(axis) => {
+      out.raw("\"type\":\"scroll-axis\",\"value\":")
+      out.json_string(scroll_axis_string(axis))
+    }
+    Offset(x, y) => {
+      out.raw("\"type\":\"offset\",\"x\":")
+      out.double(x)
+      out.raw(",\"y\":")
+      out.double(y)
     }
     FontSize(n) => {
       out.raw("\"type\":\"font-size\",\"value\":")

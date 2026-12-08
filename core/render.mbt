@@ -81,6 +81,25 @@ fn prop_double_opt(props : Array[Prop], which : String) -> Double? {
 }
 
 ///|
+/// Resolve one order-independent padding edge. Uniform padding is the base;
+/// the edge-specific prop wins no matter where either appears in the array.
+fn padding_edge(props : Array[Prop], edge : String) -> Double {
+  let mut uniform : Double? = None
+  let mut specific : Double? = None
+  for p in props {
+    match (edge, p) {
+      (_, Padding(n)) => uniform = Some(n)
+      ("top", PaddingTop(n)) => specific = Some(n)
+      ("leading", PaddingLeading(n)) => specific = Some(n)
+      ("bottom", PaddingBottom(n)) => specific = Some(n)
+      ("trailing", PaddingTrailing(n)) => specific = Some(n)
+      _ => ()
+    }
+  }
+  specific.unwrap_or(uniform.unwrap_or(0.0))
+}
+
+///|
 fn prop_string(props : Array[Prop], which : String) -> String? {
   for p in props {
     if (which, p) is ("placeholder", Placeholder(s)) {
@@ -137,19 +156,18 @@ fn[Msg] emit_box(
         }
         found
       }
-      let padding = match prop_double_opt(b.node.props, "padding") {
-        Some(p) => p
-        None => 0.0
-      }
+      let pad_top = padding_edge(b.node.props, "top")
+      let pad_leading = padding_edge(b.node.props, "leading")
+      let pad_trailing = padding_edge(b.node.props, "trailing")
       commands.push(
         TextCmd(
-          x=b.x + padding,
-          y=b.y + padding,
+          x=b.x + pad_leading,
+          y=b.y + pad_top,
           text=b.node.text,
           size~,
           bold~,
           color~,
-          max_w=b.w - 2.0 * padding,
+          max_w=b.w - pad_leading - pad_trailing,
         ),
       )
     }

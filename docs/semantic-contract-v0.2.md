@@ -1,0 +1,114 @@
+# Semantic contract v0.2
+
+This document is the boundary contract for portable semantics added after the
+v0.1 op protocol. It exists so new vocabulary does not become a collection of
+host-specific workarounds.
+
+## Three kinds of protocol objects
+
+### Tree / state
+
+Persistent semantic state describes what the interface currently is: widget
+kind, layout constraints, control state, paint/style, presentation state, and
+accessibility metadata. Tree state is diffed and mirrored through the existing
+op protocol.
+
+### Facts
+
+Facts are host-to-runtime observations about things that already happened:
+user input, scroll position, safe-area/viewport changes, HTTP responses,
+authorization results, restored sessions, and service position updates. Facts
+enter MoonBit in owner-thread order. UI events use semantic handler ids;
+application-defined asynchronous facts use the production host-event channel
+in `docs/host-events-v0.md`.
+
+### Intents / effects
+
+Intents are runtime-to-host requests for platform services. Continuously
+owned state may be declarative intent (audio transport is the existing
+example). One-shot operations such as HTTP requests, haptics, clipboard
+writes, or authorization prompts need a correlated effect id and a fact sent
+back with the same id. That outbound effect surface is not yet implemented;
+do not encode one-shot effects as transient props.
+
+## Prop rules
+
+Props are unordered. Backends must not depend on the array order written by
+an application. When two props express the same concept, the more specific
+prop wins:
+
+- `Padding(n)` is the uniform shorthand for all four edges.
+- `PaddingTop`, `PaddingLeading`, `PaddingBottom`, and `PaddingTrailing`
+  override only their own edge.
+- `LayoutWeight(w)` overrides the implicit weight of `Spacer` or a main-axis
+  `Fill` child.
+
+Layout-affecting props are resolved before paint props. Paint props must not
+change layout semantics.
+
+## Layout v0.2 vocabulary
+
+### Edge padding
+
+`PaddingTop`, `PaddingLeading`, `PaddingBottom`, and `PaddingTrailing` are
+logical-pixel insets. They are part of the node's border box for canvas
+layout and map to native padding/inset modifiers on semantic backends.
+
+### Layout weight
+
+`LayoutWeight(w)` is a proportional main-axis share in `Row`, `Column`, and
+vertical `Scroll` containers. `w <= 0` is not flexible. A plain `Spacer` or
+a main-axis `Fill` child has implicit weight 1. Weight distributes only
+leftover definite space; it does not force a content-sized parent to become
+large. Backends that cannot represent proportional weights may fall back to
+equal flexible space, but must not drop the child or make it zero-sized.
+
+### Offset
+
+`Offset(x, y)` moves a node visually and interactively without changing its
+layout footprint or sibling positions. It is not a margin and does not affect
+measurement. Overlay alignment still applies first; offset is then relative
+to the aligned position.
+
+### Scroll axis
+
+`ScrollAxis(axis)` selects the main scrolling axis of a `Scroll` container.
+Absent means `vertical`; this preserves the v0.1 default. `horizontal`
+switches scroll geometry, wheel/gesture ownership, and the numeric scroll
+readback to x-axis offset. `anchor-bottom` is vertical-only and is ignored
+for horizontal scrollers. `both` is deliberately not part of v0.2 because it
+requires two-dimensional content extents and nested gesture arbitration.
+
+Canvas currently implements vertical scroll state only. Until x/y canvas
+geometry lands, horizontal canvas scroll is **absent**, not silently exact;
+semantic Apple, Android Compose, and web DOM are the exact implementations
+for this revision.
+
+## Fallback rules
+
+Fallbacks are classified by behavior, not convenience:
+
+- Decorative fallback: a backend may approximate or omit visual refinement
+  when semantic meaning remains available elsewhere. Examples: blur strength,
+  gradient shape, exact material.
+- Layout fallback: a backend may approximate proportional weight or exact
+  insets only within documented limits, but children must remain visible and
+  interactive.
+- Behavioral fallback: input, navigation, dismissal, and control behavior may
+  not be dropped. Unsupported composite controls must degrade to a simpler
+  control with equivalent behavior.
+
+Unknown ops, kinds, props, or events remain non-fatal as in protocol v0.1,
+but unsupported behavioral semantics require an explicit fallback rather
+than silent omission.
+
+## Capability matrix rule
+
+A feature is not complete when one host happens to implement it. For each new
+portable semantic, update `docs/capability-matrix-v0.md` with one of:
+
+- exact: host implements the contract;
+- approximate: host implements a documented degraded behavior;
+- absent: host does not implement it and the contract states the fallback.
+
+The matrix is part of the protocol contract, not marketing documentation.

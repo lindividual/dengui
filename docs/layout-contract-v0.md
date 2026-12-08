@@ -17,7 +17,11 @@ vocabulary.
 | `zstack` | `ZStack` |
 | `spacer()` | `Spacer` |
 | `Gap` / `spacing` | stack spacing |
-| `Padding` | `.padding()` |
+| `Padding` | `.padding()` uniform shorthand |
+| `PaddingTop/Leading/Bottom/Trailing` | edge-specific `.padding(EdgeInsets)` |
+| `LayoutWeight` | proportional flexible space |
+| `Offset` | `.offset(x:y:)`, no layout footprint |
+| `ScrollAxis` | vertical/horizontal scroll axis |
 | `Width(Px)` / `Height(Px)` | fixed frame size |
 | `Width(Fill)` / `Height(Fill)` | `frame(maxWidth/maxHeight: .infinity)` |
 | `HStackAlignment` | `HStack(alignment:)` |
@@ -62,15 +66,17 @@ Text(title)
 - `FrameAlignment` controls how a view's content is positioned inside extra
   fixed or expanded frame space.
 
-Main-axis distribution is intentionally explicit in v0: use `spacer()` or
-`Fill`. There is no `justifyContent` or flex-grow shorthand.
+Main-axis distribution is explicit: use `spacer()`, `Fill`, or
+`LayoutWeight`. `spacer(weight = 2.0)` is the ergonomic two-unit form;
+`LayoutWeight` is proportional rather than a boolean flex-grow shorthand.
+There is still no `justifyContent` replacement.
 
 ## Deliberately unsupported in v0
 
 Do not assume these exist or degrade gracefully:
 
 - wrapping rows/columns
-- flex grow/shrink weights
+- flex shrink factors beyond the platform default
 - percentages
 - margins
 - grid

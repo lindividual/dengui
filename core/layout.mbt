@@ -12,7 +12,7 @@
 /// A laid-out box: final rect plus a reference back to the source node.
 pub(all) struct Box[Msg] {
   node : Node[Msg]
-  x : Double
+  mut x : Double
   mut y : Double
   w : Double
   h : Double
@@ -46,6 +46,96 @@ fn prop_number(props : Array[Prop], which : String, default : Double) -> Double 
     }
   }
   default
+}
+
+///|
+priv struct Insets {
+  top : Double
+  leading : Double
+  bottom : Double
+  trailing : Double
+}
+
+///|
+fn insets_horizontal(i : Insets) -> Double {
+  i.leading + i.trailing
+}
+
+///|
+fn insets_vertical(i : Insets) -> Double {
+  i.top + i.bottom
+}
+
+///|
+/// Resolve the order-independent padding shorthand plus edge overrides.
+/// `default` is the control-specific base used when no padding prop exists;
+/// once uniform padding is explicit it becomes the base for every edge.
+fn padding_insets(
+  props : Array[Prop],
+  default~ : Double = 0.0,
+) -> Insets {
+  let mut uniform : Double? = None
+  let mut top : Double? = None
+  let mut leading : Double? = None
+  let mut bottom : Double? = None
+  let mut trailing : Double? = None
+  for p in props {
+    match p {
+      Padding(n) => uniform = Some(n)
+      PaddingTop(n) => top = Some(n)
+      PaddingLeading(n) => leading = Some(n)
+      PaddingBottom(n) => bottom = Some(n)
+      PaddingTrailing(n) => trailing = Some(n)
+      _ => ()
+    }
+  }
+  let base = uniform.unwrap_or(default)
+  {
+    top: top.unwrap_or(base),
+    leading: leading.unwrap_or(base),
+    bottom: bottom.unwrap_or(base),
+    trailing: trailing.unwrap_or(base),
+  }
+}
+
+///|
+fn explicit_layout_weight(props : Array[Prop]) -> Double? {
+  for p in props {
+    if p is LayoutWeight(w) {
+      return Some(w)
+    }
+  }
+  None
+}
+
+///|
+/// Main-axis flexibility. Spacer and Fill keep their historical implicit
+/// weight of one; LayoutWeight is explicit and overrides that default even
+/// when it is zero.
+fn[Msg] main_axis_weight(node : Node[Msg], axis : String) -> Double {
+  match explicit_layout_weight(node.props) {
+    Some(w) => return max2(0.0, w)
+    None => ()
+  }
+  let implicit_fill = match axis {
+    "width" => prop_size(node.props, "width") is Some(Fill)
+    _ => prop_size(node.props, "height") is Some(Fill)
+  }
+  if node.kind is Spacer || implicit_fill {
+    1.0
+  } else {
+    0.0
+  }
+}
+
+///|
+fn node_offset(props : Array[Prop]) -> (Double, Double) {
+  for p in props {
+    if p is Offset(x, y) {
+      return (x, y)
+    }
+  }
+  (0.0, 0.0)
 }
 
 ///|
@@ -168,24 +258,30 @@ fn[Msg] intrinsic_height(
     Some(Px(n)) => return n
     _ => ()
   }
-  let padding = prop_number(node.props, "padding", 0.0)
+  let pad = padding_insets(node.props)
   let gap = prop_number(node.props, "gap", 0.0)
   match node.kind {
     Text => {
       let size = prop_number(node.props, "font-size", 15.0)
       let bold = prop_bool(node.props, "bold")
-      let (_, h) = measure(node.text, size, bold, width - 2.0 * padding)
-      h + 2.0 * padding
+      let (_, h) = measure(
+        node.text,
+        size,
+        bold,
+        width - insets_horizontal(pad),
+      )
+      h + insets_vertical(pad)
     }
     Button => {
       let size = prop_number(node.props, "font-size", 15.0)
+      let button_pad = padding_insets(node.props, default=8.0)
       let (_, h) = measure(node.text, size, false, 10000.0)
-      h + 2.0 * prop_number(node.props, "padding", 8.0)
+      h + insets_vertical(button_pad)
     }
     TextInput => 36.0
     Column | Scroll => {
-      let inner_w = width - 2.0 * padding
-      let mut total = 2.0 * padding
+      let inner_w = width - insets_horizontal(pad)
+      let mut total = insets_vertical(pad)
       for i, child in node.children {
         if i > 0 {
           total = total + gap
@@ -195,7 +291,7 @@ fn[Msg] intrinsic_height(
       total
     }
     Overlay => {
-      let inner_w = width - 2.0 * padding
+      let inner_w = width - insets_horizontal(pad)
       let mut max_h = 0.0
       for child in node.children {
         let h = intrinsic_height(child, inner_w, measure)
@@ -203,13 +299,13 @@ fn[Msg] intrinsic_height(
           max_h = h
         }
       }
-      max_h + 2.0 * padding
+      max_h + insets_vertical(pad)
     }
     Row => {
-      let inner_w = width - 2.0 * padding
+      let inner_w = width - insets_horizontal(pad)
       let count = node.children.length()
       if count == 0 {
-        return 2.0 * padding
+        return insets_vertical(pad)
       }
       let share = inner_w / count.to_double()
       let mut max_h = 0.0
@@ -219,7 +315,7 @@ fn[Msg] intrinsic_height(
           max_h = h
         }
       }
-      max_h + 2.0 * padding
+      max_h + insets_vertical(pad)
     }
     Spacer => 0.0
     Shape => 24.0
@@ -238,18 +334,19 @@ fn[Msg] intrinsic_width(
     Some(Px(n)) => return n
     _ => ()
   }
-  let padding = prop_number(node.props, "padding", 0.0)
+  let pad = padding_insets(node.props)
   match node.kind {
     Text => {
       let size = prop_number(node.props, "font-size", 15.0)
       let bold = prop_bool(node.props, "bold")
       let (w, _) = measure(node.text, size, bold, 10000.0)
-      w + 2.0 * padding
+      w + insets_horizontal(pad)
     }
     Button => {
       let size = prop_number(node.props, "font-size", 15.0)
+      let button_pad = padding_insets(node.props, default=8.0)
       let (w, _) = measure(node.text, size, false, 10000.0)
-      w + 2.0 * prop_number(node.props, "padding", 8.0) + 16.0
+      w + insets_horizontal(button_pad) + 16.0
     }
     TextInput => 160.0
     Spacer => 0.0
@@ -263,11 +360,11 @@ fn[Msg] intrinsic_width(
           max_w = w
         }
       }
-      max_w + 2.0 * padding
+      max_w + insets_horizontal(pad)
     }
     Row => {
       // a row is as wide as its children plus gaps, plus its own padding
-      let mut total = 2.0 * padding
+      let mut total = insets_horizontal(pad)
       let count = node.children.length()
       for i, child in node.children {
         if i > 0 {
@@ -284,18 +381,24 @@ fn[Msg] intrinsic_width(
 }
 
 ///|
-fn[Msg] shift_box(b : Box[Msg], dy : Double) -> Unit {
+fn[Msg] shift_box_xy(b : Box[Msg], dx : Double, dy : Double) -> Unit {
+  b.x = b.x + dx
   b.y = b.y + dy
   for child in b.children {
-    shift_box(child, dy)
+    shift_box_xy(child, dx, dy)
   }
+}
+
+///|
+fn[Msg] shift_box(b : Box[Msg], dy : Double) -> Unit {
+  shift_box_xy(b, 0.0, dy)
 }
 
 ///|
 /// Lay out a node tree into boxes. Width is the constraint handed down;
 /// height is computed from content unless overridden by a container
 /// distributing fill space.
-pub fn[Msg] layout(
+fn[Msg] layout_raw(
   node : Node[Msg],
   x : Double,
   y : Double,
@@ -303,13 +406,13 @@ pub fn[Msg] layout(
   measure : (String, Double, Bool, Double) -> (Double, Double),
   height_override~ : Double = 0.0,
 ) -> Box[Msg] {
-  let padding = prop_number(node.props, "padding", 0.0)
+  let pad = padding_insets(node.props)
   let gap = prop_number(node.props, "gap", 0.0)
   match node.kind {
     Overlay => {
       let align = zstack_alignment(node.props)
-      let inner_x = x + padding
-      let inner_w = width - 2.0 * padding
+      let inner_x = x + pad.leading
+      let inner_w = width - insets_horizontal(pad)
       let content_h = intrinsic_height(node, width, measure)
       let node_h = if height_override > 0.0 {
         height_override
@@ -319,7 +422,7 @@ pub fn[Msg] layout(
           _ => content_h
         }
       }
-      let inner_h = max2(0.0, node_h - 2.0 * padding)
+      let inner_h = max2(0.0, node_h - insets_vertical(pad))
       let boxes : Array[Box[Msg]] = []
       for child in node.children {
         let child_w = arranged_width(child, inner_w, measure)
@@ -330,7 +433,7 @@ pub fn[Msg] layout(
         }
         let child_x = inner_x + (inner_w - child_w) * horizontal_fraction(align)
         let child_y = y +
-          padding +
+          pad.top +
           (inner_h - child_h) * vertical_fraction(align)
         boxes.push(
           layout(
@@ -355,8 +458,8 @@ pub fn[Msg] layout(
       }
     }
     Column | Scroll => {
-      let inner_x = x + padding
-      let inner_w = width - 2.0 * padding
+      let inner_x = x + pad.leading
+      let inner_w = width - insets_horizontal(pad)
       let align = vstack_alignment(node.props)
       let widths : Array[Double] = []
       for child in node.children {
@@ -364,27 +467,25 @@ pub fn[Msg] layout(
       }
       // pass 1: measure children at the width they will actually receive
       let heights : Array[Double] = []
-      let mut fill_count = 0
+      let mut fill_weight = 0.0
       let mut auto_total = 0.0
       for i, child in node.children {
         match prop_size(child.props, "height") {
-          Some(Fill) => {
-            fill_count = fill_count + 1
-            heights.push(-1.0)
-          }
           Some(Px(n)) => {
             heights.push(n)
             auto_total = auto_total + n
           }
-          _ =>
-            if child.kind is Spacer {
-              fill_count = fill_count + 1
-              heights.push(-1.0)
+          _ => {
+            let weight = main_axis_weight(child, "height")
+            if weight > 0.0 {
+              fill_weight = fill_weight + weight
+              heights.push(-weight)
             } else {
               let h = intrinsic_height(child, widths[i], measure)
               heights.push(h)
               auto_total = auto_total + h
             }
+          }
         }
       }
       let gaps_total = if node.children.length() > 1 {
@@ -392,7 +493,7 @@ pub fn[Msg] layout(
       } else {
         0.0
       }
-      let content_h = auto_total + gaps_total + 2.0 * padding
+      let content_h = auto_total + gaps_total + insets_vertical(pad)
       // definite height: override (from parent fill distribution) wins,
       // then explicit props, then content
       let node_h = if height_override > 0.0 {
@@ -405,19 +506,19 @@ pub fn[Msg] layout(
       }
       // fill children share leftover space inside a definite-height column
       let leftover = node_h - content_h
-      let fill_share = if fill_count > 0 && leftover > 0.0 {
-        leftover / fill_count.to_double()
+      let fill_unit = if fill_weight > 0.0 && leftover > 0.0 {
+        leftover / fill_weight
       } else {
         0.0
       }
       // pass 2: arrange
       let boxes : Array[Box[Msg]] = []
-      let mut cur_y = y + padding
+      let mut cur_y = y + pad.top
       let fx = horizontal_fraction_h(align)
       for i, child in node.children {
         let child_w = widths[i]
         let child_h = heights[i]
-        let h = if child_h < 0.0 { fill_share } else { child_h }
+        let h = if child_h < 0.0 { fill_unit * -child_h } else { child_h }
         let child_x = inner_x + (inner_w - child_w) * fx
         boxes.push(
           layout(child, child_x, cur_y, child_w, measure, height_override=h),
@@ -456,8 +557,8 @@ pub fn[Msg] layout(
       }
     }
     Row => {
-      let inner_x = x + padding
-      let inner_w = width - 2.0 * padding
+      let inner_x = x + pad.leading
+      let inner_w = width - insets_horizontal(pad)
       let count = node.children.length()
       let gaps_total = if count > 1 {
         gap * (count - 1).to_double()
@@ -466,32 +567,30 @@ pub fn[Msg] layout(
       }
       // pass 1: widths
       let widths : Array[Double] = []
-      let mut fill_count = 0
+      let mut fill_weight = 0.0
       let mut auto_total = 0.0
       for child in node.children {
         match prop_size(child.props, "width") {
-          Some(Fill) => {
-            fill_count = fill_count + 1
-            widths.push(-1.0)
-          }
           Some(Px(n)) => {
             widths.push(n)
             auto_total = auto_total + n
           }
-          _ =>
-            if child.kind is Spacer {
-              fill_count = fill_count + 1
-              widths.push(-1.0)
+          _ => {
+            let weight = main_axis_weight(child, "width")
+            if weight > 0.0 {
+              fill_weight = fill_weight + weight
+              widths.push(-weight)
             } else {
               let w = intrinsic_width(child, measure)
               widths.push(w)
               auto_total = auto_total + w
             }
+          }
         }
       }
-      let fill_share = if fill_count > 0 {
+      let fill_unit = if fill_weight > 0.0 {
         let remaining = inner_w - auto_total - gaps_total
-        let share = remaining / fill_count.to_double()
+        let share = remaining / fill_weight
         if share > 0.0 {
           share
         } else {
@@ -505,8 +604,8 @@ pub fn[Msg] layout(
       let mut cur_x = inner_x
       let mut max_h = 0.0
       for i, child in node.children {
-        let w = if widths[i] < 0.0 { fill_share } else { widths[i] }
-        let b = layout(child, cur_x, y + padding, w, measure)
+        let w = if widths[i] < 0.0 { fill_unit * -widths[i] } else { widths[i] }
+        let b = layout(child, cur_x, y + pad.top, w, measure)
         if b.h > max_h {
           max_h = b.h
         }
@@ -518,7 +617,7 @@ pub fn[Msg] layout(
       } else {
         match prop_size(node.props, "height") {
           Some(Px(n)) => n
-          _ => max_h + 2.0 * padding
+          _ => max_h + insets_vertical(pad)
         }
       }
       // Height(Fill) children stretch to the row's cross axis, the way
@@ -526,14 +625,14 @@ pub fn[Msg] layout(
       // first pass measured them at content height because the row height
       // was not known yet; now that node_h is settled, re-layout them at
       // the definite inner height.
-      let inner_h = node_h - 2.0 * padding
+      let inner_h = node_h - insets_vertical(pad)
       if inner_h > 0.0 {
         for i, child in node.children {
           if prop_size(child.props, "height") is Some(Fill) {
             boxes[i] = layout(
               child,
               boxes[i].x,
-              y + padding,
+              y + pad.top,
               boxes[i].w,
               measure,
               height_override=inner_h,
@@ -543,7 +642,7 @@ pub fn[Msg] layout(
       }
       let fy = vertical_fraction_v(hstack_alignment(node.props))
       for b in boxes {
-        let extra = node_h - 2.0 * padding - b.h
+        let extra = node_h - insets_vertical(pad) - b.h
         if extra > 0.0 {
           shift_box(b, extra * fy)
         }
@@ -555,15 +654,20 @@ pub fn[Msg] layout(
         w: width,
         h: node_h,
         children: boxes,
-        content_h: max_h + 2.0 * padding,
+        content_h: max_h + insets_vertical(pad),
         scrolled_by: 0.0,
       }
     }
     Text => {
       let size = prop_number(node.props, "font-size", 15.0)
       let bold = prop_bool(node.props, "bold")
-      let (_, h) = measure(node.text, size, bold, width - 2.0 * padding)
-      let content_h = h + 2.0 * padding
+      let (_, h) = measure(
+        node.text,
+        size,
+        bold,
+        width - insets_horizontal(pad),
+      )
+      let content_h = h + insets_vertical(pad)
       let node_h = if height_override > 0.0 {
         height_override
       } else {
@@ -638,4 +742,24 @@ pub fn[Msg] layout(
       { node, x, y, w: width, h, children: [], content_h: h, scrolled_by: 0.0, }
     }
   }
+}
+
+///|
+/// Public layout entry: recursive layout already positions children, while
+/// Offset is a post-layout translation of the whole subtree. It deliberately
+/// does not feed back into measurement or sibling positions.
+pub fn[Msg] layout(
+  node : Node[Msg],
+  x : Double,
+  y : Double,
+  width : Double,
+  measure : (String, Double, Bool, Double) -> (Double, Double),
+  height_override~ : Double = 0.0,
+) -> Box[Msg] {
+  let b = layout_raw(node, x, y, width, measure, height_override~)
+  let (dx, dy) = node_offset(node.props)
+  if dx != 0.0 || dy != 0.0 {
+    shift_box_xy(b, dx, dy)
+  }
+  b
 }

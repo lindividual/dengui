@@ -105,12 +105,20 @@ function baseStyles(el, rec) {
       // child and overlaps children in one cell.
       s.display = 'grid';
       break;
-    case 'scroll':
+    case 'scroll': {
+      const horizontal = strProp(rec, 'scroll-axis') === 'horizontal';
       s.display = 'flex';
-      s.flexDirection = 'column';
-      s.overflowY = 'auto';
-      s.minHeight = '0';
+      s.flexDirection = horizontal ? 'row' : 'column';
+      if (horizontal) {
+        s.overflowX = 'auto';
+        s.overflowY = 'hidden';
+        s.minWidth = '0';
+      } else {
+        s.overflowY = 'auto';
+        s.minHeight = '0';
+      }
       break;
+    }
     case 'spacer':
       s.flexGrow = '1';
       s.flexShrink = '1';
@@ -214,6 +222,29 @@ function applyProps(el, rec) {
   if (gap !== null) s.gap = gap + 'px';
   const padding = numProp(rec, 'padding');
   if (padding !== null) s.padding = padding + 'px';
+  const padTop = numProp(rec, 'padding-top');
+  if (padTop !== null) s.paddingTop = padTop + 'px';
+  const padLeading = numProp(rec, 'padding-leading');
+  if (padLeading !== null) s.paddingInlineStart = padLeading + 'px';
+  const padBottom = numProp(rec, 'padding-bottom');
+  if (padBottom !== null) s.paddingBottom = padBottom + 'px';
+  const padTrailing = numProp(rec, 'padding-trailing');
+  if (padTrailing !== null) s.paddingInlineEnd = padTrailing + 'px';
+  const layoutWeight = numProp(rec, 'layout-weight');
+  if (layoutWeight !== null) {
+    // Weight overrides the implicit flexible behavior of spacer/Fill. CSS
+    // flex-grow is exactly proportional, so no host approximation is needed.
+    s.flexGrow = String(Math.max(0, layoutWeight));
+    const parent = nodes.get(rec.parent);
+    if (parent && parent.kind === 'row') s.minWidth = '0';
+    if (parent && (parent.kind === 'column' || parent.kind === 'scroll')) s.minHeight = '0';
+  }
+  const offset = findProp(rec, 'offset');
+  if (offset) {
+    const x = typeof offset.x === 'number' ? offset.x : 0;
+    const y = typeof offset.y === 'number' ? offset.y : 0;
+    if (x !== 0 || y !== 0) s.transform = `translate(${x}px, ${y}px)`;
+  }
   const fontSize = numProp(rec, 'font-size');
   if (fontSize !== null) s.fontSize = fontSize + 'px';
   if (boolProp(rec, 'bold')) s.fontWeight = '600';
@@ -292,7 +323,10 @@ function wireEvents(el, rec, api) {
       el.onmouseenter = () => api.deng_ui_event(handler, 'true');
       el.onmouseleave = () => api.deng_ui_event(handler, 'false');
     } else if (name === 'scroll') {
-      el.onscroll = () => api.deng_ui_event(handler, String(el.scrollTop));
+      el.onscroll = () => api.deng_ui_event(
+        handler,
+        String(strProp(rec, 'scroll-axis') === 'horizontal' ? el.scrollLeft : el.scrollTop),
+      );
     } else if (name === 'input') {
       el.oninput = () => api.deng_ui_event(handler, el.value);
     } else if (name === 'submit') {
@@ -380,6 +414,7 @@ function applyOps(doc, api) {
     }
   }
   for (const rec of anchored) {
+    if (strProp(rec, 'scroll-axis') === 'horizontal') continue;
     // bottom-anchored scroll: when content is short it hugs the bottom
     // (margin-top:auto on the first child — flex-end would clip overflow);
     // when it overflows we pin the viewport to the newest content.

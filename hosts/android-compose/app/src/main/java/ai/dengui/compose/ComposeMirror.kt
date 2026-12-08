@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
@@ -84,6 +85,31 @@ private fun colorProp(node: MirrorStore.MirrorNode, type: String): Color? {
     return Color(item.optLong("value", 0).toInt())
 }
 
+private data class EdgePadding(
+    val top: Float,
+    val leading: Float,
+    val bottom: Float,
+    val trailing: Float,
+)
+
+private fun edgePadding(node: MirrorStore.MirrorNode): EdgePadding? {
+    val uniform = prop(node, "padding")?.optDouble("value", 0.0)?.toFloat() ?: 0f
+    val hasAny = prop(node, "padding") != null || prop(node, "padding-top") != null ||
+        prop(node, "padding-leading") != null || prop(node, "padding-bottom") != null ||
+        prop(node, "padding-trailing") != null
+    if (!hasAny) return null
+    fun edge(type: String): Float = prop(node, type)?.optDouble("value", uniform.toDouble())?.toFloat() ?: uniform
+    return EdgePadding(
+        top = edge("padding-top"),
+        leading = edge("padding-leading"),
+        bottom = edge("padding-bottom"),
+        trailing = edge("padding-trailing"),
+    )
+}
+
+private fun explicitLayoutWeight(node: MirrorStore.MirrorNode): Float? =
+    prop(node, "layout-weight")?.optDouble("value")?.toFloat()
+
 private fun sizeType(node: MirrorStore.MirrorNode, type: String): String? =
     prop(node, type)?.optJSONObject("size")?.optString("type")
 
@@ -124,8 +150,17 @@ private fun layoutModifier(
     inScroll: Boolean,
     clickHandler: Int?,
     store: MirrorStore,
+    suppressWidthFill: Boolean = false,
+    suppressHeightFill: Boolean = false,
 ): Modifier {
     var modifier = base
+    // Compose modifier order is outer-to-inner, so offset must be first to
+    // translate the complete styled node without changing its footprint.
+    prop(node, "offset")?.let { offset ->
+        val x = offset.optDouble("x", 0.0).toFloat()
+        val y = offset.optDouble("y", 0.0).toFloat()
+        if (x != 0f || y != 0f) modifier = modifier.offset(x = x.dp, y = y.dp)
+    }
     node.on["hover"]?.let { handler ->
         modifier = modifier.pointerInput(handler) {
             awaitPointerEventScope {
@@ -143,11 +178,11 @@ private fun layoutModifier(
         modifier = modifier.clickable { store.postUiEvent(handler, "") }
     }
     when (sizeType(node, "width")) {
-        "fill" -> modifier = modifier.fillMaxWidth()
+        "fill" -> if (!suppressWidthFill) modifier = modifier.fillMaxWidth()
         "px" -> modifier = modifier.width(sizeValue(node, "width").dp)
     }
     when (sizeType(node, "height")) {
-        "fill" -> if (!inScroll) modifier = modifier.fillMaxHeight()
+        "fill" -> if (!inScroll && !suppressHeightFill) modifier = modifier.fillMaxHeight()
         "px" -> modifier = modifier.height(sizeValue(node, "height").dp)
     }
     val testId = stringProp(node, "test-id")
@@ -173,8 +208,14 @@ private fun layoutModifier(
     // padding sits inside the background, mirroring the SwiftUI mirror's
     // .padding().background() chain — reversed here because in Compose the
     // earlier modifier is the outer one.
-    val padding = numberProp(node, "padding")
-    if (padding > 0f) modifier = modifier.padding(padding.dp)
+    edgePadding(node)?.let { padding ->
+        modifier = modifier.padding(
+            start = padding.leading.dp,
+            top = padding.top.dp,
+            end = padding.trailing.dp,
+            bottom = padding.bottom.dp,
+        )
+    }
     return modifier
 }
 
@@ -196,10 +237,20 @@ private fun RenderNode(
     node: MirrorStore.MirrorNode,
     modifier: Modifier,
     inScroll: Boolean,
+    suppressWidthFill: Boolean = false,
+    suppressHeightFill: Boolean = false,
 ) {
     val revision = store.revision
     val clickHandler = node.on["click"]
-    val base = layoutModifier(node, modifier, inScroll, clickHandler, store)
+    val base = layoutModifier(
+        node,
+        modifier,
+        inScroll,
+        clickHandler,
+        store,
+        suppressWidthFill = suppressWidthFill,
+        suppressHeightFill = suppressHeightFill,
+    )
     when (node.kind) {
         "column" -> {
             Column(
@@ -211,17 +262,8 @@ private fun RenderNode(
             }
         }
         "row" -> {
-            val children = store.childrenOf(node.id)
-            val canScrollHorizontally = children.none {
-                it.kind == "spacer" || sizeType(it, "width") == "fill"
-            }
-            val rowModifier = if (canScrollHorizontally) {
-                base.horizontalScroll(rememberScrollState())
-            } else {
-                base
-            }
             Row(
-                modifier = rowModifier,
+                modifier = base,
                 horizontalArrangement = Arrangement.spacedBy(numberProp(node, "gap").dp),
                 verticalAlignment = verticalAlignmentOf(node),
             ) {
@@ -235,7 +277,8 @@ private fun RenderNode(
         }
         "scroll" -> {
             val scroll = rememberScrollState()
-            val anchor = boolProp(node, "anchor-bottom")
+            val horizontal = stringProp(node, "scroll-axis") == "horizontal"
+            val anchor = boolProp(node, "anchor-bottom") && !horizontal
             val previousMaxValue = remember { mutableStateOf(0) }
             LaunchedEffect(anchor, scroll.maxValue) {
                 if (scroll.maxValue != previousMaxValue.value) {
@@ -252,12 +295,22 @@ private fun RenderNode(
                     }
                 }
             }
-            Column(
-                modifier = base.verticalScroll(scroll),
-                verticalArrangement = Arrangement.spacedBy(numberProp(node, "gap").dp),
-                horizontalAlignment = horizontalAlignmentOf(node),
-            ) {
-                SimpleChildren(store, node.id, inScroll = true)
+            if (horizontal) {
+                Row(
+                    modifier = base.horizontalScroll(scroll),
+                    horizontalArrangement = Arrangement.spacedBy(numberProp(node, "gap").dp),
+                    verticalAlignment = verticalAlignmentOf(node),
+                ) {
+                    SimpleChildren(store, node.id, inScroll = true)
+                }
+            } else {
+                Column(
+                    modifier = base.verticalScroll(scroll),
+                    verticalArrangement = Arrangement.spacedBy(numberProp(node, "gap").dp),
+                    horizontalAlignment = horizontalAlignmentOf(node),
+                ) {
+                    SimpleChildren(store, node.id, inScroll = true)
+                }
             }
         }
         "text" -> SemanticText(node, base)
@@ -305,8 +358,18 @@ private fun RenderNode(
 private fun ColumnScope.ColumnChildren(store: MirrorStore, parentId: Int, inScroll: Boolean) {
     store.childrenOf(parentId).forEach { child ->
         key(child.id) {
-            val weighted = !inScroll && (child.kind == "spacer" || sizeType(child, "height") == "fill")
-            RenderNode(store, child, if (weighted) Modifier.weight(1f) else Modifier, inScroll)
+            val implicit = child.kind == "spacer" || sizeType(child, "height") == "fill"
+            val explicitWeight = explicitLayoutWeight(child)
+            val weight = (explicitWeight ?: if (implicit) 1f else 0f).coerceAtLeast(0f)
+            val weighted = !inScroll && weight > 0f
+            val suppressHeightFill = explicitWeight != null && weight == 0f
+            RenderNode(
+                store,
+                child,
+                if (weighted) Modifier.weight(weight) else Modifier,
+                inScroll,
+                suppressHeightFill = suppressHeightFill,
+            )
         }
     }
 }
@@ -315,8 +378,17 @@ private fun ColumnScope.ColumnChildren(store: MirrorStore, parentId: Int, inScro
 private fun RowScope.RowChildren(store: MirrorStore, parentId: Int, inScroll: Boolean) {
     store.childrenOf(parentId).forEach { child ->
         key(child.id) {
-            val weighted = child.kind == "spacer" || sizeType(child, "width") == "fill"
-            RenderNode(store, child, if (weighted) Modifier.weight(1f) else Modifier, inScroll)
+            val implicit = child.kind == "spacer" || sizeType(child, "width") == "fill"
+            val explicitWeight = explicitLayoutWeight(child)
+            val weight = (explicitWeight ?: if (implicit) 1f else 0f).coerceAtLeast(0f)
+            val suppressWidthFill = explicitWeight != null && weight == 0f
+            RenderNode(
+                store,
+                child,
+                if (weight > 0f) Modifier.weight(weight) else Modifier,
+                inScroll,
+                suppressWidthFill = suppressWidthFill,
+            )
         }
     }
 }
