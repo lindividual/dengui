@@ -195,6 +195,7 @@ async fn main {
   let swipes = @string.parse_int(one_value(matches, "swipes"))
   require(swipes > 0, "--swipes must be positive")
   let adb = launch_android_demo(root, "virtualprobe", actual_port)
+  defer @async.protect_from_cancel(() => stop_android_demo(adb, root))
   let client : AgentClient = connect_agent(actual_port)
   defer client.close()
   wait_or_fail(client, "initial launch")
