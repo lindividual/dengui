@@ -151,9 +151,15 @@ moon run -q --target native scripts/cmd/web_real_input
 # docs/music-web-validation.md for evidence and artifacts
 moon run -q --target native scripts/cmd/music_web_validate
 
-# macOS semantic raster/viewport validation, after building the snake and
-# virtualprobe semantic hosts
+# Apple semantic raster/viewport validation:
+./hosts/macos/build-semantic.sh snake
+./hosts/macos/build-semantic.sh virtualprobe
+./hosts/ios/build.sh snake semantic
+./hosts/ios/build.sh virtualprobe semantic
+./hosts/ios/build-applegeometry.sh
 moon run -q --target native scripts/cmd/host_validate
+# Uses the one booted iOS simulator (or DENGUI_SIM=<udid>) and preserves
+# screenshots plus a machine evidence summary in dist/host-validation/.
 
 # persistent semantic-intent trace fixture validation: format check, then
 # in-process semantic replay against the fixture's app (no host required)
