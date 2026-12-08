@@ -26,7 +26,13 @@ impl @shell.ShellApp for MusicShellApp with fn tap(self, x, y) {
 }
 
 ///|
-impl @shell.ShellApp for MusicShellApp with fn wheel(self, x, y, delta_x, delta_y) {
+impl @shell.ShellApp for MusicShellApp with fn wheel(
+  self,
+  x,
+  y,
+  delta_x,
+  delta_y,
+) {
   ignore(self.canvas.wheel_xy(x, y, delta_x, delta_y))
 }
 
@@ -75,13 +81,19 @@ pub fn deng_setup() -> Unit {
   @shell.register(the_app)
   @shell.register_state_provider(fn() {
     let m = the_app.canvas.get_model()
-    let t = m.tracks[m.current.to_int()]
+    let t = @music.current_track(m)
     "{\"version\":1,\"demo\":\"music\",\"track\":" +
-    m.current.to_string() +
+    m.current_id.to_string() +
     ",\"playing\":" +
     (if m.playing { "true" } else { "false" }) +
     ",\"position\":" +
     m.position.to_string() +
+    ",\"tracks\":" +
+    m.tracks.length().to_string() +
+    ",\"playlist_scroll_offset\":" +
+    m.playlist_scroll_offset.to_string() +
+    ",\"playlist_viewport_height\":" +
+    m.playlist_viewport_height.to_string() +
     ",\"title\":\"" +
     t.title +
     "\"}"
