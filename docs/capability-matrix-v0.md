@@ -95,7 +95,7 @@ Status:
 |---|---|
 | pure MoonBit core/canvas | `moon test --target native --deny-warn`; layout/scroll/hover/reconciliation tests |
 | web canvas/DOM | `moon test --target js --deny-warn`; JS syntax checks; `web_real_input` uses Chrome DevTools Protocol input events to validate real pointer hover, wheel scroll readback, viewport geometry, and bounded virtual-list materialization in web DOM plus web canvas |
-| Android Compose | APK compilation plus emulator `agent_smoke`; reminder smoke validates test tags and accessibility labels/hints in the real `uiautomator` tree; `android_real_input` validates native swipe scroll readback, viewport geometry, virtualized row exposure, and probe test tags in the real tree |
+| Android Compose | APK compilation plus emulator `agent_smoke`; reminder smoke validates test tags and accessibility labels/hints in the real `uiautomator` tree; `android_real_input` validates native swipe scroll readback, viewport geometry, virtualized row exposure, and probe test tags in the real tree; `scroll_probe` measures scroll-event frequency/output cost plus platform `gfxinfo` frame health as evidence rather than a fixed hardware pass/fail gate |
 | Apple semantic/canvas | macOS/iOS child-session validation: macOS semantic+canvas and iOS semantic+canvas chat builds compile; all four `agent_smoke` targets pass; macOS real-pointer hover passed; macOS wheel and iOS touch-drag scroll readback passed. The newer viewport path additionally compiles and launches for macOS/iOS semantic virtualprobe, with first-layout readbacks replacing the model estimate. iOS canvas hover/drag remains unverified because the simulator had no pointer drive |
 
 ## Deliberate deferred items
