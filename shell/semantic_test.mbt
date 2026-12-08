@@ -6,6 +6,7 @@ priv enum SemanticTestMsg {
   Edit(String)
   Submit
   Hover(Bool)
+  Scrolled(Double)
 }
 
 ///|
@@ -14,6 +15,7 @@ priv struct SemanticFixture {
   keys : Ref[Array[String]]
   focuses : Ref[Int32]
   hovers : Ref[Array[Bool]]
+  scroll_positions : Ref[Array[Double]]
 }
 
 ///|
@@ -22,6 +24,7 @@ fn semantic_fixture() -> SemanticFixture {
   let keys : Ref[Array[String]] = { val: [], }
   let focuses : Ref[Int32] = { val: 0, }
   let hovers : Ref[Array[Bool]] = { val: [], }
+  let scroll_positions : Ref[Array[Double]] = { val: [], }
   ignore(
     @shell.register_semantic_app(
       fn() {
@@ -33,7 +36,7 @@ fn semantic_fixture() -> SemanticFixture {
             key="composer",
           ).test_id("composer").on_hover(fn(inside) {
             SemanticTestMsg::Hover(inside)
-          }),
+          }).on_scroll(fn(offset) { SemanticTestMsg::Scrolled(offset) }),
         ]
       },
       fn(msg) {
@@ -41,13 +44,14 @@ fn semantic_fixture() -> SemanticFixture {
           SemanticTestMsg::Edit(s) => draft.val = s
           SemanticTestMsg::Submit => draft.val = ""
           SemanticTestMsg::Hover(inside) => hovers.val.push(inside)
+          SemanticTestMsg::Scrolled(offset) => scroll_positions.val.push(offset)
         }
       },
       key=fn(name) { keys.val.push(name) },
       input_focused=fn() { focuses.val = focuses.val + 1 },
     ),
   )
-  { draft, keys, focuses, hovers, }
+  { draft, keys, focuses, hovers, scroll_positions, }
 }
 
 ///|
@@ -57,7 +61,7 @@ fn semantic_fixture() -> SemanticFixture {
 /// ids cross the wire only in Create/Update payloads, and unchanged trees
 /// no longer emit updates — extraction must read the batch that actually
 /// introduced the listener, exactly like a real mirror backend does.
-fn input_event_id_from_json(text : String) -> Int32 raise {
+fn event_id_from_json(text : String, event_name : String) -> Int32 raise {
   let parsed = @json.parse(text) catch { _ => fail("bad ops json") }
   guard parsed is Object(doc) else { fail("ops document is not an object") }
   guard doc.get("ops") is Some(Array(ops)) else { fail("missing ops array") }
@@ -65,13 +69,13 @@ fn input_event_id_from_json(text : String) -> Int32 raise {
     guard op is Object(fields) else { continue }
     if fields.get("on") is Some(Array(on)) {
       for pair in on {
-        if pair is Array([String("input"), Number(id, ..)]) {
+        if pair is Array([String(name), Number(id, ..)]) && name == event_name {
           return id.to_int()
         }
       }
     }
   }
-  fail("missing text input event")
+  fail("missing wire event")
   -1
 }
 
@@ -103,7 +107,7 @@ test "semantic event round trip updates model through app dispatch" {
   let fixture = semantic_fixture()
   let initial = @shell.semantic_ops_json()
   @shell.draw_ack(semantic_output_seq(initial))
-  let input_id = input_event_id_from_json(initial)
+  let input_id = event_id_from_json(initial, "input")
   @shell.semantic_event(input_id, "hello")
   assert_eq(fixture.draft.val, "hello")
   assert_eq(@shell.is_dirty(), 1)
@@ -124,6 +128,23 @@ test "semantic key and input focus route to app policy" {
 }
 
 ///|
+test "semantic scroll event round trip preserves numeric position" {
+  let fixture = semantic_fixture()
+  let initial = @shell.semantic_ops_json()
+  @shell.draw_ack(semantic_output_seq(initial))
+  let scroll_id = event_id_from_json(initial, "scroll")
+  @shell.semantic_event(scroll_id, "42.5")
+  let response = @shell.handle_debug_command(
+    "{\"cmd\":\"ui_scroll\",\"test_id\":\"composer\",\"offset\":7.25}",
+  )
+  assert_true(response.contains("\"ok\":true"))
+  assert_eq(fixture.scroll_positions.val, [42.5, 7.25])
+  assert_eq(@shell.is_dirty(), 1)
+  let pulled = @shell.semantic_ops_json()
+  @shell.draw_ack(semantic_output_seq(pulled))
+}
+
+///|
 test "debug ui_tree exposes semantic automation projection" {
   let fixture = semantic_fixture()
   let response = @shell.handle_debug_command("{\"cmd\":\"ui_tree\"}")
@@ -131,7 +152,7 @@ test "debug ui_tree exposes semantic automation projection" {
   assert_true(response.contains("\"backend\":\"semantic\""))
   assert_true(response.contains("\"test_id\":\"composer\""))
   assert_true(
-    response.contains("\"events\":[\"input\",\"submit\",\"hover\"]"),
+    response.contains("\"events\":[\"input\",\"submit\",\"hover\",\"scroll\"]"),
   )
   ignore(fixture)
 }
@@ -157,6 +178,7 @@ test "automation tree queries reuse the invalidation generation cache" {
           SemanticTestMsg::Edit(s) => draft.val = s
           SemanticTestMsg::Submit => draft.val = ""
           SemanticTestMsg::Hover(_) => ()
+          SemanticTestMsg::Scrolled(_) => ()
         }
       },
     ),
@@ -306,6 +328,11 @@ test "debug trace records and replays input intent" {
       "{\"cmd\":\"ui_hover\",\"test_id\":\"composer\",\"hovered\":true}",
     ),
   )
+  ignore(
+    @shell.handle_debug_command(
+      "{\"cmd\":\"ui_scroll\",\"test_id\":\"composer\",\"offset\":7.25}",
+    ),
+  )
   let stopped = @shell.handle_debug_command("{\"cmd\":\"trace_stop\"}")
   assert_true(stopped.contains("\"ok\":true"))
   assert_true(stopped.contains("ui_input"))
@@ -313,10 +340,12 @@ test "debug trace records and replays input intent" {
   assert_true(stopped.contains("\"ok\":true"))
   fixture.draft.val = ""
   fixture.hovers.val = []
+  fixture.scroll_positions.val = []
   let replayed = @shell.handle_debug_command("{\"cmd\":\"trace_replay\"}")
-  assert_true(replayed.contains("\"replayed\":2"))
+  assert_true(replayed.contains("\"replayed\":3"))
   assert_eq(fixture.draft.val, "traced")
   assert_eq(fixture.hovers.val, [true])
+  assert_eq(fixture.scroll_positions.val, [7.25])
 }
 
 ///|
@@ -393,7 +422,7 @@ test "ui_diff answers what changed since the previous diff query" {
   // Type into the composer: exactly the input text change surfaces.
   let initial = @shell.semantic_ops_json()
   @shell.draw_ack(semantic_output_seq(initial))
-  let input_id = input_event_id_from_json(initial)
+  let input_id = event_id_from_json(initial, "input")
   @shell.semantic_event(input_id, "draft text")
   let pulled = @shell.semantic_ops_json()
   @shell.draw_ack(semantic_output_seq(pulled))

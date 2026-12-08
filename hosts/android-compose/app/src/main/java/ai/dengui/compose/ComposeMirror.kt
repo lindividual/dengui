@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInRoot
@@ -47,6 +48,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -234,8 +236,16 @@ private fun RenderNode(
         "scroll" -> {
             val scroll = rememberScrollState()
             val anchor = boolProp(node, "anchor-bottom")
-            LaunchedEffect(anchor, revision) {
+            LaunchedEffect(anchor, scroll.maxValue) {
                 if (anchor) scroll.scrollTo(scroll.maxValue)
+            }
+            node.on["scroll"]?.let { handler ->
+                val density = LocalDensity.current
+                LaunchedEffect(handler, density.density) {
+                    snapshotFlow { scroll.value }.collect { value ->
+                        store.postUiEvent(handler, (value / density.density).toString())
+                    }
+                }
             }
             Column(
                 modifier = base.verticalScroll(scroll),

@@ -20,6 +20,8 @@ pub fn[Msg] column(Array[Node[Msg]], props? : Array[Prop]) -> Node[Msg]
 
 pub fn event_name(Event) -> String
 
+pub fn event_number_payload(String) -> Double
+
 pub fn[Msg] find_test_id(Array[Node[Msg]], String) -> Node[Msg]?
 
 pub fn frame_json(Frame, seq? : Int64) -> String
@@ -131,6 +133,7 @@ pub(all) enum Event {
   Input
   Submit
   Hover
+  Scroll
 }
 pub fn Event::equal(Self, Self) -> Bool
 pub fn Event::not_equal(Self, Self) -> Bool
@@ -144,6 +147,7 @@ pub(all) enum Handler[Msg] {
   Simple(Msg)
   Text((String) -> Msg)
   Bool((Bool) -> Msg)
+  Number((Double) -> Msg)
 }
 
 #derive(Eq)
@@ -205,6 +209,7 @@ pub fn[Msg] Node::keyed(Self[Msg], String) -> Self[Msg]
 pub fn[Msg] Node::new(Kind, key? : String, props? : Array[Prop], on? : Array[(Event, Handler[Msg])], text? : String, children? : Array[Self[Msg]]) -> Self[Msg]
 pub fn[Msg] Node::on_click(Self[Msg], Msg) -> Self[Msg]
 pub fn[Msg] Node::on_hover(Self[Msg], (Bool) -> Msg) -> Self[Msg]
+pub fn[Msg] Node::on_scroll(Self[Msg], (Double) -> Msg) -> Self[Msg]
 pub fn[Msg] Node::semantic_state(Self[Msg], String) -> Self[Msg]
 pub fn[Msg] Node::test_id(Self[Msg], String) -> Self[Msg]
 pub fn[Msg] Node::with_prop(Self[Msg], Prop) -> Self[Msg]

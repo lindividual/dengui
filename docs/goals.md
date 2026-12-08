@@ -68,7 +68,7 @@ button/text_input/spacer/image/custom — demo-grade, not product-grade.
 | E1 basic controls: toggle/slider/checkbox/picker/tabs | high | medium | cost is in the host matrix, not any single control |
 | E2 layout: grid/wrap, uniform weights, line-limit/truncation | high | medium | music/reminder-style UIs already press the boundary |
 | E3 rich text spans / font families | medium | medium | synced-lyrics highlighting in music already wants this |
-| E4 gestures & scroll: position readback, drag/swipe, wheel unification | medium | medium | only click/input/submit events exist today; also the prerequisite for P1 virtualization |
+| E4 gestures & scroll: position readback, drag/swipe, wheel unification | medium | medium | typed hover and scroll-position readback exist; drag/pinch and deeper wheel unification remain; readback is the prerequisite for P1 virtualization |
 | E5 declarative animation | medium | high | needs a host-driven vs framework-driven architectural stance, same family as host-owned services |
 | E6 focus traversal / keyboard shortcuts | medium | medium | required for desktop-grade products |
 | E7 image/asset pipeline | low-medium | medium | Image kind exists; cross-host asset loading has no unified story |
