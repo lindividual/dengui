@@ -110,7 +110,7 @@ Status:
 |---|---|
 | pure MoonBit core/canvas | `moon test --target native --deny-warn`; layout/scroll/hover/reconciliation tests |
 | web canvas/DOM | `moon test --target js --deny-warn`; JS syntax checks; browser horizontal-scroll runtime validation passed for canvas wheel geometry and DOM native `scrollLeft` clipping/readback; `web_real_input` uses Chrome DevTools Protocol input events to validate real pointer hover, wheel scroll readback, viewport geometry, and bounded virtual-list materialization in web DOM plus web canvas; raster DOM painter is syntax-checked but not browser-validated |
-| Android Compose | APK compilation plus emulator `agent_smoke`; reminder smoke validates test tags and accessibility labels/hints in the real `uiautomator` tree; `android_real_input` validates native swipe scroll readback, viewport geometry, virtualized row exposure, and probe test tags in the real tree; raster leaf compile-validated only |
+| Android Compose | APK compilation plus emulator `agent_smoke`; reminder smoke validates test tags and accessibility labels/hints in the real `uiautomator` tree; `android_real_input` validates native swipe scroll readback, viewport geometry, virtualized row exposure, and probe test tags in the real tree; `scroll_probe` measures scroll-event frequency/output cost plus platform `gfxinfo` frame health as evidence rather than a fixed hardware pass/fail gate; raster leaf compile-validated only |
 | Apple semantic/canvas | macOS/iOS child-session validation: macOS semantic+canvas and iOS semantic+canvas chat builds compile; all four `agent_smoke` targets pass; macOS real-pointer hover passed; macOS wheel and iOS touch-drag scroll readback passed. iOS semantic todo smoke validates real safe-area facts plus centered/offset overlay geometry through `native_layout`. The viewport path compiles and launches for macOS/iOS semantic virtualprobe, with first-layout readbacks replacing the model estimate. iOS canvas hover/drag remains unverified because the simulator had no pointer drive. Raster leaf: macOS semantic snake visual validation passed; iOS semantic snake compile passed but visual validation is still missing |
 
 ## Deliberate deferred items
@@ -130,8 +130,10 @@ These are not accidental omissions:
   backdrop blur, insertion/removal animation, and web DOM vector shapes.
 - scroll-readback hardening: semantic hosts currently emit continuous,
   potentially per-frame positions without a portable throttle/coalescing
-  policy; canvas also needs framework/bottom-anchor initiated movement
-  readback before those moves are truthful app facts.
+  policy. Android measurement shows this is not yet the frame bottleneck in
+  the warm virtualprobe workload, so the policy remains deliberate deferred;
+  canvas also needs framework/bottom-anchor initiated movement readback
+  before those moves are truthful app facts.
 - variable-height virtualization: current `virtual_list` is fixed pitch.
   Dynamic viewport height is now a typed geometry fact, but callers still
   provide a pre-layout estimate and variable-height measurement caching is

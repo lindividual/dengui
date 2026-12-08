@@ -26,6 +26,8 @@ pub async fn launch_android_demo(String, String, Int32) -> String
 
 pub fn num_field(@json.Json, String) -> Double
 
+pub fn parse_wm_size(String) -> (Int32, Int32) raise
+
 pub fn require(Bool, String) -> Unit raise
 
 pub async fn run_capture(String, Array[String], String) -> String

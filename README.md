@@ -150,6 +150,9 @@ moon run -q --target native scripts/cmd/web_real_input
 # persistent semantic-intent trace fixture validation
 moon run -q --target native scripts/cmd/trace_tool check \
   --file fixtures/traces/virtualprobe-viewport-scroll.trace.json
+
+# Android scroll frequency/frame-health measurement probe
+moon run -q --target native scripts/cmd/scroll_probe --swipes 2
 ```
 
 Automation entrypoints are ordinary executable MoonBit packages under

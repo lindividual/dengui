@@ -8,6 +8,8 @@ pub(all) struct VirtualProbeModel {
   scroll_offset : Double
   viewport_height : Double
   hovered : Bool
+  scroll_events : Int32
+  viewport_events : Int32
 }
 
 ///|
@@ -21,7 +23,14 @@ pub(all) enum VirtualProbeMsg {
 pub fn VirtualProbeModel::new() -> VirtualProbeModel {
   // 480 is only the pre-layout estimate. Hosts replace it with the real
   // viewport fact after the first layout/resize pass.
-  { count: 200, scroll_offset: 0.0, viewport_height: 480.0, hovered: false }
+  {
+    count: 200,
+    scroll_offset: 0.0,
+    viewport_height: 480.0,
+    hovered: false,
+    scroll_events: 0,
+    viewport_events: 0,
+  }
 }
 
 ///|
@@ -30,8 +39,18 @@ pub fn virtualprobe_update(
   model : VirtualProbeModel,
 ) -> VirtualProbeModel {
   match msg {
-    Scrolled(offset) => { ..model, scroll_offset: offset }
-    ViewportChanged(height) => { ..model, viewport_height: height }
+    Scrolled(offset) =>
+      {
+        ..model,
+        scroll_offset: offset,
+        scroll_events: model.scroll_events + 1,
+      }
+    ViewportChanged(height) =>
+      {
+        ..model,
+        viewport_height: height,
+        viewport_events: model.viewport_events + 1,
+      }
     HoverChanged(hovered) => { ..model, hovered, }
   }
 }
@@ -90,10 +109,10 @@ pub fn virtualprobe_view(
         ).test_id("probe.status"),
         @core.row(
           [
-            @core.text(
-              if model.hovered { "hovered" } else { "hover target" },
-              props=[@core.FontSize(14.0), @core.Color(hover_fg)],
-            ),
+            @core.text(if model.hovered { "hovered" } else { "hover target" }, props=[
+              @core.FontSize(14.0),
+              @core.Color(hover_fg),
+            ]),
           ],
           props=[
             @core.Width(@core.Size::Fill),
@@ -101,9 +120,9 @@ pub fn virtualprobe_view(
             @core.Padding(8.0),
             @core.Background(hover_bg),
           ],
-        ).test_id("probe.hover").on_hover(fn(hovered) {
-          VirtualProbeMsg::HoverChanged(hovered)
-        }),
+        )
+        .test_id("probe.hover")
+        .on_hover(fn(hovered) { VirtualProbeMsg::HoverChanged(hovered) }),
         @core.scroll(
           @core.virtual_list(
             model.count,
@@ -141,5 +160,9 @@ pub fn virtualprobe_state_json(model : VirtualProbeModel) -> String {
   model.viewport_height.to_string() +
   ",\"hovered\":" +
   model.hovered.to_string() +
+  ",\"scroll_events\":" +
+  model.scroll_events.to_string() +
+  ",\"viewport_events\":" +
+  model.viewport_events.to_string() +
   "}"
 }

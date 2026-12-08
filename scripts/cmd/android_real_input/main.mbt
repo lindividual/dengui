@@ -13,6 +13,7 @@ using @lib {
   array_field,
   run_capture,
   run_ok,
+  parse_wm_size,
 }
 
 ///|
@@ -38,22 +39,6 @@ fn find_frame(layout : Json, test_id : String) -> Json {
     }
   }
   Json::empty_object()
-}
-
-///|
-fn parse_wm_size(text : String) -> (Int32, Int32) raise {
-  let mut dimensions = ""
-  for part in text.split(":") {
-    dimensions = part.trim().to_owned()
-  }
-  let parts = []
-  for part in dimensions.split("x") {
-    parts.push(part.trim().to_owned())
-  }
-  if parts.length() != 2 {
-    return (540, 1800)
-  }
-  (@string.parse_int(parts[0]), @string.parse_int(parts[1]))
 }
 
 ///|
@@ -139,8 +124,14 @@ async fn main {
   run_ok(
     adb,
     [
-      "shell", "input", "swipe", x.to_string(), start_y.to_string(),
-      x.to_string(), end_y.to_string(), "350",
+      "shell",
+      "input",
+      "swipe",
+      x.to_string(),
+      start_y.to_string(),
+      x.to_string(),
+      end_y.to_string(),
+      "350",
     ],
     root,
   )

@@ -141,10 +141,14 @@ These items are consciously deferred rather than forgotten:
   AX APIs and should not be approximated by re-exporting dengui's own
   automation projection.
 - scroll-readback hardening: semantic hosts may emit per-frame positions, and
-  canvas cannot yet report framework/bottom-anchor initiated movement. Virtual
-  scrolling now makes the cost measurable; still design throttling/coalescing
-  and render-side-effect queuing only when traces show event frequency
-  dominating real workloads.
+  canvas cannot yet report framework/bottom-anchor initiated movement. The
+  first warm Android virtualprobe measurement (`scroll_probe`, two native
+  swipes) saw about 50 scroll events/s with one output pull per event, but
+  core pull p95 was only about 0.010ms and platform gfxinfo stayed in the
+  low-single-digit to roughly 10% janky range rather than sustained deadline
+  failure. Throttling/coalescing is therefore still deliberate
+  deferred; revisit when controlled measurements show sustained frame-deadline
+  misses rather than merely high event frequency or ack queueing.
 - variable-height virtualization: fixed pitch is deliberate v0. Dynamic
   viewport-height readback now exists as a typed geometry fact, but variable-height
   measurement caching remains architecture work that should be pulled by a real

@@ -59,6 +59,7 @@ priv struct PaintProbe {
   mut draw_acks : Int64
   mut duplicate_draw_acks : Int64
   mut unknown_draw_acks : Int64
+  mut dropped_events : Int64
   mut last_ack_seq : Int64
   mut last_ack_stage : String
   pending_outputs : Array[PendingOutput]
@@ -77,6 +78,7 @@ let paint_probe : PaintProbe = {
   draw_acks: 0L,
   duplicate_draw_acks: 0L,
   unknown_draw_acks: 0L,
+  dropped_events: 0L,
   last_ack_seq: 0L,
   last_ack_stage: "none",
   pending_outputs: [],
@@ -126,6 +128,7 @@ fn record_paint_event(
     for i in 256..<paint_probe.events.length() {
       kept.push(paint_probe.events[i])
     }
+    paint_probe.dropped_events = paint_probe.dropped_events + 256L
     paint_probe.events = kept
   }
   let at_ns = if at_ns_override >= 0L {
@@ -493,6 +496,7 @@ fn paint_counters_json() -> Json {
     "drawAcks": paint_probe.draw_acks.to_double(),
     "duplicateDrawAcks": paint_probe.duplicate_draw_acks.to_double(),
     "unknownDrawAcks": paint_probe.unknown_draw_acks.to_double(),
+    "droppedPaintEvents": paint_probe.dropped_events.to_double(),
     "pendingOutputs": paint_probe.pending_outputs.length(),
     "dirty": is_dirty() == 1,
   })
@@ -536,6 +540,7 @@ pub fn reset_paint_probe() -> Unit {
   paint_probe.draw_acks = 0L
   paint_probe.duplicate_draw_acks = 0L
   paint_probe.unknown_draw_acks = 0L
+  paint_probe.dropped_events = 0L
   paint_probe.events = []
   // Deliberately preserved: frame_seq and pending_outputs are live output
   // ordering state. Resetting them would make acknowledgements ambiguous or

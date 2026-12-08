@@ -316,6 +316,10 @@ moon run -q --target native scripts/cmd/agent_perf mac-canvas todo --actions 20
 moon run -q --target native scripts/cmd/agent_perf mac-semantic todo --actions 20
 moon run -q --target native scripts/cmd/agent_perf mac-canvas todo --actions 100 --burst
 moon run -q --target native scripts/cmd/agent_perf android-compose todo --actions 20
+
+# Real Android scroll-stream frequency, output cost, and gfxinfo frame health.
+# Requires the virtualprobe APK and a running emulator.
+moon run -q --target native scripts/cmd/scroll_probe --swipes 2
 ```
 
 The GitHub Actions native gate uses the same two core benchmark commands in CI:
@@ -336,6 +340,9 @@ important distinction is:
 - `invalidationRequests` vs `dirtyMarks` vs `framePulls`: invalidation
   coalescing and wasted-pull behavior
 - `payload_bytes` and `output_items`: wire size and command/op fan-out
+- Android scroll decisions additionally need platform frame health (`gfxinfo`
+  jank/deadline counters in `scroll_probe`); ack latency alone includes input
+  queue ordering and is not proof of a user-visible bottleneck
 
 ### `screenshot`
 
