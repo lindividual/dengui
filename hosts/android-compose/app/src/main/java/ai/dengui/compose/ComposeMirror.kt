@@ -236,8 +236,13 @@ private fun RenderNode(
         "scroll" -> {
             val scroll = rememberScrollState()
             val anchor = boolProp(node, "anchor-bottom")
+            val previousMaxValue = remember { mutableStateOf(0) }
             LaunchedEffect(anchor, scroll.maxValue) {
-                if (anchor) scroll.scrollTo(scroll.maxValue)
+                if (scroll.maxValue != previousMaxValue.value) {
+                    val wasAtBottom = scroll.value >= previousMaxValue.value
+                    if (anchor && wasAtBottom) scroll.scrollTo(scroll.maxValue)
+                    previousMaxValue.value = scroll.maxValue
+                }
             }
             node.on["scroll"]?.let { handler ->
                 val density = LocalDensity.current
