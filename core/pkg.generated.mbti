@@ -28,6 +28,8 @@ pub fn[Msg] handler_for_test_id(Array[Node[Msg]], String, Event) -> Handler[Msg]
 
 pub fn[Msg] hstack(Array[Node[Msg]], alignment? : VerticalAlignment, spacing? : Double, props? : Array[Prop]) -> Node[Msg]
 
+pub fn[Msg] image(String, props? : Array[Prop]) -> Node[Msg]
+
 pub fn kind_name(Kind) -> String
 
 pub fn[Msg] layout(Node[Msg], Double, Double, Double, (String, Double, Bool, Double) -> (Double, Double), height_override? : Double) -> Box[Msg]

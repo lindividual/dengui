@@ -11,7 +11,7 @@ Dengui 的权威 UI 模型是 **semantic tree**。平台 shell 只镜像这棵�
 
 每个语义节点有：
 
-- `kind`：`column`、`overlay`、`row`、`scroll`、`text`、`button`、`text-input`、`image`、`spacer`、`shape` 或 `custom:<name>`（wire 上使用连字符）。`shape` 是矢量图形：`text` 槽携带 SVG path data（`d` 属性，M/L/H/V/C/Q/Z），按 `shape-viewport`（默认 24）方形 authoring viewport 均匀缩放进节点盒，`color` prop 填充
+- `kind`：`column`、`overlay`、`row`、`scroll`、`text`、`button`、`text-input`、`image`、`spacer`、`shape` 或 `custom:<name>`（wire 上使用连字符）。`image` 的 `text` 槽携带宿主导入资源的名字（Apple 上为 bundle/asset 名），宿主按 fill/crop 渲染进节点盒；无法解析时显示占位符。`shape` 是矢量图形：`text` 槽携带 SVG path data（`d` 属性，M/L/H/V/C/Q/Z），按 `shape-viewport`（默认 24）方形 authoring viewport 均匀缩放进节点盒，`color` prop 填充
 - `key`：reconciliation identity；同层 keyed 节点按 `(key, kind)` 匹配，可移动复用
 - `test-id`：testing/automation 稳定标识，不参与 reconciliation
 - `semantic-role`：语义角色，供 agent 与 accessibility 共用
