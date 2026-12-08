@@ -2,6 +2,7 @@
 /// Display list: what the shell must draw, in paint order.
 /// The shell is a dumb executor — it never hit-tests, never measures
 /// layout, never decides anything. Everything semantic stays in MoonBit.
+#derive(Eq)
 pub(all) enum DrawCmd {
   Rect(
     x~ : Double,
@@ -22,8 +23,8 @@ pub(all) enum DrawCmd {
   )
   ClipPush(x~ : Double, y~ : Double, w~ : Double, h~ : Double)
   ClipPop
-  /// Filled vector shape: SVG path data scaled uniformly from a square
-  /// `viewport` × `viewport` authoring space into the target rect.
+  /// Filled vector shape: SVG path data aspect-fit and centered from a
+  /// square `viewport` × `viewport` authoring space into the target rect.
   ShapeCmd(
     x~ : Double,
     y~ : Double,
@@ -56,6 +57,46 @@ pub(all) struct Frame {
 }
 
 ///|
+/// Portable raster payload attached to a semantic raster leaf. Commands use
+/// the same display-list vocabulary as the legacy full-canvas renderer, but
+/// their coordinates are relative to this leaf's authoring viewport rather
+/// than to a window.
+pub(all) struct RasterSpec {
+  viewport_width : Double
+  viewport_height : Double
+  commands : Array[DrawCmd]
+}
+
+///|
+fn draw_commands_equal(a : Array[DrawCmd], b : Array[DrawCmd]) -> Bool {
+  if a.length() != b.length() {
+    return false
+  }
+  for i in 0..<a.length() {
+    if a[i] != b[i] {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn raster_spec_equal(a : RasterSpec, b : RasterSpec) -> Bool {
+  a.viewport_width == b.viewport_width &&
+  a.viewport_height == b.viewport_height &&
+  draw_commands_equal(a.commands, b.commands)
+}
+
+///|
+fn raster_option_equal(a : RasterSpec?, b : RasterSpec?) -> Bool {
+  match (a, b) {
+    (None, None) => true
+    (Some(x), Some(y)) => raster_spec_equal(x, y)
+    _ => false
+  }
+}
+
+///|
 fn prop_color(props : Array[Prop], which : String) -> UInt32? {
   for p in props {
     match (which, p) {
@@ -81,6 +122,25 @@ fn prop_double_opt(props : Array[Prop], which : String) -> Double? {
 }
 
 ///|
+/// Resolve one order-independent padding edge. Uniform padding is the base;
+/// the edge-specific prop wins no matter where either appears in the array.
+fn padding_edge(props : Array[Prop], edge : String) -> Double {
+  let mut uniform : Double? = None
+  let mut specific : Double? = None
+  for p in props {
+    match (edge, p) {
+      (_, Padding(n)) => uniform = Some(n)
+      ("top", PaddingTop(n)) => specific = Some(n)
+      ("leading", PaddingLeading(n)) => specific = Some(n)
+      ("bottom", PaddingBottom(n)) => specific = Some(n)
+      ("trailing", PaddingTrailing(n)) => specific = Some(n)
+      _ => ()
+    }
+  }
+  specific.unwrap_or(uniform.unwrap_or(0.0))
+}
+
+///|
 fn prop_string(props : Array[Prop], which : String) -> String? {
   for p in props {
     if (which, p) is ("placeholder", Placeholder(s)) {
@@ -96,6 +156,54 @@ fn max_double(a : Double, b : Double) -> Double {
     a
   } else {
     b
+  }
+}
+
+///|
+fn scaled_raster_cmd(
+  cmd : DrawCmd,
+  origin_x : Double,
+  origin_y : Double,
+  factor : Double,
+) -> DrawCmd {
+  match cmd {
+    Rect(x~, y~, w~, h~, color~, radius~) =>
+      Rect(
+        x=origin_x + x * factor,
+        y=origin_y + y * factor,
+        w=w * factor,
+        h=h * factor,
+        color~,
+        radius=radius * factor,
+      )
+    TextCmd(x~, y~, text~, size~, bold~, color~, max_w~) =>
+      TextCmd(
+        x=origin_x + x * factor,
+        y=origin_y + y * factor,
+        text~,
+        size=size * factor,
+        bold~,
+        color~,
+        max_w=max_w * factor,
+      )
+    ClipPush(x~, y~, w~, h~) =>
+      ClipPush(
+        x=origin_x + x * factor,
+        y=origin_y + y * factor,
+        w=w * factor,
+        h=h * factor,
+      )
+    ClipPop => ClipPop
+    ShapeCmd(x~, y~, w~, h~, path~, viewport~, color~) =>
+      ShapeCmd(
+        x=origin_x + x * factor,
+        y=origin_y + y * factor,
+        w=w * factor,
+        h=h * factor,
+        path~,
+        viewport~,
+        color~,
+      )
   }
 }
 
@@ -150,6 +258,35 @@ fn clip_is_empty(clip : (Double, Double, Double, Double)) -> Bool {
 }
 
 ///|
+/// Emit a raster leaf into the legacy whole-canvas display list. This is
+/// intentionally the same semantic payload semantic hosts consume: canvas is
+/// now a renderer of raster leaves, not a second application model.
+fn emit_raster_spec(
+  b_x : Double,
+  b_y : Double,
+  b_w : Double,
+  b_h : Double,
+  spec : RasterSpec,
+  commands : Array[DrawCmd],
+) -> Unit {
+  if spec.viewport_width <= 0.0 || spec.viewport_height <= 0.0 {
+    return
+  }
+  let factor_x = b_w / spec.viewport_width
+  let factor_y = b_h / spec.viewport_height
+  let factor = if factor_x < factor_y { factor_x } else { factor_y }
+  let painted_w = spec.viewport_width * factor
+  let painted_h = spec.viewport_height * factor
+  let origin_x = b_x + (b_w - painted_w) / 2.0
+  let origin_y = b_y + (b_h - painted_h) / 2.0
+  commands.push(ClipPush(x=b_x, y=b_y, w=b_w, h=b_h))
+  for cmd in spec.commands {
+    commands.push(scaled_raster_cmd(cmd, origin_x, origin_y, factor))
+  }
+  commands.push(ClipPop)
+}
+
+///|
 /// Walk a laid-out box tree and emit the frame.
 pub fn[Msg] render_frame(boxes : Array[Box[Msg]]) -> Frame {
   let commands : Array[DrawCmd] = []
@@ -200,20 +337,19 @@ fn[Msg] emit_box(
         }
         found
       }
-      let padding = match prop_double_opt(b.node.props, "padding") {
-        Some(p) => p
-        None => 0.0
-      }
+      let pad_top = padding_edge(b.node.props, "top")
+      let pad_leading = padding_edge(b.node.props, "leading")
+      let pad_trailing = padding_edge(b.node.props, "trailing")
       if visible {
         commands.push(
           TextCmd(
-            x=b.x + padding,
-            y=b.y + padding,
+            x=b.x + pad_leading,
+            y=b.y + pad_top,
             text=b.node.text,
             size~,
             bold~,
             color~,
-            max_w=b.w - 2.0 * padding,
+            max_w=b.w - pad_leading - pad_trailing,
           ),
         )
       }
@@ -274,6 +410,13 @@ fn[Msg] emit_box(
         )
       }
     }
+    Raster =>
+      if visible {
+        match b.node.raster {
+          Some(spec) => emit_raster_spec(b.x, b.y, b.w, b.h, spec, commands)
+          None => ()
+        }
+      }
     TextInput =>
       if visible {
         set_input(
@@ -314,9 +457,39 @@ fn[Msg] emit_box(
         }
       }
       commands.push(ClipPop)
-      // scrollbar thumb, only when content overflows. Position and size
-      // are proportional: thumb_len/track_len = viewport/content.
-      if b.content_h > b.h && b.content_h > 0.0 {
+      // scrollbar thumb, only when content overflows on the scroll axis.
+      // Position and size are proportional: thumb_len/track_len =
+      // viewport/content.
+      if scroll_axis_value(b.node.props) is Horizontal {
+        if b.content_w > b.w && b.content_w > 0.0 {
+          let track_w = b.w - 8.0
+          let thumb_w = {
+            let w = track_w * b.w / b.content_w
+            if w < 24.0 {
+              24.0
+            } else {
+              w
+            }
+          }
+          let max_offset = b.content_w - b.w
+          let frac = if max_offset > 0.0 {
+            b.scrolled_by / max_offset
+          } else {
+            0.0
+          }
+          let thumb_x = b.x + 4.0 + frac * (track_w - thumb_w)
+          commands.push(
+            Rect(
+              x=thumb_x,
+              y=b.y + b.h - 5.0,
+              w=thumb_w,
+              h=3.0,
+              color=0x66000000U,
+              radius=1.5,
+            ),
+          )
+        }
+      } else if b.content_h > b.h && b.content_h > 0.0 {
         let track_h = b.h - 8.0
         let thumb_h = {
           let h = track_h * b.h / b.content_h

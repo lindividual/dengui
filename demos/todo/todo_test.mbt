@@ -46,3 +46,14 @@ test "ids never repeat after deletion" {
   // the recycled tail slot must not reuse id 3
   assert_eq(m3.items[2].id, 4)
 }
+
+///|
+test "host event item is appended without replacing the draft" {
+  let m = @todo.TodoModel::new()
+  let m1 = @todo.todo_update(@todo.TodoMsg::EditDraft("local draft"), m)
+  let m2 = @todo.todo_update(@todo.TodoMsg::AddHostItem("  platform result  "), m1)
+  assert_eq(m2.items.length(), 4)
+  assert_eq(m2.items[3].title, "platform result")
+  assert_eq(m2.draft, "local draft")
+  assert_eq(m2.next_id, 5)
+}

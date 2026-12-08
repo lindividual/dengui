@@ -16,12 +16,27 @@ pub(all) enum Kind {
   Image
   Spacer
   /// Vector shape: SVG path data in the node's `text` slot, authored in
-  /// a square viewport of `ShapeViewport` units (default 24) and scaled
-  /// into the node's box. Filled with the `Color` prop. Icons, transport
-  /// glyphs and simple vector graphics live here — the portable answer
-  /// to font glyphs, which depend on platform font coverage.
+  /// a square viewport of `ShapeViewport` units (default 24), aspect-fit
+  /// and centered inside the node's box without distortion. Filled with
+  /// the `Color` prop. Icons, transport glyphs and simple vector graphics
+  /// live here — the portable answer to font glyphs, which depend on platform
+  /// font coverage.
   Shape
+  /// Paint-only raster leaf. The semantic tree owns the node's identity,
+  /// layout footprint, accessibility metadata and events; the attached
+  /// RasterSpec owns only the pixels inside that bounded rect.
+  Raster
   Custom(String)
+}
+
+///|
+/// Main scrolling direction. Vertical remains the default when the prop is
+/// absent; horizontal scroll containers use x-axis geometry on hosts that
+/// support it.
+#derive(Eq)
+pub(all) enum ScrollAxis {
+  Vertical
+  Horizontal
 }
 
 ///|
@@ -31,6 +46,10 @@ pub(all) enum Size {
   Auto
   Px(Double)
   Fill
+  /// Fraction of the nearest definite constraint on the same axis, clamped
+  /// to 0...1. Width normally has a definite constraint; height uses the
+  /// parent/stage height only when that height is already definite.
+  Fraction(Double)
 }
 
 ///|
@@ -75,8 +94,29 @@ pub(all) enum Alignment {
 pub(all) enum Prop {
   Width(Size)
   Height(Size)
+  /// Border-box size limits in logical pixels. They clamp the resolved
+  /// frame independently of prop order; if contradictory, the maximum wins.
+  MinWidth(Double)
+  MaxWidth(Double)
+  MinHeight(Double)
+  MaxHeight(Double)
   Gap(Double)
+  /// Uniform logical-pixel padding shorthand. Edge-specific padding props
+  /// override individual edges independently of prop array order.
   Padding(Double)
+  PaddingTop(Double)
+  PaddingLeading(Double)
+  PaddingBottom(Double)
+  PaddingTrailing(Double)
+  /// Proportional main-axis share in Row/Column/vertical Scroll. A plain
+  /// Spacer or main-axis Fill child has implicit weight 1; this prop overrides
+  /// that implicit weight. Non-positive values are not flexible.
+  LayoutWeight(Double)
+  /// Main axis of a Scroll container. Absent means Vertical.
+  ScrollAxis(ScrollAxis)
+  /// Visual and hit-test translation that does not affect measurement,
+  /// layout footprint, or sibling positions.
+  Offset(Double, Double)
   FontSize(Double)
   Bold(Bool)
   /// Text decoration for completed/inactive content. Backends that cannot
@@ -141,7 +181,7 @@ pub(all) enum Prop {
   /// `selected`, `busy`, `invalid`). Keep values stable and lowercase.
   SemanticState(String)
   /// Square viewport edge the path data of a Shape node is authored in.
-  /// The shape scales uniformly into the node's box.
+  /// The shape aspect-fits into the node's box and centers on the unused axis.
   ShapeViewport(Double)
 }
 
@@ -176,6 +216,7 @@ pub(all) struct Node[Msg] {
   props : Array[Prop]
   on : Array[(Event, Handler[Msg])]
   text : String
+  raster : RasterSpec?
   children : Array[Node[Msg]]
 }
 
@@ -186,9 +227,32 @@ pub fn[Msg] Node::new(
   props~ : Array[Prop] = [],
   on~ : Array[(Event, Handler[Msg])] = [],
   text~ : String = "",
+  raster~ : RasterSpec? = None,
   children~ : Array[Node[Msg]] = [],
 ) -> Node[Msg] {
-  { kind, key, props, on, text, children, }
+  { kind, key, props, on, text, raster, children, }
+}
+
+///|
+/// Construct a portable raster leaf. Commands are authored in the explicit
+/// viewport coordinate space, then aspect-fit into the laid-out node rect by
+/// the backend. The leaf is paint-only in v0: node-level click/hover events
+/// are ordinary semantic events, but there is no leaf-internal hit testing.
+pub fn[Msg] raster(
+  commands : Array[DrawCmd],
+  viewport_width~ : Double,
+  viewport_height~ : Double,
+  key~ : String = "",
+  props~ : Array[Prop] = [],
+  on~ : Array[(Event, Handler[Msg])] = [],
+) -> Node[Msg] {
+  Node::new(
+    Raster,
+    key~,
+    props~,
+    on~,
+    raster=Some({ viewport_width, viewport_height, commands }),
+  )
 }
 
 ///|
@@ -250,15 +314,21 @@ pub fn[Msg] zstack(
 }
 
 ///|
-pub fn[Msg] spacer() -> Node[Msg] {
-  Node::new(Spacer)
+pub fn[Msg] spacer(weight~ : Double = 1.0) -> Node[Msg] {
+  // Plain spacers keep their historical implicit weight on the wire. Only a
+  // non-default proportional share needs an explicit LayoutWeight prop.
+  if weight == 1.0 {
+    Node::new(Spacer)
+  } else {
+    Node::new(Spacer, props=[LayoutWeight(weight)])
+  }
 }
 
 ///|
 /// A vector shape filled with the `Color` prop. `path` is SVG path data
 /// (the `d` attribute: M/L/H/V/C/Q/Z commands), authored in a square
-/// `viewport` × `viewport` coordinate space and scaled into the node's
-/// box. Size comes from `Width`/`Height` props, defaulting to 24×24 —
+/// `viewport` × `viewport` coordinate space, aspect-fit and centered inside
+/// the node's box. Size comes from `Width`/`Height` props, defaulting to 24×24 —
 /// the icon grid the viewport convention matches.
 pub fn[Msg] shape(
   path : String,
@@ -283,9 +353,12 @@ pub fn[Msg] overlay(
 pub fn[Msg] scroll(
   child : Node[Msg],
   key~ : String = "",
+  axis~ : ScrollAxis = ScrollAxis::Vertical,
   props~ : Array[Prop] = [],
 ) -> Node[Msg] {
-  Node::new(Scroll, key~, props~, children=[child])
+  let all = props.copy()
+  all.push(ScrollAxis(axis))
+  Node::new(Scroll, key~, props=all, children=[child])
 }
 
 ///|
@@ -426,6 +499,9 @@ pub extend Kind with Eq::{equal, not_equal}
 
 ///|
 pub extend Size with Eq::{equal, not_equal}
+
+///|
+pub extend ScrollAxis with Eq::{equal, not_equal}
 
 ///|
 pub extend HorizontalAlignment with Eq::{equal, not_equal}

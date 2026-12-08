@@ -2,14 +2,14 @@
 
 This is the static truth table app authors and agents should consult before
 depending on a protocol feature. It is deliberately conservative: a feature is
-marked yes only when the host has a real implementation path, not merely when
+marked exact only when the host has a real implementation path, not merely when
 it silently accepts the wire field.
 
 Status:
 
-- **yes** — implemented in the host adapter
-- **partial** — implemented with meaningful platform or coverage caveats
-- **no** — currently absent or only a placeholder
+- **exact** — implemented in the host adapter according to the contract
+- **approximate** — implemented with meaningful platform or coverage caveats
+- **absent** — currently absent or only a placeholder
 - **unverified** — implementation exists but has not yet been compile/run
   validated on that platform in the current branch
 
@@ -17,7 +17,7 @@ Status:
 
 | backend | examples | ownership boundary |
 |---|---|---|
-| canvas | macOS/iOS canvas, web canvas | MoonBit owns layout, hit testing, scroll state and raster display list; host owns window/surface, text overlay, input devices |
+| legacy whole-canvas reference | macOS/iOS canvas, web canvas | MoonBit owns layout, hit testing, scroll state and raster display list; host owns window/surface, text overlay, input devices; retained for reference/stress validation, not as the product backend direction |
 | Apple semantic | macOS/iOS SwiftUI mirror | MoonBit owns model/tree/protocol; SwiftUI owns native control behavior, accessibility, IME, layout details |
 | Android semantic | Compose mirror | same split, with Compose/Android owning native control behavior |
 | web semantic | DOM mirror | same split, with browser/DOM owning native control behavior |
@@ -26,76 +26,91 @@ Status:
 
 | event | canvas | Apple semantic | Android semantic | web semantic | notes |
 |---|---|---|---|---|---|
-| `click` | yes | yes | yes | yes | semantic test-id driving is intent-level and bypasses real hit testing |
-| `input` | yes | yes | yes | yes | controlled text contract; composition text stays host-local until commit |
-| `submit` | yes | yes | yes | yes | |
-| `hover` | yes | yes | unverified | unverified | enter/leave only; raw pointer coordinates do not enter app messages; macOS real-pointer validation passed, while Android/web browser validation is still missing |
-| `scroll` position readback | partial | yes | unverified | unverified | offset fact only; not a controlled prop or programmatic scroll command; Apple real wheel/touch-drag validation passed, Android/web browser validation is still missing, and canvas does not yet emit framework/anchor-initiated movement |
-| drag/swipe | no | no | no | no | deliberate deferred; needs continuous gesture state machine and real-input validation |
-| pinch | no | no | no | no | deliberate deferred; after drag |
-| keyboard shortcuts/focus events | partial | partial | partial | partial | key names and focus requests exist; product-grade traversal does not |
+| `click` | exact | exact | exact | exact | semantic test-id driving is intent-level and bypasses real hit testing |
+| `input` | exact | exact | exact | exact | controlled text contract; composition text stays host-local until commit |
+| `submit` | exact | exact | exact | exact | |
+| `hover` | exact | exact | unverified | unverified | enter/leave only; raw pointer coordinates do not enter app messages; macOS real-pointer validation passed, while Android/web browser validation is still missing |
+| `scroll` position readback | approximate | exact | unverified | unverified | offset fact only; not a controlled prop or programmatic scroll command; Apple real wheel/touch-drag validation passed, Android/web browser validation is still missing, and canvas does not yet emit framework/anchor-initiated movement |
+| drag/swipe | absent | absent | absent | absent | deliberate deferred; needs continuous gesture state machine and real-input validation |
+| pinch | absent | absent | absent | absent | deliberate deferred; after drag |
+| keyboard shortcuts/focus events | approximate | approximate | approximate | approximate | key names and focus requests exist; product-grade traversal does not |
 
 ## Kind capability
 
 | kind | canvas | Apple semantic | Android semantic | web semantic | notes |
 |---|---|---|---|---|---|
-| `column` / `row` / `overlay` | yes | yes | yes | yes | exact layout details remain backend-owned |
-| `scroll` | yes | yes | yes | yes | `anchor-bottom` is implemented in all four classes |
-| `text` | yes | yes | yes | yes | semantic backends expose native/browser text behavior |
-| `button` | yes | yes | yes | yes | canvas draws its own control-like hit area |
-| `text-input` | partial | yes | yes | yes | canvas uses host overlay rather than a fully retained native control tree |
-| `shape` | yes | yes | yes | no | web DOM currently lacks SVG/path mirroring; deliberate parity gap |
-| `spacer` | yes | yes | yes | yes | spacer is flexible by default; explicit `Width`/`Height(Px)` gives the fixed extent that fixed-pitch virtualization uses |
-| `image` | placeholder | yes | placeholder | placeholder | Apple semantic resolves named bundle/asset resources; cross-host asset pipeline is not designed yet |
+| `column` / `row` / `overlay` | exact | exact | exact | exact | exact layout details remain backend-owned |
+| `scroll` | exact | exact | exact | exact | `anchor-bottom` is implemented for vertical scrollers in all four classes |
+| `text` | exact | exact | exact | exact | semantic backends expose native/browser text behavior |
+| `button` | exact | exact | exact | exact | canvas draws its own control-like hit area |
+| `text-input` | approximate | exact | exact | exact | canvas uses host overlay rather than a fully retained native control tree |
+| `shape` | exact | exact | exact | absent | web DOM currently lacks SVG/path mirroring; deliberate parity gap |
+| `raster` leaf | exact | approximate | unverified | unverified | core/canvas unit-tested aspect-fit/clipping. macOS semantic snake passed visual runtime validation; iOS semantic compiles but lacks visual validation. Compose compiles but lacks runtime validation; DOM implementation is syntax-checked but not browser-validated. v0 supports rect plus backend-specific subsets: Apple/DOM also text/clip/vector shape (Apple text supports explicit newlines but ignores word-wrap maxW), Compose rect/vector shape; Compose raster text and nested clip are absent |
+| `spacer` | exact | exact | exact | exact | spacer is flexible by default; explicit `Width`/`Height(Px)` gives the fixed extent that fixed-pitch virtualization uses |
+| `image` | placeholder | exact | placeholder | placeholder | Apple semantic resolves named bundle/asset resources; cross-host asset pipeline is not designed yet |
 | `custom:<name>` | placeholder | fallback | fallback | fallback | no portable custom embedding contract yet |
 
 ## Performance capabilities
 
 | capability | canvas | Apple semantic | Android semantic | web semantic | notes |
 |---|---|---|---|---|---|
-| fixed-pitch `virtual_list` | yes | unverified | unverified | unverified | pure MoonBit windowing over ordinary scroll/column/spacer/item nodes; headless layout, scroll-readback, reconciliation, and benchmark coverage pass. Semantic hosts need no new protocol, but real large-list host scrolling has not been validated yet |
-| scroll viewport draw culling | yes | n/a | n/a | n/a | canvas display-list generation omits commands outside scroll clips; semantic hosts use their native control/layout pipeline instead |
+| fixed-pitch `virtual_list` | exact | unverified | unverified | unverified | pure MoonBit windowing over ordinary scroll/column/spacer/item nodes; headless layout, scroll-readback, reconciliation, and benchmark coverage pass. Semantic hosts need no new protocol, but real large-list host scrolling has not been validated yet |
+| scroll viewport draw culling | exact | n/a | n/a | n/a | canvas display-list generation omits commands outside scroll clips; semantic hosts use their native control/layout pipeline instead |
+
+## Platform environment facts
+
+| fact group | canvas native shell | Apple semantic | Android semantic | web semantic | notes |
+|---|---|---|---|---|---|
+| viewport / scale / safe area | approximate | exact | exact | absent | viewport means host window before safe-area subtraction; Apple semantic measures a full-window UIKit probe because iOS 26+ scene window enumeration is unreliable; web DOM does not yet push typed facts |
+| keyboard visibility / bottom inset | approximate | exact | exact | absent | inset means additional obstruction beyond bottom safe-area inset; macOS canvas has no portable keyboard inset fact yet |
+| lifecycle / scene phase | approximate | exact | exact | absent | host shell dependent |
+| reduce motion / size class / font scale | approximate | exact | exact | absent | iOS emits reduce-motion, trait size classes, content category; Android emits animator scale, width/height class, font scale |
 
 ## Semantic metadata and accessibility
 
 | capability | canvas | Apple semantic | Android semantic | web semantic | notes |
 |---|---|---|---|---|---|
-| `test-id` automation identity | yes | yes | yes | yes | canvas exposes it through automation projection, not platform accessibility |
-| platform accessibility tree | no | yes | yes | yes | canvas is a raster surface; it cannot be product-accessible without a separate AX tree |
-| `accessibility-label` / `hint` | no | yes | yes | yes | Apple uses label/hint; Android joins them into content description; DOM uses aria attributes |
-| `semantic-role` | no | partial | no | yes | Apple currently maps only selected roles such as button/header through inference/traits |
-| `semantic-state` | no | partial | no | no | Apple maps `selected`; generic state tokens are not yet portable AX values |
-| platform AX inspection for agents | no | no | partial | no | Android smoke validates the real tree through `uiautomator dump`; a cross-host `tree --ax` channel remains deliberate deferred |
+| `test-id` automation identity | exact | exact | exact | exact | canvas exposes it through automation projection, not platform accessibility |
+| platform accessibility tree | absent | exact | exact | exact | canvas is a raster surface; it cannot be product-accessible without a separate AX tree |
+| `accessibility-label` / `hint` | absent | exact | exact | exact | Apple uses label/hint; Android joins them into content description; DOM uses aria attributes |
+| `semantic-role` | absent | approximate | absent | exact | Apple currently maps only selected roles such as button/header through inference/traits |
+| `semantic-state` | absent | approximate | absent | absent | Apple maps `selected`; generic state tokens are not yet portable AX values |
+| platform AX inspection for agents | absent | absent | approximate | absent | Android smoke validates the real tree through `uiautomator dump`; a cross-host `tree --ax` channel remains deliberate deferred |
 
 ## Text-input props
 
 | prop group | canvas | Apple semantic | Android semantic | web semantic | notes |
 |---|---|---|---|---|---|
-| authoritative value / echo reconciliation | yes | yes | yes | yes | core contract is implemented in all input paths |
-| placeholder | yes | yes | yes | yes | |
-| focus request | yes | yes | yes | yes | focus result is not yet a separate typed event |
-| IME composition protection | partial | yes | yes | yes | canvas depends on the host overlay implementation |
-| `input-mode` / autocomplete / correction / capitalization | partial | partial | no | no | iOS has the strongest mapping; macOS has fewer equivalent concepts; Android/DOM parity is deliberate deferred |
+| authoritative value / echo reconciliation | exact | exact | exact | exact | core contract is implemented in all input paths |
+| placeholder | exact | exact | exact | exact | |
+| focus request | exact | exact | exact | exact | focus result is not yet a separate typed event |
+| IME composition protection | approximate | exact | exact | exact | canvas depends on the host overlay implementation |
+| `input-mode` / autocomplete / correction / capitalization | approximate | approximate | absent | absent | iOS has the strongest mapping; macOS has fewer equivalent concepts; Android/DOM parity is deliberate deferred |
 
 ## Presentation props
 
 | prop group | canvas | Apple semantic | Android semantic | web semantic | notes |
 |---|---|---|---|---|---|
-| size, gap, padding, alignment subset | yes | yes | yes | yes | exact measurement remains host/browser layout truth on semantic backends |
-| color/background/corner radius | yes | yes | yes | yes | |
-| font size/bold/strikethrough | yes | yes | yes | yes | canvas text measurement is approximate compared with native text shaping |
-| `backdrop-blur` | no | yes | no | yes | Apple maps to materials/overlay blur; DOM uses `backdrop-filter` |
-| `fade-transition` | no | yes | no | partial | DOM currently has a transition hint but not full insertion/removal orchestration |
-| `anchor-bottom` | yes | yes | yes | yes | bottom-stick behavior is validated in canvas and used by chat |
+| size, gap, uniform/edge padding, alignment subset | exact | exact | exact | exact | exact measurement remains host/browser layout truth on semantic backends |
+| min/max size constraints | exact | exact | exact | exact | compile-validated on Apple/Android; browser maps to CSS min/max; flexible minimum/maximum redistribution is exact in shared canvas layout |
+| fraction sizing | exact | approximate | approximate | approximate | canvas resolves against definite parent/stage constraints; Apple uses `containerRelativeFrame` quantized to 1/1000 and its nearest container, Compose uses fractional fill constraints, DOM percentage heights depend on a definite CSS parent |
+| `LayoutWeight` | exact | approximate | exact | exact | canvas/Compose/DOM are proportional; Apple semantic keeps implicit flexible behavior but does not yet map arbitrary ratios |
+| `Offset` | exact | exact | exact | exact | post-layout translation; does not reserve sibling space |
+| `scroll-axis=horizontal` | exact | exact | exact | exact | canvas uses shared x content extent/clip/hit/scrollbar geometry and consumes x deltas; `anchor-bottom` is vertical-only |
+| color/background/corner radius | exact | exact | exact | exact | |
+| font size/bold/strikethrough | exact | exact | exact | exact | canvas text measurement is approximate compared with native text shaping |
+| `backdrop-blur` | absent | exact | absent | exact | Apple maps to materials/overlay blur; DOM uses `backdrop-filter` |
+| `fade-transition` | absent | exact | absent | approximate | DOM currently has a transition hint but not full insertion/removal orchestration |
+| `anchor-bottom` | exact | exact | exact | exact | bottom-stick behavior is validated in canvas and used by chat |
 
 ## Verification status
 
 | host/backend | current local verification |
 |---|---|
 | pure MoonBit core/canvas | `moon test --target native --deny-warn`; layout/scroll/hover/reconciliation tests |
-| web canvas/DOM | `moon test --target js --deny-warn`; JS syntax checks; browser runtime verification is not part of CI yet |
-| Android Compose | APK compilation plus emulator `agent_smoke`; reminder smoke validates test tags and accessibility labels/hints in the real `uiautomator` tree; chat smoke validates typed `ui_scroll` intent injection/readback state, while native scroller-generated events still need real-scroll validation |
-| Apple semantic/canvas | macOS/iOS child-session validation: macOS semantic+canvas and iOS semantic+canvas chat builds compile; all four `agent_smoke` targets pass; macOS real-pointer hover passed; macOS wheel and iOS touch-drag scroll readback passed. iOS canvas hover/drag remains unverified because the simulator had no pointer drive |
+| web canvas/DOM | `moon test --target js --deny-warn`; JS syntax checks; browser horizontal-scroll runtime validation passed for canvas wheel geometry and DOM native `scrollLeft` clipping/readback; raster DOM painter is syntax-checked but not browser-validated |
+| Android Compose | APK compilation plus emulator `agent_smoke`; reminder smoke validates test tags and accessibility labels/hints in the real `uiautomator` tree; chat smoke validates typed `ui_scroll` intent injection/readback state, while native scroller-generated events still need real-scroll validation; raster leaf compile-validated only |
+| Apple semantic/canvas | macOS/iOS child-session validation: macOS semantic+canvas and iOS semantic+canvas chat builds compile; all four `agent_smoke` targets pass; macOS real-pointer hover passed; macOS wheel and iOS touch-drag scroll readback passed. iOS semantic todo smoke now validates real safe-area facts plus centered/offset overlay geometry through `native_layout`. iOS canvas hover/drag remains unverified because the simulator had no pointer drive. Raster leaf: macOS semantic snake visual validation passed; iOS semantic snake compile passed but visual validation is still missing |
 
 ## Deliberate deferred items
 
@@ -105,9 +120,11 @@ These are not accidental omissions:
   scroll-competition policy, and real-input validation.
 - cross-host accessibility-tree inspection (`tree --ax` equivalent): Android
   can be inspected externally today, but there is no platform-neutral channel.
-- product-grade canvas accessibility: requires a separate accessibility tree;
-  raster pixels are not enough.
-- cross-host image/asset pipeline and portable custom embedding.
+- product-grade whole-canvas accessibility: requires a separate accessibility tree;
+  raster pixels are not enough. Raster leaves avoid this by being opaque
+  accessibility elements whose interactive controls live outside the leaf.
+- cross-host image/asset pipeline and portable host-native custom embedding.
+  MoonBit raster leaves are now the preferred custom-visual direction.
 - full Android/DOM parity for text input modes, semantic state mapping,
   backdrop blur, insertion/removal animation, and web DOM vector shapes.
 - scroll-readback hardening: semantic hosts currently emit continuous,

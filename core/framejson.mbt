@@ -10,6 +10,47 @@
 /// byte-identical to the tree encoding (pinned by wirejson tests).
 
 ///|
+fn draw_cmd_json(cmd : DrawCmd) -> Json {
+  match cmd {
+    Rect(x~, y~, w~, h~, color~, radius~) =>
+      {
+        "cmd": "rect",
+        "x": x,
+        "y": y,
+        "w": w,
+        "h": h,
+        "color": color.reinterpret_as_int(),
+        "radius": radius,
+      }
+    TextCmd(x~, y~, text~, size~, bold~, color~, max_w~) =>
+      {
+        "cmd": "text",
+        "x": x,
+        "y": y,
+        "text": text,
+        "size": size,
+        "bold": bold,
+        "color": color.reinterpret_as_int(),
+        "maxW": max_w,
+      }
+    ClipPush(x~, y~, w~, h~) =>
+      { "cmd": "clipPush", "x": x, "y": y, "w": w, "h": h }
+    ClipPop => { "cmd": "clipPop" }
+    ShapeCmd(x~, y~, w~, h~, path~, viewport~, color~) =>
+      {
+        "cmd": "shape",
+        "x": x,
+        "y": y,
+        "w": w,
+        "h": h,
+        "path": path,
+        "viewport": viewport,
+        "color": color.reinterpret_as_int(),
+      }
+  }
+}
+
+///|
 fn write_cmd(out : WireWriter, cmd : DrawCmd) -> Unit {
   match cmd {
     Rect(x~, y~, w~, h~, color~, radius~) => {

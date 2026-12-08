@@ -408,12 +408,17 @@ fn dispatch_debug_inner(line : String) -> String {
         _ => "{\"ok\":false,\"error\":\"missing x/y\"}"
       }
     "wheel" =>
-      match (json_num(obj, "x"), json_num(obj, "y"), json_num(obj, "dy")) {
-        (Some(x), Some(y), Some(dy)) => {
-          handle_wheel(x, y, dy)
+      match (json_num(obj, "x"), json_num(obj, "y")) {
+        (Some(x), Some(y)) => {
+          handle_wheel(
+            x,
+            y,
+            json_num(obj, "dx").unwrap_or(0.0),
+            json_num(obj, "dy").unwrap_or(0.0),
+          )
           "{\"ok\":true}"
         }
-        _ => "{\"ok\":false,\"error\":\"missing x/y/dy\"}"
+        _ => "{\"ok\":false,\"error\":\"missing x/y\"}"
       }
     "input_focused" => {
       handle_input_focused()
@@ -612,7 +617,7 @@ let platform_info : Ref[String] = { val: "{}", }
 
 ///|
 pub fn set_platform_info(json : String) -> Unit {
-  platform_info.val = json
+  update_platform_info(json)
 }
 
 ///|

@@ -14,8 +14,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
@@ -41,10 +44,13 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,6 +63,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
@@ -83,6 +90,48 @@ private fun colorProp(node: MirrorStore.MirrorNode, type: String): Color? {
     val item = prop(node, type) ?: return null
     return Color(item.optLong("value", 0).toInt())
 }
+
+private data class EdgePadding(
+    val top: Float,
+    val leading: Float,
+    val bottom: Float,
+    val trailing: Float,
+)
+
+private fun edgePadding(node: MirrorStore.MirrorNode): EdgePadding? {
+    val uniform = prop(node, "padding")?.optDouble("value", 0.0)?.toFloat() ?: 0f
+    val hasAny = prop(node, "padding") != null || prop(node, "padding-top") != null ||
+        prop(node, "padding-leading") != null || prop(node, "padding-bottom") != null ||
+        prop(node, "padding-trailing") != null
+    if (!hasAny) return null
+    fun edge(type: String): Float = prop(node, type)?.optDouble("value", uniform.toDouble())?.toFloat() ?: uniform
+    return EdgePadding(
+        top = edge("padding-top"),
+        leading = edge("padding-leading"),
+        bottom = edge("padding-bottom"),
+        trailing = edge("padding-trailing"),
+    )
+}
+
+private fun optionalNumberProp(node: MirrorStore.MirrorNode, type: String): Float? =
+    prop(node, type)?.optDouble("value")?.toFloat()
+
+private fun effectiveMinimum(minimum: Float?, maximum: Float?): Float? {
+    val minValue = minimum?.coerceAtLeast(0f) ?: return null
+    val maxValue = maximum?.coerceAtLeast(0f)
+    return if (maxValue != null && minValue > maxValue) maxValue else minValue
+}
+
+private fun clampedDimension(value: Float, minimum: Float?, maximum: Float?): Float {
+    val positive = value.coerceAtLeast(0f)
+    val lower = effectiveMinimum(minimum, maximum) ?: 0f
+    val atLeast = maxOf(positive, lower)
+    val upper = maximum?.coerceAtLeast(0f)
+    return if (upper != null) minOf(atLeast, upper) else atLeast
+}
+
+private fun explicitLayoutWeight(node: MirrorStore.MirrorNode): Float? =
+    prop(node, "layout-weight")?.optDouble("value")?.toFloat()
 
 private fun sizeType(node: MirrorStore.MirrorNode, type: String): String? =
     prop(node, type)?.optJSONObject("size")?.optString("type")
@@ -124,8 +173,17 @@ private fun layoutModifier(
     inScroll: Boolean,
     clickHandler: Int?,
     store: MirrorStore,
+    suppressWidthFill: Boolean = false,
+    suppressHeightFill: Boolean = false,
 ): Modifier {
     var modifier = base
+    // Compose modifier order is outer-to-inner, so offset must be first to
+    // translate the complete styled node without changing its footprint.
+    prop(node, "offset")?.let { offset ->
+        val x = offset.optDouble("x", 0.0).toFloat()
+        val y = offset.optDouble("y", 0.0).toFloat()
+        if (x != 0f || y != 0f) modifier = modifier.offset(x = x.dp, y = y.dp)
+    }
     node.on["hover"]?.let { handler ->
         modifier = modifier.pointerInput(handler) {
             awaitPointerEventScope {
@@ -142,13 +200,45 @@ private fun layoutModifier(
     clickHandler?.let { handler ->
         modifier = modifier.clickable { store.postUiEvent(handler, "") }
     }
+    val minWidth = effectiveMinimum(optionalNumberProp(node, "min-width"), optionalNumberProp(node, "max-width"))
+    val maxWidth = optionalNumberProp(node, "max-width")?.coerceAtLeast(0f)
+    val minHeight = effectiveMinimum(optionalNumberProp(node, "min-height"), optionalNumberProp(node, "max-height"))
+    val maxHeight = optionalNumberProp(node, "max-height")?.coerceAtLeast(0f)
+    // widthIn/heightIn sit outside the size modifiers: Fill then fills the
+    // clamped constraint rather than infinity, while Px is clamped below too.
+    if (minWidth != null || maxWidth != null) {
+        modifier = modifier.widthIn(
+            min = minWidth?.dp ?: Dp.Unspecified,
+            max = maxWidth?.dp ?: Dp.Unspecified,
+        )
+    }
+    if (minHeight != null || maxHeight != null) {
+        modifier = modifier.heightIn(
+            min = minHeight?.dp ?: Dp.Unspecified,
+            max = maxHeight?.dp ?: Dp.Unspecified,
+        )
+    }
     when (sizeType(node, "width")) {
-        "fill" -> modifier = modifier.fillMaxWidth()
-        "px" -> modifier = modifier.width(sizeValue(node, "width").dp)
+        "fill" -> if (!suppressWidthFill) modifier = modifier.fillMaxWidth()
+        "fraction" -> modifier = modifier.fillMaxWidth(sizeValue(node, "width").coerceIn(0f, 1f))
+        "px" -> modifier = modifier.width(
+            clampedDimension(
+                sizeValue(node, "width"),
+                optionalNumberProp(node, "min-width"),
+                optionalNumberProp(node, "max-width"),
+            ).dp,
+        )
     }
     when (sizeType(node, "height")) {
-        "fill" -> if (!inScroll) modifier = modifier.fillMaxHeight()
-        "px" -> modifier = modifier.height(sizeValue(node, "height").dp)
+        "fill" -> if (!inScroll && !suppressHeightFill) modifier = modifier.fillMaxHeight()
+        "fraction" -> modifier = modifier.fillMaxHeight(sizeValue(node, "height").coerceIn(0f, 1f))
+        "px" -> modifier = modifier.height(
+            clampedDimension(
+                sizeValue(node, "height"),
+                optionalNumberProp(node, "min-height"),
+                optionalNumberProp(node, "max-height"),
+            ).dp,
+        )
     }
     val testId = stringProp(node, "test-id")
     if (testId.isNotEmpty()) {
@@ -173,8 +263,14 @@ private fun layoutModifier(
     // padding sits inside the background, mirroring the SwiftUI mirror's
     // .padding().background() chain — reversed here because in Compose the
     // earlier modifier is the outer one.
-    val padding = numberProp(node, "padding")
-    if (padding > 0f) modifier = modifier.padding(padding.dp)
+    edgePadding(node)?.let { padding ->
+        modifier = modifier.padding(
+            start = padding.leading.dp,
+            top = padding.top.dp,
+            end = padding.trailing.dp,
+            bottom = padding.bottom.dp,
+        )
+    }
     return modifier
 }
 
@@ -196,10 +292,20 @@ private fun RenderNode(
     node: MirrorStore.MirrorNode,
     modifier: Modifier,
     inScroll: Boolean,
+    suppressWidthFill: Boolean = false,
+    suppressHeightFill: Boolean = false,
 ) {
     val revision = store.revision
     val clickHandler = node.on["click"]
-    val base = layoutModifier(node, modifier, inScroll, clickHandler, store)
+    val base = layoutModifier(
+        node,
+        modifier,
+        inScroll,
+        clickHandler,
+        store,
+        suppressWidthFill = suppressWidthFill,
+        suppressHeightFill = suppressHeightFill,
+    )
     when (node.kind) {
         "column" -> {
             Column(
@@ -211,17 +317,8 @@ private fun RenderNode(
             }
         }
         "row" -> {
-            val children = store.childrenOf(node.id)
-            val canScrollHorizontally = children.none {
-                it.kind == "spacer" || sizeType(it, "width") == "fill"
-            }
-            val rowModifier = if (canScrollHorizontally) {
-                base.horizontalScroll(rememberScrollState())
-            } else {
-                base
-            }
             Row(
-                modifier = rowModifier,
+                modifier = base,
                 horizontalArrangement = Arrangement.spacedBy(numberProp(node, "gap").dp),
                 verticalAlignment = verticalAlignmentOf(node),
             ) {
@@ -235,7 +332,8 @@ private fun RenderNode(
         }
         "scroll" -> {
             val scroll = rememberScrollState()
-            val anchor = boolProp(node, "anchor-bottom")
+            val horizontal = stringProp(node, "scroll-axis") == "horizontal"
+            val anchor = boolProp(node, "anchor-bottom") && !horizontal
             val previousMaxValue = remember { mutableStateOf(0) }
             LaunchedEffect(anchor, scroll.maxValue) {
                 if (scroll.maxValue != previousMaxValue.value) {
@@ -252,12 +350,22 @@ private fun RenderNode(
                     }
                 }
             }
-            Column(
-                modifier = base.verticalScroll(scroll),
-                verticalArrangement = Arrangement.spacedBy(numberProp(node, "gap").dp),
-                horizontalAlignment = horizontalAlignmentOf(node),
-            ) {
-                SimpleChildren(store, node.id, inScroll = true)
+            if (horizontal) {
+                Row(
+                    modifier = base.horizontalScroll(scroll),
+                    horizontalArrangement = Arrangement.spacedBy(numberProp(node, "gap").dp),
+                    verticalAlignment = verticalAlignmentOf(node),
+                ) {
+                    SimpleChildren(store, node.id, inScroll = true)
+                }
+            } else {
+                Column(
+                    modifier = base.verticalScroll(scroll),
+                    verticalArrangement = Arrangement.spacedBy(numberProp(node, "gap").dp),
+                    horizontalAlignment = horizontalAlignmentOf(node),
+                ) {
+                    SimpleChildren(store, node.id, inScroll = true)
+                }
             }
         }
         "text" -> SemanticText(node, base)
@@ -276,14 +384,97 @@ private fun RenderNode(
             }
             if (vectorPath != null) {
                 Canvas(base) {
-                    withTransform({
-                        scale(size.width / viewport, size.height / viewport, pivot = Offset.Zero)
-                    }) {
-                        drawPath(vectorPath, color = fill)
+                    // Aspect-fit the square authoring viewport into the target
+                    // rect and center it on the unused axis, matching the
+                    // Apple and web canvas shape contract.
+                    val factor = minOf(size.width, size.height) / viewport
+                    val width = viewport * factor
+                    val height = viewport * factor
+                    translate(
+                        left = (size.width - width) / 2f,
+                        top = (size.height - height) / 2f,
+                    ) {
+                        scale(factor, factor, pivot = Offset.Zero) {
+                            drawPath(vectorPath, color = fill)
+                        }
                     }
                 }
             } else {
                 Box(base)
+            }
+        }
+        "raster" -> {
+            val spec = node.raster
+            if (spec == null) {
+                Box(base)
+            } else {
+                Canvas(base) {
+                    val viewportW = spec.optDouble("viewport_width", 0.0).toFloat()
+                    val viewportH = spec.optDouble("viewport_height", 0.0).toFloat()
+                    if (viewportW <= 0f || viewportH <= 0f) return@Canvas
+                    val factor = minOf(size.width / viewportW, size.height / viewportH)
+                    val paintedW = viewportW * factor
+                    val paintedH = viewportH * factor
+                    val originX = (size.width - paintedW) / 2f
+                    val originY = (size.height - paintedH) / 2f
+                    clipRect(0f, 0f, size.width, size.height) {
+                        translate(originX, originY) {
+                            scale(factor, factor, pivot = Offset.Zero) {
+                                val commands = spec.optJSONArray("commands")
+                                if (commands != null) {
+                                    for (i in 0 until commands.length()) {
+                                        val command = commands.optJSONObject(i) ?: continue
+                                        when (command.optString("cmd")) {
+                                            "rect" -> {
+                                                val radius = command.optDouble("radius", 0.0).toFloat()
+                                                    .coerceAtLeast(0f)
+                                                drawRoundRect(
+                                                    color = Color(command.optLong("color", 0).toInt()),
+                                                    topLeft = Offset(
+                                                        command.optDouble("x", 0.0).toFloat(),
+                                                        command.optDouble("y", 0.0).toFloat(),
+                                                    ),
+                                                    size = Size(
+                                                        command.optDouble("w", 0.0).toFloat(),
+                                                        command.optDouble("h", 0.0).toFloat(),
+                                                    ),
+                                                    cornerRadius = CornerRadius(radius, radius),
+                                                )
+                                            }
+                                            "shape" -> {
+                                                val pathData = command.optString("path", "")
+                                                val vectorPath = runCatching {
+                                                    PathParser().parsePathString(pathData).toPath()
+                                                }.getOrNull()
+                                                if (vectorPath != null) {
+                                                    val viewport = command.optDouble("viewport", 24.0).toFloat().coerceAtLeast(1f)
+                                                    val targetW = command.optDouble("w", 0.0).toFloat()
+                                                    val targetH = command.optDouble("h", 0.0).toFloat()
+                                                    val shapeFactor = minOf(targetW, targetH) / viewport
+                                                    val shapeW = viewport * shapeFactor
+                                                    val shapeH = viewport * shapeFactor
+                                                    translate(
+                                                        left = command.optDouble("x", 0.0).toFloat() + (targetW - shapeW) / 2f,
+                                                        top = command.optDouble("y", 0.0).toFloat() + (targetH - shapeH) / 2f,
+                                                    ) {
+                                                        scale(shapeFactor, shapeFactor, pivot = Offset.Zero) {
+                                                            drawPath(
+                                                                vectorPath,
+                                                                color = Color(command.optLong("color", 0).toInt()),
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            // v0 Compose raster supports vector/pixel primitives.
+                                            // Text and nested clip commands intentionally fall back to absent.
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         "spacer" -> Spacer(base)
@@ -296,8 +487,18 @@ private fun RenderNode(
 private fun ColumnScope.ColumnChildren(store: MirrorStore, parentId: Int, inScroll: Boolean) {
     store.childrenOf(parentId).forEach { child ->
         key(child.id) {
-            val weighted = !inScroll && (child.kind == "spacer" || sizeType(child, "height") == "fill")
-            RenderNode(store, child, if (weighted) Modifier.weight(1f) else Modifier, inScroll)
+            val implicit = child.kind == "spacer" || sizeType(child, "height") == "fill"
+            val explicitWeight = explicitLayoutWeight(child)
+            val weight = (explicitWeight ?: if (implicit) 1f else 0f).coerceAtLeast(0f)
+            val weighted = !inScroll && weight > 0f
+            val suppressHeightFill = explicitWeight != null && weight == 0f
+            RenderNode(
+                store,
+                child,
+                if (weighted) Modifier.weight(weight) else Modifier,
+                inScroll,
+                suppressHeightFill = suppressHeightFill,
+            )
         }
     }
 }
@@ -306,8 +507,17 @@ private fun ColumnScope.ColumnChildren(store: MirrorStore, parentId: Int, inScro
 private fun RowScope.RowChildren(store: MirrorStore, parentId: Int, inScroll: Boolean) {
     store.childrenOf(parentId).forEach { child ->
         key(child.id) {
-            val weighted = child.kind == "spacer" || sizeType(child, "width") == "fill"
-            RenderNode(store, child, if (weighted) Modifier.weight(1f) else Modifier, inScroll)
+            val implicit = child.kind == "spacer" || sizeType(child, "width") == "fill"
+            val explicitWeight = explicitLayoutWeight(child)
+            val weight = (explicitWeight ?: if (implicit) 1f else 0f).coerceAtLeast(0f)
+            val suppressWidthFill = explicitWeight != null && weight == 0f
+            RenderNode(
+                store,
+                child,
+                if (weight > 0f) Modifier.weight(weight) else Modifier,
+                inScroll,
+                suppressWidthFill = suppressWidthFill,
+            )
         }
     }
 }
