@@ -70,6 +70,8 @@ pub fn[Model, Msg] WebDomApp::event(
   let msg = match self.reconciler.handler(handler_id) {
     Some(@core.Handler::Simple(m)) => Some(m)
     Some(@core.Handler::Text(f)) => Some(f(payload))
+    Some(@core.Handler::Bool(f)) =>
+      Some(f(payload == "true" || payload == "1"))
     None => None
   }
   match msg {

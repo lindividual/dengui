@@ -45,6 +45,11 @@ impl @shell.ShellApp for FakeApp with fn wheel(_self, _x, _y, _dy) {
 }
 
 ///|
+impl @shell.ShellApp for FakeApp with fn pointer_move(_self, _x, _y) {
+  false
+}
+
+///|
 impl @shell.ShellApp for FakeApp with fn input(_self, _text) {
 
 }

@@ -33,6 +33,12 @@ pub fn deng_wheel(x : Double, y : Double, delta_y : Double) -> Unit {
 }
 
 ///|
+#export_name("deng_pointer_move")
+pub fn deng_pointer_move(x : Double, y : Double) -> Int32 {
+  app.pointer_move(x, y)
+}
+
+///|
 #export_name("deng_audio_intent")
 pub fn deng_audio_intent() -> String {
   @music.music_audio_intent(app.get_model())

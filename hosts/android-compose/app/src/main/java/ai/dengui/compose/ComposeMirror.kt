@@ -45,6 +45,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -122,6 +124,19 @@ private fun layoutModifier(
     store: MirrorStore,
 ): Modifier {
     var modifier = base
+    node.on["hover"]?.let { handler ->
+        modifier = modifier.pointerInput(handler) {
+            awaitPointerEventScope {
+                while (true) {
+                    when (awaitPointerEvent().type) {
+                        PointerEventType.Enter -> store.postUiEvent(handler, "true")
+                        PointerEventType.Exit -> store.postUiEvent(handler, "false")
+                        else -> Unit
+                    }
+                }
+            }
+        }
+    }
     clickHandler?.let { handler ->
         modifier = modifier.clickable { store.postUiEvent(handler, "") }
     }

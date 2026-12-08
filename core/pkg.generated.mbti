@@ -97,17 +97,19 @@ pub(all) struct Box[Msg] {
   mut scrolled_by : Double
 }
 
-pub(all) struct CanvasApp[Model, Msg] {
+pub struct CanvasApp[Model, Msg] {
   mut model : Model
   update : (Msg, Model) -> Model
   view : (Model) -> Array[Node[Msg]]
   mut boxes : Array[Box[Msg]]
   mut frame : Frame
   scroll_offsets : Map[String, Double]
+  // private fields
 }
 pub fn[Model, Msg] CanvasApp::dispatch(Self[Model, Msg], Msg) -> Unit
 pub fn[Model, Msg] CanvasApp::get_model(Self[Model, Msg]) -> Model
 pub fn[Model, Msg] CanvasApp::new(Model, (Msg, Model) -> Model, (Model) -> Array[Node[Msg]]) -> Self[Model, Msg]
+pub fn[Model, Msg] CanvasApp::pointer_move(Self[Model, Msg], Double, Double) -> Bool
 pub fn[Model, Msg] CanvasApp::render(Self[Model, Msg], Double, (String, Double, Bool, Double) -> (Double, Double), height? : Double) -> Frame
 pub fn[Model, Msg] CanvasApp::scroll_offset(Self[Model, Msg], String) -> Double
 pub fn[Model, Msg] CanvasApp::scroll_to_bottom(Self[Model, Msg], String) -> Unit
@@ -128,6 +130,7 @@ pub(all) enum Event {
   Click
   Input
   Submit
+  Hover
 }
 pub fn Event::equal(Self, Self) -> Bool
 pub fn Event::not_equal(Self, Self) -> Bool
@@ -140,6 +143,7 @@ pub(all) struct Frame {
 pub(all) enum Handler[Msg] {
   Simple(Msg)
   Text((String) -> Msg)
+  Bool((Bool) -> Msg)
 }
 
 #derive(Eq)
@@ -200,6 +204,7 @@ pub fn[Msg] Node::accessibility(Self[Msg], label~ : String, hint? : String) -> S
 pub fn[Msg] Node::keyed(Self[Msg], String) -> Self[Msg]
 pub fn[Msg] Node::new(Kind, key? : String, props? : Array[Prop], on? : Array[(Event, Handler[Msg])], text? : String, children? : Array[Self[Msg]]) -> Self[Msg]
 pub fn[Msg] Node::on_click(Self[Msg], Msg) -> Self[Msg]
+pub fn[Msg] Node::on_hover(Self[Msg], (Bool) -> Msg) -> Self[Msg]
 pub fn[Msg] Node::semantic_state(Self[Msg], String) -> Self[Msg]
 pub fn[Msg] Node::test_id(Self[Msg], String) -> Self[Msg]
 pub fn[Msg] Node::with_prop(Self[Msg], Prop) -> Self[Msg]

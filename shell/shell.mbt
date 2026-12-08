@@ -19,6 +19,10 @@
 pub(open) trait ShellApp {
   fn tap(Self, Double, Double) -> Unit
   fn wheel(Self, Double, Double, Double) -> Unit
+  /// Move the pointer without a button press. Returns true when a hover
+  /// transition dispatched an app message; dead-space motion must not
+  /// invalidate a frame at pointer frequency.
+  fn pointer_move(Self, Double, Double) -> Bool
   fn input(Self, String) -> Unit
   fn submit(Self) -> Unit
   /// Semantic key events: "enter", "shift+enter", "cmd+enter", "escape".
@@ -153,6 +157,20 @@ pub fn is_dirty() -> Int32 {
 ///|
 pub fn handle_tap(x : Double, y : Double) -> Unit {
   with_app("tap", fn(app) { app.tap(x, y) })
+}
+
+///|
+pub fn handle_pointer_move(x : Double, y : Double) -> Bool {
+  note_shell_enter("pointer_move")
+  let consumed = match current.val {
+    Some(app) => app.pointer_move(x, y)
+    None => false
+  }
+  if consumed {
+    invalidate()
+  }
+  note_shell_exit("pointer_move")
+  consumed
 }
 
 ///|

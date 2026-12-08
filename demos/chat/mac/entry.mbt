@@ -31,6 +31,11 @@ impl @shell.ShellApp for ChatShellApp with fn wheel(self, x, y, delta_y) {
 }
 
 ///|
+impl @shell.ShellApp for ChatShellApp with fn pointer_move(self, x, y) {
+  self.canvas.pointer_move(x, y)
+}
+
+///|
 impl @shell.ShellApp for ChatShellApp with fn input(self, text) {
   self.canvas.dispatch(@chat.ChatMsg::EditDraft(text))
 }
@@ -156,6 +161,16 @@ pub fn deng_dirty() -> Int32 {
 #export_name("deng_tap")
 pub fn deng_tap(x : Double, y : Double) -> Unit {
   @shell.handle_tap(x, y)
+}
+
+///|
+#export_name("deng_pointer_move")
+pub fn deng_pointer_move(x : Double, y : Double) -> Int32 {
+  if @shell.handle_pointer_move(x, y) {
+    1
+  } else {
+    0
+  }
 }
 
 ///|

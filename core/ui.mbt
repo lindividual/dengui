@@ -153,6 +153,7 @@ pub(all) enum Event {
   Click
   Input
   Submit
+  Hover
 }
 
 ///|
@@ -161,6 +162,7 @@ pub(all) enum Event {
 pub(all) enum Handler[Msg] {
   Simple(Msg)
   Text((String) -> Msg)
+  Bool((Bool) -> Msg)
 }
 
 ///|
@@ -343,6 +345,19 @@ pub fn[Msg] Node::with_prop(self : Node[Msg], prop : Prop) -> Node[Msg] {
 pub fn[Msg] Node::on_click(self : Node[Msg], msg : Msg) -> Node[Msg] {
   let on = self.on.copy()
   on.push((Click, Handler::Simple(msg)))
+  { ..self, on, }
+}
+
+///|
+/// Attach a typed hover-state handler. `true` is enter and `false` is
+/// leave; raw pointer coordinates deliberately stay inside backend hit
+/// testing rather than crossing into app messages.
+pub fn[Msg] Node::on_hover(
+  self : Node[Msg],
+  make_msg : (Bool) -> Msg,
+) -> Node[Msg] {
+  let on = self.on.copy()
+  on.push((Hover, Handler::Bool(make_msg)))
   { ..self, on, }
 }
 
