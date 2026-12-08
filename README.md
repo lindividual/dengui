@@ -147,6 +147,10 @@ moon run -q --target native scripts/cmd/agent_smoke android-compose reminder
 moon run -q --target native scripts/cmd/android_real_input
 moon run -q --target native scripts/cmd/web_real_input
 
+# macOS semantic raster/viewport validation, after building the snake and
+# virtualprobe semantic hosts
+moon run -q --target native scripts/cmd/host_validate
+
 # persistent semantic-intent trace fixture validation: format check, then
 # in-process semantic replay against the fixture's app (no host required)
 moon run -q --target native scripts/cmd/trace_tool check \
