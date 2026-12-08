@@ -111,10 +111,22 @@ function defaultEffects(subs) {
         return { ok: false, error: String(err?.message ?? err) };
       }
     },
-    'timer.after': (payload) =>
+    'timer.after': (payload, signal) =>
       new Promise((resolve) => {
+        if (signal?.aborted) {
+          resolve({ ok: false, cancelled: true });
+          return;
+        }
         const ms = Math.max(0, Number(payload?.ms ?? 0));
-        setTimeout(() => resolve({ ok: true }), ms);
+        const timer = setTimeout(() => {
+          signal?.removeEventListener('abort', onAbort);
+          resolve({ ok: true });
+        }, ms);
+        const onAbort = () => {
+          clearTimeout(timer);
+          resolve({ ok: false, cancelled: true });
+        };
+        signal?.addEventListener('abort', onAbort, { once: true });
       }),
     'clipboard.write': async (payload) => {
       try {
@@ -124,12 +136,13 @@ function defaultEffects(subs) {
         return { ok: false, error: String(err?.message ?? err) };
       }
     },
-    'http.request': async (payload) => {
+    'http.request': async (payload, signal) => {
       try {
         const res = await fetch(String(payload?.url ?? ''), {
           method: String(payload?.method ?? 'GET'),
           headers: payload?.headers ?? {},
           body: payload?.body,
+          signal,
         });
         const body = await res.text();
         return { ok: res.ok, status: res.status, body };
@@ -148,7 +161,9 @@ export function createDengCore(bundle, options = {}) {
   let rev = 0;
   let pendingEffects = 0;
   let activeSubscriptions = 0;
+  let slices = {};
   const listeners = new Set();
+  const inFlightEffects = new Map();
 
   const subs = createSubscriptions((subId, payload) => {
     const step = JSON.parse(
@@ -160,13 +175,17 @@ export function createDengCore(bundle, options = {}) {
 
   function runEffect(eff) {
     const handler = handlers[eff.kind];
+    const controller = new AbortController();
+    inFlightEffects.set(eff.id, controller);
     Promise.resolve()
       .then(() =>
         handler
-          ? handler(eff.payload)
+          ? handler(eff.payload, controller.signal)
           : { ok: false, error: `unhandled effect kind: ${eff.kind}` }
       )
       .then((result) => {
+        inFlightEffects.delete(eff.id);
+        if (controller.signal.aborted) return;
         if (eff.expects_result) {
           const step = JSON.parse(
             bundle.deng_resolve(eff.id, JSON.stringify(result ?? null))
@@ -181,7 +200,31 @@ export function createDengCore(bundle, options = {}) {
     rev = step.rev;
     pendingEffects = step.pending_effects ?? 0;
     activeSubscriptions = step.active_subscriptions ?? activeSubscriptions;
-    if (step.changed || viewModel === null) {
+    if (Array.isArray(step.cancelled_effects)) {
+      for (const effId of step.cancelled_effects) {
+        const controller = inFlightEffects.get(effId);
+        if (controller) {
+          controller.abort();
+          inFlightEffects.delete(effId);
+        }
+      }
+    }
+    let slicesUpdated = false;
+    if (step.slices && typeof step.slices === 'object') {
+      const entries = Object.entries(step.slices);
+      if (entries.length > 0) {
+        slices = { ...slices };
+        for (const [key, value] of entries) {
+          if (value === null) {
+            delete slices[key];
+          } else {
+            slices[key] = value;
+          }
+        }
+        slicesUpdated = true;
+      }
+    }
+    if (step.changed || viewModel === null || slicesUpdated) {
       viewModel = step.view_model;
       for (const listener of listeners) {
         listener(viewModel, {
@@ -189,6 +232,7 @@ export function createDengCore(bundle, options = {}) {
           pendingEffects,
           activeSubscriptions,
           changedSlices: step.changed_slices ?? [],
+          slices,
         });
       }
     }
@@ -240,6 +284,7 @@ export function createDengCore(bundle, options = {}) {
         pendingEffects,
         activeSubscriptions,
         changedSlices: [],
+        slices,
       });
     }
     return () => listeners.delete(listener);
@@ -281,6 +326,7 @@ export function createDengCore(bundle, options = {}) {
     subscribe,
     bindBrowserEnvironment,
     getViewModel: () => viewModel,
+    getSlices: () => slices,
     getRev: () => rev,
   };
 }

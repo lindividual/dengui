@@ -119,6 +119,9 @@ test "subscriptions reconcile start, refresh, payload restart, stop, and stream 
   let s2 = core.dispatch(EditDraft("hello"))
   assert_eq(s2.sub_ops.length(), 0)
   assert_eq(s2.changed_slices, ["composer"])
+  assert_eq(s2.slices.length(), 1)
+  assert_eq(s2.slices.get("composer"), Some(Json::string("hello")))
+  assert_eq(s2.slices.get("messages"), None)
 
   // Deliver multiple stream events to ws subscription while keeping it active
   let subs = core.active_subscriptions()
@@ -177,4 +180,64 @@ test "effect and update result map and new madolumo effect constructors" {
   assert_eq(db_exec.kind, "db.exec")
   let haptic : @core.Effect[RootEvent] = @core.effect_haptic("medium")
   assert_eq(haptic.kind, "haptic.impact")
+}
+
+///|
+priv struct CancelModel {
+  inflight_id : Int32?
+  result : String
+}
+
+///|
+priv enum CancelEvent {
+  StartTimer
+  Fired(String)
+  Abort
+}
+
+///|
+test "effect_cancel removes pending effect, reports cancelled_effects, and drops late resolve" {
+  let spec : @core.AppSpec[CancelModel, CancelEvent] = @core.AppSpec::new(
+    init=fn() { @core.pure({ inflight_id: None, result: "", }) },
+    update=fn(ev, m) {
+      match ev {
+        StartTimer =>
+          @core.with_effect(
+            { ..m, inflight_id: Some(1), },
+            @core.effect_timer_after(5000, fn(_) { Some(Fired("boom")) }),
+          )
+        Fired(s) => @core.pure({ inflight_id: None, result: s, })
+        Abort =>
+          match m.inflight_id {
+            Some(id) =>
+              @core.with_effect(
+                { ..m, inflight_id: None, },
+                @core.effect_cancel(id),
+              )
+            None => @core.pure(m)
+          }
+      }
+    },
+    view_model=fn(m, _env) {
+      Json::object({ "result": Json::string(m.result) })
+    },
+    decode_event=fn(_) { Err("unused") },
+  )
+  let core = @core.Core::new(spec)
+  ignore(core.snapshot())
+  let s1 = core.dispatch(StartTimer)
+  assert_eq(s1.effects.length(), 1)
+  let timer_id = s1.effects[0].id
+  assert_false(core.is_settled())
+
+  let s2 = core.dispatch(Abort)
+  assert_eq(s2.cancelled_effects, [timer_id])
+  assert_eq(s2.effects.length(), 0)
+  assert_true(core.is_settled())
+  assert_eq(core.pending_effects().length(), 0)
+
+  // Late resolve of the cancelled effect is safely ignored
+  let late = core.resolve(timer_id, "{}")
+  assert_false(late.changed)
+  assert_eq(core.model().result, "")
 }

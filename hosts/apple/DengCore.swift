@@ -1,5 +1,8 @@
 import Foundation
 import SwiftUI
+#if canImport(DenguiBridge)
+import DenguiBridge
+#endif
 
 private func takeMoonbitString(_ ptr: UnsafePointer<UInt16>?) -> String {
   guard let ptr else { return "" }
@@ -25,6 +28,8 @@ private struct StepEnvelope<VM: Decodable>: Decodable {
   let subOps: [SubOpModel]?
   let activeSubscriptions: Int32?
   let changedSlices: [String]?
+  let slices: [String: JSONValue]?
+  let cancelledEffects: [Int32]?
 
   enum CodingKeys: String, CodingKey {
     case rev
@@ -35,6 +40,8 @@ private struct StepEnvelope<VM: Decodable>: Decodable {
     case subOps = "sub_ops"
     case activeSubscriptions = "active_subscriptions"
     case changedSlices = "changed_slices"
+    case slices
+    case cancelledEffects = "cancelled_effects"
   }
 }
 
@@ -49,10 +56,12 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   @Published private(set) var pendingEffects: Int32 = 0
   @Published private(set) var activeSubscriptions: Int32 = 0
   @Published private(set) var lastChangedSlices: [String] = []
+  @Published private(set) var slices: [String: JSONValue] = [:]
 
   let effectRuntime: EffectRuntime
   let subscriptionRuntime: SubscriptionRuntime
   private var started = false
+  private var effectTasks: [Int32: Task<Void, Never>] = [:]
   private let decoder = JSONDecoder()
   private let encoder = JSONEncoder()
 
@@ -134,11 +143,32 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     applyStep(step)
   }
 
+  func decodeSlice<S: Decodable>(_ key: String, as type: S.Type) -> S? {
+    guard let value = slices[key],
+          let data = try? encoder.encode(value) else { return nil }
+    return try? decoder.decode(S.self, from: data)
+  }
+
   private func applyStep(_ step: StepEnvelope<VM>) {
     rev = step.rev
     pendingEffects = step.pendingEffects
     activeSubscriptions = step.activeSubscriptions ?? activeSubscriptions
     lastChangedSlices = step.changedSlices ?? []
+    if let cancelled = step.cancelledEffects {
+      for effectId in cancelled {
+        effectTasks[effectId]?.cancel()
+        effectTasks.removeValue(forKey: effectId)
+      }
+    }
+    if let stepSlices = step.slices {
+      for (key, value) in stepSlices {
+        if value == .null {
+          slices.removeValue(forKey: key)
+        } else {
+          slices[key] = value
+        }
+      }
+    }
     if step.changed || rev <= 1 {
       viewModel = step.viewModel
     }
@@ -156,12 +186,15 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
 
   private func scheduleEffect(_ effect: EffectRequestModel) {
     let runtime = effectRuntime
-    Task { [weak self] in
+    let task = Task { [weak self] in
       let result = await runtime.run(effect)
       guard let self else { return }
+      self.effectTasks.removeValue(forKey: effect.id)
+      guard !Task.isCancelled else { return }
       if effect.expectsResult {
         self.resolve(effectId: effect.id, result: result)
       }
     }
+    effectTasks[effect.id] = task
   }
 }

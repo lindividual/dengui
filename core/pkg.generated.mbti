@@ -9,6 +9,8 @@ import {
 // Values
 pub fn[Event] effect(String, @json.Json, on_result? : ((@json.Json) -> Event?)?) -> Effect[Event]
 
+pub fn[Event] effect_cancel(Int32) -> Effect[Event]
+
 pub fn[Event] effect_clipboard_write(String, on_result? : ((@json.Json) -> Event?)?) -> Effect[Event]
 
 pub fn[Event] effect_db_exec(String, params? : Array[@json.Json], on_result? : ((@json.Json) -> Event?)?) -> Effect[Event]
@@ -149,6 +151,8 @@ pub(all) struct StepResult {
   sub_ops : Array[SubOp]
   active_subscriptions : Int32
   changed_slices : Array[String]
+  slices : Map[String, @json.Json]
+  cancelled_effects : Array[Int32]
 }
 pub fn StepResult::to_json_string(Self) -> String
 pub fn StepResult::to_json_value(Self) -> @json.Json

@@ -241,6 +241,16 @@ pub fn[Event] effect_haptic(style : String) -> Effect[Event] {
 }
 
 ///|
+/// Cancel an in-flight one-shot effect by its correlation `id`.
+pub fn[Event] effect_cancel(effect_id : Int32) -> Effect[Event] {
+  {
+    kind: "effect.cancel",
+    payload: Json::object({ "id": Json::number(effect_id.to_double()) }),
+    on_result: None,
+  }
+}
+
+///|
 pub fn EffectRequest::to_json_value(self : EffectRequest) -> Json {
   Json::object({
     "id": Json::number(self.id.to_double()),

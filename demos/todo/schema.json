@@ -1,0 +1,44 @@
+{
+  "name": "Todo",
+  "enums": [
+    { "name": "TodoFilter", "cases": ["all", "active", "done"] }
+  ],
+  "structs": [
+    {
+      "name": "TodoItem",
+      "fields": [
+        { "name": "id", "type": "int" },
+        { "name": "title", "type": "string" },
+        { "name": "done", "type": "bool" }
+      ]
+    },
+    {
+      "name": "TodoCounts",
+      "fields": [
+        { "name": "all", "type": "int" },
+        { "name": "active", "type": "int" },
+        { "name": "done", "type": "int" }
+      ]
+    }
+  ],
+  "view_model": [
+    { "name": "items", "type": "array<TodoItem>" },
+    { "name": "draft", "type": "string" },
+    { "name": "can_add", "type": "bool" },
+    { "name": "filter", "type": "TodoFilter" },
+    { "name": "counts", "type": "TodoCounts" },
+    { "name": "can_clear_completed", "type": "bool" },
+    { "name": "empty_message", "type": "string" },
+    { "name": "toast", "type": "optional<string>" },
+    { "name": "hydrated", "type": "bool" },
+    { "name": "compact", "type": "bool" }
+  ],
+  "events": [
+    { "name": "edit_draft", "fields": [{ "name": "text", "type": "string" }] },
+    { "name": "add", "fields": [] },
+    { "name": "toggle", "fields": [{ "name": "id", "type": "int" }] },
+    { "name": "delete", "fields": [{ "name": "id", "type": "int" }] },
+    { "name": "clear_completed", "fields": [] },
+    { "name": "set_filter", "fields": [{ "name": "filter", "type": "TodoFilter" }] }
+  ]
+}

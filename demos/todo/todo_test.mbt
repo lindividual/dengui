@@ -246,3 +246,23 @@ test "todo handles storage failures, corrupt payloads, active filter, and decode
   ignore(@bridge.dispatch("{\"type\":\"set_filter\",\"filter\":\"active\"}"))
   ignore(@bridge.dispatch("{\"type\":\"set_filter\",\"filter\":\"all\"}"))
 }
+
+///|
+test "todo virtual-clock toast dismissal via testing harness" {
+  let app = @testing.TestApp::start(@todo.spec())
+  app.resolve_storage_get(None)
+  app.assert_settled()
+
+  app.dispatch(@todo.TodoEvent::EditDraft("Quick task"))
+  app.dispatch(@todo.TodoEvent::Add)
+  app.resolve_storage_set()
+  app.assert_vm_contains("toast", "Quick task")
+  app.assert_pending_count(1)
+
+  app.advance_ms(2499)
+  app.assert_vm_contains("toast", "Quick task")
+
+  app.advance_ms(1)
+  app.assert_vm_eq("toast", Json::null())
+  app.assert_settled()
+}

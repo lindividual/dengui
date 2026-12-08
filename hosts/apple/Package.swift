@@ -1,0 +1,44 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+  name: "DenguiApple",
+  platforms: [
+    .macOS(.v14),
+    .iOS(.v17),
+  ],
+  products: [
+    .library(name: "DenguiApple", targets: ["DenguiApple"]),
+  ],
+  targets: [
+    .target(
+      name: "DenguiBridge",
+      path: "CBridge",
+      publicHeadersPath: "include"
+    ),
+    .target(
+      name: "DenguiApple",
+      dependencies: ["DenguiBridge"],
+      path: ".",
+      exclude: [
+        "CBridge",
+        "bridge.h",
+        "Package.swift",
+      ],
+      sources: [
+        "Capture.swift",
+        "DebugServer.swift",
+        "SQLiteStore.swift",
+        "SubscriptionRuntime.swift",
+        "EffectRuntime.swift",
+        "DengCore.swift",
+      ],
+      resources: [
+        .process("PrivacyInfo.xcprivacy"),
+      ],
+      linkerSettings: [
+        .linkedLibrary("sqlite3"),
+      ]
+    ),
+  ]
+)

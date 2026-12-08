@@ -76,7 +76,7 @@ hosts/macos/          idiomatic macOS SwiftUI Todo app + build.sh
 hosts/ios/            DenguiCore.xcframework builder, iOS SwiftUI Todo app + build-sim.sh
 hosts/web/            event-driven deng-core.js runtime + semantic Web Todo UI + build.sh
 scripts/              MoonBit automation & coverage tooling (agent_smoke, coverage_gate)
-docs/                 architecture-v2.md, agent-native-v2.md
+docs/                 architecture-v2.md, agent-native-v2.md, roadmap-v1.md
 ```
 
 ## License

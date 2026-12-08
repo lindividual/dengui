@@ -1,5 +1,7 @@
 _build/
+.build/
 .mooncakes/
+coverage/
 dist/
 .DS_Store
 demos/*/ios/

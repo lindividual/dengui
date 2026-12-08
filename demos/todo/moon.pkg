@@ -3,3 +3,7 @@ import {
   "dengui/bridge",
   "moonbitlang/core/json",
 }
+
+import {
+  "dengui/testing",
+} for "test"

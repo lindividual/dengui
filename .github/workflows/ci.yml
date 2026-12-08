@@ -46,6 +46,8 @@ jobs:
           moon coverage report --format cobertura -o coverage/coverage-all.xml
           moon coverage report --format cobertura -p dengui/core -o coverage/coverage-core.xml
           moon coverage report --format cobertura -p dengui/bridge -o coverage/coverage-bridge.xml
+          moon coverage report --format cobertura -p dengui/testing -o coverage/coverage-testing.xml
+          moon coverage report --format cobertura -p dengui/codegen -o coverage/coverage-codegen.xml
           moon coverage report --format cobertura -p dengui/demos/todo -o coverage/coverage-todo.xml
           moon coverage report --format cobertura -p dengui/demos/chat_realtime -o coverage/coverage-chat-realtime.xml
 
@@ -61,6 +63,8 @@ jobs:
           set -euo pipefail
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label core coverage/coverage-core.xml
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label bridge coverage/coverage-bridge.xml
+          moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label testing coverage/coverage-testing.xml
+          moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label codegen coverage/coverage-codegen.xml
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label todo coverage/coverage-todo.xml
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label chat_realtime coverage/coverage-chat-realtime.xml
 
@@ -73,7 +77,7 @@ jobs:
       - name: Build command packages
         run: |
           set -euo pipefail
-          for pkg in scripts/cmd/agent_smoke scripts/cmd/coverage_gate
+          for pkg in scripts/cmd/agent_smoke scripts/cmd/coverage_gate scripts/cmd/dengui
           do
             moon run -q --target native --build-only "$pkg"
           done
