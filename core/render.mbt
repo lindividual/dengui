@@ -22,8 +22,8 @@ pub(all) enum DrawCmd {
   )
   ClipPush(x~ : Double, y~ : Double, w~ : Double, h~ : Double)
   ClipPop
-  /// Filled vector shape: SVG path data scaled uniformly from a square
-  /// `viewport` × `viewport` authoring space into the target rect.
+  /// Filled vector shape: SVG path data aspect-fit and centered from a
+  /// square `viewport` × `viewport` authoring space into the target rect.
   ShapeCmd(
     x~ : Double,
     y~ : Double,

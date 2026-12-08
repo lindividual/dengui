@@ -44,7 +44,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -276,10 +276,19 @@ private fun RenderNode(
             }
             if (vectorPath != null) {
                 Canvas(base) {
-                    withTransform({
-                        scale(size.width / viewport, size.height / viewport, pivot = Offset.Zero)
-                    }) {
-                        drawPath(vectorPath, color = fill)
+                    // Aspect-fit the square authoring viewport into the target
+                    // rect and center it on the unused axis, matching the
+                    // Apple and web canvas shape contract.
+                    val factor = minOf(size.width, size.height) / viewport
+                    val width = viewport * factor
+                    val height = viewport * factor
+                    translate(
+                        left = (size.width - width) / 2f,
+                        top = (size.height - height) / 2f,
+                    ) {
+                        scale(factor, factor, pivot = Offset.Zero) {
+                            drawPath(vectorPath, color = fill)
+                        }
                     }
                 }
             } else {

@@ -16,10 +16,11 @@ pub(all) enum Kind {
   Image
   Spacer
   /// Vector shape: SVG path data in the node's `text` slot, authored in
-  /// a square viewport of `ShapeViewport` units (default 24) and scaled
-  /// into the node's box. Filled with the `Color` prop. Icons, transport
-  /// glyphs and simple vector graphics live here — the portable answer
-  /// to font glyphs, which depend on platform font coverage.
+  /// a square viewport of `ShapeViewport` units (default 24), aspect-fit
+  /// and centered inside the node's box without distortion. Filled with
+  /// the `Color` prop. Icons, transport glyphs and simple vector graphics
+  /// live here — the portable answer to font glyphs, which depend on platform
+  /// font coverage.
   Shape
   Custom(String)
 }
@@ -141,7 +142,7 @@ pub(all) enum Prop {
   /// `selected`, `busy`, `invalid`). Keep values stable and lowercase.
   SemanticState(String)
   /// Square viewport edge the path data of a Shape node is authored in.
-  /// The shape scales uniformly into the node's box.
+  /// The shape aspect-fits into the node's box and centers on the unused axis.
   ShapeViewport(Double)
 }
 
@@ -257,8 +258,8 @@ pub fn[Msg] spacer() -> Node[Msg] {
 ///|
 /// A vector shape filled with the `Color` prop. `path` is SVG path data
 /// (the `d` attribute: M/L/H/V/C/Q/Z commands), authored in a square
-/// `viewport` × `viewport` coordinate space and scaled into the node's
-/// box. Size comes from `Width`/`Height` props, defaulting to 24×24 —
+/// `viewport` × `viewport` coordinate space, aspect-fit and centered inside
+/// the node's box. Size comes from `Width`/`Height` props, defaulting to 24×24 —
 /// the icon grid the viewport convention matches.
 pub fn[Msg] shape(
   path : String,

@@ -11,7 +11,7 @@ Dengui 的权威 UI 模型是 **semantic tree**。平台 shell 只镜像这棵�
 
 每个语义节点有：
 
-- `kind`：`column`、`overlay`、`row`、`scroll`、`text`、`button`、`text-input`、`image`、`spacer`、`shape` 或 `custom:<name>`（wire 上使用连字符）。`image` 的 `text` 槽携带宿主导入资源的名字（Apple 上为 bundle/asset 名），宿主按 fill/crop 渲染进节点盒；无法解析时显示占位符。`shape` 是矢量图形：`text` 槽携带 SVG path data（`d` 属性，M/L/H/V/C/Q/Z），按 `shape-viewport`（默认 24）方形 authoring viewport 均匀缩放进节点盒，`color` prop 填充
+- `kind`：`column`、`overlay`、`row`、`scroll`、`text`、`button`、`text-input`、`image`、`spacer`、`shape` 或 `custom:<name>`（wire 上使用连字符）。`image` 的 `text` 槽携带宿主导入资源的名字（Apple 上为 bundle/asset 名），宿主按 fill/crop 渲染进节点盒；无法解析时显示占位符。`shape` 是矢量图形：`text` 槽携带 SVG path data（`d` 属性，M/L/H/V/C/Q/Z），按 `shape-viewport`（默认 24）方形 authoring viewport 等比 aspect-fit 进节点盒并在未占满轴上居中，不做非等比拉伸；`color` prop 填充
 - `key`：reconciliation identity；同层 keyed 节点按 `(key, kind)` 匹配，可移动复用
 - `test-id`：testing/automation 稳定标识，不参与 reconciliation
 - `semantic-role`：语义角色，供 agent 与 accessibility 共用
@@ -21,6 +21,8 @@ Dengui 的权威 UI 模型是 **semantic tree**。平台 shell 只镜像这棵�
 - `events`：`click`、`input`、`submit`、`hover`、`scroll`
 
 `key` 与 `test-id` 不得混用：`key` 可随局部列表结构调整，`test-id` 必须跨重构稳定。
+
+`shape` 的 path number grammar 遵循 SVG：sign、decimal、exponent，以及无分隔符的隐式 number boundary（例如 `10-5` 是 `10` 与 `-5`，`1.99.9` 是 `1.99` 与 `.9`）。backend 不得把非法或截断的 path 当作静默成功：允许渲染已成功解析的前缀，但至少应在 host/debug 日志报告 unsupported command、truncated command 或 no renderable verbs。`shape` 默认是 icon/fit 语义：viewport 等比缩放到节点盒能容纳的最大正方形，并在另一轴居中；如果未来需要 fill/stretch，应作为显式 fit-mode prop，而不是改变默认语义。
 
 ## Ops wire format
 

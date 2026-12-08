@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 // SVG path data parsing for vector shapes. The framework encodes shapes
@@ -11,30 +12,32 @@ private enum PathToken {
   case number(Double)
 }
 
+private let pathTokenRegex = try! NSRegularExpression(
+  pattern: #"([A-Za-z])|([+-]?(?:(?:\d+\.\d*)|(?:\.\d+)|(?:\d+))(?:[eE][+-]?\d+)?)"#
+)
+
 private func tokenizePathData(_ data: String) -> [PathToken] {
+  // SVG numbers may be implicitly separated: "10-5" is 10 and -5, and
+  // "1.99.9" is 1.99 followed by .9. A grammar-aware regex is more reliable
+  // than delimiter scanning here because exponent signs belong to the current
+  // number while a second decimal point starts the next one.
+  let source = data as NSString
   var tokens: [PathToken] = []
-  var current = ""
-  func flush() {
-    if !current.isEmpty, let value = Double(current) {
+  let matches = pathTokenRegex.matches(
+    in: data,
+    range: NSRange(location: 0, length: source.length)
+  )
+  for match in matches {
+    if match.range(at: 1).location != NSNotFound {
+      let command = source.substring(with: match.range(at: 1))
+      if let c = command.first {
+        tokens.append(.command(c))
+      }
+    } else if match.range(at: 2).location != NSNotFound,
+              let value = Double(source.substring(with: match.range(at: 2))) {
       tokens.append(.number(value))
     }
-    current = ""
   }
-  for c in data {
-    if c.isLetter {
-      flush()
-      tokens.append(.command(c))
-    } else if c == "," || c == " " || c == "\t" || c == "\n" {
-      flush()
-    } else if c == "-" {
-      // a sign starts a new number even without a separator ("10-5")
-      flush()
-      current.append(c)
-    } else {
-      current.append(c)
-    }
-  }
-  flush()
   return tokens
 }
 
@@ -49,9 +52,23 @@ enum VectorVerb {
   case close
 }
 
+private let vectorPathReportLock = NSLock()
+private var reportedVectorPathIssues = Set<String>()
+
+private func reportVectorPathIssue(_ data: String, _ issue: String) {
+  let key = issue + "|" + data
+  vectorPathReportLock.lock()
+  let inserted = reportedVectorPathIssues.insert(key).inserted
+  vectorPathReportLock.unlock()
+  guard inserted else { return }
+  let oneLine = data.replacingOccurrences(of: "\n", with: " ")
+  fputs("dengui vector path: \(issue); path data: \(oneLine)\n", stderr)
+}
+
 /// Parse SVG path data into verbs in the data's own coordinates.
 /// Unknown or unsupported commands (arcs) end parsing rather than
-/// corrupting the figure — a partial icon beats a wrong one.
+/// corrupting the figure — a partial icon beats a wrong one, but the host
+/// reports the truncation instead of letting the icon fail silently.
 func parseVectorVerbs(_ data: String) -> [VectorVerb] {
   let tokens = tokenizePathData(data)
   var verbs: [VectorVerb] = []
@@ -77,40 +94,62 @@ func parseVectorVerbs(_ data: String) -> [VectorVerb] {
     let rel = cmd.isLowercase
     switch Character(cmd.uppercased()) {
     case "M":
-      guard let p = point(rel) else { return verbs }
+      guard let p = point(rel) else {
+        reportVectorPathIssue(data, "truncated move command")
+        return verbs
+      }
       verbs.append(.move(p))
       cur = p
       start = p
       // subsequent coordinate pairs are implicit lines
       cmd = rel ? "l" : "L"
     case "L":
-      guard let p = point(rel) else { return verbs }
+      guard let p = point(rel) else {
+        reportVectorPathIssue(data, "truncated line command")
+        return verbs
+      }
       verbs.append(.line(p))
       cur = p
     case "H":
-      guard let x = number() else { return verbs }
+      guard let x = number() else {
+        reportVectorPathIssue(data, "truncated horizontal-line command")
+        return verbs
+      }
       let nx = rel ? cur.x + x : x
       cur = CGPoint(x: nx, y: cur.y)
       verbs.append(.line(cur))
     case "V":
-      guard let y = number() else { return verbs }
+      guard let y = number() else {
+        reportVectorPathIssue(data, "truncated vertical-line command")
+        return verbs
+      }
       let ny = rel ? cur.y + y : y
       cur = CGPoint(x: cur.x, y: ny)
       verbs.append(.line(cur))
     case "C":
-      guard let c1 = point(rel), let c2 = point(rel), let p = point(rel) else { return verbs }
+      guard let c1 = point(rel), let c2 = point(rel), let p = point(rel) else {
+        reportVectorPathIssue(data, "truncated cubic-curve command")
+        return verbs
+      }
       verbs.append(.curve(c1, c2, p))
       cur = p
     case "Q":
-      guard let c1 = point(rel), let p = point(rel) else { return verbs }
+      guard let c1 = point(rel), let p = point(rel) else {
+        reportVectorPathIssue(data, "truncated quadratic-curve command")
+        return verbs
+      }
       verbs.append(.quad(c1, p))
       cur = p
     case "Z":
       verbs.append(.close)
       cur = start
     default:
+      reportVectorPathIssue(data, "unsupported path command '\(cmd)'")
       return verbs
     }
+  }
+  if verbs.isEmpty && !data.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+    reportVectorPathIssue(data, "no renderable path verbs")
   }
   return verbs
 }
@@ -133,16 +172,22 @@ func parseVectorPath(_ data: String) -> Path {
 #if os(macOS)
 import AppKit
 
-/// AppKit canvas-shell interpreter: verbs scaled from the square
-/// authoring viewport into the target rect, in the view's flipped
-/// coordinates (the shell paints MoonBit coordinates directly).
+/// AppKit canvas-shell interpreter: verbs aspect-fit scaled from the square
+/// authoring viewport into the target rect, centered on the unused axis, in
+/// the view's flipped coordinates (the shell paints MoonBit coordinates
+/// directly).
 func vectorBezierPath(_ data: String, viewport: Double, in rect: NSRect) -> NSBezierPath {
   let bezier = NSBezierPath()
   guard viewport > 0 else { return bezier }
-  let sx = rect.width / viewport
-  let sy = rect.height / viewport
+  let factor = min(rect.width, rect.height) / viewport
+  let width = viewport * factor
+  let height = viewport * factor
+  let origin = CGPoint(
+    x: rect.minX + (rect.width - width) / 2,
+    y: rect.minY + (rect.height - height) / 2
+  )
   func scale(_ p: CGPoint) -> CGPoint {
-    CGPoint(x: rect.minX + p.x * sx, y: rect.minY + p.y * sy)
+    CGPoint(x: origin.x + p.x * factor, y: origin.y + p.y * factor)
   }
   for verb in parseVectorVerbs(data) {
     switch verb {
@@ -167,8 +212,8 @@ func vectorBezierPath(_ data: String, viewport: Double, in rect: NSRect) -> NSBe
 }
 #endif
 
-/// A Shape that renders SVG path data scaled uniformly from its square
-/// authoring viewport into the target rect.
+/// A Shape that renders SVG path data aspect-fit scaled from its square
+/// authoring viewport into the target rect, centered on the unused axis.
 struct VectorShape: Shape {
   let pathData: String
   let viewport: CGFloat
@@ -176,8 +221,14 @@ struct VectorShape: Shape {
   func path(in rect: CGRect) -> Path {
     guard viewport > 0 else { return Path() }
     let parsed = parseVectorPath(pathData)
-    let scale = CGAffineTransform(scaleX: rect.width / viewport, y: rect.height / viewport)
-    let shift = CGAffineTransform(translationX: rect.minX, y: rect.minY)
+    let factor = min(rect.width, rect.height) / viewport
+    let width = viewport * factor
+    let height = viewport * factor
+    let shift = CGAffineTransform(
+      translationX: rect.minX + (rect.width - width) / 2,
+      y: rect.minY + (rect.height - height) / 2
+    )
+    let scale = CGAffineTransform(scaleX: factor, y: factor)
     return parsed.applying(scale.concatenating(shift))
   }
 }
