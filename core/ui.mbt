@@ -16,11 +16,11 @@ pub(all) enum Kind {
   Image
   Spacer
   /// Vector shape: SVG path data in the node's `text` slot, authored in
-  /// a square viewport of `ShapeViewport` units (default 24), aspect-fit
-  /// and centered inside the node's box without distortion. Filled with
-  /// the `Color` prop. Icons, transport glyphs and simple vector graphics
-  /// live here — the portable answer to font glyphs, which depend on platform
-  /// font coverage.
+  /// a square viewport of `ShapeViewport` units (default 24) or an explicit
+  /// rectangular `ShapeViewportSize`, aspect-fit and centered inside the
+  /// node's box without distortion. Filled with the `Color` prop. Icons,
+  /// transport glyphs and simple vector graphics live here — the portable
+  /// answer to font glyphs, which depend on platform font coverage.
   Shape
   /// Paint-only raster leaf. The semantic tree owns the node's identity,
   /// layout footprint, accessibility metadata and events; the attached
@@ -187,6 +187,10 @@ pub(all) enum Prop {
   /// Square viewport edge the path data of a Shape node is authored in.
   /// The shape aspect-fits into the node's box and centers on the unused axis.
   ShapeViewport(Double)
+  /// Rectangular viewport size the path data of a Shape node is authored in.
+  /// When present with two positive finite dimensions it is more specific
+  /// than `ShapeViewport`; otherwise the square compatibility viewport is used.
+  ShapeViewportSize(Double, Double)
 }
 
 ///|
@@ -337,16 +341,27 @@ pub fn[Msg] spacer(weight~ : Double = 1.0) -> Node[Msg] {
 ///|
 /// A vector shape filled with the `Color` prop. `path` is SVG path data
 /// (the `d` attribute: M/L/H/V/C/Q/Z commands), authored in a square
-/// `viewport` × `viewport` coordinate space, aspect-fit and centered inside
-/// the node's box. Size comes from `Width`/`Height` props, defaulting to 24×24 —
-/// the icon grid the viewport convention matches.
+/// `viewport` × `viewport` coordinate space by default, aspect-fit and centered
+/// inside the node's box. Positive finite `viewport_width` and
+/// `viewport_height` select a rectangular authoring space such as an SVG
+/// viewBox while preserving the same aspect-fit semantics. Size comes from
+/// `Width`/`Height` props, defaulting to 24×24 — the icon grid the square
+/// viewport convention matches.
 pub fn[Msg] shape(
   path : String,
   viewport~ : Double = 24.0,
+  viewport_width~ : Double = 0.0,
+  viewport_height~ : Double = 0.0,
   props~ : Array[Prop] = [],
 ) -> Node[Msg] {
   let all = props.copy()
   all.push(ShapeViewport(viewport))
+  if viewport_width.is_finite() &&
+    viewport_width > 0.0 &&
+    viewport_height.is_finite() &&
+    viewport_height > 0.0 {
+    all.push(ShapeViewportSize(viewport_width, viewport_height))
+  }
   Node::new(Shape, props=all, text=path)
 }
 

@@ -60,7 +60,7 @@ pub fn[Msg] row(Array[Node[Msg]], props? : Array[Prop]) -> Node[Msg]
 
 pub fn[Msg] scroll(Node[Msg], key? : String, axis? : ScrollAxis, props? : Array[Prop]) -> Node[Msg]
 
-pub fn[Msg] shape(String, viewport? : Double, props? : Array[Prop]) -> Node[Msg]
+pub fn[Msg] shape(String, viewport? : Double, viewport_width? : Double, viewport_height? : Double, props? : Array[Prop]) -> Node[Msg]
 
 pub fn size_json(Size) -> @json.Json
 
@@ -139,6 +139,7 @@ pub(all) enum DrawCmd {
   ClipPush(x~ : Double, y~ : Double, w~ : Double, h~ : Double)
   ClipPop
   ShapeCmd(x~ : Double, y~ : Double, w~ : Double, h~ : Double, path~ : String, viewport~ : Double, color~ : UInt32)
+  ShapeRectCmd(x~ : Double, y~ : Double, w~ : Double, h~ : Double, path~ : String, viewport_width~ : Double, viewport_height~ : Double, color~ : UInt32)
 }
 
 pub(all) struct Environment {
@@ -310,6 +311,7 @@ pub(all) enum Prop {
   AccessibilityHint(String)
   SemanticState(String)
   ShapeViewport(Double)
+  ShapeViewportSize(Double, Double)
 }
 pub fn Prop::equal(Self, Self) -> Bool
 pub fn Prop::not_equal(Self, Self) -> Bool

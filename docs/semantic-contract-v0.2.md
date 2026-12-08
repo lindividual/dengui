@@ -127,6 +127,20 @@ payloads emit no op; changed payloads update the existing instance and keep
 its identity/handler ids stable.
 
 
+## Vector shape viewport
+
+`shape` is vector SVG path data authored in a logical viewport. The original
+`ShapeViewport` prop remains the backwards-compatible square form and defaults
+to 24×24. `ShapeViewportSize(width, height)` selects a rectangular authoring
+viewport for assets whose natural SVG viewBox is not square. The two forms are
+mutually redundant input rather than two rendering modes: backends resolve one
+positive width and one positive height, then apply the same uniform aspect-fit
+into the laid-out node box, centering on the unused axis. They never stretch
+x/y independently. Raster `shape` commands follow the same contract. Their wire
+payload keeps legacy `viewport` for older hosts and adds explicit
+`viewport_width`/`viewport_height` for hosts that understand rectangular vector
+space.
+
 ## Platform environment facts
 
 Platform facts are not layout props. Hosts push them through the platform-info

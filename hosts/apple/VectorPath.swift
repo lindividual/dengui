@@ -175,13 +175,21 @@ import AppKit
 /// AppKit canvas-shell interpreter: verbs aspect-fit scaled from the square
 /// authoring viewport into the target rect, centered on the unused axis, in
 /// the view's flipped coordinates (the shell paints MoonBit coordinates
-/// directly).
+/// directly). This square form is the compatibility entry point for existing
+/// display lists.
 func vectorBezierPath(_ data: String, viewport: Double, in rect: NSRect) -> NSBezierPath {
+  vectorBezierPath(data, viewportWidth: viewport, viewportHeight: viewport, in: rect)
+}
+
+/// Rectangular-viewport form used by vector assets whose SVG viewBox is not
+/// square. Scaling remains uniform aspect-fit; the x/y viewport dimensions
+/// only establish the coordinate ratio and centering behavior.
+func vectorBezierPath(_ data: String, viewportWidth: Double, viewportHeight: Double, in rect: NSRect) -> NSBezierPath {
   let bezier = NSBezierPath()
-  guard viewport > 0 else { return bezier }
-  let factor = min(rect.width, rect.height) / viewport
-  let width = viewport * factor
-  let height = viewport * factor
+  guard viewportWidth > 0, viewportHeight > 0 else { return bezier }
+  let factor = min(rect.width / viewportWidth, rect.height / viewportHeight)
+  let width = viewportWidth * factor
+  let height = viewportHeight * factor
   let origin = CGPoint(
     x: rect.minX + (rect.width - width) / 2,
     y: rect.minY + (rect.height - height) / 2
@@ -212,18 +220,32 @@ func vectorBezierPath(_ data: String, viewport: Double, in rect: NSRect) -> NSBe
 }
 #endif
 
-/// A Shape that renders SVG path data aspect-fit scaled from its square
-/// authoring viewport into the target rect, centered on the unused axis.
+/// A Shape that renders SVG path data aspect-fit scaled from its square or
+/// rectangular authoring viewport into the target rect, centered on the
+/// unused axis.
 struct VectorShape: Shape {
   let pathData: String
-  let viewport: CGFloat
+  let viewportWidth: CGFloat
+  let viewportHeight: CGFloat
+
+  init(pathData: String, viewport: CGFloat) {
+    self.pathData = pathData
+    self.viewportWidth = viewport
+    self.viewportHeight = viewport
+  }
+
+  init(pathData: String, viewportWidth: CGFloat, viewportHeight: CGFloat) {
+    self.pathData = pathData
+    self.viewportWidth = viewportWidth
+    self.viewportHeight = viewportHeight
+  }
 
   func path(in rect: CGRect) -> Path {
-    guard viewport > 0 else { return Path() }
+    guard viewportWidth > 0, viewportHeight > 0 else { return Path() }
     let parsed = parseVectorPath(pathData)
-    let factor = min(rect.width, rect.height) / viewport
-    let width = viewport * factor
-    let height = viewport * factor
+    let factor = min(rect.width / viewportWidth, rect.height / viewportHeight)
+    let width = viewportWidth * factor
+    let height = viewportHeight * factor
     let shift = CGAffineTransform(
       translationX: rect.minX + (rect.width - width) / 2,
       y: rect.minY + (rect.height - height) / 2

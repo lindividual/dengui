@@ -25,6 +25,8 @@ pub(all) enum DrawCmd {
   ClipPop
   /// Filled vector shape: SVG path data aspect-fit and centered from a
   /// square `viewport` × `viewport` authoring space into the target rect.
+  /// This square form remains the compatibility command for existing raster
+  /// payloads.
   ShapeCmd(
     x~ : Double,
     y~ : Double,
@@ -32,6 +34,19 @@ pub(all) enum DrawCmd {
     h~ : Double,
     path~ : String,
     viewport~ : Double,
+    color~ : UInt32,
+  )
+  /// Filled vector shape authored in an explicit rectangular viewport. The
+  /// viewport aspect-fits uniformly into the target rect and centers on the
+  /// unused axis; it never stretches the path non-uniformly.
+  ShapeRectCmd(
+    x~ : Double,
+    y~ : Double,
+    w~ : Double,
+    h~ : Double,
+    path~ : String,
+    viewport_width~ : Double,
+    viewport_height~ : Double,
     color~ : UInt32,
   )
 }
@@ -204,6 +219,17 @@ fn scaled_raster_cmd(
         viewport~,
         color~,
       )
+    ShapeRectCmd(x~, y~, w~, h~, path~, viewport_width~, viewport_height~, color~) =>
+      ShapeRectCmd(
+        x=origin_x + x * factor,
+        y=origin_y + y * factor,
+        w=w * factor,
+        h=h * factor,
+        path~,
+        viewport_width~,
+        viewport_height~,
+        color~,
+      )
   }
 }
 
@@ -280,6 +306,37 @@ pub fn[Msg] render_frame(boxes : Array[Box[Msg]]) -> Frame {
     emit_box(b, commands, fn(o) { input = o }, None)
   }
   { commands, input, }
+}
+
+///|
+/// Resolve the vector authoring viewport order-independently. A valid
+/// rectangular size is the more specific prop and wins over the square
+/// compatibility viewport no matter where either appears in the prop array.
+fn shape_viewport(props : Array[Prop]) -> (Double, Double, Bool) {
+  let mut square = 24.0
+  let mut rect_w = 0.0
+  let mut rect_h = 0.0
+  let mut has_rect = false
+  for p in props {
+    match p {
+      ShapeViewport(n) => square = n
+      ShapeViewportSize(w, h) => {
+        rect_w = w
+        rect_h = h
+        has_rect = true
+      }
+      _ => ()
+    }
+  }
+  if has_rect &&
+    rect_w.is_finite() &&
+    rect_w > 0.0 &&
+    rect_h.is_finite() &&
+    rect_h > 0.0 {
+    (rect_w, rect_h, true)
+  } else {
+    (square, square, false)
+  }
 }
 
 ///|
@@ -376,27 +433,36 @@ fn[Msg] emit_box(
         Some(c) => c
         None => rgb(0, 0, 0)
       }
-      let viewport = {
-        let mut v = 24.0
-        for p in b.node.props {
-          if p is ShapeViewport(n) {
-            v = n
-          }
-        }
-        v
-      }
+      let (viewport_width, viewport_height, rectangular) = shape_viewport(
+        b.node.props,
+      )
       if visible {
-        commands.push(
-          ShapeCmd(
-            x=b.x,
-            y=b.y,
-            w=b.w,
-            h=b.h,
-            path=b.node.text,
-            viewport~,
-            color~,
-          ),
-        )
+        if rectangular {
+          commands.push(
+            ShapeRectCmd(
+              x=b.x,
+              y=b.y,
+              w=b.w,
+              h=b.h,
+              path=b.node.text,
+              viewport_width~,
+              viewport_height~,
+              color~,
+            ),
+          )
+        } else {
+          commands.push(
+            ShapeCmd(
+              x=b.x,
+              y=b.y,
+              w=b.w,
+              h=b.h,
+              path=b.node.text,
+              viewport=viewport_width,
+              color~,
+            ),
+          )
+        }
       }
     }
     Raster =>

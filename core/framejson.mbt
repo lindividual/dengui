@@ -47,6 +47,19 @@ fn draw_cmd_json(cmd : DrawCmd) -> Json {
         "viewport": viewport,
         "color": color.reinterpret_as_int(),
       }
+    ShapeRectCmd(x~, y~, w~, h~, path~, viewport_width~, viewport_height~, color~) =>
+      {
+        "cmd": "shape",
+        "x": x,
+        "y": y,
+        "w": w,
+        "h": h,
+        "path": path,
+        "viewport": viewport_width,
+        "viewport_width": viewport_width,
+        "viewport_height": viewport_height,
+        "color": color.reinterpret_as_int(),
+      }
   }
 }
 
@@ -110,6 +123,27 @@ fn write_cmd(out : WireWriter, cmd : DrawCmd) -> Unit {
       out.json_string(path)
       out.raw(",\"viewport\":")
       out.double(viewport)
+      out.raw(",\"color\":")
+      out.int(color.reinterpret_as_int())
+      out.chr('}')
+    }
+    ShapeRectCmd(x~, y~, w~, h~, path~, viewport_width~, viewport_height~, color~) => {
+      out.raw("{\"cmd\":\"shape\",\"x\":")
+      out.double(x)
+      out.raw(",\"y\":")
+      out.double(y)
+      out.raw(",\"w\":")
+      out.double(w)
+      out.raw(",\"h\":")
+      out.double(h)
+      out.raw(",\"path\":")
+      out.json_string(path)
+      out.raw(",\"viewport\":")
+      out.double(viewport_width)
+      out.raw(",\"viewport_width\":")
+      out.double(viewport_width)
+      out.raw(",\"viewport_height\":")
+      out.double(viewport_height)
       out.raw(",\"color\":")
       out.int(color.reinterpret_as_int())
       out.chr('}')

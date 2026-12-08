@@ -108,10 +108,14 @@ function drawRasterCommand(ctx, cmd) {
       break;
     }
     case 'shape': {
-      const viewport = cmd.viewport || 24;
-      const factor = Math.min(cmd.w, cmd.h) / viewport;
-      const width = viewport * factor;
-      const height = viewport * factor;
+      const legacyViewport = Number(cmd.viewport) || 24;
+      const rawViewportW = Number(cmd.viewport_width);
+      const rawViewportH = Number(cmd.viewport_height);
+      const viewportW = Number.isFinite(rawViewportW) && rawViewportW > 0 ? rawViewportW : legacyViewport;
+      const viewportH = Number.isFinite(rawViewportH) && rawViewportH > 0 ? rawViewportH : legacyViewport;
+      const factor = Math.min(cmd.w / viewportW, cmd.h / viewportH);
+      const width = viewportW * factor;
+      const height = viewportH * factor;
       ctx.save();
       ctx.beginPath();
       ctx.rect(cmd.x, cmd.y, cmd.w, cmd.h);
@@ -161,7 +165,20 @@ function paintRaster(el, rec) {
   ctx.clip();
   ctx.translate((w - paintedW) / 2, (h - paintedH) / 2);
   ctx.scale(factor, factor);
-  for (const cmd of spec.commands) drawRasterCommand(ctx, cmd);
+  // Raster payloads are hand-authorable protocol data, so malformed clip
+  // balancing must not corrupt the canvas state for later paints. Extra pops
+  // are ignored; missing pops are closed before the leaf's own state restore.
+  let clipDepth = 0;
+  for (const cmd of spec.commands) {
+    if (cmd.cmd === 'clipPop' && clipDepth === 0) continue;
+    drawRasterCommand(ctx, cmd);
+    if (cmd.cmd === 'clipPush') clipDepth += 1;
+    if (cmd.cmd === 'clipPop') clipDepth -= 1;
+  }
+  while (clipDepth > 0) {
+    ctx.restore();
+    clipDepth -= 1;
+  }
   ctx.restore();
 }
 
@@ -226,6 +243,17 @@ function boolProp(rec, type) {
   return p ? p.value === true : false;
 }
 
+function shapeViewport(rec) {
+  const square = numProp(rec, 'shape-viewport') || 24;
+  const rect = findProp(rec, 'shape-viewport-size');
+  const width = rect ? Number(rect.width) : NaN;
+  const height = rect ? Number(rect.height) : NaN;
+  if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0) {
+    return [width, height];
+  }
+  return [square, square];
+}
+
 // ---------------------------------------------------------------------------
 // element construction: kind -> element with base styles. Props are applied
 // separately and reapplied wholesale on every update.
@@ -243,6 +271,8 @@ function createElement(kind) {
       return document.createElement('span');
     case 'raster':
       return document.createElement('canvas');
+    case 'shape':
+      return document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     default:
       return document.createElement('div');
   }
@@ -295,6 +325,12 @@ function baseStyles(el, rec) {
       break;
     case 'raster':
       s.display = 'block';
+      break;
+    case 'shape':
+      s.display = 'block';
+      s.width = '24px';
+      s.height = '24px';
+      s.flexShrink = '0';
       break;
     case 'text-input':
       // chrome belongs to props, same contract as the Apple .plain style
@@ -471,6 +507,21 @@ function applyProps(el, rec) {
   // text content for leaf kinds
   if (rec.kind === 'text' || rec.kind === 'button') {
     if (el.textContent !== rec.text) el.textContent = rec.text;
+  }
+
+  // SVG vector shape. `preserveAspectRatio="xMidYMid meet"` is exactly the
+  // portable contract: uniform aspect-fit plus centering, never stretch.
+  if (rec.kind === 'shape') {
+    const [viewportW, viewportH] = shapeViewport(rec);
+    el.setAttribute('viewBox', `0 0 ${viewportW} ${viewportH}`);
+    el.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    let path = el.firstElementChild;
+    if (!path) {
+      path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('fill', 'currentColor');
+      el.appendChild(path);
+    }
+    if (path.getAttribute('d') !== rec.text) path.setAttribute('d', rec.text);
   }
 
   // input specifics

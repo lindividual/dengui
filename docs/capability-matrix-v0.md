@@ -45,8 +45,8 @@ Status:
 | `text` | exact | exact | exact | exact | semantic backends expose native/browser text behavior |
 | `button` | exact | exact | exact | exact | canvas draws its own control-like hit area |
 | `text-input` | approximate | exact | exact | exact | canvas uses host overlay rather than a fully retained native control tree |
-| `shape` | exact | exact | exact | absent | web DOM currently lacks SVG/path mirroring; deliberate parity gap |
-| `raster` leaf | exact | approximate | unverified | unverified | core/canvas unit-tested aspect-fit/clipping. macOS semantic snake passed visual runtime validation; iOS semantic compiles but lacks visual validation. Compose compiles but lacks runtime validation; DOM implementation is syntax-checked but not browser-validated. v0 supports rect plus backend-specific subsets: Apple/DOM also text/clip/vector shape (Apple text supports explicit newlines but ignores word-wrap maxW), Compose rect/vector shape; Compose raster text and nested clip are absent |
+| `shape` | exact | exact | exact | exact | all hosts apply square/rectangular authoring viewports with centered uniform aspect-fit |
+| `raster` leaf | exact | approximate | unverified | unverified | core/canvas unit-tested aspect-fit/clipping. macOS semantic snake passed visual runtime validation; iOS semantic compiles but lacks visual validation. Compose compiles but lacks runtime validation; DOM implementation is covered by deterministic vm tests and real headless-Chrome pixel validation. v0 supports rect plus backend-specific subsets: Apple/DOM also text/clip/vector shape (Apple text supports explicit newlines but ignores word-wrap maxW), Compose rect/vector shape; Compose raster text and nested clip are absent |
 | `spacer` | exact | exact | exact | exact | spacer is flexible by default; explicit `Width`/`Height(Px)` gives the fixed extent that fixed-pitch virtualization uses |
 | `image` | placeholder | exact | placeholder | placeholder | Apple semantic resolves named bundle/asset resources; cross-host asset pipeline is not designed yet |
 | `custom:<name>` | placeholder | fallback | fallback | fallback | no portable custom embedding contract yet |
