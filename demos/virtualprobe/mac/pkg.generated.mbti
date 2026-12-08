@@ -48,6 +48,8 @@ pub fn deng_ui_event(Int32, String) -> Unit
 
 pub fn deng_wheel(Double, Double, Double) -> Unit
 
+pub fn deng_wheel_xy(Double, Double, Double, Double) -> Unit
+
 // Errors
 
 // Types and methods

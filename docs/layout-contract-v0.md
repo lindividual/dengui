@@ -17,9 +17,15 @@ vocabulary.
 | `zstack` | `ZStack` |
 | `spacer()` | `Spacer` |
 | `Gap` / `spacing` | stack spacing |
-| `Padding` | `.padding()` |
+| `Padding` | `.padding()` uniform shorthand |
+| `PaddingTop/Leading/Bottom/Trailing` | edge-specific `.padding(EdgeInsets)` |
+| `LayoutWeight` | proportional flexible space |
+| `Offset` | `.offset(x:y:)`, no layout footprint |
+| `ScrollAxis` | vertical/horizontal scroll axis |
 | `Width(Px)` / `Height(Px)` | fixed frame size |
 | `Width(Fill)` / `Height(Fill)` | `frame(maxWidth/maxHeight: .infinity)` |
+| `Width(Fraction(n))` / `Height(Fraction(n))` | proportional frame within a definite constraint |
+| `MinWidth/MaxWidth/MinHeight/MaxHeight` | frame constraint clamp |
 | `HStackAlignment` | `HStack(alignment:)` |
 | `VStackAlignment` | `VStack(alignment:)` |
 | `ZStackAlignment` | `ZStack(alignment:)` |
@@ -53,6 +59,23 @@ Text(title)
   .frame(maxWidth: .infinity, alignment: .leading)
 ```
 
+
+## Size constraints and fractions
+
+`Size::Auto` is content-sized, `Px` is fixed, `Fill` takes the available
+main/cross-axis constraint, and `Fraction(n)` takes `n` of the nearest
+definite constraint on the same axis. Fractions are clamped to `0...1`.
+Width normally has a definite parent or stage constraint. Height uses the
+parent/stage height only when that height is already definite; in a
+content-sized parent it falls back to content sizing rather than inventing a
+height.
+
+`MinWidth`, `MaxWidth`, `MinHeight`, and `MaxHeight` clamp the node's border
+box after its size kind is resolved. Negative bounds clamp to zero; a minimum
+larger than its maximum is treated as the maximum. `Fill` fills the clamped
+constraint. Flexible `LayoutWeight` distribution also reserves explicit
+minimums and redistributes space unused because of maximums.
+
 ## Alignment meaning
 
 - `HStackAlignment` controls vertical positioning of children in an `hstack`.
@@ -62,16 +85,34 @@ Text(title)
 - `FrameAlignment` controls how a view's content is positioned inside extra
   fixed or expanded frame space.
 
-Main-axis distribution is intentionally explicit in v0: use `spacer()` or
-`Fill`. There is no `justifyContent` or flex-grow shorthand.
+Main-axis distribution is explicit: use `spacer()`, `Fill`, or
+`LayoutWeight`. `spacer(weight = 2.0)` is the ergonomic two-unit form;
+`LayoutWeight` is proportional rather than a boolean flex-grow shorthand.
+There is still no `justifyContent` replacement.
+
+
+Horizontal scroll is a single-axis strip: children are content-sized along x
+and accumulated into `content_w`; a main-axis `Fill` child is one
+viewport-width page. `LayoutWeight` does not distribute space in horizontal
+scroll because the scrolling main axis has no finite leftover space. Vertical
+scroll keeps the existing column semantics.
+
+## Raster leaf sizing
+
+`raster` is a leaf, not a container. Its layout footprint follows the normal
+width/height props. With no explicit height, the preferred height is derived
+from the raster viewport aspect ratio at the resolved width
+(`width * viewport_height / viewport_width`) when the viewport is valid;
+otherwise it uses the generic 80×80 leaf fallback. Painting then aspect-fits
+inside the final rect and is clipped to it. Raster size is layout input; the
+drawing commands do not perform layout and cannot affect siblings.
 
 ## Deliberately unsupported in v0
 
 Do not assume these exist or degrade gracefully:
 
 - wrapping rows/columns
-- flex grow/shrink weights
-- percentages
+- flex shrink factors beyond the platform default
 - margins
 - grid
 - baseline alignment
@@ -80,11 +121,31 @@ Do not assume these exist or degrade gracefully:
 - SwiftUI layout priorities
 - full `fixedSize` semantics
 - custom SwiftUI `Layout` implementations
-- safe-area/environment-driven layout rules beyond exported platform facts
+- app-controlled full-bleed/safe-area policy; v0.2 exposes the facts but keeps host root placement conservative
 
 When several of these become real requirements, the correct response is to
 extend the contract by copying the relevant SwiftUI concept, not to invent a
 new one.
+
+
+## Environment facts
+
+Hosts push platform facts as JSON; the shell normalizes them into typed
+`Environment` values for application layout policy. `viewport_width` and
+`viewport_height` are the host window size in logical points before safe-area
+insets are subtracted. `Environment::safe_width()` and
+`Environment::safe_height()` are the derived content-sized viewport.
+`keyboard_bottom_inset` is the additional obstruction beyond the bottom
+safe-area inset, so subtracting both does not double-count a home indicator
+or navigation bar. Capability fields include font scale/content size category,
+reduce motion, horizontal/vertical size class, lifecycle, OS, backend, and
+host.
+
+Unknown facts use conservative defaults rather than failing the frame. A
+platform-facts update invalidates the tree. v0.2 does not yet expose an
+app-controlled full-bleed root mode: native hosts conservatively place normal
+content in the system-safe region, while apps use the typed facts for
+content sizing, composer avoidance, and overlay decisions.
 
 ## Backend truth
 

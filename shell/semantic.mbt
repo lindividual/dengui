@@ -292,9 +292,17 @@ pub fn[Msg] SemanticShell::layout_json(
       found
     }
     let box = if wants_fill && height > 0.0 {
-      @core.layout(node, 0.0, y, width, measure, height_override=height)
+      @core.layout(
+        node,
+        0.0,
+        y,
+        width,
+        measure,
+        height_override=height,
+        height_basis=height,
+      )
     } else {
-      @core.layout(node, 0.0, y, width, measure)
+      @core.layout(node, 0.0, y, width, measure, height_basis=height)
     }
     roots.push(layout_box_json(box, "/" + i.to_string()))
     y = y + box.h

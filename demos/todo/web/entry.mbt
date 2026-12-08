@@ -30,7 +30,18 @@ pub fn deng_tap(x : Double, y : Double) -> Unit {
 ///|
 #export_name("deng_wheel")
 pub fn deng_wheel(x : Double, y : Double, delta_y : Double) -> Unit {
-  app.wheel(x, y, delta_y)
+  app.wheel(x, y, 0.0, delta_y)
+}
+
+///|
+#export_name("deng_wheel_xy")
+pub fn deng_wheel_xy(
+  x : Double,
+  y : Double,
+  delta_x : Double,
+  delta_y : Double,
+) -> Unit {
+  app.wheel(x, y, delta_x, delta_y)
 }
 
 ///|

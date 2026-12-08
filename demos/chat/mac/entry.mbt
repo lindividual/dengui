@@ -26,8 +26,8 @@ impl @shell.ShellApp for ChatShellApp with fn tap(self, x, y) {
 }
 
 ///|
-impl @shell.ShellApp for ChatShellApp with fn wheel(self, x, y, delta_y) {
-  ignore(self.canvas.wheel(x, y, delta_y))
+impl @shell.ShellApp for ChatShellApp with fn wheel(self, x, y, delta_x, delta_y) {
+  ignore(self.canvas.wheel_xy(x, y, delta_x, delta_y))
 }
 
 ///|
@@ -148,6 +148,12 @@ pub fn deng_platform_info(json : String) -> Unit {
 }
 
 ///|
+#export_name("deng_host_event")
+pub fn deng_host_event(payload : String) -> Unit {
+  @shell.host_event(payload)
+}
+
+///|
 #export_name("deng_frame")
 pub fn deng_frame(width : Double, height : Double) -> String {
   @shell.handle_frame(width, height)
@@ -178,7 +184,18 @@ pub fn deng_pointer_move(x : Double, y : Double) -> Int32 {
 ///|
 #export_name("deng_wheel")
 pub fn deng_wheel(x : Double, y : Double, delta_y : Double) -> Unit {
-  @shell.handle_wheel(x, y, delta_y)
+  @shell.handle_wheel(x, y, 0.0, delta_y)
+}
+
+///|
+#export_name("deng_wheel_xy")
+pub fn deng_wheel_xy(
+  x : Double,
+  y : Double,
+  delta_x : Double,
+  delta_y : Double,
+) -> Unit {
+  @shell.handle_wheel(x, y, delta_x, delta_y)
 }
 
 ///|

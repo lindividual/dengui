@@ -13,8 +13,12 @@ options(
     "debug.mbt": [ "native" ],
     "paint_probe.mbt": [ "native" ],
     "semantic.mbt": [ "native" ],
+    "host_event.mbt": [ "native" ],
+    "environment.mbt": [ "native" ],
+    "environment_test.mbt": [ "native" ],
     "paint_probe_test.mbt": [ "native" ],
     "semantic_test.mbt": [ "native" ],
+    "host_event_test.mbt": [ "native" ],
   },
 )
 

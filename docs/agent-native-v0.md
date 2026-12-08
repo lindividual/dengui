@@ -406,8 +406,13 @@ Current event mapping:
 {"cmd":"submit"}
 {"cmd":"key","key":"escape"}
 {"cmd":"tap","x":100,"y":200}
-{"cmd":"wheel","x":100,"y":200,"dy":-40}
-{"cmd":"input_focused"}
+{"cmd":"wheel","x":100,"y":200,"dx":0,"dy":-40}
+```
+
+`dx`/`dy` are independent logical wheel deltas. The dominant delta chooses
+scroll-axis ownership; omitting either field means zero.
+
+```{"cmd":"input_focused"}
 ```
 
 These are the canvas backend's lower-level input commands. Coordinates are

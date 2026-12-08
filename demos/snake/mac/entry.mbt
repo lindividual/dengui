@@ -26,8 +26,8 @@ impl @shell.ShellApp for SnakeShellApp with fn tap(self, x, y) {
 }
 
 ///|
-impl @shell.ShellApp for SnakeShellApp with fn wheel(self, x, y, delta_y) {
-  ignore(self.canvas.wheel(x, y, delta_y))
+impl @shell.ShellApp for SnakeShellApp with fn wheel(self, x, y, delta_x, delta_y) {
+  ignore(self.canvas.wheel_xy(x, y, delta_x, delta_y))
 }
 
 ///|
@@ -48,18 +48,23 @@ impl @shell.ShellApp for SnakeShellApp with fn submit(_self) {
 }
 
 ///|
-impl @shell.ShellApp for SnakeShellApp with fn key(self, name) {
+fn dispatch_snake_key(
+  canvas : @core.CanvasApp[@snake.SnakeModel, @snake.SnakeMsg],
+  name : String,
+) -> Unit {
   match name {
-    "up" | "w" => self.canvas.dispatch(@snake.SnakeMsg::Turn(@snake.Dir::Up))
-    "down" | "s" =>
-      self.canvas.dispatch(@snake.SnakeMsg::Turn(@snake.Dir::Down))
-    "left" | "a" =>
-      self.canvas.dispatch(@snake.SnakeMsg::Turn(@snake.Dir::Left))
-    "right" | "d" =>
-      self.canvas.dispatch(@snake.SnakeMsg::Turn(@snake.Dir::Right))
-    "enter" | "space" => self.canvas.dispatch(@snake.SnakeMsg::Restart)
+    "up" | "w" => canvas.dispatch(@snake.SnakeMsg::Turn(@snake.Dir::Up))
+    "down" | "s" => canvas.dispatch(@snake.SnakeMsg::Turn(@snake.Dir::Down))
+    "left" | "a" => canvas.dispatch(@snake.SnakeMsg::Turn(@snake.Dir::Left))
+    "right" | "d" => canvas.dispatch(@snake.SnakeMsg::Turn(@snake.Dir::Right))
+    "enter" | "space" => canvas.dispatch(@snake.SnakeMsg::Restart)
     _ => ()
   }
+}
+
+///|
+impl @shell.ShellApp for SnakeShellApp with fn key(self, name) {
+  dispatch_snake_key(self.canvas, name)
 }
 
 ///|
@@ -102,6 +107,13 @@ pub fn deng_setup() -> Unit {
     phase +
     "\"}"
   })
+  ignore(
+    @shell.register_semantic_app(
+      fn() { @snake.snake_view(the_app.canvas.get_model()) },
+      fn(msg) { the_app.canvas.dispatch(msg) },
+      key=fn(name) { dispatch_snake_key(the_app.canvas, name) },
+    ),
+  )
   @shell.register_canvas_automation(the_app.canvas)
 }
 
@@ -124,6 +136,30 @@ pub fn deng_platform_info(json : String) -> Unit {
 }
 
 ///|
+#export_name("deng_ops")
+pub fn deng_ops() -> String {
+  @shell.semantic_ops_json()
+}
+
+///|
+#export_name("deng_ui_event")
+pub fn deng_ui_event(handler_id : Int32, payload : String) -> Unit {
+  @shell.semantic_event(handler_id, payload)
+}
+
+///|
+#export_name("deng_semantic_key")
+pub fn deng_semantic_key(name : String) -> Unit {
+  @shell.semantic_key(name)
+}
+
+///|
+#export_name("deng_semantic_input_focused")
+pub fn deng_semantic_input_focused() -> Unit {
+  @shell.semantic_input_focused()
+}
+
+///|
 #export_name("deng_draw_ack")
 pub fn deng_draw_ack(seq : Int64) -> Unit {
   @shell.draw_ack(seq)
@@ -133,6 +169,12 @@ pub fn deng_draw_ack(seq : Int64) -> Unit {
 #export_name("deng_output_ack")
 pub fn deng_output_ack(seq : Int64, stage : Int32) -> Unit {
   @shell.output_ack_stage(seq, stage)
+}
+
+///|
+#export_name("deng_host_event")
+pub fn deng_host_event(payload : String) -> Unit {
+  @shell.host_event(payload)
 }
 
 ///|
@@ -166,7 +208,18 @@ pub fn deng_pointer_move(x : Double, y : Double) -> Int32 {
 ///|
 #export_name("deng_wheel")
 pub fn deng_wheel(x : Double, y : Double, delta_y : Double) -> Unit {
-  @shell.handle_wheel(x, y, delta_y)
+  @shell.handle_wheel(x, y, 0.0, delta_y)
+}
+
+///|
+#export_name("deng_wheel_xy")
+pub fn deng_wheel_xy(
+  x : Double,
+  y : Double,
+  delta_x : Double,
+  delta_y : Double,
+) -> Unit {
+  @shell.handle_wheel(x, y, delta_x, delta_y)
 }
 
 ///|
