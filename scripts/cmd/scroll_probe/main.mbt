@@ -207,11 +207,13 @@ async fn main {
   )
   // wm size can describe the unrotated panel on some devices. Using the
   // smaller dimension for both axes keeps the gesture inside the visible
-  // screen in either orientation while still crossing the fill-width list.
+  // screen in either orientation. The upper endpoint stays near the middle:
+  // on narrow/high-density devices extent/5 can still be inside the probe
+  // header in physical pixels, so reverse swipes would miss the list.
   let extent = if width < height { width } else { height }
   let x = extent / 2
   let start_y = extent * 4 / 5
-  let end_y = extent / 5
+  let end_y = extent * 2 / 5
   for _ in 0..<2 {
     run_ok(
       adb,
@@ -251,6 +253,11 @@ async fn main {
   // Native fling animation can outlive framework dirty/output settling. Give
   // the platform scroller a quiet period so the baseline is not charged for it.
   @async.sleep(500)
+  let warmup_state = field(client.cmd({ "cmd": "state" }), "state")
+  require(
+    num_field(warmup_state, "scroll_offset") <= 1.0,
+    "warmup did not return the platform scroller to the top: \{warmup_state.stringify()}",
+  )
 
   // Separated typed scroll intents establish the no-contention baseline.
   // Small offsets avoid row-window turnover, isolating the readback/update cost.
