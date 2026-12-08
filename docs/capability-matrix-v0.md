@@ -113,8 +113,10 @@ These are not accidental omissions:
   backdrop blur, insertion/removal animation, and web DOM vector shapes.
 - scroll-readback hardening: semantic hosts currently emit continuous,
   potentially per-frame positions without a portable throttle/coalescing
-  policy; canvas also needs framework/bottom-anchor initiated movement
-  readback before those moves are truthful app facts.
+  policy. Android measurement shows this is not yet the frame bottleneck in
+  the warm virtualprobe workload, so the policy remains deliberate deferred;
+  canvas also needs framework/bottom-anchor initiated movement readback
+  before those moves are truthful app facts.
 - variable-height virtualization: current `virtual_list` is fixed pitch.
   Dynamic viewport height is now a typed geometry fact, but callers still
   provide a pre-layout estimate and variable-height measurement caching is

@@ -20,6 +20,8 @@ pub(all) struct VirtualProbeModel {
   scroll_offset : Double
   viewport_height : Double
   hovered : Bool
+  scroll_events : Int32
+  viewport_events : Int32
 }
 pub fn VirtualProbeModel::new() -> Self
 

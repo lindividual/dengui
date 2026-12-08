@@ -54,6 +54,22 @@ pub fn walk_nodes(node : Json, out : Array[Json]) -> Unit {
 }
 
 ///|
+pub fn parse_wm_size(text : String) -> (Int32, Int32) raise {
+  let mut dimensions = ""
+  for part in text.split(":") {
+    dimensions = part.trim().to_owned()
+  }
+  let parts = []
+  for part in dimensions.split("x") {
+    parts.push(part.trim().to_owned())
+  }
+  if parts.length() != 2 {
+    return (540, 1800)
+  }
+  (@string.parse_int(parts[0]), @string.parse_int(parts[1]))
+}
+
+///|
 pub fn fixed(value : Double, digits : Int32) -> String {
   let mut scale = 1
   for _ in 0..<digits {

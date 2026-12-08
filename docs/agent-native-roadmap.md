@@ -141,9 +141,12 @@ clock/settle semantics, trace, screenshots/layout/perf, and test-id-first drivin
    and broader cross-host accessibility inspection.
 3. P1 fixed-pitch large-list virtualization primitives are implemented with
    benchmark coverage, dynamic viewport-height facts, and Android/web
-   fill-viewport probe validation. Next hardening is real product-app adoption,
-   variable-height rows, and scroll-event coalescing — all pulled by measured
-   workload rather than speculative API.
+   fill-viewport probe validation. Scroll-event coalescing has now been
+   measured on Android and is deliberately not implemented yet: warm native
+   swipe streams reached roughly 55 events/s with only low-single-digit to
+   roughly 10% gfxinfo jank, not sustained deadline failure.
+   Next hardening is real product-app adoption and variable-height rows,
+   pulled by measured workload rather than speculative API.
 4. M5 scheduler restructuring is deliberate deferred: the M3 prerequisite is
    explicit now, but the rewrite should wait for concrete ordering or frame
    scheduling pain rather than happen speculatively.

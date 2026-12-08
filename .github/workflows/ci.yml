@@ -50,7 +50,8 @@ jobs:
             scripts/cmd/bench_core_report \
             scripts/cmd/web_real_input \
             scripts/cmd/android_real_input \
-            scripts/cmd/trace_tool
+            scripts/cmd/trace_tool \
+            scripts/cmd/scroll_probe
           do
             moon run -q --target native --build-only "$pkg"
           done
