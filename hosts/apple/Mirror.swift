@@ -1156,6 +1156,8 @@ struct MirrorNodeView: View {
         scroll
           .background(
             GeometryReader { proxy in
+              // Viewport fact is visible height on both axes, never the
+              // horizontal main-axis width.
               Color.clear.preference(
                 key: ScrollViewportPreferenceKey.self,
                 value: [node.id: proxy.size.height]

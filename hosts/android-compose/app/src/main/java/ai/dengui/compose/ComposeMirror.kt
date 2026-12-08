@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -351,17 +353,27 @@ private fun RenderNode(
                     }
                 }
             }
-            node.on["viewport"]?.let { handler ->
+            // The viewport fact is the visible box height on every scroll
+            // axis. ScrollState.viewportSize is main-axis extent (width for
+            // horizontalScroll), so it is not used here.
+            val viewportHeightPx = remember { mutableIntStateOf(0) }
+            val viewportHandler = node.on["viewport"]
+            viewportHandler?.let { handler ->
                 val density = LocalDensity.current
                 LaunchedEffect(handler, density.density) {
-                    snapshotFlow { scroll.viewportSize }.collect { value ->
+                    snapshotFlow { viewportHeightPx.intValue }.collect { value ->
                         if (value > 0) store.postUiEvent(handler, (value / density.density).toString())
                     }
                 }
             }
+            val measured = if (viewportHandler != null) {
+                base.onSizeChanged { viewportHeightPx.intValue = it.height }
+            } else {
+                base
+            }
             if (horizontal) {
                 Row(
-                    modifier = base.horizontalScroll(scroll),
+                    modifier = measured.horizontalScroll(scroll),
                     horizontalArrangement = Arrangement.spacedBy(numberProp(node, "gap").dp),
                     verticalAlignment = verticalAlignmentOf(node),
                 ) {
@@ -369,7 +381,7 @@ private fun RenderNode(
                 }
             } else {
                 Column(
-                    modifier = base.verticalScroll(scroll),
+                    modifier = measured.verticalScroll(scroll),
                     verticalArrangement = Arrangement.spacedBy(numberProp(node, "gap").dp),
                     horizontalAlignment = horizontalAlignmentOf(node),
                 ) {
