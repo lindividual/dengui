@@ -101,8 +101,19 @@ to expose.
 
 Returns the semantic automation projection. Nodes include `path`, `kind`,
 `role`, `key`, `test_id`, `label`, `hint`, `state`, `text`, `focused`,
-`events`, and `children`. Agents should address stable `test_id`s, never
-screen coordinates, when a semantic target exists.
+`events`, and `children`. The projection is backend-independent: semantic
+hosts expose it directly, and native canvas shells can expose the same pure
+node tree through `register_canvas_automation` (the macOS/iOS demo entries
+do). Its `backend` field follows host-reported platform facts rather than
+claiming that the projection itself was rasterized. Agents should address
+stable `test_id`s, never screen coordinates, when a semantic target exists.
+
+Repeated queries inside one output frame reuse a cached projection. The
+cache key is the output frame sequence plus a never-reset invalidation
+generation; the second component is necessary because a model can change
+after one frame pull and before the next one. A query after invalidation
+therefore never serves a stale tree, while repeated/scoped queries in an
+unchanged frame do not re-render or re-serialize the same projection.
 
 `ui_tree` accepts two optional scope parameters because interactive agents
 should ask for the slice they need instead of paying tokens and
@@ -131,13 +142,19 @@ Each call compares the current semantic tree against the tree the previous
 }
 ```
 
-Entries are `added`, `removed`, or `modified`. Subtree insertions and
-removals are reported at the subtree root only; query that subtree with a
-scoped `ui_tree` for detail. A kind replacement is a `removed`+`added`
-pair, never a `modified`. The first `ui_diff` after app start diffs
-against empty, so everything reports as added; an empty `changes` array
-means nothing observable changed. The baseline is per-process state: it
-answers incremental questions and is not a cursor for concurrent agents.
+Entries are `added`, `removed`, or `modified`. Sibling matching first
+uses unique `test_id`s, then unique keys; anonymous or ambiguous nodes
+fall back to index-wise pairing. Mid-list insertion therefore does not
+rewrite every later keyed/test-id sibling as a modification. Subtree
+insertions and removals are reported at the subtree root only; query that
+subtree with a scoped `ui_tree` for detail. A kind replacement is a
+`removed`+`added` pair, never a `modified`. Added/modified paths name the
+new tree, while removed paths name the old tree. Ordering-only moves are
+matched rather than rewritten as remove+add, but are not separately
+reported yet. The first `ui_diff` after app start diffs against empty, so
+everything reports as added; an empty `changes` array means nothing
+observable changed. The baseline is per-process state: it answers
+incremental questions and is not a cursor for concurrent agents.
 
 ### `layout`
 

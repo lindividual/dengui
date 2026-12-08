@@ -53,6 +53,7 @@ priv struct PaintProbe {
   mut next_event_seq : Int64
   mut frame_seq : Int64
   mut invalidation_requests : Int64
+  mut view_generation : Int64
   mut dirty_marks : Int64
   mut frame_pulls : Int64
   mut draw_acks : Int64
@@ -70,6 +71,7 @@ let paint_probe : PaintProbe = {
   next_event_seq: 0L,
   frame_seq: 0L,
   invalidation_requests: 0L,
+  view_generation: 0L,
   dirty_marks: 0L,
   frame_pulls: 0L,
   draw_acks: 0L,
@@ -159,6 +161,10 @@ fn note_shell_exit(name : String) -> Unit {
 /// multiple required frame pulls.
 fn note_invalidate(was_dirty : Bool) -> Unit {
   paint_probe.invalidation_requests = paint_probe.invalidation_requests + 1L
+  // Unlike observability counters, this generation never resets. Automation
+  // snapshots use it as their correctness key; resetting it could make a
+  // stale cache entry look current after a probe reset.
+  paint_probe.view_generation = paint_probe.view_generation + 1L
   if !was_dirty {
     paint_probe.dirty_marks = paint_probe.dirty_marks + 1L
     record_paint_event(PaintEventKind::Dirty)

@@ -10,9 +10,9 @@ pub fn argb(Int32, Int32, Int32, Int32) -> UInt32
 
 pub fn[Msg] automation_diff_json(Array[Node[Msg]], Array[Node[Msg]]) -> String
 
-pub fn[Msg] automation_tree_json(Array[Node[Msg]]) -> String
+pub fn[Msg] automation_tree_json(Array[Node[Msg]], backend? : String) -> String
 
-pub fn[Msg] automation_tree_scoped_json(Array[Node[Msg]], test_id? : String, depth? : Int32) -> String
+pub fn[Msg] automation_tree_scoped_json(Array[Node[Msg]], test_id? : String, depth? : Int32, backend? : String) -> String
 
 pub fn[Msg] button(String, Msg, props? : Array[Prop]) -> Node[Msg]
 

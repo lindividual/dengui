@@ -42,6 +42,8 @@ pub fn perf_report() -> String
 
 pub fn register(&ShellApp) -> Unit
 
+pub fn[Model, Msg] register_canvas_automation(@core.CanvasApp[Model, Msg]) -> Unit
+
 pub fn[Msg] register_semantic(SemanticShell[Msg]) -> Unit
 
 pub fn[Msg] register_semantic_app(() -> Array[@core.Node[Msg]], (Msg) -> Unit, key? : (String) -> Unit, input_focused? : () -> Unit) -> SemanticShell[Msg]
@@ -87,12 +89,13 @@ pub fn set_platform_info(String) -> Unit
 // Errors
 
 // Types and methods
-pub(all) struct SemanticShell[Msg] {
+pub struct SemanticShell[Msg] {
   view : () -> Array[@core.Node[Msg]]
   dispatch : (Msg) -> Unit
   key_handler : (String) -> Unit
   input_focus_handler : () -> Unit
   reconciler : @core.Reconciler[Msg]
+  // private fields
 }
 pub fn[Msg] SemanticShell::action(Self[Msg], String, String, String) -> Bool
 pub fn[Msg] SemanticShell::automation_tree_json(Self[Msg]) -> String

@@ -97,6 +97,7 @@ pub fn deng_setup() -> Unit {
     phase +
     "\"}"
   })
+  @shell.register_canvas_automation(the_app.canvas)
 }
 
 ///|

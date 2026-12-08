@@ -41,7 +41,12 @@ Done:
 - settle truthfulness layers: dirty / output ack / native geometry,
   explicitly not compositor proof
 - scoped `ui_tree` (test-id subtree, depth caps with `truncated_children`)
-- `ui_diff`: incremental semantic deltas instead of whole-tree rescans
+- `ui_diff`: incremental semantic deltas instead of whole-tree rescans,
+  with unique test-id/key sibling matching across mid-list insertions
+- automation projection caching keyed by frame sequence plus invalidation
+  generation; repeated queries in an unchanged frame do not re-render
+- native canvas automation providers for `ui_tree`/`ui_diff`, projecting
+  the same backend-independent semantic tree as semantic hosts
 - test-id-first driving, screenshots, `native_layout`, trace, smoke/perf
   scripts; macOS semantic/canvas smoke matrix green
 
@@ -49,9 +54,6 @@ Remaining:
 
 | item | value | cost | notes |
 |---|---|---|---|
-| A1 diff matching by test-id/key | medium | medium | index-wise matching makes mid-list insertions noisy; dominant cases (text/state, tail edits) already work |
-| A2 automation tree cache keyed by frame seq | medium | low | repeated queries within one frame become free |
-| A3 canvas backend tree/diff providers | medium | medium | ui_tree/ui_diff are semantic-only today; canvas shells can project the same semantic tree |
 | A4 trace replay as regression substrate | medium | medium | record real interaction once, replay headless in CI; replay is audit-only today |
 | A5 compositor presentation truth | medium | high | nothing proves a frame actually presented; needs platform-specific presentation callbacks |
 | A6 accessibility-tree inspection | medium | medium | second channel for agents to understand screen state (roadmap M4 leftover) |

@@ -597,9 +597,12 @@ pub fn[Msg] automation_tree_scoped_json(
   nodes : Array[Node[Msg]],
   test_id~ : String = "",
   depth~ : Int32 = -1,
+  backend~ : String = "semantic",
 ) -> String {
   let out = WireWriter::new()
-  out.raw("{\"version\":1,\"backend\":\"semantic\",\"tree\":[")
+  out.raw("{\"version\":1,\"backend\":")
+  out.json_string(backend)
+  out.raw(",\"tree\":[")
   if test_id == "" {
     for i, node in nodes {
       if i > 0 {
@@ -619,9 +622,14 @@ pub fn[Msg] automation_tree_scoped_json(
 
 ///|
 /// Versioned agent-facing projection of the current semantic tree.
-pub fn[Msg] automation_tree_json(nodes : Array[Node[Msg]]) -> String {
+pub fn[Msg] automation_tree_json(
+  nodes : Array[Node[Msg]],
+  backend~ : String = "semantic",
+) -> String {
   let out = WireWriter::new()
-  out.raw("{\"version\":1,\"backend\":\"semantic\",\"tree\":[")
+  out.raw("{\"version\":1,\"backend\":")
+  out.json_string(backend)
+  out.raw(",\"tree\":[")
   for i, node in nodes {
     if i > 0 {
       out.chr(',')
@@ -645,49 +653,149 @@ fn[Msg] events_summary(on : Array[(Event, Handler[Msg])]) -> String {
 }
 
 ///|
+fn[Msg] automation_identity(node : Node[Msg]) -> String {
+  let test_id = node_test_id(node)
+  if test_id != "" {
+    "test-id:" + test_id
+  } else if node.key != "" {
+    "key:" + node.key
+  } else {
+    ""
+  }
+}
+
+///|
 /// Recursive structural diff over two automation projections. Children
-/// match index-wise; a subtree insertion or removal is reported at its
-/// root only — agents that need detail can issue a scoped ui_tree query
-/// for exactly that subtree instead of receiving the whole subtree in
-/// every diff. Scalar fields are the same ones the automation projection
-/// exposes: the diff answers "what did the user/agent change" rather than
-/// re-serializing what stayed the same.
+/// first match by unique test-id, then unique key; anonymous or ambiguous
+/// children fall back to index-wise pairing. A subtree insertion or
+/// removal is reported at its root only — agents that need detail can
+/// issue a scoped ui_tree query for exactly that subtree instead of
+/// receiving the whole subtree in every diff. Scalar fields are the same
+/// ones the automation projection exposes: the diff answers "what did the
+/// user/agent change" rather than re-serializing what stayed the same.
+///
+/// Added/modified paths name the new tree; removed paths name the old
+/// tree. Ordering-only moves are matched rather than rewritten as
+/// remove+add, but they are not separately reported yet.
 fn[Msg] write_diff_nodes(
   out : WireWriter,
   old : Array[Node[Msg]],
   new : Array[Node[Msg]],
-  path : String,
+  old_path : String,
+  new_path : String,
   first~ : Bool,
 ) -> Bool {
   let mut first = first
+  let old_identity_counts : Map[String, Int] = Map([])
+  let old_identity_index : Map[String, Int] = Map([])
+  let new_identity_counts : Map[String, Int] = Map([])
+  for i, node in old {
+    let identity = automation_identity(node)
+    if identity != "" {
+      old_identity_counts[identity] = old_identity_counts.get_or_default(
+          identity, 0,
+        ) +
+        1
+      old_identity_index[identity] = i
+    }
+  }
+  for node in new {
+    let identity = automation_identity(node)
+    if identity != "" {
+      new_identity_counts[identity] = new_identity_counts.get_or_default(
+          identity, 0,
+        ) +
+        1
+    }
+  }
+
+  let used_old = Array::make(old.length(), false)
+  let used_new = Array::make(new.length(), false)
+  let reserved_old = Array::make(old.length(), false)
+  let reserved_new = Array::make(new.length(), false)
+  let old_for_new = Array::make(new.length(), -1)
+  for new_index, node in new {
+    let identity = automation_identity(node)
+    if identity != "" &&
+      new_identity_counts.get_or_default(identity, 0) == 1 &&
+      old_identity_counts.get_or_default(identity, 0) == 1 {
+      match old_identity_index.get(identity) {
+        Some(old_index) => {
+          used_old[old_index] = true
+          used_new[new_index] = true
+          old_for_new[new_index] = old_index
+        }
+        None => ()
+      }
+    }
+  }
+  // A unique identity that disappeared or appeared is a remove/add fact,
+  // not an anonymous node that may be index-paired with an unrelated
+  // neighbor. Ambiguous duplicates still fall back because identity cannot
+  // safely distinguish them.
+  for new_index, node in new {
+    let identity = automation_identity(node)
+    if identity != "" &&
+      new_identity_counts.get_or_default(identity, 0) == 1 &&
+      old_identity_counts.get_or_default(identity, 0) == 0 {
+      reserved_new[new_index] = true
+    }
+  }
+  for old_index, node in old {
+    let identity = automation_identity(node)
+    if identity != "" &&
+      old_identity_counts.get_or_default(identity, 0) == 1 &&
+      new_identity_counts.get_or_default(identity, 0) == 0 {
+      reserved_old[old_index] = true
+    }
+  }
+
   let shared = if old.length() < new.length() {
     old.length()
   } else {
     new.length()
   }
   for i in 0..<shared {
-    let child_path = path + "/" + i.to_string()
-    first = write_diff_node(out, old[i], new[i], child_path, first~)
-  }
-  for i in shared..<new.length() {
-    if !first {
-      out.chr(',')
+    if !used_old[i] && !used_new[i] && !reserved_old[i] && !reserved_new[i] {
+      used_old[i] = true
+      used_new[i] = true
+      old_for_new[i] = i
     }
-    first = false
-    let child_path = path + "/" + i.to_string()
-    out.raw("{\"change\":\"added\",")
-    write_node_summary_body(out, new[i], child_path)
-    out.chr('}')
   }
-  for i in shared..<old.length() {
-    if !first {
-      out.chr(',')
+
+  for new_index, node in new {
+    let child_new_path = new_path + "/" + new_index.to_string()
+    if used_new[new_index] && old_for_new[new_index] >= 0 {
+      let old_index = old_for_new[new_index]
+      first = write_diff_node(
+        out,
+        old[old_index],
+        node,
+        old_path + "/" + old_index.to_string(),
+        child_new_path,
+        first~,
+      )
+    } else {
+      if !first {
+        out.chr(',')
+      }
+      first = false
+      out.raw("{\"change\":\"added\",")
+      write_node_summary_body(out, node, child_new_path)
+      out.chr('}')
     }
-    first = false
-    let child_path = path + "/" + i.to_string()
-    out.raw("{\"change\":\"removed\",")
-    write_node_summary_body(out, old[i], child_path)
-    out.chr('}')
+  }
+  for old_index, node in old {
+    if !used_old[old_index] {
+      if !first {
+        out.chr(',')
+      }
+      first = false
+      let child_old_path = old_path + "/" + old_index.to_string()
+      out.raw("{\"change\":\"removed\",")
+      write_node_summary_body(out, node, child_old_path)
+      out.chr('}')
+    }
   }
   first
 }
@@ -713,7 +821,8 @@ fn[Msg] write_diff_node(
   out : WireWriter,
   old : Node[Msg],
   new : Node[Msg],
-  path : String,
+  old_path : String,
+  new_path : String,
   first~ : Bool,
 ) -> Bool {
   let mut first = first
@@ -724,9 +833,9 @@ fn[Msg] write_diff_node(
     }
     first = false
     out.raw("{\"change\":\"removed\",")
-    write_node_summary_body(out, old, path)
+    write_node_summary_body(out, old, old_path)
     out.raw("},{\"change\":\"added\",")
-    write_node_summary_body(out, new, path)
+    write_node_summary_body(out, new, new_path)
     out.chr('}')
     return first
   }
@@ -765,7 +874,7 @@ fn[Msg] write_diff_node(
     }
     first = false
     out.raw("{\"change\":\"modified\",")
-    write_node_summary_body(out, new, path)
+    write_node_summary_body(out, new, new_path)
     out.raw(",\"fields\":{")
     for i, field in fields {
       if i > 0 {
@@ -781,7 +890,14 @@ fn[Msg] write_diff_node(
     }
     out.raw("}}")
   }
-  write_diff_nodes(out, old.children, new.children, path, first~)
+  write_diff_nodes(
+    out,
+    old.children,
+    new.children,
+    old_path,
+    new_path,
+    first~,
+  )
 }
 
 ///|
@@ -796,7 +912,7 @@ pub fn[Msg] automation_diff_json(
 ) -> String {
   let out = WireWriter::new()
   out.raw("{\"version\":1,\"changes\":[")
-  ignore(write_diff_nodes(out, old, new, "", first=true))
+  ignore(write_diff_nodes(out, old, new, "", "", first=true))
   out.raw("]}")
   out.finish()
 }
