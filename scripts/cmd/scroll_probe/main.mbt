@@ -195,9 +195,13 @@ async fn main {
   let (width, height) = parse_wm_size(
     run_capture(adb, ["shell", "wm", "size"], root),
   )
-  let x = width / 2
-  let start_y = height * 3 / 4
-  let end_y = height / 4
+  // wm size can describe the unrotated panel on some devices. Using the
+  // smaller dimension for both axes keeps the gesture inside the visible
+  // screen in either orientation while still crossing the fill-width list.
+  let extent = if width < height { width } else { height }
+  let x = extent / 2
+  let start_y = extent * 4 / 5
+  let end_y = extent / 5
   for _ in 0..<2 {
     run_ok(
       adb,
@@ -286,6 +290,14 @@ async fn main {
   require(
     num_field(after_state, "scroll_events") == quiet_event_count,
     "scroll events continued after the quiet window closed",
+  )
+  require(
+    event_count > 0.0,
+    "native swipes produced no scroll events; refusing to publish a missed-input measurement",
+  )
+  require(
+    num_field(after_state, "scroll_offset") > 0.0,
+    "native swipes did not move the scroller; refusing to publish a missed-input measurement",
   )
   let counters = field(native_perf, "counters")
   let frame_pulls = num_field(counters, "framePulls")
