@@ -471,3 +471,88 @@ test "ui_diff answers what changed since the previous diff query" {
   assert_true(changed.contains("draft text"))
   assert_false(changed.contains("\"change\":\"added\""))
 }
+
+///|
+priv struct ObservedViewportShellApp {
+  canvas : @core.CanvasApp[Double, SemanticTestMsg]
+}
+
+///|
+impl @shell.ShellApp for ObservedViewportShellApp with fn tap(_self, _x, _y) {
+
+}
+
+///|
+impl @shell.ShellApp for ObservedViewportShellApp with fn wheel(_self, _x, _y, _dy) {
+
+}
+
+///|
+impl @shell.ShellApp for ObservedViewportShellApp with fn pointer_move(_self, _x, _y) {
+  false
+}
+
+///|
+impl @shell.ShellApp for ObservedViewportShellApp with fn input(_self, _text) {
+
+}
+
+///|
+impl @shell.ShellApp for ObservedViewportShellApp with fn submit(_self) {
+
+}
+
+///|
+impl @shell.ShellApp for ObservedViewportShellApp with fn key(_self, _name) {
+
+}
+
+///|
+impl @shell.ShellApp for ObservedViewportShellApp with fn input_focused(_self) {
+
+}
+
+///|
+impl @shell.ShellApp for ObservedViewportShellApp with fn render(
+  self,
+  width,
+  height,
+  measure,
+) {
+  @shell.render_canvas_frame(self.canvas, width, height, measure)
+}
+
+///|
+test "debug canvas frame observation does not apply viewport facts" {
+  let shell_app = ObservedViewportShellApp::{
+    canvas: @core.CanvasApp::new(
+      80.0,
+      fn(msg, model) {
+        match msg {
+          SemanticTestMsg::ViewportChanged(height) => height
+          _ => model
+        }
+      },
+      fn(_model) {
+        let row : @core.Node[SemanticTestMsg] = @core.text("row")
+        [
+          @core.scroll(
+            row,
+            key="observed.list",
+            props=[
+              @core.Height(@core.Size::Fill),
+              @core.Width(@core.Size::Fill),
+            ],
+          ).on_viewport(fn(height) { SemanticTestMsg::ViewportChanged(height) }),
+        ]
+      },
+    ),
+  }
+  @shell.register(shell_app)
+  ignore(@shell.handle_frame(400.0, 700.0))
+  shell_app.canvas.dispatch(SemanticTestMsg::ViewportChanged(657.0))
+  let response = @shell.handle_debug_command("{\"cmd\":\"frame\"}")
+  assert_true(response.contains("\"ok\":true"))
+  assert_eq(shell_app.canvas.get_model(), 657.0)
+  assert_false(shell_app.canvas.drain_viewport_events())
+}

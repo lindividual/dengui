@@ -119,6 +119,7 @@ pub fn[Model, Msg] CanvasApp::get_model(Self[Model, Msg]) -> Model
 pub fn[Model, Msg] CanvasApp::new(Model, (Msg, Model) -> Model, (Model) -> Array[Node[Msg]]) -> Self[Model, Msg]
 pub fn[Model, Msg] CanvasApp::pointer_move(Self[Model, Msg], Double, Double) -> Bool
 pub fn[Model, Msg] CanvasApp::render(Self[Model, Msg], Double, (String, Double, Bool, Double) -> (Double, Double), height? : Double) -> Frame
+pub fn[Model, Msg] CanvasApp::render_observation(Self[Model, Msg], Double, (String, Double, Bool, Double) -> (Double, Double), height? : Double) -> Frame
 pub fn[Model, Msg] CanvasApp::scroll_offset(Self[Model, Msg], String) -> Double
 pub fn[Model, Msg] CanvasApp::scroll_to_bottom(Self[Model, Msg], String) -> Unit
 pub fn[Model, Msg] CanvasApp::set_scroll(Self[Model, Msg], String, Double) -> Unit

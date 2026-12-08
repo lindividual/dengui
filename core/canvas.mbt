@@ -50,6 +50,30 @@ pub fn[Model, Msg] CanvasApp::render(
   measure : (String, Double, Bool, Double) -> (Double, Double),
   height~ : Double = 0.0,
 ) -> Frame {
+  self.render_internal(width, measure, height, true)
+}
+
+///|
+/// Render for observation only. Unlike a real pull this must not emit
+/// geometry facts: a debug frame query can otherwise overwrite host geometry
+/// with canvas measurements even though nothing was presented.
+pub fn[Model, Msg] CanvasApp::render_observation(
+  self : CanvasApp[Model, Msg],
+  width : Double,
+  measure : (String, Double, Bool, Double) -> (Double, Double),
+  height~ : Double = 0.0,
+) -> Frame {
+  self.render_internal(width, measure, height, false)
+}
+
+///|
+fn[Model, Msg] CanvasApp::render_internal(
+  self : CanvasApp[Model, Msg],
+  width : Double,
+  measure : (String, Double, Bool, Double) -> (Double, Double),
+  height : Double,
+  queue_viewport : Bool,
+) -> Frame {
   let nodes = (self.view)(self.model)
   let boxes : Array[Box[Msg]] = []
   let mut y = 0.0
@@ -74,7 +98,9 @@ pub fn[Model, Msg] CanvasApp::render(
   }
   for b in boxes {
     apply_scroll_offsets(b, self.scroll_offsets)
-    queue_viewport_events(b, self.viewport_heights, self.pending_viewport_messages)
+    if queue_viewport {
+      queue_viewport_events(b, self.viewport_heights, self.pending_viewport_messages)
+    }
   }
   self.boxes = boxes
   self.frame = render_frame(boxes)
