@@ -179,21 +179,27 @@ async function openCdpSocket(wsUrl) {
   };
 }
 
-async function browserWebsocketUrl(processHandle) {
+async function browserWebsocketUrl(processHandle, profile) {
+  // Chrome's stderr advertisement is useful on macOS but is not reliable in
+  // every Linux runner/launcher combination. DevToolsActivePort is written by
+  // Chrome itself for --remote-debugging-port=0 and is the stable interface.
   let stderr = '';
-  return await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Chrome did not expose a DevTools websocket\n' + stderr)), 8000);
-    processHandle.stderr.on('data', chunk => {
-      stderr += chunk.toString();
-      const match = stderr.match(/DevTools listening on (ws:\/\/\S+)/);
-      if (match) {
-        clearTimeout(timer);
-        resolve(match[1]);
-      }
-    });
-    processHandle.once('error', reject);
-    processHandle.once('exit', code => reject(new Error(`Chrome exited before DevTools startup (${code})\n${stderr}`)));
+  processHandle.stderr.on('data', chunk => {
+    stderr += chunk.toString();
   });
+  const activePort = join(profile, 'DevToolsActivePort');
+  const deadline = Date.now() + 10000;
+  while (Date.now() < deadline) {
+    if (existsSync(activePort)) {
+      const lines = readFileSync(activePort, 'utf8').split(/\r?\n/);
+      if (lines[0] && lines[1]) return `ws://127.0.0.1:${lines[0]}${lines[1]}`;
+    }
+    if (processHandle.exitCode !== null) {
+      throw new Error(`Chrome exited before DevTools startup (${processHandle.exitCode})\n${stderr}`);
+    }
+    await wait(100);
+  }
+  throw new Error('Chrome did not expose a DevTools websocket\n' + stderr);
 }
 
 async function listen(serverHandle) {
@@ -218,7 +224,7 @@ async function main() {
 
   let targetSocket = null;
   try {
-    const browserWs = await browserWebsocketUrl(browser);
+    const browserWs = await browserWebsocketUrl(browser, profile);
     const debugPort = new URL(browserWs).port;
     const targetUrl = `http://127.0.0.1:${port}/index.html`;
     const created = await fetch(
