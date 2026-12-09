@@ -1,5 +1,6 @@
 import {
   "dengui/codegen",
+  "dengui/tokens",
   "dengui/scripts/lib",
   "moonbitlang/core/argparse",
   "moonbitlang/core/async",

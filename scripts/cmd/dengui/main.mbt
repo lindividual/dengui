@@ -27,13 +27,17 @@ async fn write_or_check_output(
   path : String,
   content : String,
   check_only : Bool,
+  tool_label~ : String = "codegen",
 ) -> Unit {
   if check_only {
-    require(@fs.exists(path), "codegen drift: missing generated file \{path}")
+    require(
+      @fs.exists(path),
+      "\{tool_label} drift: missing generated file \{path}",
+    )
     let existing = @fs.read_text(path)
     require(
       existing == content,
-      "codegen drift detected in \{path}; re-run dengui codegen",
+      "\{tool_label} drift detected in \{path}; re-run dengui \{tool_label}",
     )
     println("ok (up to date): \{path}")
     return
@@ -81,6 +85,90 @@ async fn run_codegen(matches : @argparse.Matches) -> Unit {
       @codegen.emit_kotlin(schema)
     }
     write_or_check_output(kt_out, content, check_only)
+  }
+}
+
+///|
+async fn run_tokens(matches : @argparse.Matches) -> Unit {
+  let tokens_path = opt_value(matches, "tokens")
+  require(tokens_path != "", "missing tokens.json path")
+  let check_only = flag_set(matches, "check")
+  let audit_only = flag_set(matches, "audit-only")
+  let raw = @fs.read_text(tokens_path)
+  let spec = match @tokens.parse_tokens(raw) {
+    Ok(s) => s
+    Err(e) => fail("tokens error in \{tokens_path}: \{e}")
+  }
+  match @tokens.audit_tokens(spec) {
+    Ok(results) =>
+      if results.length() > 0 {
+        println("audit ok: \{results.length()} contrast checks passed")
+      }
+    Err(errs) => {
+      for err in errs {
+        println("contrast error: \{err}")
+      }
+      fail(
+        "contrast audit failed for \{tokens_path} (\{errs.length()} error(s))",
+      )
+    }
+  }
+  if audit_only {
+    return
+  }
+  let css_out = opt_value(matches, "css")
+  let swift_out = opt_value(matches, "swift")
+  let kt_out = opt_value(matches, "kotlin")
+  let ts_out = opt_value(matches, "ts")
+  let mbt_out = opt_value(matches, "mbt")
+  require(
+    css_out != "" ||
+    swift_out != "" ||
+    kt_out != "" ||
+    ts_out != "" ||
+    mbt_out != "",
+    "specify at least one of --css, --swift, --kotlin, --ts, or --mbt (or --audit-only)",
+  )
+  if css_out != "" {
+    write_or_check_output(
+      css_out,
+      @tokens.emit_css(spec),
+      check_only,
+      tool_label="tokens",
+    )
+  }
+  if swift_out != "" {
+    write_or_check_output(
+      swift_out,
+      @tokens.emit_swift(spec),
+      check_only,
+      tool_label="tokens",
+    )
+  }
+  if kt_out != "" {
+    let kt_pkg = opt_value(matches, "kotlin-package")
+    let content = if kt_pkg != "" {
+      @tokens.emit_kotlin(spec, package_name=kt_pkg)
+    } else {
+      @tokens.emit_kotlin(spec)
+    }
+    write_or_check_output(kt_out, content, check_only, tool_label="tokens")
+  }
+  if ts_out != "" {
+    write_or_check_output(
+      ts_out,
+      @tokens.emit_ts(spec),
+      check_only,
+      tool_label="tokens",
+    )
+  }
+  if mbt_out != "" {
+    write_or_check_output(
+      mbt_out,
+      @tokens.emit_moonbit(spec),
+      check_only,
+      tool_label="tokens",
+    )
   }
 }
 
@@ -204,12 +292,65 @@ async fn run_new(matches : @argparse.Matches) -> Unit {
   let schema_json = "{\n  \"name\": \"\{pascal}\",\n  \"view_model\": [\n    { \"name\": \"count\", \"type\": \"int\" },\n    { \"name\": \"compact\", \"type\": \"bool\" }\n  ],\n  \"events\": [\n    { \"name\": \"increment\", \"fields\": [] }\n  ]\n}\n"
   @fs.write_text(dir + "/schema.json", schema_json)
 
+  let tokens_json =
+    #|{
+    #|  "name": "
+  let tokens_json = tokens_json +
+    pascal +
+    (
+      #|App",
+      #|  "colors": [
+      #|    {
+      #|      "group": "accent",
+      #|      "tokens": [
+      #|        { "name": "primary", "light": "#30714A", "dark": "#78E5A4" },
+      #|        { "name": "on_primary", "light": "#FFFFFF", "dark": "#17171A" }
+      #|      ]
+      #|    },
+      #|    {
+      #|      "group": "ink",
+      #|      "tokens": [
+      #|        { "name": "primary", "light": "#000000", "dark": "#FFFFFF", "ios": "system:label", "android": "m3:onSurface" }
+      #|      ]
+      #|    },
+      #|    {
+      #|      "group": "surface",
+      #|      "tokens": [
+      #|        { "name": "page", "light": "#F2F2F7", "dark": "#000000", "ios": "system:systemGroupedBackground", "android": "m3:background" }
+      #|      ]
+      #|    }
+      #|  ],
+      #|  "dimensions": [
+      #|    {
+      #|      "group": "space",
+      #|      "unit": "pt",
+      #|      "tokens": [
+      #|        { "name": "tight", "value": 8 },
+      #|        { "name": "block", "value": 16 },
+      #|        { "name": "section", "value": 24 }
+      #|      ]
+      #|    }
+      #|  ],
+      #|  "contrast_checks": [
+      #|    { "fg": "accent.on_primary", "bg": "accent.primary", "mode": "both", "min_ratio": 4.5 }
+      #|  ]
+      #|}
+      #|
+    )
+  @fs.write_text(dir + "/tokens.json", tokens_json)
+
   let app_pkg = "import {\n  \"dengui/bridge\",\n  \"dengui/\{dir}\",\n}\n\npkgtype(kind: \"foreign_library\")\n\noptions(\n  link: { \"js\": { \"format\": \"esm\" } },\n)\n"
   @fs.write_text(dir + "/app/moon.pkg", app_pkg)
 
   let entry_mbt = "///|\nlet initialized : Ref[Bool] = { val: false }\n\n///|\nfn ensure_init() -> Unit {\n  if !initialized.val {\n    initialized.val = true\n    @\{snake}.register()\n  }\n}\n\n///|\n#export_name(\"deng_setup\")\npub fn deng_setup() -> Unit { ensure_init() }\n\n///|\n#export_name(\"deng_snapshot\")\npub fn deng_snapshot() -> String { ensure_init(); @bridge.snapshot() }\n\n///|\n#export_name(\"deng_dispatch\")\npub fn deng_dispatch(event_json : String) -> String { ensure_init(); @bridge.dispatch(event_json) }\n\n///|\n#export_name(\"deng_resolve\")\npub fn deng_resolve(effect_id : Int32, result_json : String) -> String { ensure_init(); @bridge.resolve(effect_id, result_json) }\n\n///|\n#export_name(\"deng_set_env\")\npub fn deng_set_env(env_json : String) -> String { ensure_init(); @bridge.set_env(env_json) }\n\n///|\n#export_name(\"deng_debug\")\npub fn deng_debug(command_json : String) -> String { ensure_init(); @bridge.debug(command_json) }\n"
   @fs.write_text(dir + "/app/entry.mbt", entry_mbt)
   println("scaffolded app in \{dir}/")
+  println(
+    "next: dengui codegen \{dir}/schema.json --swift ... --kotlin ... --ts ...",
+  )
+  println(
+    "next: dengui tokens \{dir}/tokens.json --css ... --swift ... --kotlin ... --ts ...",
+  )
 }
 
 ///|
@@ -413,15 +554,36 @@ async fn main {
     ],
     about="Run end-to-end loopback debug smoke test",
   )
+  let tokens_cmd = @argparse.Command(
+    "tokens",
+    flags=[
+      @argparse.FlagArg("check", long="check"),
+      @argparse.FlagArg("audit-only", long="audit-only"),
+    ],
+    options=[
+      @argparse.OptionArg("css", long="css"),
+      @argparse.OptionArg("swift", long="swift"),
+      @argparse.OptionArg("kotlin", long="kotlin"),
+      @argparse.OptionArg("kotlin-package", long="kotlin-package"),
+      @argparse.OptionArg("ts", long="ts"),
+      @argparse.OptionArg("mbt", long="mbt"),
+    ],
+    positionals=[@argparse.PositionArg("tokens")],
+    about="Audit WCAG contrast and emit CSS, SwiftUI, Compose Kotlin, TypeScript, and MoonBit design tokens",
+    arg_required_else_help=true,
+  )
   let root_cmd = @argparse.Command(
     "dengui",
-    subcommands=[codegen_cmd, build_cmd, drive_cmd, new_cmd, smoke_cmd],
-    about="Unified CLI for dengui v2 (codegen, build, drive, new, smoke)",
+    subcommands=[
+      codegen_cmd, tokens_cmd, build_cmd, drive_cmd, new_cmd, smoke_cmd,
+    ],
+    about="Unified CLI for dengui v2 (codegen, tokens, build, drive, new, smoke)",
     subcommand_required=true,
   )
   let matches = root_cmd.parse()
   match matches.subcommand {
     Some(("codegen", sub)) => run_codegen(sub)
+    Some(("tokens", sub)) => run_tokens(sub)
     Some(("build", sub)) => run_build(sub)
     Some(("drive", sub)) => run_drive(sub)
     Some(("new", sub)) => run_new(sub)

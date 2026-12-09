@@ -43,6 +43,9 @@ App Core (pure MoonBit: core/ + demos/)
 - **Full-type schema codegen & drift check (`dengui/codegen`, `dengui` CLI)**:
   - Generates `Swift 6`, `Kotlin`, `TypeScript`, and `MoonBit` bindings recursively across primitives, enums, structs, `optional<...>`, `array<...>`, nested arrays, and optional arrays.
   - `dengui codegen ... --check` fails CI on any schema-to-bindings drift; `codegen/kitchen_sink_schema.json` exercises every supported type combination.
+- **Design token compiler & WCAG contrast audit (`dengui/tokens`, `dengui tokens`)**:
+  - Compiles a single `tokens.json` spec into CSS `light-dark()` custom properties, SwiftUI `Sendable` tokens (`Color(uiColor:)` + Dynamic Type), Compose `MaterialTheme` / `CompositionLocal` palettes, TypeScript helpers, and pure MoonBit semantic role enums (no raw hexes or pixel sizes in core).
+  - Audits declared foreground/background pairs against WCAG 2.1 contrast thresholds across light and dark modes (including alpha compositing) and enforces zero drift via `dengui tokens ... --check`.
 - **Cross-host & FFI conformance**:
   - Apple SwiftPM `swift test` (`HostConformanceTests`) verifies real RFC 6455 HTTP `101` WebSocket `open` timing, connection-refused `error` behavior, and `SQLiteStore` migrations.
   - Web `hosts/web/conformance.test.mjs` verifies thrown/rejected effect handler recovery, `AbortSignal` cancellation, and `trace_replay`.
@@ -69,10 +72,14 @@ moon bench --target native --release core
 moon run --target native scripts/cmd/dengui -- codegen demos/chat_realtime/schema.json \
   --swift /tmp/Chat.swift --ts /tmp/chat.ts --mbt /tmp/chat.mbt --kotlin /tmp/Chat.kt
 
-# Verify checked-in Madolumo Register bindings have zero drift
+# Verify checked-in Madolumo Register bindings and design tokens have zero drift
 moon run --target native scripts/cmd/dengui -- codegen demos/madolumo_register/schema.json \
   --swift hosts/ios/madolumo_register/Generated/MadolumoRegisterGenerated.swift \
   --kotlin hosts/android/madolumo-register/src/main/java/ai/dengui/madolumo/register/generated/MadolumoRegisterGenerated.kt \
+  --kotlin-package ai.dengui.madolumo.register.generated --check
+moon run --target native scripts/cmd/dengui -- tokens demos/madolumo_register/tokens.json \
+  --swift hosts/ios/madolumo_register/Generated/MadolumoTokensGenerated.swift \
+  --kotlin hosts/android/madolumo-register/src/main/java/ai/dengui/madolumo/register/generated/MadolumoTokensGenerated.kt \
   --kotlin-package ai.dengui.madolumo.register.generated --check
 
 # Scaffold a new app
@@ -136,6 +143,7 @@ bridge/               target-independent 6-function process registry
 realtime/             reusable pure WebSocket / sequence-correlated heartbeat / backoff state machine
 testing/              virtual-clock TestApp harness with safety violation & replay assertions
 codegen/              Schema -> Swift 6 / Kotlin / TypeScript / MoonBit bindings generator + kitchen_sink_schema.json
+tokens/               Design token compiler & WCAG contrast auditor -> CSS / SwiftUI / Compose / TS / MoonBit
 demos/
   ├─ todo/            Todo reference core + shared foreign_library app/
   ├─ chat_realtime/   Madolumo Chat core + shared foreign_library app/
@@ -156,6 +164,7 @@ docs/                 architecture, API freeze, agent-native debug, benchmarks, 
 - [v0.8 (RC) API & ABI Freeze Specification](./docs/api-freeze-v0.8.md)
 - [Agent-Native Debug & Replay Protocol](./docs/agent-native-v2.md)
 - [v0.8 (RC) Scale Benchmarks & FFI ASan Audit](./docs/benchmarks-v0.8.md)
+- [Design Tokens & Multi-Platform Theming](./docs/design-tokens.md)
 - [Roadmap to 1.0](./docs/roadmap-v1.md)
 
 ## License

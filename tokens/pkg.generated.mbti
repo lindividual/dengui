@@ -1,0 +1,141 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/tokens"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn audit_tokens(TokenSpec) -> Result[Array[ContrastResult], Array[String]]
+
+pub fn composite_over(Rgba, Rgba) -> Rgba
+
+pub fn contrast_ratio(Rgba, Rgba) -> Double
+
+pub fn emit_css(TokenSpec) -> String
+
+pub fn emit_kotlin(TokenSpec, package_name? : String) -> String
+
+pub fn emit_moonbit(TokenSpec) -> String
+
+pub fn emit_swift(TokenSpec) -> String
+
+pub fn emit_ts(TokenSpec) -> String
+
+pub fn parse_hex_color(String) -> Result[Rgba, String]
+
+pub fn parse_tokens(String) -> Result[TokenSpec, String]
+
+pub fn relative_luminance(Rgba) -> Double
+
+pub fn to_camel_case(String) -> String
+
+pub fn to_kebab_case(String) -> String
+
+pub fn to_pascal_case(String) -> String
+
+pub fn to_snake_case(String) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ColorGroup {
+  group : String
+  tokens : Array[ColorToken]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ColorToken {
+  name : String
+  value : ColorValue
+  ios : String?
+  android : String?
+  doc : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ColorValue {
+  Fixed(Rgba)
+  Adaptive(light~ : Rgba, dark~ : Rgba)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ContrastCheck {
+  fg : String
+  bg : String
+  mode : ContrastMode
+  min_ratio : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ContrastMode {
+  Light
+  Dark
+  Both
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ContrastResult {
+  fg : String
+  bg : String
+  mode : String
+  fg_hex : String
+  bg_hex : String
+  ratio : Double
+  min_ratio : Double
+  passed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DimensionGroup {
+  group : String
+  unit : String
+  tokens : Array[DimensionToken]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DimensionToken {
+  name : String
+  value : Double
+  doc : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Rgba {
+  r : Int32
+  g : Int32
+  b : Int32
+  a : Int32
+}
+pub fn Rgba::to_argb_hex(Self) -> String
+pub fn Rgba::to_hex(Self) -> String
+pub fn Rgba::to_rgba_u32_hex(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TokenSpec {
+  name : String
+  css_prefix : String
+  colors : Array[ColorGroup]
+  dimensions : Array[DimensionGroup]
+  typography : Array[TypographyToken]
+  contrast_checks : Array[ContrastCheck]
+}
+pub fn TokenSpec::find_color(Self, String) -> ColorToken?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TypographyToken {
+  name : String
+  size : Double
+  weight : Int32
+  line_height : Double
+  monospaced : Bool
+  monospaced_digit : Bool
+  ios : String?
+  android : String?
+  doc : String?
+}
+
+// Type aliases
+
+// Traits

@@ -1,5 +1,6 @@
 package ai.dengui.madolumo.register
 
+import ai.dengui.madolumo.register.generated.MadolumoTokens as GeneratedTokens
 import android.graphics.Matrix
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -56,24 +57,24 @@ import kotlin.math.min
 import kotlin.math.sin
 
 object MadolumoTokens {
-  val brandPrimaryLight = Color(0xFF30714A)
-  val brandPrimaryDark = Color(0xFF78E5A4)
-  val logoAccentLight = Color(0xFF78E5A4)
-  val logoAccentDark = Color(0xFF30714A)
+  val brandPrimaryLight: Color get() = GeneratedTokens.Light.accent.primary
+  val brandPrimaryDark: Color get() = GeneratedTokens.Dark.accent.primary
+  val logoAccentLight: Color get() = GeneratedTokens.Light.brand.logoAccent
+  val logoAccentDark: Color get() = GeneratedTokens.Dark.brand.logoAccent
 
-  val nightPanel = Color(0xFF17171A)
-  val lightPage = Color(0xFFF2F2F7)
-  val lightSheet = Color(0xFFFFFFFF)
-  val lightField = Color(0xFFF2F2F7)
-  val lightSeparator = Color(0x333C3C43)
+  val nightPanel: Color get() = GeneratedTokens.Dark.night.panel
+  val lightPage: Color get() = GeneratedTokens.Light.surface.page
+  val lightSheet: Color get() = GeneratedTokens.Light.surface.conversation
+  val lightField: Color get() = GeneratedTokens.Light.surface.field
+  val lightSeparator: Color get() = GeneratedTokens.Light.line.separator
 
-  val inkPrimaryLight = Color(0xFF000000)
-  val inkSecondaryLight = Color(0x993C3C43)
-  val inkTertiaryLight = Color(0x663C3C43)
+  val inkPrimaryLight: Color get() = GeneratedTokens.Light.ink.primary
+  val inkSecondaryLight: Color get() = GeneratedTokens.Light.ink.secondary
+  val inkTertiaryLight: Color get() = GeneratedTokens.Light.ink.tertiary
 
-  val inkPrimaryDark = Color(0xFFFFFFFF)
-  val inkSecondaryDark = Color(0xB3EBEBF5)
-  val danger = Color(0xFFFF3B30)
+  val inkPrimaryDark: Color get() = GeneratedTokens.Dark.ink.primary
+  val inkSecondaryDark: Color get() = GeneratedTokens.Dark.ink.secondary
+  val danger: Color get() = GeneratedTokens.Light.ink.danger
 }
 
 @Composable

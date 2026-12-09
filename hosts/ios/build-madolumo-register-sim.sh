@@ -62,6 +62,7 @@ xcrun --sdk iphonesimulator swiftc -O -swift-version 6 $SWIFT_DEBUG_FLAG \
   hosts/ios/madolumo_register/Design/Avatar/FaceMotion.swift \
   hosts/ios/madolumo_register/Design/Avatar/FaceView.swift \
   hosts/ios/madolumo_register/Generated/MadolumoRegisterGenerated.swift \
+  hosts/ios/madolumo_register/Generated/MadolumoTokensGenerated.swift \
   hosts/ios/madolumo_register/MadolumoRegisterApp.swift \
   -import-objc-header "$SIM_SLICE/Headers/bridge.h" \
   -target "$TARGET" -sdk "$SDK_PATH" \

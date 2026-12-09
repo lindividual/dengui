@@ -1,0 +1,157 @@
+{
+  "name": "KitchenSink",
+  "css_prefix": "ks",
+  "colors": [
+    {
+      "group": "brand",
+      "tokens": [
+        {
+          "name": "primary",
+          "light": "#30714A",
+          "dark": "#78E5A4",
+          "doc": "Brand primary color"
+        },
+        {
+          "name": "on_primary",
+          "light": "#FFFFFF",
+          "dark": "#17171A"
+        },
+        {
+          "name": "scrim",
+          "fixed": "#0000002E",
+          "doc": "18% black overlay"
+        }
+      ]
+    },
+    {
+      "group": "ink",
+      "tokens": [
+        {
+          "name": "primary",
+          "light": "#111111",
+          "dark": "#F5F5F7",
+          "ios": "system:label",
+          "android": "m3:onSurface"
+        },
+        {
+          "name": "danger",
+          "light": "#C62828",
+          "dark": "#FF6B6B",
+          "ios": "system:systemRed",
+          "android": "m3:error"
+        }
+      ]
+    },
+    {
+      "group": "surface",
+      "tokens": [
+        {
+          "name": "page",
+          "light": "#F2F2F7",
+          "dark": "#121214",
+          "ios": "system:systemGroupedBackground",
+          "android": "m3:background"
+        },
+        {
+          "name": "overlay_badge",
+          "light": "#000000CC",
+          "dark": "#FFFFFFCC"
+        }
+      ]
+    }
+  ],
+  "dimensions": [
+    {
+      "group": "space",
+      "unit": "pt",
+      "tokens": [
+        { "name": "half", "value": 4, "doc": "Half grid unit" },
+        { "name": "block", "value": 16 },
+        { "name": "section", "value": 24 }
+      ]
+    },
+    {
+      "group": "stroke",
+      "unit": "px",
+      "tokens": [
+        { "name": "hairline", "value": 0.5 }
+      ]
+    },
+    {
+      "group": "layout",
+      "unit": "rem",
+      "tokens": [
+        { "name": "sheet_width", "value": 25 }
+      ]
+    }
+  ],
+  "typography": [
+    {
+      "name": "caption",
+      "size": 12,
+      "weight": 400,
+      "line_height": 16,
+      "ios": "caption",
+      "android": "bodySmall",
+      "doc": "Caption text"
+    },
+    {
+      "name": "row_title",
+      "size": 17,
+      "weight": 600,
+      "line_height": 22,
+      "ios": "headline",
+      "android": "titleMedium"
+    },
+    {
+      "name": "mono",
+      "size": 12,
+      "weight": 500,
+      "line_height": 16,
+      "monospaced": true,
+      "ios": "caption",
+      "android": "labelSmall"
+    },
+    {
+      "name": "code",
+      "size": 28,
+      "weight": 700,
+      "line_height": 34,
+      "monospaced_digit": true,
+      "ios": "title",
+      "android": "headlineMedium"
+    },
+    {
+      "name": "custom_heavy",
+      "size": 20,
+      "weight": 800,
+      "line_height": 26
+    }
+  ],
+  "contrast_checks": [
+    {
+      "fg": "brand.on_primary",
+      "bg": "brand.primary",
+      "mode": "both",
+      "min_ratio": 4.5
+    },
+    {
+      "fg": "ink.primary",
+      "bg": "surface.page",
+      "mode": "light",
+      "min_ratio": 7.0
+    },
+    {
+      "fg": "ink.primary",
+      "bg": "surface.page",
+      "mode": "dark",
+      "min_ratio": 7.0
+    },
+    {
+      "fg": "surface.overlay_badge",
+      "bg": "surface.page",
+      "mode": "both",
+      "min_ratio": 4.5
+    }
+  ]
+}

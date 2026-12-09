@@ -1,5 +1,6 @@
 package ai.dengui.madolumo.register
 
+import ai.dengui.madolumo.register.generated.MadolumoTheme
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Bundle
@@ -263,7 +264,9 @@ class MainActivity : ComponentActivity() {
     core.updateAndroidEnvironment(this, lifecycle = "active")
     setContent {
       MaterialTheme {
-        MadolumoRegisterRoot(core)
+        MadolumoTheme {
+          MadolumoRegisterRoot(core)
+        }
       }
     }
   }
