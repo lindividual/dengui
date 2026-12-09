@@ -40,6 +40,12 @@ data class CompanionProfile(
   val mbti: String,
   val face: String
 ) {
+  fun toJson(): JSONObject = JSONObject()
+    .put("name", name)
+    .put("bio", bio)
+    .put("mbti", mbti)
+    .put("face", face)
+
   companion object {
     val Empty: CompanionProfile = CompanionProfile(
       name = "",
@@ -61,6 +67,10 @@ data class RouteSlice(
   val current: RegisterRoute,
   val surfaceFadeSeq: Int
 ) {
+  fun toJson(): JSONObject = JSONObject()
+    .put("current", current.wireValue)
+    .put("surface_fade_seq", surfaceFadeSeq)
+
   companion object {
     val Empty: RouteSlice = RouteSlice(
       current = RegisterRoute.entries.first(),
@@ -83,6 +93,15 @@ data class EntrySlice(
   val googleTitle: String,
   val emailTitle: String
 ) {
+  fun toJson(): JSONObject = JSONObject()
+    .put("sheet_open", sheetOpen)
+    .put("busy", busy)
+    .put("provider_error", (providerError ?: JSONObject.NULL))
+    .put("tagline", tagline)
+    .put("apple_title", appleTitle)
+    .put("google_title", googleTitle)
+    .put("email_title", emailTitle)
+
   companion object {
     val Empty: EntrySlice = EntrySlice(
       sheetOpen = false,
@@ -127,6 +146,27 @@ data class SignInSlice(
   val changeEmailTitle: String,
   val errorHapticSeq: Int
 ) {
+  fun toJson(): JSONObject = JSONObject()
+    .put("sheet_open", sheetOpen)
+    .put("mode", mode.wireValue)
+    .put("title", title)
+    .put("caption", caption)
+    .put("email", email)
+    .put("email_placeholder", emailPlaceholder)
+    .put("domain_chips", JSONArray(domainChips))
+    .put("email_ready", emailReady)
+    .put("code", code)
+    .put("is_busy", isBusy)
+    .put("error_text", (errorText ?: JSONObject.NULL))
+    .put("transport_failed", transportFailed)
+    .put("shows_primary_button", showsPrimaryButton)
+    .put("primary_title", primaryTitle)
+    .put("resend_countdown", resendCountdown)
+    .put("resend_title", resendTitle)
+    .put("can_resend", canResend)
+    .put("change_email_title", changeEmailTitle)
+    .put("error_haptic_seq", errorHapticSeq)
+
   companion object {
     val Empty: SignInSlice = SignInSlice(
       sheetOpen = false,
@@ -186,6 +226,18 @@ data class CompanionSlice(
   val regenTitle: String,
   val secondaryTitle: String
 ) {
+  fun toJson(): JSONObject = JSONObject()
+    .put("step", step.wireValue)
+    .put("title", title)
+    .put("subtitle", subtitle)
+    .put("error_line", (errorLine ?: JSONObject.NULL))
+    .put("rerolls_left", rerollsLeft)
+    .put("is_busy", isBusy)
+    .put("companion", (companion?.let { v -> v.toJson() } ?: JSONObject.NULL))
+    .put("primary_title", primaryTitle)
+    .put("regen_title", regenTitle)
+    .put("secondary_title", secondaryTitle)
+
   companion object {
     val Empty: CompanionSlice = CompanionSlice(
       step = CompanionStep.entries.first(),
@@ -221,6 +273,12 @@ data class SessionSlice(
   val provider: String?,
   val language: String
 ) {
+  fun toJson(): JSONObject = JSONObject()
+    .put("signed_in", signedIn)
+    .put("email", (email ?: JSONObject.NULL))
+    .put("provider", (provider ?: JSONObject.NULL))
+    .put("language", language)
+
   companion object {
     val Empty: SessionSlice = SessionSlice(
       signedIn = false,
@@ -245,6 +303,13 @@ data class MadolumoRegisterViewModel(
   val companion: CompanionSlice,
   val session: SessionSlice
 ) {
+  fun toJson(): JSONObject = JSONObject()
+    .put("route", route.toJson())
+    .put("entry", entry.toJson())
+    .put("signin", signin.toJson())
+    .put("companion", companion.toJson())
+    .put("session", session.toJson())
+
   companion object {
     val Empty: MadolumoRegisterViewModel = MadolumoRegisterViewModel(
       route = RouteSlice.Empty,

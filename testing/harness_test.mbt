@@ -225,35 +225,34 @@ test "testing harness set_env and assertion failure paths" {
 test "testing harness db_batch, db_migrate, and dispatch_batch helpers" {
   let spec : @core.AppSpec[Int32, Int32] = @core.AppSpec::new(
     init=fn() {
-      @core.pure(0).and_effects([
-        @core.effect_db_migrate(
-          [@core.db_migration(1, [@core.db_stmt("CREATE TABLE t (x INT)")])],
-          on_result=Some(fn(r) {
-            match r {
-              Object(o) =>
-                match o.get("to_version") {
-                  Some(Number(n, ..)) => Some(n.to_int())
-                  _ => None
-                }
-              _ => None
-            }
-          }),
-        ),
-        @core.effect_db_batch(
-          [@core.db_stmt("INSERT INTO t VALUES (1)")],
-          on_result=Some(fn(r) {
-            match r {
-              Object(o) =>
-                if o.get("ok") is Some(True) {
-                  Some(10)
-                } else {
-                  Some(-1)
-                }
-              _ => None
-            }
-          }),
-        ),
-      ])
+      let migrate_eff = @core.effect_db_migrate(
+        [@core.db_migration(1, [@core.db_stmt("CREATE TABLE t (x INT)")])],
+        on_result=Some(fn(r) {
+          match r {
+            Object(o) =>
+              match o.get("to_version") {
+                Some(Number(n, ..)) => Some(n.to_int())
+                _ => None
+              }
+            _ => None
+          }
+        }),
+      )
+      let batch_eff = @core.effect_db_batch(
+        [@core.db_stmt("INSERT INTO t VALUES (1)")],
+        on_result=Some(fn(r) {
+          match r {
+            Object(o) =>
+              if o.get("ok") is Some(True) {
+                Some(10)
+              } else {
+                Some(-1)
+              }
+            _ => None
+          }
+        }),
+      )
+      @core.with_effect(0, migrate_eff.then_effect(fn(_) { Some(batch_eff) }))
     },
     update=fn(ev, m) { @core.pure(m + ev) },
     view_model=fn(m, _env) { Json::number(m.to_double()) },
@@ -267,4 +266,60 @@ test "testing harness db_batch, db_migrate, and dispatch_batch helpers" {
   app.dispatch_batch([3, 5])
   assert_eq(app.model(), 20)
   app.assert_settled()
+}
+
+///|
+test "testing harness flags concurrent db.migrate+query violations and verifies timeouts and replay" {
+  let bad_spec : @core.AppSpec[Int32, Int32] = @core.AppSpec::new(
+    init=fn() {
+      @core.with_effects(0, [
+        @core.effect_db_migrate([
+          @core.db_migration(1, [@core.db_stmt("CREATE TABLE t (x INT)")]),
+        ]),
+        @core.effect_db_query("SELECT * FROM t", fn(_) { None }),
+      ])
+    },
+    update=fn(_ev, m) { @core.pure(m) },
+    view_model=fn(m, _env) { Json::number(m.to_double()) },
+    decode_event=fn(_) { Err("unused") },
+  )
+  let bad_app = @testing.TestApp::start(bad_spec)
+  assert_eq(bad_app.violations().length(), 1)
+  assert_true(did_fail(() => bad_app.assert_no_violations()))
+  assert_true(did_fail(() => bad_app.assert_settled()))
+
+  let good_spec : @core.AppSpec[String, String] = @core.AppSpec::new(
+    init=fn() { @core.pure("idle") },
+    update=fn(ev, m) {
+      match ev {
+        "fetch" =>
+          @core.with_effect(
+            "busy",
+            @core.effect_http("GET", "https://example.test", fn(_) {
+              Some("ok")
+            }).with_timeout(3000, fn() { Some("timeout") }),
+          )
+        "timeout" => @core.pure("timed_out")
+        "ok" => @core.pure("done")
+        _ => @core.pure(m)
+      }
+    },
+    view_model=fn(m, _env) { Json::string(m) },
+    decode_event=fn(json) {
+      match json {
+        Object(o) =>
+          match o.get("type") {
+            Some(String(s)) => Ok(s)
+            _ => Err("missing type")
+          }
+        _ => Err("bad")
+      }
+    },
+  )
+  let good_app = @testing.TestApp::start(good_spec)
+  good_app.start_trace()
+  good_app.dispatch_json("{\"type\":\"fetch\"}")
+  good_app.assert_timeout_settles(3000)
+  assert_eq(good_app.model(), "timed_out")
+  good_app.assert_replay_verified()
 }

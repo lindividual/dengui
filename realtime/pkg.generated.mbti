@@ -44,7 +44,9 @@ pub(all) enum RealtimeEvent {
   WsError(String)
   HeartbeatTick
   PongReceived
+  PongReceivedSeq(Int32)
   LivenessTimeout
+  LivenessTimeoutSeq(Int32)
   ReconnectTimerFired
   NetworkChanged(Bool)
   LifecycleChanged(String)
@@ -56,6 +58,7 @@ pub(all) struct RealtimeModel {
   status : RealtimeStatus
   attempt : Int32
   awaiting_pong : Bool
+  heartbeat_seq : Int32
   network_online : Bool
   in_background : Bool
   last_error : String?

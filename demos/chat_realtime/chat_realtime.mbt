@@ -87,6 +87,7 @@ pub(all) enum ChatRealtimeEvent {
   Auth(AuthEvent)
   Realtime(@realtime.RealtimeEvent)
   RestoredAddress(String?)
+  DbMigrated(Bool)
   DbHydrated(Array[ChatMessage])
   SelectPeer(String)
   EditDraft(String)
@@ -136,58 +137,70 @@ fn chat_realtime_config(addr : String) -> @realtime.RealtimeConfig {
 }
 
 ///|
-fn load_history_effects() -> Array[@core.Effect[ChatRealtimeEvent]] {
-  [
-    @core.effect_db_migrate(
-      [
-        @core.db_migration(1, [
-          @core.db_stmt(
-            "CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, peer TEXT NOT NULL, body TEXT NOT NULL, outgoing INTEGER NOT NULL, status TEXT NOT NULL)",
-          ),
-          @core.db_stmt(
-            "CREATE INDEX IF NOT EXISTS idx_messages_peer ON messages(peer)",
-          ),
-        ]),
-      ],
-      on_result=Some(fn(_) { None }),
-    ),
-    @core.effect_db_query(
-      "SELECT id, peer, body, outgoing, status FROM messages ORDER BY rowid ASC",
-      fn(res) {
-        let out : Array[ChatMessage] = []
-        guard res is Object(obj) else { return Some(DbHydrated(out)) }
-        guard obj.get("rows") is Some(Array(rows)) else {
-          return Some(DbHydrated(out))
-        }
-        for row in rows {
-          guard row is Object(r) else { continue }
-          let id = match r.get("id") {
-            Some(String(s)) => s
-            _ => continue
-          }
-          let peer = match r.get("peer") {
-            Some(String(s)) => s
-            _ => "general"
-          }
-          let body = match r.get("body") {
-            Some(String(s)) => s
-            _ => ""
-          }
-          let outgoing = match r.get("outgoing") {
-            Some(Number(n, ..)) => n != 0.0
+fn migrate_history_effect() -> @core.Effect[ChatRealtimeEvent] {
+  @core.effect_db_migrate(
+    [
+      @core.db_migration(1, [
+        @core.db_stmt(
+          "CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, peer TEXT NOT NULL, body TEXT NOT NULL, outgoing INTEGER NOT NULL, status TEXT NOT NULL)",
+        ),
+        @core.db_stmt(
+          "CREATE INDEX IF NOT EXISTS idx_messages_peer ON messages(peer)",
+        ),
+      ]),
+    ],
+    on_result=Some(fn(res) {
+      let ok = match res {
+        Object(obj) =>
+          match obj.get("ok") {
             Some(True) => true
             _ => false
           }
-          let status = match r.get("status") {
-            Some(String(s)) => parse_status(s)
-            _ => Sent
-          }
-          out.push({ id, peer, body, outgoing, status, })
+        _ => true
+      }
+      Some(DbMigrated(ok))
+    }),
+  )
+}
+
+///|
+fn query_history_effect() -> @core.Effect[ChatRealtimeEvent] {
+  @core.effect_db_query(
+    "SELECT id, peer, body, outgoing, status FROM messages ORDER BY rowid ASC",
+    fn(res) {
+      let out : Array[ChatMessage] = []
+      guard res is Object(obj) else { return Some(DbHydrated(out)) }
+      guard obj.get("rows") is Some(Array(rows)) else {
+        return Some(DbHydrated(out))
+      }
+      for row in rows {
+        guard row is Object(r) else { continue }
+        let id = match r.get("id") {
+          Some(String(s)) => s
+          _ => continue
         }
-        Some(DbHydrated(out))
-      },
-    ),
-  ]
+        let peer = match r.get("peer") {
+          Some(String(s)) => s
+          _ => "general"
+        }
+        let body = match r.get("body") {
+          Some(String(s)) => s
+          _ => ""
+        }
+        let outgoing = match r.get("outgoing") {
+          Some(Number(n, ..)) => n != 0.0
+          Some(True) => true
+          _ => false
+        }
+        let status = match r.get("status") {
+          Some(String(s)) => parse_status(s)
+          _ => Sent
+        }
+        out.push({ id, peer, body, outgoing, status, })
+      }
+      Some(DbHydrated(out))
+    },
+  )
 }
 
 ///|
@@ -336,7 +349,7 @@ pub fn chat_update(
           let rt_step = scope_rt(base, @realtime.RealtimeEvent::Connect)
           @core.with_effects(rt_step.model, mapped.effects)
           .and_effects(rt_step.effects)
-          .and_effects(load_history_effects())
+          .and_effect(migrate_history_effect())
         }
         SignOut | SessionExpired(_) => {
           let rt_step = scope_rt(
@@ -358,11 +371,19 @@ pub fn chat_update(
             auth: { phase: SignedIn(addr), expired_notice: None, },
             realtime: { ..model.realtime, config: chat_realtime_config(addr), },
           }
-          scope_rt(signed, @realtime.RealtimeEvent::Connect).and_effects(
-            load_history_effects(),
+          scope_rt(signed, @realtime.RealtimeEvent::Connect).and_effect(
+            migrate_history_effect(),
           )
         }
         None => @core.pure({ ..model, hydrated: true, })
+      }
+    DbMigrated(ok) =>
+      if !(model.auth.phase is SignedIn(_)) {
+        @core.pure(model)
+      } else if ok {
+        @core.with_effect(model, query_history_effect())
+      } else {
+        @core.pure({ ..model, hydrated: true, })
       }
     DbHydrated(rows) =>
       @core.pure({

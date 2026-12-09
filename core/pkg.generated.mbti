@@ -43,6 +43,8 @@ pub fn[Event] effect_http_download(String, String, headers? : Map[String, String
 
 pub fn[Event] effect_http_upload(String, String, http_method? : String, field_name? : String, headers? : Map[String, String], (@json.Json) -> Event?) -> Effect[Event]
 
+pub fn[Event] effect_sequence(Array[Effect[Event]], stop_on_error? : Bool) -> Effect[Event]?
+
 pub fn[Event] effect_storage_get(String, (@json.Json) -> Event?) -> Effect[Event]
 
 pub fn[Event] effect_storage_remove(String, on_result? : ((@json.Json) -> Event?)?) -> Effect[Event]
@@ -131,10 +133,14 @@ pub(all) struct Effect[Event] {
   payload : @json.Json
   on_result : ((@json.Json) -> Event?)?
   cancel_key : String?
+  timeout : (Int32, () -> Event?)?
+  next_effect : ((@json.Json) -> Effect[Event]?)?
 }
 pub fn[A, B] Effect::map(Self[A], (A) -> B) -> Self[B]
 pub fn[Event] Effect::prefix_key(Self[Event], String) -> Self[Event]
+pub fn[Event] Effect::then_effect(Self[Event], (@json.Json) -> Self[Event]?) -> Self[Event]
 pub fn[Event] Effect::with_key(Self[Event], String) -> Self[Event]
+pub fn[Event] Effect::with_timeout(Self[Event], Int32, () -> Event?) -> Self[Event]
 
 pub(all) struct EffectRequest {
   id : Int32

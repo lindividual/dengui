@@ -153,13 +153,16 @@ let generate_deadline_ms : Int32 = 15000
 let max_rerolls : Int32 = 2
 
 ///|
-let signin_deadline_key : String = "signin.deadline"
+let signin_request_key : String = "signin.request"
+
+///|
+let provider_request_key : String = "auth.provider"
 
 ///|
 let companion_min_wait_key : String = "companion.min_wait"
 
 ///|
-let companion_deadline_key : String = "companion.deadline"
+let companion_request_key : String = "companion.request"
 
 ///|
 pub fn is_zh_locale(locale : String) -> Bool {
@@ -379,16 +382,13 @@ fn dispatch_send_code(
     signin_req_seq: req_seq,
   }
   let send_eff : @core.Effect[RegisterEvent] = @core.effect(
-    "auth.send_code",
-    Json::object({ "email": Json::string(trimmed) }),
-    on_result=Some(fn(res) { Some(SendCodeResult(req_seq, res)) }),
-  )
-  let deadline_eff : @core.Effect[RegisterEvent] = @core.effect_debounce(
-    signin_deadline_key,
-    signin_deadline_ms,
-    fn() { Some(SigninDeadlineFired(req_seq)) },
-  )
-  @core.with_effects(next, [send_eff, deadline_eff])
+      "auth.send_code",
+      Json::object({ "email": Json::string(trimmed) }),
+      on_result=Some(fn(res) { Some(SendCodeResult(req_seq, res)) }),
+    )
+    .with_key(signin_request_key)
+    .with_timeout(signin_deadline_ms, fn() { Some(SigninDeadlineFired(req_seq)) })
+  @core.with_effect(next, send_eff)
 }
 
 ///|
@@ -409,20 +409,17 @@ fn dispatch_verify_code(
     signin_req_seq: req_seq,
   }
   let verify_eff : @core.Effect[RegisterEvent] = @core.effect(
-    "auth.verify_code",
-    Json::object({
-      "email": Json::string(trimmed),
-      "code": Json::string(model.code),
-      "mode": Json::string(mode_str),
-    }),
-    on_result=Some(fn(res) { Some(VerifyCodeResult(req_seq, res)) }),
-  )
-  let deadline_eff : @core.Effect[RegisterEvent] = @core.effect_debounce(
-    signin_deadline_key,
-    signin_deadline_ms,
-    fn() { Some(SigninDeadlineFired(req_seq)) },
-  )
-  @core.with_effects(next, [verify_eff, deadline_eff])
+      "auth.verify_code",
+      Json::object({
+        "email": Json::string(trimmed),
+        "code": Json::string(model.code),
+        "mode": Json::string(mode_str),
+      }),
+      on_result=Some(fn(res) { Some(VerifyCodeResult(req_seq, res)) }),
+    )
+    .with_key(signin_request_key)
+    .with_timeout(signin_deadline_ms, fn() { Some(SigninDeadlineFired(req_seq)) })
+  @core.with_effect(next, verify_eff)
 }
 
 ///|
@@ -442,10 +439,7 @@ fn settle_companion_generation(
         buffered_companion: None,
         buffered_error: None,
       }
-      @core.with_effects(next, [
-        @core.effect_cancel_key(companion_deadline_key),
-        @core.effect_haptic("light"),
-      ])
+      @core.with_effect(next, @core.effect_haptic("light"))
     }
     None =>
       match model.buffered_error {
@@ -457,10 +451,7 @@ fn settle_companion_generation(
             buffered_companion: None,
             buffered_error: None,
           }
-          @core.with_effect(
-            next,
-            @core.effect_cancel_key(companion_deadline_key),
-          )
+          @core.pure(next)
         }
         None => @core.pure(model)
       }
@@ -502,7 +493,7 @@ fn enter_signed_in_route(
     buffered_error: None,
   }
   @core.with_effects(next, [
-    @core.effect_cancel_key(signin_deadline_key),
+    @core.effect_cancel_key(signin_request_key),
     @core.effect_haptic("success"),
   ])
 }
@@ -539,7 +530,7 @@ pub fn register_update(
           resend_countdown: 0,
           signin_req_seq: model.signin_req_seq + 1,
         },
-        @core.effect_cancel_key(signin_deadline_key),
+        @core.effect_cancel_key(signin_request_key),
       )
     ContinueWithApple =>
       if model.provider_busy {
@@ -550,7 +541,7 @@ pub fn register_update(
           "auth.apple_signin",
           Json::object({}),
           on_result=Some(fn(res) { Some(AppleAuthResult(req_seq, res)) }),
-        )
+        ).with_key(provider_request_key)
         @core.with_effects(
           {
             ..model,
@@ -570,7 +561,7 @@ pub fn register_update(
           "auth.google_signin",
           Json::object({}),
           on_result=Some(fn(res) { Some(GoogleAuthResult(req_seq, res)) }),
-        )
+        ).with_key(provider_request_key)
         @core.with_effects(
           {
             ..model,
@@ -685,17 +676,14 @@ pub fn register_update(
         return @core.pure(model)
       }
       guard res is Object(obj) else {
-        return @core.with_effects(
+        return @core.with_effect(
           {
             ..model,
             signin_busy: false,
             signin_error: Some(ServiceUnavailable),
             error_haptic_seq: model.error_haptic_seq + 1,
           },
-          [
-            @core.effect_cancel_key(signin_deadline_key),
-            @core.effect_haptic("error"),
-          ],
+          @core.effect_haptic("error"),
         )
       }
       if json_bool_or(obj, "ok", false) {
@@ -711,7 +699,7 @@ pub fn register_update(
         } else {
           resend_cooldown_default
         }
-        @core.with_effects(
+        @core.with_effect(
           {
             ..model,
             mode: Some(mode),
@@ -721,10 +709,7 @@ pub fn register_update(
             transport_failed: false,
             resend_countdown: cooldown,
           },
-          [
-            @core.effect_cancel_key(signin_deadline_key),
-            @core.effect_haptic("light"),
-          ],
+          @core.effect_haptic("light"),
         )
       } else {
         let err : SignInError = match obj.get("kind") {
@@ -744,17 +729,14 @@ pub fn register_update(
               _ => ServiceUnavailable
             }
         }
-        @core.with_effects(
+        @core.with_effect(
           {
             ..model,
             signin_busy: false,
             signin_error: Some(err),
             error_haptic_seq: model.error_haptic_seq + 1,
           },
-          [
-            @core.effect_cancel_key(signin_deadline_key),
-            @core.effect_haptic("error"),
-          ],
+          @core.effect_haptic("error"),
         )
       }
     }
@@ -792,7 +774,7 @@ pub fn register_update(
         return @core.pure(model)
       }
       guard res is Object(obj) else {
-        return @core.with_effects(
+        return @core.with_effect(
           {
             ..model,
             signin_busy: false,
@@ -800,10 +782,7 @@ pub fn register_update(
             signin_error: Some(ServiceUnavailable),
             error_haptic_seq: model.error_haptic_seq + 1,
           },
-          [
-            @core.effect_cancel_key(signin_deadline_key),
-            @core.effect_haptic("error"),
-          ],
+          @core.effect_haptic("error"),
         )
       }
       if json_bool_or(obj, "ok", false) {
@@ -844,7 +823,7 @@ pub fn register_update(
             }
         }
         // Keep the 6 entered digits on failure (exact Madolumo behavior).
-        @core.with_effects(
+        @core.with_effect(
           {
             ..model,
             signin_busy: false,
@@ -852,10 +831,7 @@ pub fn register_update(
             signin_error: Some(err),
             error_haptic_seq: model.error_haptic_seq + 1,
           },
-          [
-            @core.effect_cancel_key(signin_deadline_key),
-            @core.effect_haptic("error"),
-          ],
+          @core.effect_haptic("error"),
         )
       }
     }
@@ -886,7 +862,7 @@ pub fn register_update(
           resend_countdown: 0,
           signin_req_seq: model.signin_req_seq + 1,
         },
-        @core.effect_cancel_key(signin_deadline_key),
+        @core.effect_cancel_key(signin_request_key),
       )
     SigninDeadlineFired(req_seq) => {
       if req_seq != model.signin_req_seq || !model.signin_busy {
@@ -917,24 +893,22 @@ pub fn register_update(
         buffered_error: None,
       }
       let create_eff : @core.Effect[RegisterEvent] = @core.effect(
-        "companion.create",
-        Json::object({ "attempt": Json::number(attempt.to_double()) }),
-        on_result=Some(fn(res) { Some(CompanionCreateResult(attempt, res)) }),
-      )
+          "companion.create",
+          Json::object({ "attempt": Json::number(attempt.to_double()) }),
+          on_result=Some(fn(res) { Some(CompanionCreateResult(attempt, res)) }),
+        )
+        .with_key(companion_request_key)
+        .with_timeout(generate_deadline_ms, fn() {
+          Some(CompanionDeadlineFired(attempt))
+        })
       let min_wait_eff : @core.Effect[RegisterEvent] = @core.effect_debounce(
         companion_min_wait_key,
         min_generate_ms,
         fn() { Some(CompanionMinWaitDone(attempt)) },
       )
-      let deadline_eff : @core.Effect[RegisterEvent] = @core.effect_debounce(
-        companion_deadline_key,
-        generate_deadline_ms,
-        fn() { Some(CompanionDeadlineFired(attempt)) },
-      )
       @core.with_effects(next, [
         create_eff,
         min_wait_eff,
-        deadline_eff,
         @core.effect_haptic("light"),
       ])
     }
@@ -982,23 +956,36 @@ pub fn register_update(
       }
     }
     CompanionDeadlineFired(attempt) => {
-      if attempt != model.companion_attempt ||
-        !(model.companion_step is Generating(_)) {
+      if attempt != model.companion_attempt {
         return @core.pure(model)
       }
-      @core.with_effects(
-        {
-          ..model,
-          companion_step: Failed,
-          companion_error: Some(ServiceUnavailable),
-          buffered_companion: None,
-          buffered_error: None,
-        },
-        [
-          @core.effect_cancel_key(companion_min_wait_key),
-          @core.effect_haptic("error"),
-        ],
-      )
+      match model.companion_step {
+        Generating(_) =>
+          @core.with_effects(
+            {
+              ..model,
+              companion_step: Failed,
+              companion_error: Some(ServiceUnavailable),
+              buffered_companion: None,
+              buffered_error: None,
+            },
+            [
+              @core.effect_cancel_key(companion_min_wait_key),
+              @core.effect_cancel_key(companion_request_key),
+              @core.effect_haptic("error"),
+            ],
+          )
+        Rerolling =>
+          @core.with_effect(
+            {
+              ..model,
+              companion_step: Revealed,
+              companion_error: Some(RegenFailed),
+            },
+            @core.effect_haptic("error"),
+          )
+        _ => @core.pure(model)
+      }
     }
     CompanionRegenerate => {
       if !(model.companion_step is Revealed) {
@@ -1018,13 +1005,17 @@ pub fn register_update(
         companion_error: None,
       }
       let regen_eff : @core.Effect[RegisterEvent] = @core.effect(
-        "companion.regenerate",
-        Json::object({
-          "attempt": Json::number(attempt.to_double()),
-          "rerolls_left": Json::number(model.rerolls_left.to_double()),
-        }),
-        on_result=Some(fn(res) { Some(CompanionRegenResult(attempt, res)) }),
-      )
+          "companion.regenerate",
+          Json::object({
+            "attempt": Json::number(attempt.to_double()),
+            "rerolls_left": Json::number(model.rerolls_left.to_double()),
+          }),
+          on_result=Some(fn(res) { Some(CompanionRegenResult(attempt, res)) }),
+        )
+        .with_key(companion_request_key)
+        .with_timeout(generate_deadline_ms, fn() {
+          Some(CompanionDeadlineFired(attempt))
+        })
       @core.with_effects(next, [regen_eff, @core.effect_haptic("light")])
     }
     CompanionRegenResult(attempt, res) => {
@@ -1077,7 +1068,7 @@ pub fn register_update(
         { ..model, route: Chat, surface_fade_seq: model.surface_fade_seq + 1, },
         [
           @core.effect_cancel_key(companion_min_wait_key),
-          @core.effect_cancel_key(companion_deadline_key),
+          @core.effect_cancel_key(companion_request_key),
         ],
       )
     CompanionLater | CompanionNotNow =>
@@ -1085,14 +1076,15 @@ pub fn register_update(
         { ..model, route: Home, surface_fade_seq: model.surface_fade_seq + 1, },
         [
           @core.effect_cancel_key(companion_min_wait_key),
-          @core.effect_cancel_key(companion_deadline_key),
+          @core.effect_cancel_key(companion_request_key),
         ],
       )
     ResetDemo =>
       @core.with_effects(fresh_model(), [
-        @core.effect_cancel_key(signin_deadline_key),
+        @core.effect_cancel_key(signin_request_key),
+        @core.effect_cancel_key(provider_request_key),
         @core.effect_cancel_key(companion_min_wait_key),
-        @core.effect_cancel_key(companion_deadline_key),
+        @core.effect_cancel_key(companion_request_key),
       ])
   }
 }

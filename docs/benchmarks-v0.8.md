@@ -5,7 +5,7 @@
 
 ## 1. Core Scale Benchmarks (`moon bench --target native --release core`)
 
-Measured from [bench_test.mbt](file:///Users/haolin/Documents/dengui/core/bench_test.mbt) and [bench_scale_test.mbt](file:///Users/haolin/Documents/dengui/core/bench_scale_test.mbt):
+Measured from [bench_test.mbt](../core/bench_test.mbt) and [bench_scale_test.mbt](../core/bench_scale_test.mbt):
 
 ### 200-Item List Benchmarks
 | Benchmark | Mean ± σ | Range (min … max) | Runs |

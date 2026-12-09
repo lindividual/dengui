@@ -9,6 +9,83 @@ struct SubOpModel: Decodable, Sendable {
   let payload: JSONValue?
 }
 
+private final class WebSocketTaskDelegate: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
+  private enum OpenState {
+    case pending
+    case opened
+    case failed(Error)
+    case cancelled
+  }
+
+  private let lock = NSLock()
+  private var state: OpenState = .pending
+  private var continuation: CheckedContinuation<Void, Error>?
+
+  func waitForOpen() async throws {
+    try await withCheckedThrowingContinuation { cont in
+      lock.lock()
+      switch state {
+      case .pending:
+        continuation = cont
+        lock.unlock()
+      case .opened:
+        lock.unlock()
+        cont.resume()
+      case .failed(let error):
+        lock.unlock()
+        cont.resume(throwing: error)
+      case .cancelled:
+        lock.unlock()
+        cont.resume(throwing: CancellationError())
+      }
+    }
+  }
+
+  func cancel() {
+    lock.lock()
+    let cont = continuation
+    continuation = nil
+    if case .pending = state {
+      state = .cancelled
+    }
+    lock.unlock()
+    cont?.resume(throwing: CancellationError())
+  }
+
+  func urlSession(
+    _ session: URLSession,
+    webSocketTask: URLSessionWebSocketTask,
+    didOpenWithProtocol protocol: String?
+  ) {
+    lock.lock()
+    let cont = continuation
+    continuation = nil
+    if case .pending = state {
+      state = .opened
+    }
+    lock.unlock()
+    cont?.resume()
+  }
+
+  func urlSession(
+    _ session: URLSession,
+    task: URLSessionTask,
+    didCompleteWithError error: Error?
+  ) {
+    lock.lock()
+    let cont = continuation
+    continuation = nil
+    if case .pending = state {
+      let err = error ?? URLError(.cannotConnectToHost)
+      state = .failed(err)
+      lock.unlock()
+      cont?.resume(throwing: err)
+    } else {
+      lock.unlock()
+    }
+  }
+}
+
 final class SubscriptionRuntime: @unchecked Sendable {
   typealias Emitter = @Sendable (Int32, JSONValue) -> Void
 
@@ -121,10 +198,21 @@ final class SubscriptionRuntime: @unchecked Sendable {
           if let s = v.stringValue { request.setValue(s, forHTTPHeaderField: k) }
         }
       }
+      let delegate = WebSocketTaskDelegate()
       let socket = session.webSocketTask(with: request)
+      socket.delegate = delegate
       socket.resume()
-      emit(id, .object(["type": .string("open")]))
       let pumpTask = Task {
+        do {
+          try await delegate.waitForOpen()
+        } catch {
+          if !Task.isCancelled && !(error is CancellationError) {
+            emit(id, .object(["type": .string("error"), "error": .string(error.localizedDescription)]))
+          }
+          return
+        }
+        guard !Task.isCancelled else { return }
+        emit(id, .object(["type": .string("open")]))
         while !Task.isCancelled {
           do {
             let msg = try await socket.receive()
@@ -154,6 +242,7 @@ final class SubscriptionRuntime: @unchecked Sendable {
         id: id,
         key: key,
         cancel: {
+          delegate.cancel()
           pumpTask.cancel()
           socket.cancel(with: .normalClosure, reason: nil)
         },

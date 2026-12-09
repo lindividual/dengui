@@ -396,10 +396,11 @@ test "madolumo_register zh-Hans locale, Apple/Google errors, deadlines & later/r
     ),
   )
 
-  // Signin 15s deadline timeout
+  // Signin 15s deadline timeout cancels underlying auth.send_code effect & settles
   app.dispatch_json("{\"type\":\"pick_domain\",\"domain\":\"qq.com\"}")
   app.dispatch_json("{\"type\":\"submit_email\"}")
   app.advance_ms(15000)
+  app.assert_settled()
   assert_eq(
     @core.json_path(app.view_model(), "signin.is_busy"),
     Some(Json::boolean(false)),
@@ -421,6 +422,7 @@ test "madolumo_register zh-Hans locale, Apple/Google errors, deadlines & later/r
   )
   app.dispatch_json("{\"type\":\"companion_start\"}")
   app.advance_ms(15000)
+  app.assert_settled()
   assert_eq(
     @core.json_path(app.view_model(), "companion.step"),
     Some(Json::string("failed")),
@@ -560,6 +562,24 @@ test "madolumo_register returning login, locked/expired OTP, all OAuth errors & 
     @core.json_path(app.view_model(), "companion.error_line"),
     Some(Json::string("Couldn't swap — try again.")),
   )
+
+  // Hanging regenerate hits 15s deadline, cancels companion.regenerate, and settles cleanly
+  app.dispatch_json("{\"type\":\"companion_regenerate\"}")
+  assert_eq(
+    @core.json_path(app.view_model(), "companion.step"),
+    Some(Json::string("rerolling")),
+  )
+  app.advance_ms(15000)
+  app.assert_settled()
+  assert_eq(
+    @core.json_path(app.view_model(), "companion.step"),
+    Some(Json::string("revealed")),
+  )
+  assert_eq(
+    @core.json_path(app.view_model(), "companion.error_line"),
+    Some(Json::string("Couldn't swap — try again.")),
+  )
+
   app.dispatch_json("{\"type\":\"companion_later\"}")
   assert_eq(
     @core.json_path(app.view_model(), "route.current"),

@@ -134,11 +134,64 @@ test "debug commands cover view_model, diff, settle, wait_for, trace and replay"
 
   let replay = parse_obj(core.debug_command("{\"cmd\":\"trace_replay\"}"))
   assert_eq(replay.get("ok"), Some(Json::boolean(true)))
+  assert_eq(replay.get("verified"), Some(Json::boolean(true)))
   assert_eq(replay.get("replayed"), Some(Json::number(4.0)))
   assert_eq(replay.get("pending_effects"), Some(Json::number(0.0)))
   let replay_vm = Json::object(replay).stringify()
   assert_true(replay_vm.contains("done:ok"))
   assert_true(replay_vm.contains("beta"))
+}
+
+///|
+test "mid-session trace_start checkpoints state and replay detects rev mismatches or stale resolves" {
+  let core = @core.Core::new(debug_test_spec())
+  ignore(core.snapshot())
+
+  // Pre-trace mutations + pending effect created BEFORE trace_start
+  ignore(
+    core.debug_command(
+      "{\"cmd\":\"dispatch\",\"event\":{\"type\":\"add\",\"text\":\"pre\"}}",
+    ),
+  )
+  ignore(
+    core.debug_command("{\"cmd\":\"dispatch\",\"event\":{\"type\":\"fetch\"}}"),
+  )
+
+  let started = parse_obj(core.debug_command("{\"cmd\":\"trace_start\"}"))
+  assert_eq(started.get("from_initial"), Some(Json::boolean(false)))
+  assert_eq(started.get("start_rev"), Some(Json::number(core.rev().to_double())))
+
+  // Resolve pre-existing effect id=1 and add one more item during trace
+  ignore(core.debug_command("{\"cmd\":\"resolve\",\"id\":1,\"result\":\"mid\"}"))
+  ignore(
+    core.debug_command(
+      "{\"cmd\":\"dispatch\",\"event\":{\"type\":\"add\",\"text\":\"post\"}}",
+    ),
+  )
+  ignore(core.debug_command("{\"cmd\":\"trace_stop\"}"))
+
+  let replay = parse_obj(core.debug_command("{\"cmd\":\"trace_replay\"}"))
+  assert_eq(replay.get("verified"), Some(Json::boolean(true)))
+  assert_eq(replay.get("errors"), Some(Json::array([])))
+  assert_eq(replay.get("replayed"), Some(Json::number(2.0)))
+  assert_eq(replay.get("final_rev"), Some(Json::number(core.rev().to_double())))
+  let replay_str = Json::object(replay).stringify()
+  assert_true(replay_str.contains("pre"))
+  assert_true(replay_str.contains("post"))
+  assert_true(replay_str.contains("done:mid"))
+
+  // Tampered rev_after and stale effect id fail verification and aren't counted
+  let tampered = parse_obj(
+    core.debug_command(
+      "{\"cmd\":\"trace_replay\",\"entries\":[{\"op\":\"dispatch\",\"event\":{\"type\":\"add\",\"text\":\"x\"},\"rev_after\":999},{\"op\":\"resolve\",\"id\":42,\"result\":{},\"rev_after\":2}]}",
+    ),
+  )
+  assert_eq(tampered.get("verified"), Some(Json::boolean(false)))
+  assert_eq(tampered.get("replayed"), Some(Json::number(0.0)))
+  guard tampered.get("errors") is Some(Array(errs)) else {
+    fail("expected errors array")
+  }
+  assert_eq(errs.length(), 2)
 }
 
 ///|

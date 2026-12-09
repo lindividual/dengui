@@ -1,6 +1,6 @@
 name = "dengui"
 
-version = "0.2.0"
+version = "0.8.0-rc.1"
 
 preferred_target = "native"
 

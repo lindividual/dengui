@@ -23,25 +23,105 @@ fn kotlin_type(ty : FieldType) -> String {
 }
 
 ///|
+fn kotlin_decode_array_elem_nonnull(
+  schema : AppSchema,
+  ty : FieldType,
+  arr_expr : String,
+  idx : String,
+  depth : Int,
+) -> String {
+  match ty {
+    TString => "\{arr_expr}.optString(\{idx})"
+    TInt => "\{arr_expr}.optInt(\{idx})"
+    TDouble => "\{arr_expr}.optDouble(\{idx})"
+    TBool => "\{arr_expr}.optBoolean(\{idx})"
+    TNamed(name) =>
+      if is_enum_name(schema, name) {
+        "\{name}.fromWire(\{arr_expr}.optString(\{idx}))"
+      } else {
+        "\{arr_expr}.optJSONObject(\{idx})?.let { \{name}.fromJson(it) }"
+      }
+    TArray(inner) => {
+      let arr_var = "arr" + depth.to_string()
+      let loop_expr = kotlin_decode_array_expr(schema, inner, arr_var, depth)
+      "\{arr_expr}.optJSONArray(\{idx})?.let { \{arr_var} -> \{loop_expr} }"
+    }
+    TOptional(inner) =>
+      kotlin_decode_array_elem_nonnull(schema, inner, arr_expr, idx, depth)
+  }
+}
+
+///|
 fn kotlin_decode_array_expr(
   schema : AppSchema,
   inner : FieldType,
   arr_expr : String,
+  depth : Int,
 ) -> String {
+  let idx = if depth == 0 { "idx" } else { "idx" + depth.to_string() }
   let elem = match inner {
-    TString => "\{arr_expr}.optString(idx, \"\")"
-    TInt => "\{arr_expr}.optInt(idx, 0)"
-    TDouble => "\{arr_expr}.optDouble(idx, 0.0)"
-    TBool => "\{arr_expr}.optBoolean(idx, false)"
+    TString => "\{arr_expr}.optString(\{idx}, \"\")"
+    TInt => "\{arr_expr}.optInt(\{idx}, 0)"
+    TDouble => "\{arr_expr}.optDouble(\{idx}, 0.0)"
+    TBool => "\{arr_expr}.optBoolean(\{idx}, false)"
     TNamed(name) =>
       if is_enum_name(schema, name) {
-        "\{name}.fromWire(\{arr_expr}.optString(idx, \"\")) ?: \{name}.entries.first()"
+        "\{name}.fromWire(\{arr_expr}.optString(\{idx}, \"\")) ?: \{name}.entries.first()"
       } else {
-        "\{name}.fromJson(\{arr_expr}.getJSONObject(idx))"
+        "\{name}.fromJson(\{arr_expr}.optJSONObject(\{idx}) ?: JSONObject())"
       }
-    _ => "null"
+    TOptional(opt_inner) => {
+      let nonnull = kotlin_decode_array_elem_nonnull(
+        schema,
+        opt_inner,
+        arr_expr,
+        idx,
+        depth + 1,
+      )
+      "if (\{arr_expr}.isNull(\{idx})) null else \{nonnull}"
+    }
+    TArray(sub_inner) => {
+      let arr_var = "arr" + (depth + 1).to_string()
+      let sub_loop = kotlin_decode_array_expr(
+        schema,
+        sub_inner,
+        arr_var,
+        depth + 1,
+      )
+      "(\{arr_expr}.optJSONArray(\{idx}) ?: JSONArray()).let { \{arr_var} -> \{sub_loop} }"
+    }
   }
-  "(0 until \{arr_expr}.length()).map { idx -> \{elem} }"
+  "(0 until \{arr_expr}.length()).map { \{idx} -> \{elem} }"
+}
+
+///|
+fn kotlin_decode_optional_field_expr(
+  schema : AppSchema,
+  inner : FieldType,
+  key : String,
+  depth : Int,
+) -> String {
+  match inner {
+    TString => "if (obj.isNull(\"\{key}\")) null else obj.optString(\"\{key}\")"
+    TInt => "if (obj.isNull(\"\{key}\")) null else obj.optInt(\"\{key}\")"
+    TDouble => "if (obj.isNull(\"\{key}\")) null else obj.optDouble(\"\{key}\")"
+    TBool => "if (obj.isNull(\"\{key}\")) null else obj.optBoolean(\"\{key}\")"
+    TNamed(name) =>
+      if is_enum_name(schema, name) {
+        "if (obj.isNull(\"\{key}\")) null else \{name}.fromWire(obj.optString(\"\{key}\"))"
+      } else {
+        "obj.optJSONObject(\"\{key}\")?.let { \{name}.fromJson(it) }"
+      }
+    TArray(sub_inner) => {
+      let arr_var = if depth == 0 { "arr" } else { "arr" + depth.to_string() }
+      let loop_expr = kotlin_decode_array_expr(
+        schema, sub_inner, arr_var, depth,
+      )
+      "obj.optJSONArray(\"\{key}\")?.let { \{arr_var} -> \{loop_expr} }"
+    }
+    TOptional(sub_inner) =>
+      kotlin_decode_optional_field_expr(schema, sub_inner, key, depth)
+  }
 }
 
 ///|
@@ -56,24 +136,9 @@ fn kotlin_decode_field_expr(
     TDouble => "obj.optDouble(\"\{key}\", 0.0)"
     TBool => "obj.optBoolean(\"\{key}\", false)"
     TOptional(inner) =>
-      match inner {
-        TString =>
-          "if (obj.isNull(\"\{key}\")) null else obj.optString(\"\{key}\")"
-        TInt => "if (obj.isNull(\"\{key}\")) null else obj.optInt(\"\{key}\")"
-        TDouble =>
-          "if (obj.isNull(\"\{key}\")) null else obj.optDouble(\"\{key}\")"
-        TBool =>
-          "if (obj.isNull(\"\{key}\")) null else obj.optBoolean(\"\{key}\")"
-        TNamed(name) =>
-          if is_enum_name(schema, name) {
-            "if (obj.isNull(\"\{key}\")) null else \{name}.fromWire(obj.optString(\"\{key}\"))"
-          } else {
-            "obj.optJSONObject(\"\{key}\")?.let { \{name}.fromJson(it) }"
-          }
-        _ => "null"
-      }
+      kotlin_decode_optional_field_expr(schema, inner, key, 0)
     TArray(inner) => {
-      let loop_expr = kotlin_decode_array_expr(schema, inner, "arr")
+      let loop_expr = kotlin_decode_array_expr(schema, inner, "arr", 0)
       "(obj.optJSONArray(\"\{key}\") ?: JSONArray()).let { arr -> \{loop_expr} }"
     }
     TNamed(name) =>
@@ -90,15 +155,34 @@ fn kotlin_encode_expr(
   schema : AppSchema,
   ty : FieldType,
   expr : String,
+  depth : Int,
 ) -> String {
   match ty {
+    TString | TInt | TDouble | TBool => expr
     TNamed(name) =>
       if is_enum_name(schema, name) {
         "\{expr}.wireValue"
       } else {
-        expr
+        "\{expr}.toJson()"
       }
-    _ => expr
+    TArray(inner) => {
+      let item = if depth == 0 { "item" } else { "item" + depth.to_string() }
+      let mapped = kotlin_encode_expr(schema, inner, item, depth + 1)
+      if mapped == item {
+        "JSONArray(\{expr})"
+      } else {
+        "JSONArray(\{expr}.map { \{item} -> \{mapped} })"
+      }
+    }
+    TOptional(inner) => {
+      let v = if depth == 0 { "v" } else { "v" + depth.to_string() }
+      let inner_enc = kotlin_encode_expr(schema, inner, v, depth + 1)
+      if inner_enc == v {
+        "(\{expr} ?: JSONObject.NULL)"
+      } else {
+        "(\{expr}?.let { \{v} -> \{inner_enc} } ?: JSONObject.NULL)"
+      }
+    }
   }
 }
 
@@ -131,7 +215,13 @@ fn emit_kotlin_data_class(
     let comma = if i + 1 < fields.length() { "," } else { "" }
     out = out + "  val \{to_camel_case(f.name)}: \{kotlin_type(f.ty)}\{comma}\n"
   }
-  out = out + ") {\n  companion object {\n"
+  out = out + ") {\n"
+  out = out + "  fun toJson(): JSONObject = JSONObject()\n"
+  for f in fields {
+    let val_expr = kotlin_encode_expr(schema, f.ty, to_camel_case(f.name), 0)
+    out = out + "    .put(\"\{f.name}\", \{val_expr})\n"
+  }
+  out = out + "\n  companion object {\n"
   if fields.length() == 0 {
     out = out + "    val Empty: \{name} = \{name}()\n\n"
   } else {
@@ -191,7 +281,12 @@ pub fn emit_kotlin(
         out = out +
           "  data class \{cname}(\{params}) : \{ev_iface} {\n    override fun toJson(): JSONObject = JSONObject().put(\"type\", \"\{ev.name}\")\n"
         for f in ev.fields {
-          let val_expr = kotlin_encode_expr(schema, f.ty, to_camel_case(f.name))
+          let val_expr = kotlin_encode_expr(
+            schema,
+            f.ty,
+            to_camel_case(f.name),
+            0,
+          )
           out = out + "      .put(\"\{f.name}\", \{val_expr})\n"
         }
         out = out + "  }\n\n"

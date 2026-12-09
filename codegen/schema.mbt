@@ -206,6 +206,9 @@ pub fn parse_schema(json_text : String) -> Result[AppSchema, String] {
           }
           cases.push(cs)
         }
+        if cases.length() == 0 {
+          return Err("enum \{ename} must have at least one case")
+        }
         enums.push({ name: ename, cases, })
       }
     None => ()
@@ -266,5 +269,53 @@ pub fn parse_schema(json_text : String) -> Result[AppSchema, String] {
     None => ()
     _ => return Err("events must be an array")
   }
+  let known : Map[String, Bool] = Map([])
+  for e in enums {
+    known[e.name] = true
+  }
+  for s in structs {
+    known[s.name] = true
+  }
+  for s in structs {
+    for f in s.fields {
+      match validate_field_type(f.ty, known, "struct \{s.name}.\{f.name}") {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    }
+  }
+  for f in view_model {
+    match validate_field_type(f.ty, known, "view_model.\{f.name}") {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+  }
+  for ev in events {
+    for f in ev.fields {
+      match validate_field_type(f.ty, known, "event \{ev.name}.\{f.name}") {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    }
+  }
   Ok({ name, structs, enums, view_model, events, })
+}
+
+///|
+fn validate_field_type(
+  ty : FieldType,
+  known : Map[String, Bool],
+  context : String,
+) -> Result[Unit, String] {
+  match ty {
+    TString | TInt | TDouble | TBool => Ok(())
+    TOptional(inner) | TArray(inner) =>
+      validate_field_type(inner, known, context)
+    TNamed(name) =>
+      if known.contains(name) {
+        Ok(())
+      } else {
+        Err("unknown type '\{name}' in \{context}")
+      }
+  }
 }

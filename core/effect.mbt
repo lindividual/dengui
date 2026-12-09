@@ -9,6 +9,8 @@ pub(all) struct Effect[Event] {
   payload : Json
   on_result : ((Json) -> Event?)?
   cancel_key : String?
+  timeout : (Int32, () -> Event?)?
+  next_effect : ((Json) -> Effect[Event]?)?
 }
 
 ///|
@@ -25,11 +27,38 @@ pub fn[A, B] Effect::map(self : Effect[A], f : (A) -> B) -> Effect[B] {
       })
     None => None
   }
+  let timeout = match self.timeout {
+    Some((ms, on_to)) =>
+      Some(
+        (
+          ms,
+          fn() {
+            match on_to() {
+              Some(ev) => Some(f(ev))
+              None => None
+            }
+          },
+        ),
+      )
+    None => None
+  }
+  let next_effect = match self.next_effect {
+    Some(next) =>
+      Some(fn(res) {
+        match next(res) {
+          Some(follow) => Some(follow.map(f))
+          None => None
+        }
+      })
+    None => None
+  }
   {
     kind: self.kind,
     payload: self.payload,
     on_result,
     cancel_key: self.cancel_key,
+    timeout,
+    next_effect,
   }
 }
 
@@ -42,6 +71,73 @@ pub fn[Event] Effect::with_key(
   key : String,
 ) -> Effect[Event] {
   { ..self, cancel_key: Some(key), }
+}
+
+///|
+/// Attach an automatic timeout (`timer.after`) linked to this effect.
+/// Resolving the effect automatically cancels the timer, and firing the timer
+/// automatically cancels the parent effect so `Core.is_settled()` stays accurate.
+pub fn[Event] Effect::with_timeout(
+  self : Effect[Event],
+  ms : Int32,
+  on_timeout : () -> Event?,
+) -> Effect[Event] {
+  { ..self, timeout: Some((ms, on_timeout)), }
+}
+
+///|
+/// Chain a follow-up effect to run sequentially after this effect resolves.
+/// If this effect is cancelled or times out before resolving, follow-ups never run.
+pub fn[Event] Effect::then_effect(
+  self : Effect[Event],
+  next : (Json) -> Effect[Event]?,
+) -> Effect[Event] {
+  match self.next_effect {
+    Some(prev) =>
+      {
+        ..self,
+        next_effect: Some(fn(res) {
+          match prev(res) {
+            Some(follow) => Some(follow.then_effect(next))
+            None => next(res)
+          }
+        }),
+      }
+    None => { ..self, next_effect: Some(next), }
+  }
+}
+
+///|
+/// Compose an array of effects into a strict sequential chain (`[a, b, c]`).
+/// When `stop_on_error` is true, resolving `{"ok":false,...}` halts the chain.
+pub fn[Event] effect_sequence(
+  effects : Array[Effect[Event]],
+  stop_on_error~ : Bool = true,
+) -> Effect[Event]? {
+  if effects.length() == 0 {
+    return None
+  }
+  let mut chain = effects[effects.length() - 1]
+  let mut idx = effects.length() - 2
+  while idx >= 0 {
+    let head = effects[idx]
+    let tail = chain
+    chain = head.then_effect(fn(res) {
+      if stop_on_error {
+        match res {
+          Object(obj) =>
+            match obj.get("ok") {
+              Some(False) => return None
+              _ => ()
+            }
+          _ => ()
+        }
+      }
+      Some(tail)
+    })
+    idx = idx - 1
+  }
+  Some(chain)
 }
 
 ///|
@@ -65,10 +161,21 @@ pub fn[Event] Effect::prefix_key(
     }
     return self
   }
-  match self.cancel_key {
-    Some(k) => { ..self, cancel_key: Some(prefix + ":" + k), }
-    None => self
+  let cancel_key = match self.cancel_key {
+    Some(k) => Some(prefix + ":" + k)
+    None => None
   }
+  let next_effect = match self.next_effect {
+    Some(next) =>
+      Some(fn(res) {
+        match next(res) {
+          Some(follow) => Some(follow.prefix_key(prefix))
+          None => None
+        }
+      })
+    None => None
+  }
+  { ..self, cancel_key, next_effect, }
 }
 
 ///|
@@ -229,7 +336,7 @@ pub fn[Event] effect(
   payload : Json,
   on_result~ : ((Json) -> Event?)? = None,
 ) -> Effect[Event] {
-  { kind, payload, on_result, cancel_key: None, }
+  { kind, payload, on_result, cancel_key: None, timeout: None, next_effect: None, }
 }
 
 ///|
@@ -242,6 +349,8 @@ pub fn[Event] effect_storage_get(
     payload: Json::object({ "key": Json::string(key) }),
     on_result: Some(on_result),
     cancel_key: None,
+    timeout: None,
+    next_effect: None,
   }
 }
 
@@ -259,6 +368,8 @@ pub fn[Event] effect_storage_set(
     }),
     on_result,
     cancel_key: None,
+    timeout: None,
+    next_effect: None,
   }
 }
 
@@ -272,6 +383,8 @@ pub fn[Event] effect_storage_remove(
     payload: Json::object({ "key": Json::string(key) }),
     on_result,
     cancel_key: None,
+    timeout: None,
+    next_effect: None,
   }
 }
 
@@ -285,6 +398,8 @@ pub fn[Event] effect_timer_after(
     payload: Json::object({ "ms": Json::number(ms.to_double()) }),
     on_result: Some(on_result),
     cancel_key: None,
+    timeout: None,
+    next_effect: None,
   }
 }
 
@@ -298,6 +413,8 @@ pub fn[Event] effect_clipboard_write(
     payload: Json::object({ "text": Json::string(text) }),
     on_result,
     cancel_key: None,
+    timeout: None,
+    next_effect: None,
   }
 }
 
@@ -327,6 +444,8 @@ pub fn[Event] effect_http(
     payload: Json::object(payload),
     on_result: Some(on_result),
     cancel_key: None,
+    timeout: None,
+    next_effect: None,
   }
 }
 
@@ -341,6 +460,8 @@ pub fn[Event] effect_ws_send(
     payload: Json::object({ "key": Json::string(sub_key), "message": message }),
     on_result,
     cancel_key: None,
+    timeout: None,
+    next_effect: None,
   }
 }
 
@@ -358,6 +479,8 @@ pub fn[Event] effect_db_query(
     }),
     on_result: Some(on_result),
     cancel_key: None,
+    timeout: None,
+    next_effect: None,
   }
 }
 
@@ -375,6 +498,8 @@ pub fn[Event] effect_db_exec(
     }),
     on_result,
     cancel_key: None,
+    timeout: None,
+    next_effect: None,
   }
 }
 
@@ -423,6 +548,8 @@ pub fn[Event] effect_db_batch(
     }),
     on_result,
     cancel_key: None,
+    timeout: None,
+    next_effect: None,
   }
 }
 
@@ -449,6 +576,8 @@ pub fn[Event] effect_db_migrate(
     }),
     on_result,
     cancel_key: None,
+    timeout: None,
+    next_effect: None,
   }
 }
 
@@ -462,6 +591,8 @@ pub fn[Event] effect_file_stat(
     payload: Json::object({ "path": Json::string(path) }),
     on_result: Some(on_result),
     cancel_key: None,
+    timeout: None,
+    next_effect: None,
   }
 }
 
@@ -475,6 +606,8 @@ pub fn[Event] effect_file_delete(
     payload: Json::object({ "path": Json::string(path) }),
     on_result,
     cancel_key: None,
+    timeout: None,
+    next_effect: None,
   }
 }
 
@@ -489,6 +622,8 @@ pub fn[Event] effect_file_copy(
     payload: Json::object({ "src": Json::string(src), "dst": Json::string(dst) }),
     on_result,
     cancel_key: None,
+    timeout: None,
+    next_effect: None,
   }
 }
 
@@ -516,6 +651,8 @@ pub fn[Event] effect_http_upload(
     }),
     on_result: Some(on_result),
     cancel_key: None,
+    timeout: None,
+    next_effect: None,
   }
 }
 
@@ -539,6 +676,8 @@ pub fn[Event] effect_http_download(
     }),
     on_result: Some(on_result),
     cancel_key: None,
+    timeout: None,
+    next_effect: None,
   }
 }
 
@@ -549,6 +688,8 @@ pub fn[Event] effect_haptic(style : String) -> Effect[Event] {
     payload: Json::object({ "style": Json::string(style) }),
     on_result: None,
     cancel_key: None,
+    timeout: None,
+    next_effect: None,
   }
 }
 
@@ -560,6 +701,8 @@ pub fn[Event] effect_cancel(effect_id : Int32) -> Effect[Event] {
     payload: Json::object({ "id": Json::number(effect_id.to_double()) }),
     on_result: None,
     cancel_key: None,
+    timeout: None,
+    next_effect: None,
   }
 }
 
@@ -571,6 +714,8 @@ pub fn[Event] effect_cancel_key(key : String) -> Effect[Event] {
     payload: Json::object({ "key": Json::string(key) }),
     on_result: None,
     cancel_key: None,
+    timeout: None,
+    next_effect: None,
   }
 }
 

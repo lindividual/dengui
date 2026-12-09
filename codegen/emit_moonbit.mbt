@@ -1,5 +1,15 @@
 ///|
 /// Emit MoonBit ViewModel structs/enums, JSON serializers, and event decoder.
+fn is_mbt_enum_name(schema : AppSchema, name : String) -> Bool {
+  for e in schema.enums {
+    if e.name == name {
+      return true
+    }
+  }
+  false
+}
+
+///|
 fn mbt_type(ty : FieldType) -> String {
   match ty {
     TString => "String"
@@ -13,42 +23,92 @@ fn mbt_type(ty : FieldType) -> String {
 }
 
 ///|
-fn mbt_json_expr(ty : FieldType, expr : String) -> String {
+fn mbt_json_expr(ty : FieldType, expr : String, depth : Int) -> String {
   match ty {
     TString => "Json::string(\{expr})"
     TInt => "Json::number(\{expr}.to_double())"
     TDouble => "Json::number(\{expr})"
     TBool => "Json::boolean(\{expr})"
     TOptional(inner) => {
-      let inner_json = mbt_json_expr(inner, "v")
-      "match \{expr} { Some(v) => \{inner_json}; None => Json::null() }"
+      let v = if depth == 0 { "v" } else { "v" + depth.to_string() }
+      let inner_json = mbt_json_expr(inner, v, depth + 1)
+      "match \{expr} { Some(\{v}) => \{inner_json}; None => Json::null() }"
     }
     TArray(inner) => {
-      let item_json = mbt_json_expr(inner, "item")
-      "Json::array(\{expr}.map(fn(item) { \{item_json} }))"
+      let item = if depth == 0 { "item" } else { "item" + depth.to_string() }
+      let item_json = mbt_json_expr(inner, item, depth + 1)
+      "Json::array(\{expr}.map(fn(\{item}) { \{item_json} }))"
     }
     TNamed(_) => "\{expr}.to_json_value()"
   }
 }
 
 ///|
+fn mbt_decode_value_expr(
+  schema : AppSchema,
+  ty : FieldType,
+  val_expr : String,
+  label : String,
+  depth : Int,
+) -> String {
+  match ty {
+    TString =>
+      "match \{val_expr} { String(v) => v; _ => return Err(\"expected string \{label}\") }"
+    TInt =>
+      "match \{val_expr} { Number(n, ..) => n.to_int(); _ => return Err(\"expected int \{label}\") }"
+    TDouble =>
+      "match \{val_expr} { Number(n, ..) => n; _ => return Err(\"expected number \{label}\") }"
+    TBool =>
+      "match \{val_expr} { True => true; False => false; _ => return Err(\"expected bool \{label}\") }"
+    TNamed(name) =>
+      if is_mbt_enum_name(schema, name) {
+        "match \{val_expr} { String(s) => match \{name}::from_wire(s) { Some(v) => v; None => return Err(\"invalid \{label}\") }; _ => return Err(\"expected \{label}\") }"
+      } else {
+        "match \{name}::from_json_value(\{val_expr}) { Ok(v) => v; Err(e) => return Err(\"\{label}: \" + e) }"
+      }
+    TOptional(inner) => {
+      let v_var = "v" + depth.to_string()
+      let inner_dec = mbt_decode_value_expr(
+        schema,
+        inner,
+        v_var,
+        label,
+        depth + 1,
+      )
+      "match \{val_expr} { Null => None; \{v_var} => Some(\{inner_dec}) }"
+    }
+    TArray(inner) => {
+      let items_var = "items" + depth.to_string()
+      let elem_var = "elem" + depth.to_string()
+      let out_var = "arr" + depth.to_string()
+      let inner_dec = mbt_decode_value_expr(
+        schema,
+        inner,
+        elem_var,
+        label + "[]",
+        depth + 1,
+      )
+      "match \{val_expr} { Array(\{items_var}) => { let \{out_var} : Array[\{mbt_type(inner)}] = []; for \{elem_var} in \{items_var} { \{out_var}.push(\{inner_dec}) }; \{out_var} }; _ => return Err(\"expected array \{label}\") }"
+    }
+  }
+}
+
+///|
 fn mbt_decode_field_expr(
+  schema : AppSchema,
   ty : FieldType,
   raw_expr : String,
   label : String,
 ) -> String {
   match ty {
-    TString =>
-      "match \{raw_expr} { Some(String(v)) => v; _ => return Err(\"expected string \{label}\") }"
-    TInt =>
-      "match \{raw_expr} { Some(Number(n, ..)) => n.to_int(); _ => return Err(\"expected int \{label}\") }"
-    TDouble =>
-      "match \{raw_expr} { Some(Number(n, ..)) => n; _ => return Err(\"expected number \{label}\") }"
-    TBool =>
-      "match \{raw_expr} { Some(True) => true; Some(False) => false; _ => return Err(\"expected bool \{label}\") }"
-    TNamed(name) =>
-      "match \{raw_expr} { Some(String(s)) => match \{name}::from_wire(s) { Some(v) => v; None => return Err(\"invalid \{label}\") }; _ => return Err(\"expected \{label}\") }"
-    _ => "return Err(\"unsupported decode field \{label}\")"
+    TOptional(inner) => {
+      let inner_dec = mbt_decode_value_expr(schema, inner, "raw_v", label, 0)
+      "match \{raw_expr} { None | Some(Null) => None; Some(raw_v) => Some(\{inner_dec}) }"
+    }
+    _ => {
+      let val_dec = mbt_decode_value_expr(schema, ty, "raw_v", label, 0)
+      "match \{raw_expr} { Some(raw_v) => \{val_dec}; None => return Err(\"missing \{label}\") }"
+    }
   }
 }
 
@@ -81,10 +141,25 @@ pub fn emit_moonbit(schema : AppSchema) -> String {
     out = out +
       "}\n\n///|\npub fn \{s.name}::to_json_value(self : \{s.name}) -> Json {\n  Json::object({\n"
     for f in s.fields {
-      let val_expr = mbt_json_expr(f.ty, "self." + f.name)
+      let val_expr = mbt_json_expr(f.ty, "self." + f.name, 0)
       out = out + "    \"\{f.name}\": \{val_expr},\n"
     }
-    out = out + "  })\n}\n\n"
+    out = out +
+      "  })\n}\n\n///|\npub fn \{s.name}::from_json_value(json : Json) -> Result[\{s.name}, String] {\n"
+    out = out +
+      "  guard json is Object(obj) else { return Err(\"expected \{s.name} object\") }\n"
+    for f in s.fields {
+      let lookup = "obj.get(\"" + f.name + "\")"
+      let label = s.name + "." + f.name
+      let dec = mbt_decode_field_expr(schema, f.ty, lookup, label)
+      out = out + "  let \{f.name} = \{dec}\n"
+    }
+    if s.fields.length() == 0 {
+      out = out + "  Ok(\{s.name}::{})\n}\n\n"
+    } else {
+      let field_names = s.fields.map(fn(f) { f.name }).join(", ")
+      out = out + "  Ok({ \{field_names}, })\n}\n\n"
+    }
   }
   let vm_name = schema.name + "ViewModel"
   out = out + "///|\n#derive(Eq, Debug)\npub(all) struct \{vm_name} {\n"
@@ -94,7 +169,7 @@ pub fn emit_moonbit(schema : AppSchema) -> String {
   out = out +
     "}\n\n///|\npub fn \{vm_name}::to_slices(self : \{vm_name}) -> Map[String, Json] {\n  {\n"
   for f in schema.view_model {
-    let val_expr = mbt_json_expr(f.ty, "self." + f.name)
+    let val_expr = mbt_json_expr(f.ty, "self." + f.name, 0)
     out = out + "    \"\{f.name}\": \{val_expr},\n"
   }
   out = out +
@@ -127,7 +202,7 @@ pub fn emit_moonbit(schema : AppSchema) -> String {
       for f in ev.fields {
         let lookup = "obj.get(\"" + f.name + "\")"
         let label = ev.name + "." + f.name
-        let decode_expr = mbt_decode_field_expr(f.ty, lookup, label)
+        let decode_expr = mbt_decode_field_expr(schema, f.ty, lookup, label)
         out = out + "      let \{f.name} = \{decode_expr}\n"
       }
       if ev.fields.length() == 0 {

@@ -22,6 +22,7 @@ let package = Package(
       path: ".",
       exclude: [
         "CBridge",
+        "Tests",
         "bridge.h",
         "Package.swift",
       ],
@@ -40,6 +41,16 @@ let package = Package(
       linkerSettings: [
         .linkedLibrary("sqlite3"),
       ]
+    ),
+    .target(
+      name: "DenguiBridgeTestStubs",
+      path: "Tests/DenguiBridgeTestStubs",
+      publicHeadersPath: "include"
+    ),
+    .testTarget(
+      name: "DenguiAppleTests",
+      dependencies: ["DenguiApple", "DenguiBridgeTestStubs"],
+      path: "Tests/DenguiAppleTests"
     ),
   ]
 )

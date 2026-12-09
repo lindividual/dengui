@@ -16,7 +16,7 @@ test "chat_realtime sign-in hydrates sqlite, runs ws/net subs, and scopes slices
   assert_true(core.model().hydrated)
   assert_eq(core.model().auth.phase, @chat_realtime.AuthPhase::SignedOut)
 
-  // Sign-in emits storage.set, haptic, db.exec, db.query AND starts net + ws subs
+  // Sign-in emits storage.set, haptic, and db.migrate (never db.query before migration finishes) AND starts net + ws subs
   let s_in = core.dispatch(
     @chat_realtime.ChatRealtimeEvent::Auth(SignIn("me@madolumo.com")),
   )
@@ -25,9 +25,24 @@ test "chat_realtime sign-in hydrates sqlite, runs ws/net subs, and scopes slices
   assert_true(s_in.changed_slices.contains("session"))
   assert_false(s_in.changed_slices.contains("messages"))
 
-  // Resolve SQLite hydration query with 1 existing row
+  // Verify db.migrate is emitted first and db.query is NOT emitted concurrently
+  let mut migrate_id = -1
   let mut query_id = -1
   for eff in s_in.effects {
+    if eff.kind == "db.migrate" {
+      migrate_id = eff.id
+    } else if eff.kind == "db.query" {
+      query_id = eff.id
+    }
+  }
+  assert_true(migrate_id > 0)
+  assert_eq(query_id, -1)
+
+  // Resolving db.migrate triggers db.query sequentially
+  let s_migrated = core.resolve(
+    migrate_id, "{\"ok\":true,\"from_version\":0,\"to_version\":1,\"applied\":1}",
+  )
+  for eff in s_migrated.effects {
     if eff.kind == "db.query" {
       query_id = eff.id
     }
@@ -167,6 +182,7 @@ test "chat_realtime v0.6 plugins, migrations, peer switching, and realtime recon
   )
   app.assert_emitted("db.migrate")
   app.resolve_db_migrate(from_version=0, to_version=1, applied=1)
+  app.assert_emitted("db.query")
   app.resolve_db_query([])
   app.assert_settled()
   assert_eq(
@@ -234,4 +250,17 @@ test "chat_realtime v0.6 plugins, migrations, peer switching, and realtime recon
     app.model().auth.phase,
     @chat_realtime.AuthPhase::SignedIn("goog@madolumo.com"),
   )
+}
+
+///|
+test "chat_realtime failed migration marks hydrated without issuing db.query" {
+  let app = @testing.TestApp::start(@chat_realtime.spec())
+  app.resolve_storage_get(Some("saved@madolumo.com"))
+  app.assert_emitted("db.migrate")
+  app.resolve_effect(
+    "db.migrate",
+    Json::object({ "ok": Json::boolean(false), "error": Json::string("io error") }),
+  )
+  app.assert_settled()
+  assert_true(app.model().hydrated)
 }

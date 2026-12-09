@@ -284,6 +284,11 @@ class DengCore<VM>(
         }
       } catch (_: CancellationException) {
         effectJobs.remove(id)
+      } catch (t: Throwable) {
+        effectJobs.remove(id)
+        if (expectsResult) {
+          resolve(id, JSONObject().put("ok", false).put("error", t.message ?: t.toString()))
+        }
       }
     }
     if (id >= 0) {

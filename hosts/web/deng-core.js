@@ -267,6 +267,10 @@ export function createDengCore(bundle, options = {}) {
           ? handler(eff.payload, controller.signal)
           : { ok: false, error: `unhandled effect kind: ${eff.kind}` }
       )
+      .catch((err) => ({
+        ok: false,
+        error: String(err?.message ?? err ?? 'effect error'),
+      }))
       .then((result) => {
         inFlightEffects.delete(eff.id);
         if (controller.signal.aborted) return;

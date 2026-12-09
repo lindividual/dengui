@@ -107,3 +107,64 @@ test "realtime pauses on offline/background and resets cleanly on disconnect" {
   assert_true(@realtime.realtime_view_json(core.model()) is Object(_))
   assert_eq(@realtime.realtime_status_name(core.model().status), "disconnected")
 }
+
+///|
+test "realtime clamps heartbeat interval above liveness timeout and correlates pong/timeout seq" {
+  let cfg = @realtime.RealtimeConfig::new(
+    sub_key="ws:seq",
+    url="wss://example.test/ws",
+    heartbeat_ms=500,
+    liveness_timeout_ms=2000,
+  )
+  assert_true(cfg.heartbeat_ms > cfg.liveness_timeout_ms)
+
+  let spec = @core.AppSpec::new(
+    init=fn() { @core.pure(@realtime.realtime_init(cfg)) },
+    update=@realtime.realtime_update,
+    view_model=fn(m, _env) { @realtime.realtime_view_json(m) },
+    decode_event=fn(_) { Err("unused") },
+    subscriptions=@realtime.realtime_subscriptions,
+  )
+  let core = @core.Core::new(spec)
+  ignore(core.snapshot())
+  ignore(core.dispatch(Connect))
+  ignore(core.dispatch(WsOpened))
+
+  let s_hb = core.dispatch(HeartbeatTick)
+  assert_true(core.model().awaiting_pong)
+  let seq = core.model().heartbeat_seq
+  assert_eq(
+    @core.json_path(s_hb.effects[0].payload, "message.seq"),
+    Some(Json::number(seq.to_double())),
+  )
+
+  // Early tick jitter while awaiting_pong must not falsely kill connection
+  ignore(core.dispatch(HeartbeatTick))
+  assert_eq(core.model().status, Connected)
+  assert_true(core.model().awaiting_pong)
+
+  // Stale seq pong and stale seq timeout are ignored
+  ignore(core.dispatch(PongReceivedSeq(seq - 1)))
+  assert_true(core.model().awaiting_pong)
+  ignore(core.dispatch(LivenessTimeoutSeq(seq - 1)))
+  assert_eq(core.model().status, Connected)
+
+  // Matching seq pong clears awaiting_pong and cancels liveness timer
+  let s_pong = core.dispatch(PongReceivedSeq(seq))
+  assert_false(core.model().awaiting_pong)
+  assert_eq(s_pong.cancelled_effects.length(), 1)
+  assert_eq(core.pending_effects().length(), 0)
+
+  // Second heartbeat expires only on matching seq timeout
+  ignore(core.dispatch(HeartbeatTick))
+  let seq2 = core.model().heartbeat_seq
+  ignore(core.dispatch(LivenessTimeoutSeq(seq2 - 1)))
+  assert_eq(core.model().status, Connected)
+  ignore(core.dispatch(LivenessTimeoutSeq(seq2)))
+  assert_true(
+    match core.model().status {
+      Reconnecting(..) => true
+      _ => false
+    },
+  )
+}

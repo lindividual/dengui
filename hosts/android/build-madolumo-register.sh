@@ -113,9 +113,15 @@ echo "== linking libdeng_core.so ($ABI) =="
 
 GRADLE_DIR=_build/gradle-dist
 GRADLE="$GRADLE_DIR/gradle-8.13/bin/gradle"
+GRADLE_SHA256=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78
 if [ ! -x "$GRADLE" ]; then
   mkdir -p "$GRADLE_DIR"
   curl -fsSL -o "$GRADLE_DIR/gradle.zip" https://services.gradle.org/distributions/gradle-8.13-bin.zip
+  if command -v sha256sum >/dev/null 2>&1; then
+    echo "$GRADLE_SHA256  $GRADLE_DIR/gradle.zip" | sha256sum -c - >/dev/null
+  else
+    echo "$GRADLE_SHA256  $GRADLE_DIR/gradle.zip" | shasum -a 256 -c - >/dev/null
+  fi
   unzip -q -o "$GRADLE_DIR/gradle.zip" -d "$GRADLE_DIR"
 fi
 

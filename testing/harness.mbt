@@ -7,6 +7,7 @@ pub struct TestApp[Model, Event] {
   priv mut now_ms : Int32
   priv mut timers : Array[(Int32, Int32)]
   priv emitted : Array[@core.EffectRequest]
+  priv violations : Array[String]
 }
 
 ///|
@@ -32,7 +33,19 @@ fn[Model, Event] TestApp::record_step(
     }
     self.timers = remaining
   }
+  let mut has_db_migrate = false
   for eff in step.effects {
+    if eff.kind == "db.migrate" {
+      has_db_migrate = true
+    }
+  }
+  for eff in step.effects {
+    if has_db_migrate &&
+      (eff.kind == "db.query" || eff.kind == "db.exec" || eff.kind == "db.batch") {
+      self.violations.push(
+        "concurrent db.migrate with \{eff.kind} at rev=\{step.rev}; chain sequentially with Effect::then_effect or effect_sequence",
+      )
+    }
     self.emitted.push(eff)
     if eff.kind == "timer.after" && eff.expects_result {
       let delay = match eff.payload {
@@ -60,6 +73,7 @@ pub fn[Model, Event] TestApp::start(
     now_ms: 0,
     timers: [],
     emitted: [],
+    violations: [],
   }
   app.record_step(step)
   app
@@ -263,13 +277,70 @@ pub fn[Model, Event] TestApp::advance_ms(
 }
 
 ///|
+pub fn[Model, Event] TestApp::violations(
+  self : TestApp[Model, Event],
+) -> Array[String] {
+  self.violations.copy()
+}
+
+///|
+pub fn[Model, Event] TestApp::assert_no_violations(
+  self : TestApp[Model, Event],
+) -> Unit raise {
+  if self.violations.length() > 0 {
+    let joined = self.violations.join("; ")
+    fail("effect safety violations detected: \{joined}")
+  }
+}
+
+///|
 pub fn[Model, Event] TestApp::assert_settled(
   self : TestApp[Model, Event],
 ) -> Unit raise {
+  self.assert_no_violations()
   if !self.core.is_settled() {
     fail(
       "expected app to be settled, but \{self.core.pending_effects().length()} effects remain pending",
     )
+  }
+}
+
+///|
+/// Advance the virtual clock by `ms` and assert that all pending effects and
+/// linked timeout timers settled with zero safety violations.
+pub fn[Model, Event] TestApp::assert_timeout_settles(
+  self : TestApp[Model, Event],
+  ms : Int32,
+) -> Unit raise {
+  self.advance_ms(ms)
+  self.assert_settled()
+}
+
+///|
+/// Start deterministic trace recording on the underlying `Core`.
+pub fn[Model, Event] TestApp::start_trace(self : TestApp[Model, Event]) -> Unit {
+  ignore(self.core.debug_command("{\"cmd\":\"trace_start\"}"))
+}
+
+///|
+/// Stop tracing and verify that deterministic `trace_replay` succeeds with zero errors.
+pub fn[Model, Event] TestApp::assert_replay_verified(
+  self : TestApp[Model, Event],
+) -> Unit raise {
+  ignore(self.core.debug_command("{\"cmd\":\"trace_stop\"}"))
+  let raw = self.core.debug_command("{\"cmd\":\"trace_replay\"}")
+  let parsed = @json.parse(raw) catch {
+    err => fail("trace_replay returned invalid JSON: \{err}")
+  }
+  guard parsed is Object(obj) else {
+    fail("trace_replay did not return an object: " + raw)
+  }
+  if !(obj.get("verified") is Some(True)) {
+    fail("trace_replay failed verification: " + raw)
+  }
+  match obj.get("errors") {
+    Some(Array(errs)) if errs.length() == 0 => ()
+    _ => fail("trace_replay reported errors: " + raw)
   }
 }
 

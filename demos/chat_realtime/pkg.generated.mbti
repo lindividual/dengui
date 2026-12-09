@@ -62,6 +62,7 @@ pub(all) enum ChatRealtimeEvent {
   Auth(AuthEvent)
   Realtime(@realtime.RealtimeEvent)
   RestoredAddress(String?)
+  DbMigrated(Bool)
   DbHydrated(Array[ChatMessage])
   SelectPeer(String)
   EditDraft(String)

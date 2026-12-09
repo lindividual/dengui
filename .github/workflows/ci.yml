@@ -77,6 +77,8 @@ jobs:
           moon build --target js demos/todo/app
           moon build --target native demos/chat_realtime/app
           moon build --target js demos/chat_realtime/app
+          moon build --target native demos/madolumo_register/app
+          moon build --target js demos/madolumo_register/app
 
       - name: Build command packages and verify codegen CLI
         run: |
@@ -87,7 +89,24 @@ jobs:
           done
           moon run --target native scripts/cmd/dengui -- codegen demos/todo/schema.json --swift /tmp/TodoGen.swift --ts /tmp/todo.gen.ts --mbt /tmp/todo_gen.mbt --kotlin /tmp/TodoGen.kt
           moon run --target native scripts/cmd/dengui -- codegen demos/chat_realtime/schema.json --swift /tmp/ChatGen.swift --ts /tmp/chat.gen.ts --mbt /tmp/chat_gen.mbt --kotlin /tmp/ChatGen.kt
-          rm -f /tmp/TodoGen.swift /tmp/todo.gen.ts /tmp/todo_gen.mbt /tmp/TodoGen.kt /tmp/ChatGen.swift /tmp/chat.gen.ts /tmp/chat_gen.mbt /tmp/ChatGen.kt
+          moon run --target native scripts/cmd/dengui -- codegen demos/madolumo_register/schema.json --swift /tmp/RegGen.swift --ts /tmp/reg.gen.ts --mbt /tmp/reg_gen.mbt --kotlin /tmp/RegGen.kt
+          moon run --target native scripts/cmd/dengui -- codegen codegen/kitchen_sink_schema.json --swift /tmp/KitchenSink.swift --ts /tmp/kitchen_sink.ts --mbt /tmp/kitchen_sink.mbt --kotlin /tmp/KitchenSink.kt
+          moon run --target native scripts/cmd/dengui -- codegen demos/madolumo_register/schema.json \
+            --swift hosts/ios/madolumo_register/Generated/MadolumoRegisterGenerated.swift \
+            --kotlin hosts/android/madolumo-register/src/main/java/ai/dengui/madolumo/register/generated/MadolumoRegisterGenerated.kt \
+            --kotlin-package ai.dengui.madolumo.register.generated --check
+          rm -f /tmp/TodoGen.swift /tmp/todo.gen.ts /tmp/todo_gen.mbt /tmp/TodoGen.kt /tmp/ChatGen.swift /tmp/chat.gen.ts /tmp/chat_gen.mbt /tmp/ChatGen.kt /tmp/RegGen.swift /tmp/reg.gen.ts /tmp/reg_gen.mbt /tmp/RegGen.kt /tmp/KitchenSink.swift /tmp/kitchen_sink.ts /tmp/kitchen_sink.mbt /tmp/KitchenSink.kt
+          if grep -rn "file:///" docs/; then
+            echo "error: local file:/// link found in docs/" >&2
+            exit 1
+          fi
+
+      - name: Web host build & conformance suite
+        run: |
+          set -euo pipefail
+          ./hosts/web/build.sh demos/todo/app
+          ./hosts/web/build.sh demos/chat_realtime/app
+          node hosts/web/conformance.test.mjs ./dist/web/todo/bundle.js
 
   apple-native-gate:
     name: Apple Swift 6, iOS XCFramework, ASan & Smoke Gate
@@ -102,20 +121,27 @@ jobs:
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
 
-      - name: Swift 6 typecheck & SwiftPM build (debug + release)
+      - name: Swift 6 typecheck, KitchenSink codegen check & SwiftPM conformance tests
         run: |
           set -euo pipefail
+          moon run --target native scripts/cmd/dengui -- codegen codegen/kitchen_sink_schema.json --swift /tmp/KitchenSink.swift
+          swiftc -typecheck -swift-version 6 /tmp/KitchenSink.swift
+          rm -f /tmp/KitchenSink.swift
           swiftc -typecheck -swift-version 6 -import-objc-header hosts/apple/bridge.h \
             hosts/apple/Capture.swift hosts/apple/DebugServer.swift hosts/apple/SQLiteStore.swift \
             hosts/apple/SubscriptionRuntime.swift hosts/apple/EffectRuntime.swift \
             hosts/apple/HostPlugins.swift hosts/apple/DengCore.swift hosts/macos/TodoApp.swift
-          (cd hosts/apple && swift package dump-package >/dev/null && swift build && swift build -c release)
+          (cd hosts/apple && swift package dump-package >/dev/null && swift build && swift build -c release && swift test)
           rm -rf hosts/apple/.build
 
       - name: Build macOS release (stripped DebugServer) & run dev smoke
         run: |
           set -euo pipefail
           DENGUI_RELEASE=1 ./hosts/macos/build.sh
+          if strings dist/mac/todo | grep -q DENGUI_DEBUG_PORT; then
+            echo "error: release binary still contains DENGUI_DEBUG_PORT" >&2
+            exit 1
+          fi
           ./hosts/macos/build.sh
           moon run -q --target native scripts/cmd/agent_smoke
 

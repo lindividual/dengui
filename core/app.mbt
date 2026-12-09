@@ -74,6 +74,9 @@ priv struct PendingEffect[Event] {
   payload : Json
   on_result : (Json) -> Event?
   cancel_key : String?
+  linked_timeout_id : Int32?
+  linked_parent_id : Int32?
+  next_effect : ((Json) -> Effect[Event]?)?
 }
 
 ///|
@@ -125,6 +128,23 @@ fn TraceEntry::to_json_value(self : TraceEntry) -> Json {
 }
 
 ///|
+priv struct TraceCheckpoint[Model, Event] {
+  model : Model
+  env : Environment
+  rev : Int32
+  started : Bool
+  last_vm : Json
+  last_vm_str : String
+  last_slices : Map[String, String]
+  next_effect_id : Int32
+  pending : Map[Int32, PendingEffect[Event]]
+  pending_key_to_id : Map[String, Int32]
+  active_subs : Map[String, ActiveSub[Event]]
+  sub_id_to_key : Map[Int32, String]
+  startup_effects : Array[Effect[Event]]
+}
+
+///|
 pub struct Core[Model, Event] {
   priv spec : AppSpec[Model, Event]
   priv mut model : Model
@@ -146,6 +166,9 @@ pub struct Core[Model, Event] {
   priv mut tracing : Bool
   priv trace : Array[TraceEntry]
   priv mut trace_seq : Int32
+  priv mut trace_checkpoint : TraceCheckpoint[Model, Event]?
+  priv mut trace_start_rev : Int32
+  priv mut trace_from_initial : Bool
   priv mut last_diff_vm : Json?
 }
 
@@ -178,6 +201,103 @@ pub fn[Model, Event] Core::new(
     tracing: false,
     trace: [],
     trace_seq: 0,
+    trace_checkpoint: None,
+    trace_start_rev: 0,
+    trace_from_initial: true,
+    last_diff_vm: None,
+  }
+}
+
+///|
+fn[Model, Event] Core::capture_checkpoint(
+  self : Core[Model, Event],
+) -> TraceCheckpoint[Model, Event] {
+  let last_slices : Map[String, String] = Map([])
+  for k, v in self.last_slices {
+    last_slices[k] = v
+  }
+  let pending : Map[Int32, PendingEffect[Event]] = Map([])
+  for id, entry in self.pending {
+    pending[id] = entry
+  }
+  let pending_key_to_id : Map[String, Int32] = Map([])
+  for k, id in self.pending_key_to_id {
+    pending_key_to_id[k] = id
+  }
+  let active_subs : Map[String, ActiveSub[Event]] = Map([])
+  for k, sub in self.active_subs {
+    active_subs[k] = { ..sub, }
+  }
+  let sub_id_to_key : Map[Int32, String] = Map([])
+  for id, k in self.sub_id_to_key {
+    sub_id_to_key[id] = k
+  }
+  {
+    model: self.model,
+    env: self.env,
+    rev: self.rev,
+    started: self.started,
+    last_vm: self.last_vm,
+    last_vm_str: self.last_vm_str,
+    last_slices,
+    next_effect_id: self.next_effect_id,
+    pending,
+    pending_key_to_id,
+    active_subs,
+    sub_id_to_key,
+    startup_effects: self.startup_effects.copy(),
+  }
+}
+
+///|
+fn[Model, Event] Core::from_checkpoint(
+  spec : AppSpec[Model, Event],
+  cp : TraceCheckpoint[Model, Event],
+) -> Core[Model, Event] {
+  let last_slices : Map[String, String] = Map([])
+  for k, v in cp.last_slices {
+    last_slices[k] = v
+  }
+  let pending : Map[Int32, PendingEffect[Event]] = Map([])
+  for id, entry in cp.pending {
+    pending[id] = entry
+  }
+  let pending_key_to_id : Map[String, Int32] = Map([])
+  for k, id in cp.pending_key_to_id {
+    pending_key_to_id[k] = id
+  }
+  let active_subs : Map[String, ActiveSub[Event]] = Map([])
+  for k, sub in cp.active_subs {
+    active_subs[k] = { ..sub, }
+  }
+  let sub_id_to_key : Map[Int32, String] = Map([])
+  for id, k in cp.sub_id_to_key {
+    sub_id_to_key[id] = k
+  }
+  {
+    spec,
+    model: cp.model,
+    env: cp.env,
+    rev: cp.rev,
+    started: cp.started,
+    last_vm: cp.last_vm,
+    last_vm_str: cp.last_vm_str,
+    last_slices,
+    next_effect_id: cp.next_effect_id,
+    pending,
+    pending_key_to_id,
+    active_subs,
+    sub_id_to_key,
+    startup_effects: cp.startup_effects.copy(),
+    dispatch_count: 0,
+    resolve_count: 0,
+    effects_emitted: 0,
+    tracing: false,
+    trace: [],
+    trace_seq: 0,
+    trace_checkpoint: None,
+    trace_start_rev: 0,
+    trace_from_initial: true,
     last_diff_vm: None,
   }
 }
@@ -193,7 +313,7 @@ fn[Model, Event] Core::alloc_id(self : Core[Model, Event]) -> Int32 {
 fn[Model, Event] Core::cancel_pending_id(
   self : Core[Model, Event],
   target_id : Int32,
-) -> Bool {
+) -> Array[Int32] {
   match self.pending.get(target_id) {
     Some(entry) => {
       self.pending.remove(target_id)
@@ -204,9 +324,36 @@ fn[Model, Event] Core::cancel_pending_id(
           }
         None => ()
       }
-      true
+      let out : Array[Int32] = [target_id]
+      match entry.linked_timeout_id {
+        Some(tid) =>
+          if self.pending.contains(tid) {
+            self.pending.remove(tid)
+            out.push(tid)
+          }
+        None => ()
+      }
+      match entry.linked_parent_id {
+        Some(pid) =>
+          match self.pending.get(pid) {
+            Some(parent) => {
+              self.pending.remove(pid)
+              match parent.cancel_key {
+                Some(pkey) =>
+                  if self.pending_key_to_id.get(pkey) == Some(pid) {
+                    self.pending_key_to_id.remove(pkey)
+                  }
+                None => ()
+              }
+              out.push(pid)
+            }
+            None => ()
+          }
+        None => ()
+      }
+      out
     }
-    None => false
+    None => []
   }
 }
 
@@ -222,8 +369,8 @@ fn[Model, Event] Core::materialize_effects(
       if eff.payload is Object(obj) {
         if obj.get("id") is Some(Number(n, ..)) {
           let target_id = n.to_int()
-          if self.cancel_pending_id(target_id) {
-            cancelled.push(target_id)
+          for cid in self.cancel_pending_id(target_id) {
+            cancelled.push(cid)
           }
         }
       }
@@ -234,8 +381,8 @@ fn[Model, Event] Core::materialize_effects(
         if obj.get("key") is Some(String(key)) {
           match self.pending_key_to_id.get(key) {
             Some(target_id) =>
-              if self.cancel_pending_id(target_id) {
-                cancelled.push(target_id)
+              for cid in self.cancel_pending_id(target_id) {
+                cancelled.push(cid)
               }
             None => ()
           }
@@ -243,13 +390,16 @@ fn[Model, Event] Core::materialize_effects(
       }
       continue
     }
-    if eff.on_result is Some(_) {
+    let needs_tracking = eff.on_result is Some(_) ||
+      eff.next_effect is Some(_) ||
+      eff.timeout is Some(_)
+    if needs_tracking {
       match eff.cancel_key {
         Some(key) =>
           match self.pending_key_to_id.get(key) {
             Some(old_id) =>
-              if self.cancel_pending_id(old_id) {
-                cancelled.push(old_id)
+              for cid in self.cancel_pending_id(old_id) {
+                cancelled.push(cid)
               }
             None => ()
           }
@@ -258,24 +408,85 @@ fn[Model, Event] Core::materialize_effects(
     }
     let id = self.alloc_id()
     self.effects_emitted = self.effects_emitted + 1
-    let expects_result = match eff.on_result {
-      Some(mapper) => {
-        self.pending[id] = {
-          id,
-          kind: eff.kind,
-          payload: eff.payload,
-          on_result: mapper,
-          cancel_key: eff.cancel_key,
-        }
-        match eff.cancel_key {
-          Some(key) => self.pending_key_to_id[key] = id
-          None => ()
-        }
-        true
+    if needs_tracking {
+      let mapper = match eff.on_result {
+        Some(m) => m
+        None => fn(_) { None }
       }
-      None => false
+      match eff.timeout {
+        Some((raw_ms, on_timeout)) => {
+          let ms = if raw_ms < 0 { 0 } else { raw_ms }
+          let timer_id = self.alloc_id()
+          self.effects_emitted = self.effects_emitted + 1
+          self.pending[id] = {
+            id,
+            kind: eff.kind,
+            payload: eff.payload,
+            on_result: mapper,
+            cancel_key: eff.cancel_key,
+            linked_timeout_id: Some(timer_id),
+            linked_parent_id: None,
+            next_effect: eff.next_effect,
+          }
+          let timer_payload = Json::object({ "ms": Json::number(ms.to_double()) })
+          self.pending[timer_id] = {
+            id: timer_id,
+            kind: "timer.after",
+            payload: timer_payload,
+            on_result: fn(_) { on_timeout() },
+            cancel_key: None,
+            linked_timeout_id: None,
+            linked_parent_id: Some(id),
+            next_effect: None,
+          }
+          match eff.cancel_key {
+            Some(key) => self.pending_key_to_id[key] = id
+            None => ()
+          }
+          requests.push({
+            id,
+            kind: eff.kind,
+            payload: eff.payload,
+            expects_result: true,
+          })
+          requests.push({
+            id: timer_id,
+            kind: "timer.after",
+            payload: timer_payload,
+            expects_result: true,
+          })
+        }
+        None => {
+          self.pending[id] = {
+            id,
+            kind: eff.kind,
+            payload: eff.payload,
+            on_result: mapper,
+            cancel_key: eff.cancel_key,
+            linked_timeout_id: None,
+            linked_parent_id: None,
+            next_effect: eff.next_effect,
+          }
+          match eff.cancel_key {
+            Some(key) => self.pending_key_to_id[key] = id
+            None => ()
+          }
+          requests.push({
+            id,
+            kind: eff.kind,
+            payload: eff.payload,
+            expects_result: true,
+          })
+        }
+      }
+    } else {
+      requests.push({
+        id,
+        kind: eff.kind,
+        payload: eff.payload,
+        expects_result: false,
+      })
     }
-    requests.push({ id, kind: eff.kind, payload: eff.payload, expects_result, })
   }
   (requests, cancelled)
 }
@@ -701,15 +912,47 @@ fn[Model, Event] Core::resolve_json_value(
           }
         None => ()
       }
+      let auto_cancelled : Array[Int32] = []
+      match entry.linked_timeout_id {
+        Some(tid) =>
+          for cid in self.cancel_pending_id(tid) {
+            auto_cancelled.push(cid)
+          }
+        None => ()
+      }
+      match entry.linked_parent_id {
+        Some(pid) =>
+          for cid in self.cancel_pending_id(pid) {
+            auto_cancelled.push(cid)
+          }
+        None => ()
+      }
       self.resolve_count = self.resolve_count + 1
-      let (changed, effects, sub_ops, changed_slices, slice_deltas, cancelled) = match
+      let (changed, effects1, sub_ops, changed_slices, slice_deltas, cancelled1) = match
         (entry.on_result)(parsed) {
         Some(ev) => self.apply_resolved_event(ev)
         None => (false, [], [], [], Map([]), [])
       }
+      let mut out_effects = effects1
+      let mut out_cancelled = append_ids(auto_cancelled, cancelled1)
+      match entry.next_effect {
+        Some(make_next) =>
+          match make_next(parsed) {
+            Some(follow_up) => {
+              let (effects2, cancelled2) = self.materialize_effects([follow_up])
+              out_effects = append_effects(out_effects, effects2)
+              out_cancelled = append_ids(out_cancelled, cancelled2)
+            }
+            None => ()
+          }
+        None => ()
+      }
+      let (final_effects, final_cancelled) = prune_self_cancelled(
+        out_effects, out_cancelled,
+      )
       self.record_trace(TraceResolve(effect_id, parsed))
       self.current_step(
-        changed, effects, sub_ops, changed_slices, slice_deltas, cancelled,
+        changed, final_effects, sub_ops, changed_slices, slice_deltas, final_cancelled,
       )
     }
     None =>

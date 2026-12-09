@@ -23,7 +23,21 @@ fn parent_dir(path : String) -> String {
 }
 
 ///|
-async fn write_output(path : String, content : String) -> Unit {
+async fn write_or_check_output(
+  path : String,
+  content : String,
+  check_only : Bool,
+) -> Unit {
+  if check_only {
+    require(@fs.exists(path), "codegen drift: missing generated file \{path}")
+    let existing = @fs.read_text(path)
+    require(
+      existing == content,
+      "codegen drift detected in \{path}; re-run dengui codegen",
+    )
+    println("ok (up to date): \{path}")
+    return
+  }
   let dir = parent_dir(path)
   if dir != "" {
     @fs.mkdir(dir, recursive=true, allow_existing=true)
@@ -36,6 +50,7 @@ async fn write_output(path : String, content : String) -> Unit {
 async fn run_codegen(matches : @argparse.Matches) -> Unit {
   let schema_path = opt_value(matches, "schema")
   require(schema_path != "", "missing schema path")
+  let check_only = flag_set(matches, "check")
   let raw = @fs.read_text(schema_path)
   let schema = match @codegen.parse_schema(raw) {
     Ok(s) => s
@@ -50,13 +65,13 @@ async fn run_codegen(matches : @argparse.Matches) -> Unit {
     "specify at least one of --swift, --ts, --mbt, or --kotlin",
   )
   if swift_out != "" {
-    write_output(swift_out, @codegen.emit_swift(schema))
+    write_or_check_output(swift_out, @codegen.emit_swift(schema), check_only)
   }
   if ts_out != "" {
-    write_output(ts_out, @codegen.emit_ts(schema))
+    write_or_check_output(ts_out, @codegen.emit_ts(schema), check_only)
   }
   if mbt_out != "" {
-    write_output(mbt_out, @codegen.emit_moonbit(schema))
+    write_or_check_output(mbt_out, @codegen.emit_moonbit(schema), check_only)
   }
   if kt_out != "" {
     let kt_pkg = opt_value(matches, "kotlin-package")
@@ -65,7 +80,7 @@ async fn run_codegen(matches : @argparse.Matches) -> Unit {
     } else {
       @codegen.emit_kotlin(schema)
     }
-    write_output(kt_out, content)
+    write_or_check_output(kt_out, content, check_only)
   }
 }
 
@@ -350,6 +365,7 @@ async fn run_smoke(matches : @argparse.Matches) -> Unit {
 async fn main {
   let codegen_cmd = @argparse.Command(
     "codegen",
+    flags=[@argparse.FlagArg("check", long="check")],
     options=[
       @argparse.OptionArg("swift", long="swift"),
       @argparse.OptionArg("ts", long="ts"),

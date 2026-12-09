@@ -19,8 +19,11 @@ pub fn[Model, Event] TestApp::assert_active_sub(Self[Model, Event], String) -> U
 pub fn[Model, Event] TestApp::assert_changed_slices(Self[Model, Event], Array[String]) -> Unit raise
 pub fn[Model, Event] TestApp::assert_emitted(Self[Model, Event], String) -> Unit raise
 pub fn[Model, Event] TestApp::assert_no_sub(Self[Model, Event], String) -> Unit raise
+pub fn[Model, Event] TestApp::assert_no_violations(Self[Model, Event]) -> Unit raise
 pub fn[Model, Event] TestApp::assert_pending_count(Self[Model, Event], Int32) -> Unit raise
+pub fn[Model, Event] TestApp::assert_replay_verified(Self[Model, Event]) -> Unit raise
 pub fn[Model, Event] TestApp::assert_settled(Self[Model, Event]) -> Unit raise
+pub fn[Model, Event] TestApp::assert_timeout_settles(Self[Model, Event], Int32) -> Unit raise
 pub fn[Model, Event] TestApp::assert_vm_contains(Self[Model, Event], String, String) -> Unit raise
 pub fn[Model, Event] TestApp::assert_vm_eq(Self[Model, Event], String, @json.Json) -> Unit raise
 pub fn[Model, Event] TestApp::core(Self[Model, Event]) -> @core.Core[Model, Event]
@@ -41,7 +44,9 @@ pub fn[Model, Event] TestApp::resolve_storage_set(Self[Model, Event], ok? : Bool
 pub fn[Model, Event] TestApp::set_env(Self[Model, Event], @core.Environment) -> Unit
 pub fn[Model, Event] TestApp::set_env_json(Self[Model, Event], String) -> Unit
 pub fn[Model, Event] TestApp::start(@core.AppSpec[Model, Event]) -> Self[Model, Event]
+pub fn[Model, Event] TestApp::start_trace(Self[Model, Event]) -> Unit
 pub fn[Model, Event] TestApp::view_model(Self[Model, Event]) -> @json.Json
+pub fn[Model, Event] TestApp::violations(Self[Model, Event]) -> Array[String]
 
 // Type aliases
 

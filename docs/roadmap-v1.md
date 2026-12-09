@@ -44,18 +44,18 @@ DX multipliers (`testing/`, schema codegen, `dengui` CLI, Apple SwiftPM) come **
 
 ### v0.6 (Done) — Madolumo iOS + Web Vertical Slice
 - Madolumo Chat vertical slice (`demos/chat_realtime` + `demos/chat_realtime/app/` + `schema.json`) composed with `dengui/realtime`, `db.migrate`, and `scope_update`
-- Thin Apple host plugins ([HostPlugins.swift](file:///Users/haolin/Documents/dengui/hosts/apple/HostPlugins.swift)) for Apple Sign-In, Google Sign-In, PhotosPicker, and StoreKit without changing the 6-symbol ABI
-- Scoped `SliceBox` iOS app ([ChatApp.swift](file:///Users/haolin/Documents/dengui/hosts/ios/ChatApp.swift) + `build-chat-sim.sh`) and Web DOM slice app ([chat.html](file:///Users/haolin/Documents/dengui/hosts/web/chat.html) + [chat.js](file:///Users/haolin/Documents/dengui/hosts/web/chat.js))
+- Thin Apple host plugins ([HostPlugins.swift](../hosts/apple/HostPlugins.swift)) for Apple Sign-In, Google Sign-In, PhotosPicker, and StoreKit without changing the 6-symbol ABI
+- Scoped `SliceBox` iOS app ([ChatApp.swift](../hosts/ios/ChatApp.swift) + `build-chat-sim.sh`) and Web DOM slice app ([chat.html](../hosts/web/chat.html) + [chat.js](../hosts/web/chat.js))
 
 ### v0.7 (Done) — Android Compose Host + AAR + Kotlin Codegen
-- Thread-safe 6-symbol UTF-16 JNI bridge ([deng_jni_bridge.c](file:///Users/haolin/Documents/dengui/hosts/android/jni/deng_jni_bridge.c)) + `:dengui-android` AAR library (`dist/android/dengui-android.aar`)
+- Thread-safe 6-symbol UTF-16 JNI bridge ([deng_jni_bridge.c](../hosts/android/jni/deng_jni_bridge.c)) + `:dengui-android` AAR library (`dist/android/dengui-android.aar`)
 - Full Android `EffectRuntime` & `SubscriptionRuntime` (`SharedPreferences`, `SQLiteDatabase` batch/migrate, `OkHttpClient` shared `CookieJar`, `ConnectivityManager`, coroutines)
 - Kotlin codegen target (`codegen/emit_kotlin.mbt`, `dengui codegen --kotlin`) + Material 3 Jetpack Compose Todo app verified live on Android 16 emulator via `agent_smoke --connect`
 
 ### v0.8 (RC) (Done) — Performance, Security & API Freeze
-- 5,000-message chat + 100-conversation inbox benchmarks (`core/bench_scale_test.mbt` + [benchmarks-v0.8.md](file:///Users/haolin/Documents/dengui/docs/benchmarks-v0.8.md))
-- C-FFI UTF-16 refcount & AddressSanitizer audit ([verify_ffi_asan.sh](file:///Users/haolin/Documents/dengui/scripts/verify_ffi_asan.sh)) + compile-time `#if DEBUG || DENGUI_ENABLE_DEBUG_SERVER` gating on `DebugServer`
-- Full Linux + macOS CI matrix ([ci.yml](file:///Users/haolin/Documents/dengui/.github/workflows/ci.yml)) and SemVer API freeze specification ([api-freeze-v0.8.md](file:///Users/haolin/Documents/dengui/docs/api-freeze-v0.8.md))
+- 5,000-message chat + 100-conversation inbox benchmarks (`core/bench_scale_test.mbt` + [benchmarks-v0.8.md](./benchmarks-v0.8.md))
+- C-FFI UTF-16 refcount & AddressSanitizer audit ([verify_ffi_asan.sh](../scripts/verify_ffi_asan.sh)) + compile-time `#if DEBUG || DENGUI_ENABLE_DEBUG_SERVER` gating on `DebugServer`
+- Full Linux + macOS CI matrix ([ci.yml](../.github/workflows/ci.yml)) and SemVer API freeze specification ([api-freeze-v0.8.md](./api-freeze-v0.8.md))
 
 ### v1.0 — Stable Release
 - Frozen 6-symbol ABI + `StepResult` wire schema + standard effect/subscription contracts

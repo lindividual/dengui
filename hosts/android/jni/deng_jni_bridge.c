@@ -30,7 +30,7 @@ static void ensure_initialized_locked(void) {
   }
 }
 
-static moonbit_string_t jstring_to_moonbit(JNIEnv *env, jstring jstr) {
+static moonbit_string_t jstring_to_moonbit_locked(JNIEnv *env, jstring jstr) {
   if (jstr == NULL) {
     return moonbit_make_string_raw(0);
   }
@@ -49,7 +49,7 @@ static moonbit_string_t jstring_to_moonbit(JNIEnv *env, jstring jstr) {
   return out;
 }
 
-static jstring moonbit_to_jstring(JNIEnv *env, const uint16_t *mstr) {
+static jstring moonbit_to_jstring_locked(JNIEnv *env, const uint16_t *mstr) {
   if (mstr == NULL) {
     return (*env)->NewStringUTF(env, "");
   }
@@ -74,58 +74,71 @@ Java_ai_dengui_android_NativeBridge_nativeSnapshot(JNIEnv *env, jclass clazz) {
   pthread_mutex_lock(&g_deng_mutex);
   ensure_initialized_locked();
   const uint16_t *raw = deng_snapshot();
+  jstring out = moonbit_to_jstring_locked(env, raw);
   pthread_mutex_unlock(&g_deng_mutex);
-  return moonbit_to_jstring(env, raw);
+  return out;
 }
 
 JNIEXPORT jstring JNICALL
 Java_ai_dengui_android_NativeBridge_nativeDispatch(
     JNIEnv *env, jclass clazz, jstring event_json) {
   (void)clazz;
-  moonbit_string_t arg = jstring_to_moonbit(env, event_json);
   pthread_mutex_lock(&g_deng_mutex);
   ensure_initialized_locked();
-  const uint16_t *raw = deng_dispatch(arg);
-  moonbit_decref(arg);
+  moonbit_string_t arg = jstring_to_moonbit_locked(env, event_json);
+  const uint16_t *raw = (arg != NULL) ? deng_dispatch(arg) : NULL;
+  if (arg != NULL) {
+    moonbit_decref(arg);
+  }
+  jstring out = moonbit_to_jstring_locked(env, raw);
   pthread_mutex_unlock(&g_deng_mutex);
-  return moonbit_to_jstring(env, raw);
+  return out;
 }
 
 JNIEXPORT jstring JNICALL
 Java_ai_dengui_android_NativeBridge_nativeResolve(
     JNIEnv *env, jclass clazz, jint effect_id, jstring result_json) {
   (void)clazz;
-  moonbit_string_t arg = jstring_to_moonbit(env, result_json);
   pthread_mutex_lock(&g_deng_mutex);
   ensure_initialized_locked();
-  const uint16_t *raw = deng_resolve((int32_t)effect_id, arg);
-  moonbit_decref(arg);
+  moonbit_string_t arg = jstring_to_moonbit_locked(env, result_json);
+  const uint16_t *raw = (arg != NULL) ? deng_resolve((int32_t)effect_id, arg) : NULL;
+  if (arg != NULL) {
+    moonbit_decref(arg);
+  }
+  jstring out = moonbit_to_jstring_locked(env, raw);
   pthread_mutex_unlock(&g_deng_mutex);
-  return moonbit_to_jstring(env, raw);
+  return out;
 }
 
 JNIEXPORT jstring JNICALL
 Java_ai_dengui_android_NativeBridge_nativeSetEnv(
     JNIEnv *env, jclass clazz, jstring env_json) {
   (void)clazz;
-  moonbit_string_t arg = jstring_to_moonbit(env, env_json);
   pthread_mutex_lock(&g_deng_mutex);
   ensure_initialized_locked();
-  const uint16_t *raw = deng_set_env(arg);
-  moonbit_decref(arg);
+  moonbit_string_t arg = jstring_to_moonbit_locked(env, env_json);
+  const uint16_t *raw = (arg != NULL) ? deng_set_env(arg) : NULL;
+  if (arg != NULL) {
+    moonbit_decref(arg);
+  }
+  jstring out = moonbit_to_jstring_locked(env, raw);
   pthread_mutex_unlock(&g_deng_mutex);
-  return moonbit_to_jstring(env, raw);
+  return out;
 }
 
 JNIEXPORT jstring JNICALL
 Java_ai_dengui_android_NativeBridge_nativeDebug(
     JNIEnv *env, jclass clazz, jstring command_json) {
   (void)clazz;
-  moonbit_string_t arg = jstring_to_moonbit(env, command_json);
   pthread_mutex_lock(&g_deng_mutex);
   ensure_initialized_locked();
-  const uint16_t *raw = deng_debug(arg);
-  moonbit_decref(arg);
+  moonbit_string_t arg = jstring_to_moonbit_locked(env, command_json);
+  const uint16_t *raw = (arg != NULL) ? deng_debug(arg) : NULL;
+  if (arg != NULL) {
+    moonbit_decref(arg);
+  }
+  jstring out = moonbit_to_jstring_locked(env, raw);
   pthread_mutex_unlock(&g_deng_mutex);
-  return moonbit_to_jstring(env, raw);
+  return out;
 }

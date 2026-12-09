@@ -43,6 +43,7 @@ fi
 DEP_AS="$(find _build/native/debug/build -name '*.a' ! -name 'libruntime.a' 2>/dev/null | tr '\n' ' ')"
 
 cat > "$OUT_DIR/harness.c" <<'EOF'
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -103,6 +104,32 @@ static long current_rss_kb(void) {
 #endif
 }
 
+static pthread_mutex_t g_ffi_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+static void *threaded_worker(void *arg) {
+  int tid = *(int *)arg;
+  for (int i = 0; i < 500; i++) {
+    pthread_mutex_lock(&g_ffi_mutex);
+    moonbit_string_t ev = make_utf8_as_mbt(
+      (i % 2 == 0)
+        ? "{\"type\":\"edit_draft\",\"text\":\"mt-check\"}"
+        : "{\"type\":\"set_filter\",\"filter\":\"all\"}"
+    );
+    consume_result(deng_dispatch(ev));
+    moonbit_decref(ev);
+
+    moonbit_string_t res = make_utf8_as_mbt("{\"ok\":true}");
+    consume_result(deng_resolve(99999 + tid, res));
+    moonbit_decref(res);
+
+    moonbit_string_t dbg = make_utf8_as_mbt("{\"cmd\":\"stats\"}");
+    consume_result(deng_debug(dbg));
+    moonbit_decref(dbg);
+    pthread_mutex_unlock(&g_ffi_mutex);
+  }
+  return NULL;
+}
+
 int main(void) {
   moonbit_init();
   deng_setup();
@@ -147,6 +174,16 @@ int main(void) {
   long rss_end = current_rss_kb();
   printf("ffi asan audit ok: 17500 calls across 2500 iterations, rss_start_kb=%ld rss_end_kb=%ld delta_kb=%ld\n",
          rss_start, rss_end, rss_end - rss_start);
+
+  pthread_t threads[4];
+  int tids[4] = {0, 1, 2, 3};
+  for (int t = 0; t < 4; t++) {
+    if (pthread_create(&threads[t], NULL, threaded_worker, &tids[t]) != 0) abort();
+  }
+  for (int t = 0; t < 4; t++) {
+    pthread_join(threads[t], NULL);
+  }
+  printf("ffi asan threaded mutex audit ok: 6000 calls across 4 threads\n");
   return 0;
 }
 EOF
@@ -156,7 +193,7 @@ clang -O1 -g -fsanitize=address -fno-omit-frame-pointer \
   -Ihosts/apple \
   "$OUT_DIR/harness.c" \
   $OBJS "$RT_A" $DEP_AS "$HOME/.moon/lib/libmoonbitrun.o" \
-  -lm "$HOME/.moon/lib/libbacktrace.a" \
+  -lm -lpthread "$HOME/.moon/lib/libbacktrace.a" \
   -o "$OUT_DIR/harness"
 
 echo "== running ASan C-FFI harness =="

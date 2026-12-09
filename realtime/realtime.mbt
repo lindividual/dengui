@@ -15,6 +15,30 @@ pub(all) struct RealtimeConfig {
 }
 
 ///|
+fn safe_liveness_timeout_ms(cfg : RealtimeConfig) -> Int32 {
+  if cfg.liveness_timeout_ms <= 0 {
+    1000
+  } else {
+    cfg.liveness_timeout_ms
+  }
+}
+
+///|
+fn safe_heartbeat_ms(cfg : RealtimeConfig) -> Int32 {
+  let lt = safe_liveness_timeout_ms(cfg)
+  let raw = if cfg.heartbeat_ms <= 0 { 30000 } else { cfg.heartbeat_ms }
+  if raw <= lt {
+    if lt > 2147483647 - 1000 {
+      2147483647
+    } else {
+      lt + 1000
+    }
+  } else {
+    raw
+  }
+}
+
+///|
 pub fn RealtimeConfig::new(
   sub_key~ : String,
   url~ : String,
@@ -25,7 +49,7 @@ pub fn RealtimeConfig::new(
   max_backoff_ms~ : Int32 = 30000,
   heartbeat_payload~ : Json = Json::object({ "type": Json::string("heartbeat") }),
 ) -> RealtimeConfig {
-  {
+  let raw_cfg : RealtimeConfig = {
     sub_key,
     url,
     headers,
@@ -34,6 +58,11 @@ pub fn RealtimeConfig::new(
     base_backoff_ms,
     max_backoff_ms,
     heartbeat_payload,
+  }
+  {
+    ..raw_cfg,
+    heartbeat_ms: safe_heartbeat_ms(raw_cfg),
+    liveness_timeout_ms: safe_liveness_timeout_ms(raw_cfg),
   }
 }
 
@@ -53,6 +82,7 @@ pub(all) struct RealtimeModel {
   status : RealtimeStatus
   attempt : Int32
   awaiting_pong : Bool
+  heartbeat_seq : Int32
   network_online : Bool
   in_background : Bool
   last_error : String?
@@ -70,7 +100,9 @@ pub(all) enum RealtimeEvent {
   WsError(String)
   HeartbeatTick
   PongReceived
+  PongReceivedSeq(Int32)
   LivenessTimeout
+  LivenessTimeoutSeq(Int32)
   ReconnectTimerFired
   NetworkChanged(Bool)
   LifecycleChanged(String)
@@ -132,6 +164,7 @@ pub fn realtime_init(config : RealtimeConfig) -> RealtimeModel {
     status: Disconnected,
     attempt: 0,
     awaiting_pong: false,
+    heartbeat_seq: 0,
     network_online: true,
     in_background: false,
     last_error: None,
@@ -151,13 +184,36 @@ fn liveness_key(m : RealtimeModel) -> String {
 }
 
 ///|
+fn heartbeat_payload_with_seq(base : Json, seq : Int32) -> Json {
+  match base {
+    Object(obj) => {
+      let next : Map[String, Json] = Map([])
+      for k, v in obj {
+        next[k] = v
+      }
+      if !next.contains("seq") {
+        next["seq"] = Json::number(seq.to_double())
+      }
+      Json::object(next)
+    }
+    _ => base
+  }
+}
+
+///|
 fn schedule_reconnect(
   m : RealtimeModel,
   err : String?,
 ) -> @core.UpdateResult[RealtimeModel, RealtimeEvent] {
   if !m.enabled || !m.network_online || m.in_background {
     return @core.with_effects(
-      { ..m, status: Disconnected, awaiting_pong: false, last_error: err, },
+      {
+        ..m,
+        status: Disconnected,
+        awaiting_pong: false,
+        heartbeat_seq: m.heartbeat_seq + 1,
+        last_error: err,
+      },
       [
         @core.effect_cancel_key(liveness_key(m)),
         @core.effect_cancel_key(reconnect_key(m)),
@@ -176,6 +232,7 @@ fn schedule_reconnect(
       status: Reconnecting(attempt=next_attempt, backoff_ms=backoff),
       attempt: next_attempt,
       awaiting_pong: false,
+      heartbeat_seq: m.heartbeat_seq + 1,
       last_error: err,
       reconnect_count: m.reconnect_count + 1,
     },
@@ -192,10 +249,18 @@ fn schedule_reconnect(
 fn begin_connecting(
   m : RealtimeModel,
 ) -> @core.UpdateResult[RealtimeModel, RealtimeEvent] {
-  @core.with_effects({ ..m, status: Connecting, awaiting_pong: false, }, [
-    @core.effect_cancel_key(liveness_key(m)),
-    @core.effect_cancel_key(reconnect_key(m)),
-  ])
+  @core.with_effects(
+    {
+      ..m,
+      status: Connecting,
+      awaiting_pong: false,
+      heartbeat_seq: m.heartbeat_seq + 1,
+    },
+    [
+      @core.effect_cancel_key(liveness_key(m)),
+      @core.effect_cancel_key(reconnect_key(m)),
+    ],
+  )
 }
 
 ///|
@@ -226,6 +291,7 @@ pub fn realtime_update(
           status: Disconnected,
           attempt: 0,
           awaiting_pong: false,
+          heartbeat_seq: m.heartbeat_seq + 1,
           last_error: None,
         },
         [
@@ -235,7 +301,12 @@ pub fn realtime_update(
       )
     WsOpened =>
       if !m.enabled {
-        @core.pure({ ..m, status: Disconnected, awaiting_pong: false, })
+        @core.pure({
+          ..m,
+          status: Disconnected,
+          awaiting_pong: false,
+          heartbeat_seq: m.heartbeat_seq + 1,
+        })
       } else {
         @core.with_effects(
           {
@@ -243,6 +314,7 @@ pub fn realtime_update(
             status: Connected,
             attempt: 0,
             awaiting_pong: false,
+            heartbeat_seq: m.heartbeat_seq + 1,
             last_error: None,
             connected_count: m.connected_count + 1,
           },
@@ -273,27 +345,49 @@ pub fn realtime_update(
       if m.status != Connected || !m.enabled {
         @core.pure({ ..m, awaiting_pong: false, })
       } else if m.awaiting_pong {
-        schedule_reconnect(m, Some("heartbeat pong missing"))
+        @core.pure(m)
       } else {
-        let timeout_ms = if m.config.liveness_timeout_ms <= 0 {
-          1000
-        } else {
-          m.config.liveness_timeout_ms
-        }
-        @core.with_effects({ ..m, awaiting_pong: true, }, [
-          @core.effect_ws_send(m.config.sub_key, m.config.heartbeat_payload),
-          @core.effect_debounce(liveness_key(m), timeout_ms, fn() {
-            Some(LivenessTimeout)
-          }),
-        ])
+        let seq = m.heartbeat_seq + 1
+        let timeout_ms = safe_liveness_timeout_ms(m.config)
+        @core.with_effects(
+          { ..m, awaiting_pong: true, heartbeat_seq: seq, },
+          [
+            @core.effect_ws_send(
+              m.config.sub_key,
+              heartbeat_payload_with_seq(m.config.heartbeat_payload, seq),
+            ),
+            @core.effect_debounce(liveness_key(m), timeout_ms, fn() {
+              Some(LivenessTimeoutSeq(seq))
+            }),
+          ],
+        )
       }
     PongReceived =>
-      @core.with_effect(
-        { ..m, awaiting_pong: false, last_error: None, },
-        @core.effect_cancel_key(liveness_key(m)),
-      )
+      if m.awaiting_pong {
+        @core.with_effect(
+          { ..m, awaiting_pong: false, last_error: None, },
+          @core.effect_cancel_key(liveness_key(m)),
+        )
+      } else {
+        @core.pure(m)
+      }
+    PongReceivedSeq(seq) =>
+      if m.awaiting_pong && seq == m.heartbeat_seq {
+        @core.with_effect(
+          { ..m, awaiting_pong: false, last_error: None, },
+          @core.effect_cancel_key(liveness_key(m)),
+        )
+      } else {
+        @core.pure(m)
+      }
     LivenessTimeout =>
       if m.status == Connected && m.awaiting_pong {
+        schedule_reconnect(m, Some("liveness timeout"))
+      } else {
+        @core.pure(m)
+      }
+    LivenessTimeoutSeq(seq) =>
+      if m.status == Connected && m.awaiting_pong && seq == m.heartbeat_seq {
         schedule_reconnect(m, Some("liveness timeout"))
       } else {
         @core.pure(m)
@@ -314,7 +408,12 @@ pub fn realtime_update(
       let next = { ..m, network_online: online, }
       if !online {
         @core.with_effects(
-          { ..next, status: Disconnected, awaiting_pong: false, },
+          {
+            ..next,
+            status: Disconnected,
+            awaiting_pong: false,
+            heartbeat_seq: next.heartbeat_seq + 1,
+          },
           [
             @core.effect_cancel_key(liveness_key(next)),
             @core.effect_cancel_key(reconnect_key(next)),
@@ -334,7 +433,12 @@ pub fn realtime_update(
       let next = { ..m, in_background: bg, }
       if bg {
         @core.with_effects(
-          { ..next, status: Disconnected, awaiting_pong: false, },
+          {
+            ..next,
+            status: Disconnected,
+            awaiting_pong: false,
+            heartbeat_seq: next.heartbeat_seq + 1,
+          },
           [
             @core.effect_cancel_key(liveness_key(next)),
             @core.effect_cancel_key(reconnect_key(next)),
@@ -393,8 +497,20 @@ pub fn realtime_subscriptions(
               }
               Some(WsError(msg))
             }
-            Some(String("pong")) | Some(String("heartbeat_ack")) =>
-              Some(PongReceived)
+            Some(String("pong")) | Some(String("heartbeat_ack")) => {
+              let seq_val = match obj.get("seq") {
+                Some(Number(n, ..)) => Some(n.to_int())
+                _ =>
+                  match obj.get("nonce") {
+                    Some(Number(n, ..)) => Some(n.to_int())
+                    _ => None
+                  }
+              }
+              match seq_val {
+                Some(seq) => Some(PongReceivedSeq(seq))
+                None => Some(PongReceived)
+              }
+            }
             _ => None
           }
         },
@@ -402,11 +518,7 @@ pub fn realtime_subscriptions(
     )
   }
   if can_socket && m.status == Connected {
-    let hb_ms = if m.config.heartbeat_ms <= 0 {
-      30000
-    } else {
-      m.config.heartbeat_ms
-    }
+    let hb_ms = safe_heartbeat_ms(m.config)
     subs.push(
       @core.sub_interval(m.config.sub_key + ":hb", hb_ms, fn(_) {
         Some(HeartbeatTick)

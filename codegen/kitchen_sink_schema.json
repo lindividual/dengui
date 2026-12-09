@@ -1,0 +1,48 @@
+{
+  "name": "KitchenSink",
+  "enums": [
+    {
+      "name": "ItemKind",
+      "cases": ["primary", "secondary"]
+    }
+  ],
+  "structs": [
+    {
+      "name": "Tag",
+      "fields": [
+        { "name": "id", "type": "int" },
+        { "name": "label", "type": "string" },
+        { "name": "score", "type": "double" },
+        { "name": "pinned", "type": "bool" },
+        { "name": "kind", "type": "ItemKind" }
+      ]
+    }
+  ],
+  "view_model": [
+    { "name": "title", "type": "string" },
+    { "name": "count", "type": "int" },
+    { "name": "progress", "type": "double" },
+    { "name": "ready", "type": "bool" },
+    { "name": "kind", "type": "ItemKind" },
+    { "name": "primary_tag", "type": "Tag" },
+    { "name": "opt_note", "type": "optional<string>" },
+    { "name": "opt_count", "type": "optional<int>" },
+    { "name": "opt_tag", "type": "optional<Tag>" },
+    { "name": "opt_labels", "type": "optional<array<string>>" },
+    { "name": "labels", "type": "array<string>" },
+    { "name": "matrix", "type": "array<array<int>>" },
+    { "name": "opt_tags", "type": "array<optional<Tag>>" }
+  ],
+  "events": [
+    { "name": "ping", "fields": [] },
+    {
+      "name": "submit",
+      "fields": [
+        { "name": "note", "type": "optional<string>" },
+        { "name": "labels", "type": "array<string>" },
+        { "name": "kind", "type": "ItemKind" },
+        { "name": "tag", "type": "Tag" }
+      ]
+    }
+  ]
+}

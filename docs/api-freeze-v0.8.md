@@ -6,7 +6,7 @@ This document defines the frozen interfaces entering Release Candidate (`v0.8 RC
 
 ## 1. Frozen 6-Symbol C & JS ABI
 
-Every MoonBit application exposes a single shared `foreign_library` entrypoint (`demos/*/app/entry.mbt`) implementing these exact 6 symbols ([bridge.h](file:///Users/haolin/Documents/dengui/hosts/apple/bridge.h)):
+Every MoonBit application exposes a single shared `foreign_library` entrypoint (`demos/*/app/entry.mbt`) implementing these exact 6 symbols ([bridge.h](../hosts/apple/bridge.h)):
 
 | Symbol | C Signature | Ownership & Semantics |
 | :--- | :--- | :--- |
@@ -20,13 +20,13 @@ Every MoonBit application exposes a single shared `foreign_library` entrypoint (
 ### UTF-16 Ownership Contract (Native FFI)
 - Callers allocate input arguments with `moonbit_make_string_raw(len)` and `moonbit_decref(arg)` immediately after the ABI call returns.
 - Returned `const uint16_t *` strings are MoonBit-owned refcounted UTF-16 objects (`len = ((const uint32_t *)s)[-1]`): callers must copy the UTF-16 code units and call `moonbit_decref((void *)s)` immediately.
-- All native hosts must serialize ABI calls with a mutex (`pthread_mutex_t` on Android JNI, `@MainActor` + FIFO re-entrancy queue on Apple).
+- All native hosts must serialize ABI calls with a mutex (`pthread_mutex_t` on Android JNI, `@MainActor` + FIFO re-entrancy queue on Apple), including input `moonbit_make_string_raw` allocation, returned UTF-16 reads, and `moonbit_decref`.
 
 ---
 
 ## 2. Wire Protocol (`StepResult` v2)
 
-Serialized by `StepResult::to_json_value` ([app.mbt](file:///Users/haolin/Documents/dengui/core/app.mbt)):
+Serialized by `StepResult::to_json_value` ([app.mbt](../core/app.mbt)):
 
 ```json
 {
@@ -75,11 +75,11 @@ Serialized by `StepResult::to_json_value` ([app.mbt](file:///Users/haolin/Docume
 
 ## 4. Frozen MoonBit Packages
 
-- `dengui/core`: `AppSpec`, `Core`, `StepResult`, `Environment`, `Effect`, `UpdateResult` combinators, `scope_update`, `Sub`
+- `dengui/core`: `AppSpec`, `Core`, `StepResult`, `Environment`, `Effect` (`with_key`, `with_timeout`, `then_effect`, `effect_sequence`), `UpdateResult` combinators, `scope_update`, `Sub`
 - `dengui/bridge`: `register`, `snapshot`, `dispatch`, `resolve`, `set_env`, `debug`
 - `dengui/realtime`: `RealtimeConfig`, `RealtimeModel`, `RealtimeEvent`, `realtime_init`, `realtime_update`, `realtime_subscriptions`, `compute_backoff_ms`
-- `dengui/testing`: `TestApp` virtual-clock test harness
-- `dengui/codegen`: `parse_schema`, `emit_swift`, `emit_ts`, `emit_moonbit`, `emit_kotlin`
+- `dengui/testing`: `TestApp` virtual-clock test harness with automatic safety violation checks (`assert_settled`, `assert_timeout_settles`, `assert_replay_verified`)
+- `dengui/codegen`: `parse_schema`, `emit_swift`, `emit_ts`, `emit_moonbit`, `emit_kotlin` (plus `dengui codegen --check` drift verification)
 
 ---
 

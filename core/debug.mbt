@@ -144,12 +144,50 @@ fn check_wait_match(value : Json?, obj : Map[String, Json]) -> Bool {
 }
 
 ///|
+fn[Model, Event] check_replay_rev(
+  eobj : Map[String, Json],
+  fresh : Core[Model, Event],
+  op : String,
+  errors : Array[Json],
+) -> Bool {
+  match eobj.get("rev_after") {
+    Some(Number(expected_num, ..)) => {
+      let expected = expected_num.to_int()
+      if fresh.rev() != expected {
+        errors.push(
+          Json::string(
+            "trace \{op} rev mismatch: expected \{expected}, got \{fresh.rev()}",
+          ),
+        )
+        false
+      } else {
+        true
+      }
+    }
+    _ => true
+  }
+}
+
+///|
 fn[Model, Event] Core::replay_entries(
   self : Core[Model, Event],
   entries : Array[Json],
+  use_checkpoint~ : Bool = false,
 ) -> String {
-  let fresh = Core::new(self.spec)
-  ignore(fresh.snapshot())
+  let fresh = if use_checkpoint {
+    match self.trace_checkpoint {
+      Some(cp) => Core::from_checkpoint(self.spec, cp)
+      None => {
+        let f = Core::new(self.spec)
+        ignore(f.snapshot())
+        f
+      }
+    }
+  } else {
+    let f = Core::new(self.spec)
+    ignore(f.snapshot())
+    f
+  }
   let errors : Array[Json] = []
   let mut replayed = 0
   for entry in entries {
@@ -169,7 +207,10 @@ fn[Model, Event] Core::replay_entries(
         match eobj.get("event") {
           Some(ev) =>
             match fresh.dispatch_json_value(ev) {
-              Ok(_) => replayed = replayed + 1
+              Ok(_) =>
+                if check_replay_rev(eobj, fresh, op, errors) {
+                  replayed = replayed + 1
+                }
               Err(msg) => errors.push(Json::string(msg))
             }
           None =>
@@ -178,9 +219,19 @@ fn[Model, Event] Core::replay_entries(
       "resolve" =>
         match eobj.get("id") {
           Some(Number(id_num, ..)) => {
+            let eff_id = id_num.to_int()
+            let prev_resolves = fresh.resolve_count
             let result_val = eobj.get("result").unwrap_or(Json::null())
-            ignore(fresh.resolve_json_value(id_num.to_int(), result_val))
-            replayed = replayed + 1
+            ignore(fresh.resolve_json_value(eff_id, result_val))
+            if fresh.resolve_count == prev_resolves {
+              errors.push(
+                Json::string(
+                  "resolve trace entry references unknown/stale effect id \{eff_id}",
+                ),
+              )
+            } else if check_replay_rev(eobj, fresh, op, errors) {
+              replayed = replayed + 1
+            }
           }
           _ => errors.push(Json::string("resolve trace entry missing id"))
         }
@@ -188,7 +239,9 @@ fn[Model, Event] Core::replay_entries(
         match eobj.get("env") {
           Some(env_val) => {
             ignore(fresh.set_env(parse_environment(env_val.stringify())))
-            replayed = replayed + 1
+            if check_replay_rev(eobj, fresh, op, errors) {
+              replayed = replayed + 1
+            }
           }
           None => errors.push(Json::string("set_env trace entry missing env"))
         }
@@ -196,6 +249,7 @@ fn[Model, Event] Core::replay_entries(
     }
   }
   ok_json({
+    "verified": Json::boolean(errors.length() == 0),
     "replayed": Json::number(replayed.to_double()),
     "final_rev": Json::number(fresh.rev().to_double()),
     "view_model": fresh.view_model(),
@@ -314,7 +368,16 @@ pub fn[Model, Event] Core::debug_command(
       self.tracing = true
       self.trace.clear()
       self.trace_seq = 0
-      ok_json({ "tracing": Json::boolean(true) })
+      self.trace_start_rev = self.rev
+      self.trace_from_initial = self.dispatch_count == 0 &&
+        self.resolve_count == 0 &&
+        self.env == Environment::default()
+      self.trace_checkpoint = Some(self.capture_checkpoint())
+      ok_json({
+        "tracing": Json::boolean(true),
+        "start_rev": Json::number(self.rev.to_double()),
+        "from_initial": Json::boolean(self.trace_from_initial),
+      })
     }
     "trace_stop" => {
       self.tracing = false
@@ -325,15 +388,21 @@ pub fn[Model, Event] Core::debug_command(
     }
     "trace_export" => {
       let entries = self.trace.map(fn(e) { e.to_json_value() })
-      ok_json({ "entries": Json::array(entries) })
+      ok_json({
+        "entries": Json::array(entries),
+        "start_rev": Json::number(self.trace_start_rev.to_double()),
+        "from_initial": Json::boolean(self.trace_from_initial),
+      })
     }
-    "trace_replay" => {
-      let entries = match obj.get("entries") {
-        Some(Array(arr)) => arr
-        _ => self.trace.map(fn(e) { e.to_json_value() })
+    "trace_replay" =>
+      match obj.get("entries") {
+        Some(Array(arr)) => self.replay_entries(arr, use_checkpoint=false)
+        _ =>
+          self.replay_entries(
+            self.trace.map(fn(e) { e.to_json_value() }),
+            use_checkpoint=true,
+          )
       }
-      self.replay_entries(entries)
-    }
     other => err_json("unknown cmd: " + other)
   }
 }

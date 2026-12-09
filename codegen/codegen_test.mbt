@@ -117,4 +117,68 @@ test "parse_schema rejects malformed schemas cleanly" {
   assert_true(@codegen.parse_field_type("") is Err(_))
   assert_true(@codegen.parse_field_type("optional<>") is Err(_))
   assert_true(@codegen.parse_field_type("array<>") is Err(_))
+  assert_true(
+    @codegen.parse_schema(
+      "{\"name\":\"A\",\"enums\":[{\"name\":\"E\",\"cases\":[]}],\"view_model\":[]}",
+    )
+    is Err(_),
+  )
+  assert_true(
+    @codegen.parse_schema(
+      "{\"name\":\"A\",\"view_model\":[{\"name\":\"x\",\"type\":\"MissingType\"}]}",
+    )
+    is Err(_),
+  )
+}
+
+///|
+test "codegen supports nested arrays, optional arrays, and struct/array event fields without fallback nulls" {
+  let nested_schema =
+    #|{
+    #|  "name": "Rich",
+    #|  "enums": [
+    #|    { "name": "Kind", "cases": ["a", "b"] }
+    #|  ],
+    #|  "structs": [
+    #|    {
+    #|      "name": "Tag",
+    #|      "fields": [
+    #|        { "name": "label", "type": "string" },
+    #|        { "name": "kind", "type": "Kind" }
+    #|      ]
+    #|    }
+    #|  ],
+    #|  "view_model": [
+    #|    { "name": "opt_tags", "type": "optional<array<string>>" },
+    #|    { "name": "matrix", "type": "array<array<int>>" },
+    #|    { "name": "opt_structs", "type": "array<optional<Tag>>" }
+    #|  ],
+    #|  "events": [
+    #|    {
+    #|      "name": "submit",
+    #|      "fields": [
+    #|        { "name": "note", "type": "optional<string>" },
+    #|        { "name": "labels", "type": "array<string>" },
+    #|        { "name": "primary", "type": "Tag" }
+    #|      ]
+    #|    }
+    #|  ]
+    #|}
+  guard @codegen.parse_schema(nested_schema) is Ok(schema) else {
+    fail("expected valid nested schema")
+  }
+  let kt = @codegen.emit_kotlin(schema)
+  assert_false(kt.contains("-> null"))
+  assert_false(kt.contains("matrix = null"))
+  assert_false(kt.contains("optStructs = null"))
+  assert_true(kt.contains("optTags = obj.optJSONArray(\"opt_tags\")?.let"))
+  assert_true(kt.contains("optJSONArray(idx) ?: JSONArray()"))
+  assert_true(kt.contains("if (arr.isNull(idx)) null else"))
+  assert_true(kt.contains("primary.toJson()"))
+  assert_true(kt.contains("JSONArray(labels)"))
+
+  let mbt = @codegen.emit_moonbit(schema)
+  assert_false(mbt.contains("unsupported decode field"))
+  assert_true(mbt.contains("pub fn Tag::from_json_value(json : Json)"))
+  assert_true(mbt.contains("Tag::from_json_value(raw_v)"))
 }

@@ -1,8 +1,8 @@
-# dengui
+# dengui (`v0.8 RC`)
 
-A cross-platform application core framework in **MoonBit** with idiomatic native UI shells.
+A cross-platform application core framework in **MoonBit** paired with thin, idiomatic native UI shells.
 
-MoonBit owns your **Model**, **Update**, **Outbound Effects**, **Declarative Subscriptions**, **Environment**, **ViewModel / Slices**, and **Agent-Native Debug/Replay**; each platform renders idiomatic native UI (`SwiftUI`, `Jetpack Compose`, `Web DOM`) bound directly to that `ViewModel`.
+MoonBit owns your **Model**, **Update**, **Correlated Effects**, **Declarative Subscriptions**, **Environment**, **ViewModel / Slices**, and **Agent-Native Debug & Replay**; each platform renders idiomatic native UI (`SwiftUI`, `Jetpack Compose`, `Web DOM`) bound directly to that `ViewModel`.
 
 ```text
 App Core (pure MoonBit: core/ + demos/)
@@ -10,7 +10,7 @@ App Core (pure MoonBit: core/ + demos/)
   subscriptions(model, env) -> Array[Sub[Event]]
   view_model(model, env) -> Json · view_slices(model, env) -> Map[String, Json]
           │
-          ▼  6-symbol ABI (bridge/ + foreign_library entry)
+          ▼  Frozen 6-symbol ABI (bridge/ + foreign_library entry)
           │  deng_setup · deng_snapshot · deng_dispatch
           │  deng_resolve · deng_set_env · deng_debug
           │
@@ -19,82 +19,139 @@ App Core (pure MoonBit: core/ + demos/)
           │    SQLiteStore (batch/migrate) + HostPlugins + DenguiCore.xcframework
           │
           ├─ Android Jetpack Compose (hosts/android/)
-          │    Thread-safe JNI bridge + DengCore + StateFlow + dengui-android.aar
+          │    Mutex-serialized UTF-16 JNI bridge + DengCore + StateFlow + dengui-android.aar
           │
           └─ Web (hosts/web/)
                event-driven deng-core.js + subscribeSlice + semantic HTML/CSS views
 ```
 
-## Quick start
+## Framework Guarantees (Safety by Construction)
 
-### Validate pure MoonBit core, realtime, testing, codegen & benchmarks
+- **Keyed cancellation & coupled deadlines (`dengui/core`)**:
+  - `Effect::with_key(key)` automatically cancels any prior in-flight request sharing the same key.
+  - `Effect::with_timeout(ms, on_timeout)` links a `timer.after` to the request: resolving the request auto-cancels its timer, firing the timer auto-cancels the parent request so `Core.is_settled()` stays accurate, and `effect_cancel_key` cancels both together.
+- **Sequential effect pipelines (`dengui/core`)**:
+  - `Effect::then_effect(next)` and `effect_sequence(effects, stop_on_error~)` enforce strict ordering (for example `db.migrate` -> `db.query`) without intermediate model flags or concurrent-execution races.
+- **Sequence-correlated realtime state machine (`dengui/realtime`)**:
+  - Clamps `heartbeat_ms` strictly above `liveness_timeout_ms`, tags heartbeats with monotonic sequence numbers (`PongReceivedSeq`, `LivenessTimeoutSeq`), and ignores stale ticks/timeouts across reconnects and background/offline pauses.
+- **Built-in virtual-clock safety audits (`dengui/testing`)**:
+  - `TestApp::assert_settled()` fails automatically if concurrent `db.migrate` + `db.query`/`db.exec`/`db.batch` violations occur or any effects/timers remain pending.
+  - `assert_timeout_settles(ms)` verifies deadline cleanup, and `start_trace()` / `assert_replay_verified()` verify checkpointed `trace_replay` (including `rev_after` checks and stale-effect detection).
+- **Full-type schema codegen & drift check (`dengui/codegen`, `dengui` CLI)**:
+  - Generates `Swift 6`, `Kotlin`, `TypeScript`, and `MoonBit` bindings recursively across primitives, enums, structs, `optional<...>`, `array<...>`, nested arrays, and optional arrays.
+  - `dengui codegen ... --check` fails CI on any schema-to-bindings drift; `codegen/kitchen_sink_schema.json` exercises every supported type combination.
+- **Cross-host & FFI conformance**:
+  - Apple SwiftPM `swift test` (`HostConformanceTests`) verifies real RFC 6455 HTTP `101` WebSocket `open` timing, connection-refused `error` behavior, and `SQLiteStore` migrations.
+  - Web `hosts/web/conformance.test.mjs` verifies thrown/rejected effect handler recovery, `AbortSignal` cancellation, and `trace_replay`.
+  - `scripts/verify_ffi_asan.sh` runs 17,500 single-threaded + 6,000 4-thread mutex-serialized UTF-16 FFI calls under AddressSanitizer.
+  - Release Apple builds strip `DebugServer` at compile time (`DENGUI_RELEASE=1`, verified by `strings` in CI); Android binds `DebugServer` strictly under `BuildConfig.DEBUG` on `127.0.0.1`.
+
+## Quick Start
+
+### 1. Validate MoonBit core, tests, coverage & ASan FFI
 
 ```sh
 moon check --target native --deny-warn
-moon test --target native --deny-warn
+moon test --target native --enable-coverage --deny-warn
 moon check --target js --deny-warn
 moon test --target js --deny-warn
 moon bench --target native --release core
 ./scripts/verify_ffi_asan.sh
 ```
 
-### Unified CLI & Schema Codegen
+### 2. Unified `dengui` CLI & Schema Codegen
 
 ```sh
+# Generate Swift 6, TypeScript, MoonBit, and Kotlin bindings
 moon run --target native scripts/cmd/dengui -- codegen demos/chat_realtime/schema.json \
   --swift /tmp/Chat.swift --ts /tmp/chat.ts --mbt /tmp/chat.mbt --kotlin /tmp/Chat.kt
+
+# Verify checked-in Madolumo Register bindings have zero drift
+moon run --target native scripts/cmd/dengui -- codegen demos/madolumo_register/schema.json \
+  --swift hosts/ios/madolumo_register/Generated/MadolumoRegisterGenerated.swift \
+  --kotlin hosts/android/madolumo-register/src/main/java/ai/dengui/madolumo/register/generated/MadolumoRegisterGenerated.kt \
+  --kotlin-package ai.dengui.madolumo.register.generated --check
+
+# Scaffold a new app
+moon run --target native scripts/cmd/dengui -- new demos/my_app --name MyApp
 ```
 
-### macOS SwiftUI Todo app
+### 3. Apple (macOS SwiftUI, iOS Simulator & SwiftPM Conformance)
 
 ```sh
+# Apple SwiftPM build + host conformance tests
+(cd hosts/apple && swift build && swift test)
+
+# macOS SwiftUI Todo app + loopback debug smoke
 ./hosts/macos/build.sh
 moon run -q --target native scripts/cmd/agent_smoke
-```
 
-### iOS XCFramework & Simulator Todo / Madolumo Chat apps
+# Production macOS release build (strips DebugServer)
+DENGUI_RELEASE=1 ./hosts/macos/build.sh
 
-```sh
+# iOS Simulator apps (Todo, Madolumo Chat, Madolumo Register)
 ./hosts/ios/build-sim.sh
 ./hosts/ios/build-chat-sim.sh
+./hosts/ios/build-madolumo-register-sim.sh
 xcrun simctl install booted dist/ios-chat/chat.app
 ```
 
-### Android Jetpack Compose + AAR
+### 4. Android (Jetpack Compose + `:dengui-android` AAR)
 
 ```sh
+# Todo APK + :dengui-android AAR
 ./hosts/android/build.sh --abi arm64-v8a build
 adb forward tcp:19229 tcp:9229
 moon run -q --target native scripts/cmd/agent_smoke -- --connect --port 19229
+
+# Madolumo Register APK
+./hosts/android/build-madolumo-register.sh --abi arm64-v8a build
 ```
 
-### Web Todo & Madolumo Chat apps
+### 5. Web (ESM Runtime + Conformance Suite)
 
 ```sh
-./hosts/web/build.sh
+./hosts/web/build.sh demos/todo/app
 ./hosts/web/build.sh demos/chat_realtime/app
+node hosts/web/conformance.test.mjs ./dist/web/todo/bundle.js
 npx serve dist/web/chat
 ```
 
-## Repository layout
+## Reference Demos
+
+- **`demos/todo/`**: Reference Todo app (local persistence, debounced toasts, responsive `Environment`, atomic batches).
+- **`demos/chat_realtime/`**: Madolumo Chat vertical slice (Auth + chained `db.migrate` -> `db.query` + `dengui/realtime` + `HostPlugins` + named slices).
+- **`demos/madolumo_register/`**: Full iOS/Android registration & companion creation flow (locale-aware domain chips, OTP auto-submit, `Effect::with_timeout` 15s deadlines, 2.2s generation floor, rerolls).
+
+## Repository Layout
 
 ```text
-core/                 pure TEA runtime, Environment, Effects, keyed cancellation, Slices, debug/replay
+core/                 pure TEA runtime, Environment, Effects (with_timeout, then_effect), Slices, debug/replay
 bridge/               target-independent 6-function process registry
-realtime/             reusable pure WebSocket/heartbeat/backoff state machine
-testing/              virtual-clock TestApp harness & assertions
-codegen/              Schema -> Swift 6 / Kotlin / TypeScript / MoonBit bindings generator
-demos/todo/           reference Todo app (persistence, debounced toasts, responsive Environment)
-  └─ app/             single shared foreign_library entry for Native, iOS XCFramework, Android JNI, Web JS
-demos/chat_realtime/  Madolumo Chat vertical slice (Auth + SQLite migrations + Realtime + HostPlugins + slices)
-hosts/apple/          SwiftPM DenguiApple package (DengCore, SliceBox, SQLiteStore, HostPlugins, DebugServer)
-hosts/macos/          idiomatic macOS SwiftUI Todo app + build.sh
-hosts/ios/            DenguiCore.xcframework builder, iOS SwiftUI Todo & Madolumo Chat apps
-hosts/android/        thread-safe JNI bridge, :dengui-android AAR, Material 3 Compose Todo app + build.sh
-hosts/web/            event-driven deng-core.js runtime + Web Todo & Chat UIs + build.sh
-scripts/              MoonBit automation & audits (dengui CLI, agent_smoke, coverage_gate, verify_ffi_asan.sh)
-docs/                 architecture-v2.md, agent-native-v2.md, roadmap-v1.md, api-freeze-v0.8.md, benchmarks-v0.8.md
+realtime/             reusable pure WebSocket / sequence-correlated heartbeat / backoff state machine
+testing/              virtual-clock TestApp harness with safety violation & replay assertions
+codegen/              Schema -> Swift 6 / Kotlin / TypeScript / MoonBit bindings generator + kitchen_sink_schema.json
+demos/
+  ├─ todo/            Todo reference core + shared foreign_library app/
+  ├─ chat_realtime/   Madolumo Chat core + shared foreign_library app/
+  └─ madolumo_register/ Madolumo Register core + shared foreign_library app/
+hosts/
+  ├─ apple/           SwiftPM DenguiApple package + Tests/DenguiAppleTests conformance suite
+  ├─ macos/           macOS SwiftUI Todo shell + build.sh
+  ├─ ios/             DenguiCore.xcframework builder + Todo, Chat, and Madolumo Register apps
+  ├─ android/         Mutex-serialized JNI bridge, :dengui-android AAR, Compose Todo & Madolumo Register apps
+  └─ web/             event-driven deng-core.js runtime, conformance.test.mjs, Web Todo & Chat UIs
+scripts/              dengui CLI, agent_smoke, coverage_gate, verify_ffi_asan.sh
+docs/                 architecture, API freeze, agent-native debug, benchmarks, and roadmap
 ```
+
+## Documentation
+
+- [Architecture v2](./docs/architecture-v2.md)
+- [v0.8 (RC) API & ABI Freeze Specification](./docs/api-freeze-v0.8.md)
+- [Agent-Native Debug & Replay Protocol](./docs/agent-native-v2.md)
+- [v0.8 (RC) Scale Benchmarks & FFI ASan Audit](./docs/benchmarks-v0.8.md)
+- [Roadmap to 1.0](./docs/roadmap-v1.md)
 
 ## License
 
