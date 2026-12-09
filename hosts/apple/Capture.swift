@@ -38,7 +38,7 @@ func hostCaptureResponse(_ line: String, view: DengPlatformView?) -> String? {
   let png = renderer.pngData { _ in
     view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
   }
-  let scale = view.window?.screen.scale ?? UIScreen.main.scale
+  let scale = view.window?.windowScene?.screen.scale ?? view.traitCollection.displayScale
   #endif
 
   do {

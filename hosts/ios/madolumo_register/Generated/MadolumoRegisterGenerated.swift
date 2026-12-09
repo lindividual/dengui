@@ -30,6 +30,13 @@ struct CompanionProfile: Codable, Equatable, Sendable {
   let bio: String
   let mbti: String
   let face: String
+
+  static let empty = CompanionProfile(
+    name: "",
+    bio: "",
+    mbti: "",
+    face: ""
+  )
 }
 
 struct RouteSlice: Codable, Equatable, Sendable {
@@ -40,6 +47,11 @@ struct RouteSlice: Codable, Equatable, Sendable {
     case current
     case surfaceFadeSeq = "surface_fade_seq"
   }
+
+  static let empty = RouteSlice(
+    current: RegisterRoute.entry,
+    surfaceFadeSeq: 0
+  )
 }
 
 struct EntrySlice: Codable, Equatable, Sendable {
@@ -60,6 +72,16 @@ struct EntrySlice: Codable, Equatable, Sendable {
     case googleTitle = "google_title"
     case emailTitle = "email_title"
   }
+
+  static let empty = EntrySlice(
+    sheetOpen: false,
+    busy: false,
+    providerError: nil,
+    tagline: "",
+    appleTitle: "",
+    googleTitle: "",
+    emailTitle: ""
+  )
 }
 
 struct SignInSlice: Codable, Equatable, Sendable {
@@ -104,6 +126,28 @@ struct SignInSlice: Codable, Equatable, Sendable {
     case changeEmailTitle = "change_email_title"
     case errorHapticSeq = "error_haptic_seq"
   }
+
+  static let empty = SignInSlice(
+    sheetOpen: false,
+    mode: SignInMode.none,
+    title: "",
+    caption: "",
+    email: "",
+    emailPlaceholder: "",
+    domainChips: [],
+    emailReady: false,
+    code: "",
+    isBusy: false,
+    errorText: nil,
+    transportFailed: false,
+    showsPrimaryButton: false,
+    primaryTitle: "",
+    resendCountdown: 0,
+    resendTitle: "",
+    canResend: false,
+    changeEmailTitle: "",
+    errorHapticSeq: 0
+  )
 }
 
 struct CompanionSlice: Codable, Equatable, Sendable {
@@ -130,6 +174,19 @@ struct CompanionSlice: Codable, Equatable, Sendable {
     case regenTitle = "regen_title"
     case secondaryTitle = "secondary_title"
   }
+
+  static let empty = CompanionSlice(
+    step: CompanionStep.confirm,
+    title: "",
+    subtitle: "",
+    errorLine: nil,
+    rerollsLeft: 0,
+    isBusy: false,
+    companion: nil,
+    primaryTitle: "",
+    regenTitle: "",
+    secondaryTitle: ""
+  )
 }
 
 struct SessionSlice: Codable, Equatable, Sendable {
@@ -144,6 +201,13 @@ struct SessionSlice: Codable, Equatable, Sendable {
     case provider
     case language
   }
+
+  static let empty = SessionSlice(
+    signedIn: false,
+    email: nil,
+    provider: nil,
+    language: ""
+  )
 }
 
 struct MadolumoRegisterViewModel: Codable, Equatable, Sendable {
@@ -152,6 +216,14 @@ struct MadolumoRegisterViewModel: Codable, Equatable, Sendable {
   let signin: SignInSlice
   let companion: CompanionSlice
   let session: SessionSlice
+
+  static let empty = MadolumoRegisterViewModel(
+    route: RouteSlice.empty,
+    entry: EntrySlice.empty,
+    signin: SignInSlice.empty,
+    companion: CompanionSlice.empty,
+    session: SessionSlice.empty
+  )
 }
 
 enum MadolumoRegisterEvent: Encodable, Sendable {

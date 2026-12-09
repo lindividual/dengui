@@ -76,6 +76,7 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   let effectRuntime: EffectRuntime
   let subscriptionRuntime: SubscriptionRuntime
   private var started = false
+  private var debugServerStarted = false
   private var opQueue: [() -> Void] = []
   private var isDraining = false
   private var effectTasks: [Int32: Task<Void, Never>] = [:]
@@ -119,6 +120,39 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     deng_setup()
     let raw = takeMoonbitString(deng_snapshot())
     applyStepJSON(raw)
+  }
+
+  func startDebugServerIfRequested() {
+    guard !debugServerStarted else { return }
+    debugServerStarted = true
+    DebugServer.startIfRequested { [weak self] line in
+      DispatchQueue.main.sync {
+        self?.handleDebugCommand(line) ?? "{\"ok\":false,\"error\":\"core released\"}"
+      }
+    }
+  }
+
+  func updateAppleEnvironment(
+    size: CGSize,
+    scale: Double,
+    lifecycle: String = "active"
+  ) {
+    guard size.width > 0, size.height > 0 else { return }
+    #if os(macOS)
+    let osName = "macos"
+    #else
+    let osName = "ios"
+    #endif
+    let lang = Locale.current.language.languageCode?.identifier ?? Locale.current.identifier
+    setEnvironment([
+      "viewport_width": .number(Double(size.width)),
+      "viewport_height": .number(Double(size.height)),
+      "scale": .number(scale > 0 ? scale : 1.0),
+      "lifecycle": .string(lifecycle),
+      "os": .string(osName),
+      "host": .string("swiftui"),
+      "locale": .string(lang),
+    ])
   }
 
   func dispatch<E: Encodable>(_ event: E) {

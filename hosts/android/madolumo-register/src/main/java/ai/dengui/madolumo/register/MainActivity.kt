@@ -3,8 +3,6 @@ package ai.dengui.madolumo.register
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -87,83 +85,23 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import ai.dengui.android.DebugServer
 import ai.dengui.android.DengCore
 import ai.dengui.android.EffectRuntime
 import ai.dengui.android.SubscriptionRuntime
-import ai.dengui.generated.CompanionSlice
-import ai.dengui.generated.CompanionStep
-import ai.dengui.generated.EntrySlice
-import ai.dengui.generated.MadolumoRegisterEvent
-import ai.dengui.generated.MadolumoRegisterViewModel
-import ai.dengui.generated.RegisterRoute
-import ai.dengui.generated.RouteSlice
-import ai.dengui.generated.SessionSlice
-import ai.dengui.generated.SignInMode
-import ai.dengui.generated.SignInSlice
+import ai.dengui.madolumo.register.generated.CompanionSlice
+import ai.dengui.madolumo.register.generated.CompanionStep
+import ai.dengui.madolumo.register.generated.EntrySlice
+import ai.dengui.madolumo.register.generated.MadolumoRegisterEvent
+import ai.dengui.madolumo.register.generated.MadolumoRegisterViewModel
+import ai.dengui.madolumo.register.generated.RegisterRoute
+import ai.dengui.madolumo.register.generated.RouteSlice
+import ai.dengui.madolumo.register.generated.SessionSlice
+import ai.dengui.madolumo.register.generated.SignInMode
+import ai.dengui.madolumo.register.generated.SignInSlice
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 import java.util.Locale
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
-
-private val EmptyRouteSlice = RouteSlice(current = RegisterRoute.Entry, surfaceFadeSeq = 0)
-private val EmptyEntrySlice = EntrySlice(
-  sheetOpen = false,
-  busy = false,
-  providerError = null,
-  tagline = "AI lives here too",
-  appleTitle = "Continue with Apple",
-  googleTitle = "Continue with Google",
-  emailTitle = "Continue with email",
-)
-private val EmptySignInSlice = SignInSlice(
-  sheetOpen = false,
-  mode = SignInMode.None,
-  title = "Continue with email",
-  caption = "Signs you in — or creates an account if the email is new.",
-  email = "",
-  emailPlaceholder = "Your email",
-  domainChips = emptyList(),
-  emailReady = false,
-  code = "",
-  isBusy = false,
-  errorText = null,
-  transportFailed = false,
-  showsPrimaryButton = false,
-  primaryTitle = "Continue",
-  resendCountdown = 0,
-  resendTitle = "Resend",
-  canResend = false,
-  changeEmailTitle = "Change email",
-  errorHapticSeq = 0,
-)
-private val EmptyCompanionSlice = CompanionSlice(
-  step = CompanionStep.Confirm,
-  title = "Meet your companion",
-  subtitle = "Everyone who walks into Madolumo brings one into being — and this one is here because of you.",
-  errorLine = null,
-  rerollsLeft = 2,
-  isBusy = false,
-  companion = null,
-  primaryTitle = "Go meet them",
-  regenTitle = "Swap for a different one (2 left)",
-  secondaryTitle = "Not now",
-)
-private val EmptySessionSlice = SessionSlice(
-  signedIn = false,
-  email = null,
-  provider = null,
-  language = "en",
-)
-private val EmptyRootViewModel = MadolumoRegisterViewModel(
-  route = EmptyRouteSlice,
-  entry = EmptyEntrySlice,
-  signin = EmptySignInSlice,
-  companion = EmptyCompanionSlice,
-  session = EmptySessionSlice,
-)
 
 private class MockBackendState {
   private val triesByEmail = HashMap<String, Int>()
@@ -243,7 +181,6 @@ private class MockBackendState {
 private object RegisterCoreHolder {
   private val lock = Any()
   @Volatile private var core: DengCore<MadolumoRegisterViewModel>? = null
-  private val debugStarted = AtomicBoolean(false)
 
   fun obtain(context: Context): DengCore<MadolumoRegisterViewModel> {
     core?.let { return it }
@@ -253,29 +190,13 @@ private object RegisterCoreHolder {
         registerHandlers(effectRuntime)
         val subRuntime = SubscriptionRuntime(context.applicationContext, effectRuntime)
         val created = DengCore(
-          initial = EmptyRootViewModel,
+          initial = MadolumoRegisterViewModel.Empty,
           decodeViewModel = { MadolumoRegisterViewModel.fromJson(it) },
           effectRuntime = effectRuntime,
           subscriptionRuntime = subRuntime,
         )
         created.start()
-        if (BuildConfig.DEBUG && debugStarted.compareAndSet(false, true)) {
-          val mainHandler = Handler(Looper.getMainLooper())
-          DebugServer.startIfEnabled(enabled = true, port = 9230) { line ->
-            if (Looper.myLooper() == Looper.getMainLooper()) {
-              created.handleDebugCommand(line)
-            } else {
-              var out = "{\"ok\":false,\"error\":\"main thread sync aborted\"}"
-              val latch = CountDownLatch(1)
-              mainHandler.post {
-                out = created.handleDebugCommand(line)
-                latch.countDown()
-              }
-              latch.await()
-              out
-            }
-          }
-        }
+        created.startDebugServer(enabled = BuildConfig.DEBUG, port = 9230)
         core = created
         created
       }
@@ -339,7 +260,7 @@ class MainActivity : ComponentActivity() {
       ),
     )
     core = RegisterCoreHolder.obtain(applicationContext)
-    pushEnvironment(lifecycle = "active")
+    core.updateAndroidEnvironment(this, lifecycle = "active")
     setContent {
       MaterialTheme {
         MadolumoRegisterRoot(core)
@@ -349,50 +270,38 @@ class MainActivity : ComponentActivity() {
 
   override fun onResume() {
     super.onResume()
-    pushEnvironment(lifecycle = "active")
+    core.updateAndroidEnvironment(this, lifecycle = "active")
   }
 
   override fun onPause() {
-    pushEnvironment(lifecycle = "background")
+    core.updateAndroidEnvironment(this, lifecycle = "background")
     super.onPause()
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
-    pushEnvironment(lifecycle = "active")
-  }
-
-  private fun pushEnvironment(lifecycle: String) {
-    val metrics = resources.displayMetrics
-    val widthDp = metrics.widthPixels.toDouble() / metrics.density.toDouble()
-    val heightDp = metrics.heightPixels.toDouble() / metrics.density.toDouble()
-    core.setEnvironment(
-      JSONObject()
-        .put("os", "android")
-        .put("host", "compose")
-        .put("viewport_width", widthDp)
-        .put("viewport_height", heightDp)
-        .put("scale", metrics.density.toDouble())
-        .put("lifecycle", lifecycle)
-        .put("locale", Locale.getDefault().toLanguageTag()),
-    )
+    core.updateAndroidEnvironment(this, lifecycle = "active")
   }
 }
 
 @Composable
 private fun MadolumoRegisterRoot(core: DengCore<MadolumoRegisterViewModel>) {
-  val rawRoute by core.sliceFlow("route").collectAsState()
-  val rawEntry by core.sliceFlow("entry").collectAsState()
-  val rawSignin by core.sliceFlow("signin").collectAsState()
-  val rawCompanion by core.sliceFlow("companion").collectAsState()
-  val rawSession by core.sliceFlow("session").collectAsState()
+  val route by remember(core) {
+    core.sliceFlow("route", RouteSlice.Empty, RouteSlice::fromJson)
+  }.collectAsState()
+  val entry by remember(core) {
+    core.sliceFlow("entry", EntrySlice.Empty, EntrySlice::fromJson)
+  }.collectAsState()
+  val signin by remember(core) {
+    core.sliceFlow("signin", SignInSlice.Empty, SignInSlice::fromJson)
+  }.collectAsState()
+  val companion by remember(core) {
+    core.sliceFlow("companion", CompanionSlice.Empty, CompanionSlice::fromJson)
+  }.collectAsState()
+  val session by remember(core) {
+    core.sliceFlow("session", SessionSlice.Empty, SessionSlice::fromJson)
+  }.collectAsState()
 
-  val route = remember(rawRoute) {
-    (rawRoute as? JSONObject)?.let { RouteSlice.fromJson(it) } ?: EmptyRouteSlice
-  }
-  val entry = remember(rawEntry) {
-    (rawEntry as? JSONObject)?.let { EntrySlice.fromJson(it) } ?: EmptyEntrySlice
-  }
   val view = LocalView.current
   val isDarkSurface = route.current == RegisterRoute.Entry && !entry.sheetOpen
   DisposableEffect(view, isDarkSurface) {
@@ -403,15 +312,6 @@ private fun MadolumoRegisterRoot(core: DengCore<MadolumoRegisterViewModel>) {
       controller.isAppearanceLightNavigationBars = !isDarkSurface
     }
     onDispose {}
-  }
-  val signin = remember(rawSignin) {
-    (rawSignin as? JSONObject)?.let { SignInSlice.fromJson(it) } ?: EmptySignInSlice
-  }
-  val companion = remember(rawCompanion) {
-    (rawCompanion as? JSONObject)?.let { CompanionSlice.fromJson(it) } ?: EmptyCompanionSlice
-  }
-  val session = remember(rawSession) {
-    (rawSession as? JSONObject)?.let { SessionSlice.fromJson(it) } ?: EmptySessionSlice
   }
 
   Crossfade(

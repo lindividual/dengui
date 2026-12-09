@@ -1,77 +1,6 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Default initial values for dengui codegen slices
-
-extension RouteSlice {
-  static let empty = RouteSlice(current: .entry, surfaceFadeSeq: 0)
-}
-
-extension EntrySlice {
-  static let empty = EntrySlice(
-    sheetOpen: false,
-    busy: false,
-    providerError: nil,
-    tagline: "AI lives here too",
-    appleTitle: "Continue with Apple",
-    googleTitle: "Continue with Google",
-    emailTitle: "Continue with email"
-  )
-}
-
-extension SignInSlice {
-  static let empty = SignInSlice(
-    sheetOpen: false,
-    mode: .none,
-    title: "Continue with email",
-    caption: "Signs you in — or creates an account if the email is new.",
-    email: "",
-    emailPlaceholder: "Your email",
-    domainChips: [],
-    emailReady: false,
-    code: "",
-    isBusy: false,
-    errorText: nil,
-    transportFailed: false,
-    showsPrimaryButton: false,
-    primaryTitle: "Continue",
-    resendCountdown: 0,
-    resendTitle: "Resend",
-    canResend: false,
-    changeEmailTitle: "Change email",
-    errorHapticSeq: 0
-  )
-}
-
-extension CompanionSlice {
-  static let empty = CompanionSlice(
-    step: .confirm,
-    title: "Meet your companion",
-    subtitle: "Everyone who walks into Madolumo brings one into being — and this one is here because of you.",
-    errorLine: nil,
-    rerollsLeft: 2,
-    isBusy: false,
-    companion: nil,
-    primaryTitle: "Go meet them",
-    regenTitle: "Swap for a different one (2 left)",
-    secondaryTitle: "Not now"
-  )
-}
-
-extension SessionSlice {
-  static let empty = SessionSlice(signedIn: false, email: nil, provider: nil, language: "en")
-}
-
-extension MadolumoRegisterViewModel {
-  static let empty = MadolumoRegisterViewModel(
-    route: .empty,
-    entry: .empty,
-    signin: .empty,
-    companion: .empty,
-    session: .empty
-  )
-}
-
 // MARK: - Onboarding Timeline Constants (1-to-1 with Madolumo)
 
 private enum OnboardingTimeline {
@@ -340,20 +269,20 @@ private struct MadolumoRootView: View {
       }
       .onAppear {
         core.start()
-        DebugServer.startIfRequested { [core] line in
-          DispatchQueue.main.sync {
-            core.handleDebugCommand(line)
-          }
-        }
+        core.startDebugServerIfRequested()
         shownRoute = routeBox.value.current
         lastFadeSeq = routeBox.value.surfaceFadeSeq
-        pushEnv(geo.size)
+        core.updateAppleEnvironment(size: geo.size, scale: displayScale)
       }
       .onChange(of: geo.size) { _, newSize in
-        pushEnv(newSize)
+        core.updateAppleEnvironment(size: newSize, scale: displayScale)
       }
       .onChange(of: scenePhase) { _, phase in
-        pushEnv(geo.size, lifecycle: phase == .background ? "background" : "active")
+        core.updateAppleEnvironment(
+          size: geo.size,
+          scale: displayScale,
+          lifecycle: phase == .background ? "background" : "active"
+        )
       }
     }
   }
@@ -408,20 +337,6 @@ private struct MadolumoRootView: View {
     return renderer.image { _ in
       window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
     }
-  }
-
-  private func pushEnv(_ size: CGSize, lifecycle: String = "active") {
-    guard size.width > 0, size.height > 0 else { return }
-    let lang = Locale.current.language.languageCode?.identifier ?? "en"
-    core.setEnvironment([
-      "viewport_width": .number(Double(size.width)),
-      "viewport_height": .number(Double(size.height)),
-      "scale": .number(Double(displayScale)),
-      "lifecycle": .string(lifecycle),
-      "os": .string("ios"),
-      "host": .string("swiftui"),
-      "locale": .string(lang),
-    ])
   }
 }
 

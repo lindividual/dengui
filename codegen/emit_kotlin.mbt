@@ -103,6 +103,24 @@ fn kotlin_encode_expr(
 }
 
 ///|
+fn kotlin_default_expr(schema : AppSchema, ty : FieldType) -> String {
+  match ty {
+    TString => "\"\""
+    TInt => "0"
+    TDouble => "0.0"
+    TBool => "false"
+    TOptional(_) => "null"
+    TArray(_) => "emptyList()"
+    TNamed(name) =>
+      if is_enum_name(schema, name) {
+        "\{name}.entries.first()"
+      } else {
+        "\{name}.Empty"
+      }
+  }
+}
+
+///|
 fn emit_kotlin_data_class(
   schema : AppSchema,
   name : String,
@@ -113,8 +131,19 @@ fn emit_kotlin_data_class(
     let comma = if i + 1 < fields.length() { "," } else { "" }
     out = out + "  val \{to_camel_case(f.name)}: \{kotlin_type(f.ty)}\{comma}\n"
   }
-  out = out +
-    ") {\n  companion object {\n    fun fromJson(obj: JSONObject): \{name} = \{name}(\n"
+  out = out + ") {\n  companion object {\n"
+  if fields.length() == 0 {
+    out = out + "    val Empty: \{name} = \{name}()\n\n"
+  } else {
+    out = out + "    val Empty: \{name} = \{name}(\n"
+    for i, f in fields {
+      let comma = if i + 1 < fields.length() { "," } else { "" }
+      let def_expr = kotlin_default_expr(schema, f.ty)
+      out = out + "      \{to_camel_case(f.name)} = \{def_expr}\{comma}\n"
+    }
+    out = out + "    )\n\n"
+  }
+  out = out + "    fun fromJson(obj: JSONObject): \{name} = \{name}(\n"
   for i, f in fields {
     let comma = if i + 1 < fields.length() { "," } else { "" }
     let decode = kotlin_decode_field_expr(schema, f.ty, f.name)

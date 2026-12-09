@@ -70,6 +70,8 @@ test "parse_schema and emitters generate valid Swift, TS, and MoonBit bindings" 
   assert_true(
     swift.contains("try container.encode(\"edit_draft\", forKey: .type)"),
   )
+  assert_true(swift.contains("static let empty = TodoItem("))
+  assert_true(swift.contains("static let empty = TodoViewModel("))
 
   let ts = @codegen.emit_ts(schema)
   assert_true(
@@ -85,14 +87,22 @@ test "parse_schema and emitters generate valid Swift, TS, and MoonBit bindings" 
   assert_true(mbt.contains("pub(all) struct TodoViewModel"))
   assert_true(
     mbt.contains(
+      "pub fn TodoViewModel::to_slices(self : TodoViewModel) -> Map[String, Json]",
+    ),
+  )
+  assert_true(
+    mbt.contains(
       "pub fn todo_decode_event(json : Json) -> Result[TodoEvent, String]",
     ),
   )
   assert_true(mbt.contains("Ok(EditDraft(text~))"))
 
-  let kt = @codegen.emit_kotlin(schema)
+  let kt = @codegen.emit_kotlin(schema, package_name="com.example.todo")
+  assert_true(kt.contains("package com.example.todo"))
   assert_true(kt.contains("enum class TodoFilter(val wireValue: String)"))
   assert_true(kt.contains("data class TodoItem("))
+  assert_true(kt.contains("val Empty: TodoItem = TodoItem("))
+  assert_true(kt.contains("val Empty: TodoViewModel = TodoViewModel("))
   assert_true(kt.contains("data class TodoViewModel("))
   assert_true(kt.contains("sealed interface TodoEvent"))
   assert_true(kt.contains("data class EditDraft(val text: String) : TodoEvent"))

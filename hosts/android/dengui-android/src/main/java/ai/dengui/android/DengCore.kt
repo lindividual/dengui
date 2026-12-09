@@ -1,5 +1,7 @@
 package ai.dengui.android
 
+import android.content.Context
+import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
 import kotlinx.coroutines.CancellationException
@@ -14,7 +16,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 
 class DengCore<VM>(
   initial: VM,
@@ -41,7 +47,9 @@ class DengCore<VM>(
   val slices: StateFlow<Map<String, Any?>> = _slices.asStateFlow()
 
   private val sliceFlows = ConcurrentHashMap<String, MutableStateFlow<Any?>>()
+  private val typedSliceUpdaters = ConcurrentHashMap<String, CopyOnWriteArrayList<(JSONObject) -> Unit>>()
   private val effectJobs = ConcurrentHashMap<Int, Job>()
+  private val debugStarted = AtomicBoolean(false)
 
   private var started = false
   private var isDraining = false
@@ -56,6 +64,55 @@ class DengCore<VM>(
       MutableStateFlow(_slices.value[key])
     }
     return flow.asStateFlow()
+  }
+
+  fun <T> sliceFlow(
+    key: String,
+    initial: T,
+    decode: (JSONObject) -> T,
+  ): StateFlow<T> {
+    val current = (_slices.value[key] as? JSONObject)?.let(decode) ?: initial
+    val typed = MutableStateFlow(current)
+    val list = typedSliceUpdaters.computeIfAbsent(key) { CopyOnWriteArrayList() }
+    list.add { obj -> typed.value = decode(obj) }
+    return typed.asStateFlow()
+  }
+
+  fun startDebugServer(enabled: Boolean, port: Int = 9229) {
+    if (!enabled || !debugStarted.compareAndSet(false, true)) return
+    DebugServer.startIfEnabled(enabled = true, port = port) { line ->
+      if (Looper.myLooper() == Looper.getMainLooper()) {
+        handleDebugCommand(line)
+      } else {
+        var out = "{\"ok\":false,\"error\":\"main thread sync aborted\"}"
+        val latch = CountDownLatch(1)
+        mainHandler.post {
+          out = handleDebugCommand(line)
+          latch.countDown()
+        }
+        latch.await()
+        out
+      }
+    }
+  }
+
+  fun updateAndroidEnvironment(context: Context, lifecycle: String = "active") {
+    val metrics = context.resources.displayMetrics
+    val night = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+      Configuration.UI_MODE_NIGHT_YES
+    val widthDp = metrics.widthPixels.toDouble() / metrics.density.toDouble()
+    val heightDp = metrics.heightPixels.toDouble() / metrics.density.toDouble()
+    setEnvironment(
+      JSONObject()
+        .put("os", "android")
+        .put("host", "compose")
+        .put("viewport_width", widthDp)
+        .put("viewport_height", heightDp)
+        .put("scale", metrics.density.toDouble())
+        .put("color_scheme", if (night) "dark" else "light")
+        .put("lifecycle", lifecycle)
+        .put("locale", Locale.getDefault().toLanguageTag()),
+    )
   }
 
   private fun postMain(block: () -> Unit) {
@@ -182,6 +239,9 @@ class DengCore<VM>(
           val v = stepSlices.get(k)
           updated[k] = v
           sliceFlows[k]?.value = v
+          if (v is JSONObject) {
+            typedSliceUpdaters[k]?.forEach { updater -> updater(v) }
+          }
         }
       }
       _slices.value = updated

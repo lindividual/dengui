@@ -23,7 +23,38 @@ fn has_id_field(fields : Array[FieldDef]) -> Bool {
 }
 
 ///|
-fn emit_swift_struct(name : String, fields : Array[FieldDef]) -> String {
+fn swift_enum_first_case(schema : AppSchema, name : String) -> String? {
+  for e in schema.enums {
+    if e.name == name && e.cases.length() > 0 {
+      return Some(to_camel_case(e.cases[0]))
+    }
+  }
+  None
+}
+
+///|
+fn swift_default_expr(schema : AppSchema, ty : FieldType) -> String {
+  match ty {
+    TString => "\"\""
+    TInt => "0"
+    TDouble => "0.0"
+    TBool => "false"
+    TOptional(_) => "nil"
+    TArray(_) => "[]"
+    TNamed(name) =>
+      match swift_enum_first_case(schema, name) {
+        Some(c) => "\{name}.\{c}"
+        None => "\{name}.empty"
+      }
+  }
+}
+
+///|
+fn emit_swift_struct(
+  schema : AppSchema,
+  name : String,
+  fields : Array[FieldDef],
+) -> String {
   let conformances = if has_id_field(fields) {
     "Codable, Identifiable, Equatable, Sendable"
   } else {
@@ -52,6 +83,17 @@ fn emit_swift_struct(name : String, fields : Array[FieldDef]) -> String {
     }
     out = out + "  }\n"
   }
+  if fields.length() == 0 {
+    out = out + "\n  static let empty = \{name}()\n"
+  } else {
+    out = out + "\n  static let empty = \{name}(\n"
+    for i, f in fields {
+      let comma = if i + 1 < fields.length() { "," } else { "" }
+      let def_expr = swift_default_expr(schema, f.ty)
+      out = out + "    \{to_camel_case(f.name)}: \{def_expr}\{comma}\n"
+    }
+    out = out + "  )\n"
+  }
   out + "}\n"
 }
 
@@ -73,10 +115,10 @@ pub fn emit_swift(schema : AppSchema) -> String {
     out = out + "  var id: String { rawValue }\n}\n\n"
   }
   for s in schema.structs {
-    out = out + emit_swift_struct(s.name, s.fields) + "\n"
+    out = out + emit_swift_struct(schema, s.name, s.fields) + "\n"
   }
   out = out +
-    emit_swift_struct(schema.name + "ViewModel", schema.view_model) +
+    emit_swift_struct(schema, schema.name + "ViewModel", schema.view_model) +
     "\n"
   if schema.events.length() > 0 {
     out = out + "enum \{schema.name}Event: Encodable, Sendable {\n"

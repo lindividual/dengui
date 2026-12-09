@@ -2,9 +2,11 @@ import {
   "dengui/codegen",
   "dengui/scripts/lib",
   "moonbitlang/core/argparse",
+  "moonbitlang/core/async",
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/process",
   "moonbitlang/core/env",
+  "moonbitlang/core/json",
 }
 
 supported_targets = "native"

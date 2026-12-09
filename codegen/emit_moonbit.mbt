@@ -92,12 +92,13 @@ pub fn emit_moonbit(schema : AppSchema) -> String {
     out = out + "  \{f.name} : \{mbt_type(f.ty)}\n"
   }
   out = out +
-    "}\n\n///|\npub fn \{vm_name}::to_json_value(self : \{vm_name}) -> Json {\n  Json::object({\n"
+    "}\n\n///|\npub fn \{vm_name}::to_slices(self : \{vm_name}) -> Map[String, Json] {\n  {\n"
   for f in schema.view_model {
     let val_expr = mbt_json_expr(f.ty, "self." + f.name)
     out = out + "    \"\{f.name}\": \{val_expr},\n"
   }
-  out = out + "  })\n}\n\n"
+  out = out +
+    "  }\n}\n\n///|\npub fn \{vm_name}::to_json_value(self : \{vm_name}) -> Json {\n  Json::object(self.to_slices())\n}\n\n"
   if schema.events.length() > 0 {
     let ev_name = schema.name + "Event"
     let fn_prefix = to_snake_case(schema.name)
