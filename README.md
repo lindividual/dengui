@@ -1,8 +1,11 @@
-# dengui (`v0.8 RC`)
-
-A cross-platform application core framework in **MoonBit** paired with thin, idiomatic native UI shells.
+<div align="center">
+  <img src="./docs/assets/dengui-logo.png" width="420" alt="dengui logo" />
+  <p><strong>v0.8 RC</strong> — A cross-platform application core framework in <strong>MoonBit</strong> paired with thin, idiomatic native UI shells.</p>
+</div>
 
 MoonBit owns your **Model**, **Update**, **Correlated Effects**, **Declarative Subscriptions**, **Environment**, **ViewModel / Slices**, and **Agent-Native Debug & Replay**; each platform renders idiomatic native UI (`SwiftUI`, `Jetpack Compose`, `Web DOM`) bound directly to that `ViewModel`.
+
+![Dengui Architecture](./docs/assets/hero-architecture.png)
 
 ```text
 App Core (pure MoonBit: core/ + demos/)
@@ -118,6 +121,8 @@ npx serve dist/web/chat
 ```
 
 ## Reference Demos
+
+![Dengui Cross-Platform Native Shells](./docs/assets/multiplatform-showcase.png)
 
 - **`demos/todo/`**: Reference Todo app (local persistence, debounced toasts, responsive `Environment`, atomic batches).
 - **`demos/chat_realtime/`**: Madolumo Chat vertical slice (Auth + chained `db.migrate` -> `db.query` + `dengui/realtime` + `HostPlugins` + named slices).
