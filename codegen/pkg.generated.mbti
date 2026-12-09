@@ -1,0 +1,76 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/codegen"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn emit_kotlin(AppSchema, package_name? : String) -> String
+
+pub fn emit_moonbit(AppSchema) -> String
+
+pub fn emit_swift(AppSchema) -> String
+
+pub fn emit_ts(AppSchema) -> String
+
+pub fn parse_field_type(String) -> Result[FieldType, String]
+
+pub fn parse_schema(String) -> Result[AppSchema, String]
+
+pub fn to_camel_case(String) -> String
+
+pub fn to_pascal_case(String) -> String
+
+pub fn to_snake_case(String) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AppSchema {
+  name : String
+  structs : Array[StructDef]
+  enums : Array[EnumDef]
+  view_model : Array[FieldDef]
+  events : Array[EventDef]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EnumDef {
+  name : String
+  cases : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EventDef {
+  name : String
+  fields : Array[FieldDef]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FieldDef {
+  name : String
+  ty : FieldType
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FieldType {
+  TString
+  TInt
+  TDouble
+  TBool
+  TOptional(FieldType)
+  TArray(FieldType)
+  TNamed(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StructDef {
+  name : String
+  fields : Array[FieldDef]
+}
+
+// Type aliases
+
+// Traits

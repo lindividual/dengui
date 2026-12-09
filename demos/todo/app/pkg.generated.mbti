@@ -1,0 +1,23 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/demos/todo/app"
+
+// Values
+pub fn deng_debug(String) -> String
+
+pub fn deng_dispatch(String) -> String
+
+pub fn deng_resolve(Int32, String) -> String
+
+pub fn deng_set_env(String) -> String
+
+pub fn deng_setup() -> Unit
+
+pub fn deng_snapshot() -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

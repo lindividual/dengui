@@ -1,0 +1,48 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/testing"
+
+import {
+  "dengui/core",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct TestApp[Model, Event] {
+  // private fields
+}
+pub fn[Model, Event] TestApp::advance_ms(Self[Model, Event], Int32) -> Unit
+pub fn[Model, Event] TestApp::assert_active_sub(Self[Model, Event], String) -> Unit raise
+pub fn[Model, Event] TestApp::assert_changed_slices(Self[Model, Event], Array[String]) -> Unit raise
+pub fn[Model, Event] TestApp::assert_emitted(Self[Model, Event], String) -> Unit raise
+pub fn[Model, Event] TestApp::assert_no_sub(Self[Model, Event], String) -> Unit raise
+pub fn[Model, Event] TestApp::assert_pending_count(Self[Model, Event], Int32) -> Unit raise
+pub fn[Model, Event] TestApp::assert_settled(Self[Model, Event]) -> Unit raise
+pub fn[Model, Event] TestApp::assert_vm_contains(Self[Model, Event], String, String) -> Unit raise
+pub fn[Model, Event] TestApp::assert_vm_eq(Self[Model, Event], String, @json.Json) -> Unit raise
+pub fn[Model, Event] TestApp::core(Self[Model, Event]) -> @core.Core[Model, Event]
+pub fn[Model, Event] TestApp::dispatch(Self[Model, Event], Event) -> Unit
+pub fn[Model, Event] TestApp::dispatch_batch(Self[Model, Event], Array[Event]) -> Unit
+pub fn[Model, Event] TestApp::dispatch_json(Self[Model, Event], String) -> Unit raise
+pub fn[Model, Event] TestApp::emit_sub(Self[Model, Event], String, @json.Json) -> Unit raise
+pub fn[Model, Event] TestApp::last_step(Self[Model, Event]) -> @core.StepResult
+pub fn[Model, Event] TestApp::model(Self[Model, Event]) -> Model
+pub fn[Model, Event] TestApp::now_ms(Self[Model, Event]) -> Int32
+pub fn[Model, Event] TestApp::resolve(Self[Model, Event], Int32, @json.Json) -> Unit
+pub fn[Model, Event] TestApp::resolve_db_batch(Self[Model, Event], ok? : Bool, applied? : Int32, error? : String) -> Unit raise
+pub fn[Model, Event] TestApp::resolve_db_migrate(Self[Model, Event], from_version? : Int32, to_version? : Int32, applied? : Int32) -> Unit raise
+pub fn[Model, Event] TestApp::resolve_db_query(Self[Model, Event], Array[@json.Json]) -> Unit raise
+pub fn[Model, Event] TestApp::resolve_effect(Self[Model, Event], String, @json.Json) -> Unit raise
+pub fn[Model, Event] TestApp::resolve_storage_get(Self[Model, Event], String?) -> Unit raise
+pub fn[Model, Event] TestApp::resolve_storage_set(Self[Model, Event], ok? : Bool, error? : String) -> Unit raise
+pub fn[Model, Event] TestApp::set_env(Self[Model, Event], @core.Environment) -> Unit
+pub fn[Model, Event] TestApp::set_env_json(Self[Model, Event], String) -> Unit
+pub fn[Model, Event] TestApp::start(@core.AppSpec[Model, Event]) -> Self[Model, Event]
+pub fn[Model, Event] TestApp::view_model(Self[Model, Event]) -> @json.Json
+
+// Type aliases
+
+// Traits

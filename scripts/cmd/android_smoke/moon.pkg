@@ -1,9 +1,0 @@
-import {
-  "dengui/scripts/lib",
-  "moonbitlang/core/async/process",
-  "moonbitlang/core/env",
-}
-
-supported_targets = "native"
-
-pkgtype(kind: "executable")

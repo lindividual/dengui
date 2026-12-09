@@ -1,0 +1,4 @@
+module DenguiBridge {
+  header "bridge.h"
+  export *
+}

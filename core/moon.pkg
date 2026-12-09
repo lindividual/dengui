@@ -1,8 +1,10 @@
 import {
-  "moonbitlang/core/string",
   "moonbitlang/core/json",
+  "moonbitlang/core/string",
 }
 
 import {
-  "moonbitlang/core/quickcheck",
+  "moonbitlang/core/bench",
+  "moonbitlang/quickcheck" @qc,
+  "moonbitlang/quickcheck/modifiers" @qcm,
 } for "test"

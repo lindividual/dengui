@@ -1,0 +1,8 @@
+import {
+  "dengui/core",
+}
+
+import {
+  "moonbitlang/quickcheck" @qc,
+  "moonbitlang/quickcheck/modifiers" @qcm,
+} for "test"

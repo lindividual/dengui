@@ -2,7 +2,7 @@ import {
   "dengui/scripts/lib",
   "moonbitlang/core/argparse",
   "moonbitlang/core/async/fs",
-  "moonbitlang/core/json",
+  "moonbitlang/core/env",
   "moonbitlang/core/string",
 }
 

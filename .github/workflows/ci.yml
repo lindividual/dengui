@@ -10,15 +10,13 @@ permissions:
   contents: read
 
 jobs:
-  moonbit-native:
-    name: MoonBit native gate
+  moonbit-gate:
+    name: MoonBit Native & JS Gate
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Install MoonBit
         run: |
@@ -31,8 +29,8 @@ jobs:
       - name: Check native packages
         run: moon check --target native --deny-warn
 
-      - name: Run native tests
-        run: moon test --target native --deny-warn
+      - name: Run native tests with coverage
+        run: moon test --target native --enable-coverage --deny-warn
 
       - name: Check JS packages
         run: moon check --target js --deny-warn
@@ -40,128 +38,92 @@ jobs:
       - name: Run JS tests
         run: moon test --target js --deny-warn
 
-      - name: Generate native coverage reports
+      - name: Generate package coverage reports
         run: |
           set -euo pipefail
-          mkdir -p _build/coverage
-          moon coverage analyze -- -f coveralls -o _build/coverage/coveralls.json
-          moon coverage report -f cobertura -o _build/coverage/cobertura.xml
-          moon coverage report -f html -o _build/coverage/html
+          mkdir -p coverage
+          moon coverage analyze > coverage/analysis.txt
+          moon coverage report --format cobertura -o coverage/coverage-all.xml
+          moon coverage report --format cobertura -p dengui/core -o coverage/coverage-core.xml
+          moon coverage report --format cobertura -p dengui/bridge -o coverage/coverage-bridge.xml
+          moon coverage report --format cobertura -p dengui/realtime -o coverage/coverage-realtime.xml
+          moon coverage report --format cobertura -p dengui/testing -o coverage/coverage-testing.xml
+          moon coverage report --format cobertura -p dengui/codegen -o coverage/coverage-codegen.xml
+          moon coverage report --format cobertura -p dengui/demos/todo -o coverage/coverage-todo.xml
+          moon coverage report --format cobertura -p dengui/demos/chat_realtime -o coverage/coverage-chat-realtime.xml
 
-      - name: Enforce native coverage gates
-        run: |
-          set -euo pipefail
-          moon run -q --target native scripts/cmd/coverage_gate -- \
-            --report _build/coverage/coveralls.json \
-            --gate core=0.80 \
-            --gate shell=0.65 \
-            --markdown-out _build/coverage/summary.md
-          cat _build/coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload coverage artifacts
+      - name: Upload coverage reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: native-coverage
-          path: _build/coverage/
-          if-no-files-found: ignore
+          name: moonbit-native-coverage
+          path: coverage/
 
-      - name: Run web DOM regression tests
-        run: |
-          node --check webdom/dengui-dom.js
-          node --check webcanvas/dengui.js
-          node webdom/dengui-dom-move-test.mjs
-          node webdom/dengui-dom-viewport-test.mjs
-          node webdom/dengui-dom-input-test.mjs
-          node webdom/dengui-dom-raster-test.mjs
-          node webdom/dengui-dom-environment-test.mjs
-          node webdom/dengui-dom-raster-browser-test.mjs
-          node webdom/dengui-dom-environment-browser-test.mjs
-
-      - name: Build agent command packages
+      - name: Check package coverage gates
         run: |
           set -euo pipefail
-          for pkg in \
-            scripts/cmd/agent_smoke \
-            scripts/cmd/agent_perf \
-            scripts/cmd/android_smoke \
-            scripts/cmd/bench_compare \
-            scripts/cmd/bench_core_report \
-            scripts/cmd/coverage_gate \
-            scripts/cmd/web_real_input \
-            scripts/cmd/android_real_input \
-            scripts/cmd/trace_tool \
-            scripts/cmd/scroll_probe
+          moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label core coverage/coverage-core.xml
+          moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label bridge coverage/coverage-bridge.xml
+          moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label realtime coverage/coverage-realtime.xml
+          moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label testing coverage/coverage-testing.xml
+          moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label codegen coverage/coverage-codegen.xml
+          moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label todo coverage/coverage-todo.xml
+          moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label chat_realtime coverage/coverage-chat-realtime.xml
+
+      - name: Build shared foreign-library entry (native & js)
+        run: |
+          set -euo pipefail
+          moon build --target native demos/todo/app
+          moon build --target js demos/todo/app
+          moon build --target native demos/chat_realtime/app
+          moon build --target js demos/chat_realtime/app
+
+      - name: Build command packages and verify codegen CLI
+        run: |
+          set -euo pipefail
+          for pkg in scripts/cmd/agent_smoke scripts/cmd/coverage_gate scripts/cmd/dengui
           do
             moon run -q --target native --build-only "$pkg"
           done
+          moon run --target native scripts/cmd/dengui -- codegen demos/todo/schema.json --swift /tmp/TodoGen.swift --ts /tmp/todo.gen.ts --mbt /tmp/todo_gen.mbt --kotlin /tmp/TodoGen.kt
+          moon run --target native scripts/cmd/dengui -- codegen demos/chat_realtime/schema.json --swift /tmp/ChatGen.swift --ts /tmp/chat.gen.ts --mbt /tmp/chat_gen.mbt --kotlin /tmp/ChatGen.kt
+          rm -f /tmp/TodoGen.swift /tmp/todo.gen.ts /tmp/todo_gen.mbt /tmp/TodoGen.kt /tmp/ChatGen.swift /tmp/chat.gen.ts /tmp/chat_gen.mbt /tmp/ChatGen.kt
 
-      - name: Validate persistent trace fixtures
+  apple-native-gate:
+    name: Apple Swift 6, iOS XCFramework, ASan & Smoke Gate
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Swift 6 typecheck & SwiftPM build (debug + release)
         run: |
           set -euo pipefail
-          for trace in \
-            fixtures/traces/virtualprobe-viewport-scroll.trace.json \
-            fixtures/traces/virtualprobe-web-dom-real-input.trace.json
-          do
-            moon run -q --target native scripts/cmd/trace_tool check --file "$trace"
-            moon run -q --target native scripts/cmd/trace_tool replay-headless --file "$trace"
-          done
-          node --test scripts/trace-web-evidence.test.mjs
+          swiftc -typecheck -swift-version 6 -import-objc-header hosts/apple/bridge.h \
+            hosts/apple/Capture.swift hosts/apple/DebugServer.swift hosts/apple/SQLiteStore.swift \
+            hosts/apple/SubscriptionRuntime.swift hosts/apple/EffectRuntime.swift \
+            hosts/apple/HostPlugins.swift hosts/apple/DengCore.swift hosts/macos/TodoApp.swift
+          (cd hosts/apple && swift package dump-package >/dev/null && swift build && swift build -c release)
+          rm -rf hosts/apple/.build
 
-      - name: Run web trace evidence end to end
+      - name: Build macOS release (stripped DebugServer) & run dev smoke
         run: |
           set -euo pipefail
-          ./scripts/build-dom.sh
-          node scripts/trace-web-evidence.mjs run
+          DENGUI_RELEASE=1 ./hosts/macos/build.sh
+          ./hosts/macos/build.sh
+          moon run -q --target native scripts/cmd/agent_smoke
 
-      - name: Resolve benchmark comparison base
-        id: bench_base
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
+      - name: Build iOS Simulator Todo & Madolumo Chat apps
         run: |
           set -euo pipefail
-          base=""
-          if [ "$EVENT_NAME" = "pull_request" ]; then
-            base="$PR_BASE_SHA"
-          elif [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
-            base="$PUSH_BEFORE"
-          fi
-          if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
-            echo "sha=$base" >> "$GITHUB_OUTPUT"
-          else
-            echo "no usable benchmark base; skipping regression comparison"
-          fi
+          ./hosts/ios/build-sim.sh
+          ./hosts/ios/build-chat-sim.sh
 
-      - name: Run core benchmark regression gate
-        if: steps.bench_base.outputs.sha != ''
-        env:
-          BASE_SHA: ${{ steps.bench_base.outputs.sha }}
-        run: |
-          set -euo pipefail
-          candidate_dir="$RUNNER_TEMP/bench-candidate"
-          base_dir="$RUNNER_TEMP/bench-base"
-          base_src="$RUNNER_TEMP/dengui-base"
-          candidate_summary="$RUNNER_TEMP/candidate-summary.json"
-          base_summary="$RUNNER_TEMP/base-summary.json"
-
-          moon run -q --target native scripts/cmd/bench_core_report \
-            --rows 100 1000 --iterations 10 --inner 10 \
-            --out "$candidate_dir" --json > "$candidate_summary"
-
-          git worktree add --detach "$base_src" "$BASE_SHA"
-          cleanup() {
-            git worktree remove --force "$base_src" 2>/dev/null || true
-          }
-          trap cleanup EXIT
-
-          (
-            cd "$base_src"
-            moon run -q --target native scripts/cmd/bench_core_report \
-              --rows 100 1000 --iterations 10 --inner 10 \
-              --out "$base_dir" --json > "$base_summary"
-          )
-
-          moon run -q --target native scripts/cmd/bench_compare \
-            "$base_summary" "$candidate_summary" --threshold 2.0
+      - name: Run 10k-cycle ASan C-FFI UTF-16 audit
+        run: ./scripts/verify_ffi_asan.sh

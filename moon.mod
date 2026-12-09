@@ -1,10 +1,11 @@
 name = "dengui"
 
-version = "0.1.0"
+version = "0.2.0"
 
 preferred_target = "native"
 
-description = "dengui: cross-platform UI in pure MoonBit — one layout engine, every shell a dumb painter"
+description = "dengui: MoonBit app core (model, effects, ViewModel, agent-native debug) with idiomatic native shells"
 
 import {
+  "moonbitlang/quickcheck@0.15.2",
 }

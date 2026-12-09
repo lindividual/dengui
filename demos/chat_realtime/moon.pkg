@@ -1,0 +1,9 @@
+import {
+  "dengui/core",
+  "dengui/bridge",
+  "dengui/realtime",
+}
+
+import {
+  "dengui/testing",
+} for "test"

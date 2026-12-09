@@ -1,0 +1,110 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/demos/chat_realtime"
+
+import {
+  "dengui/core",
+  "dengui/realtime",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn chat_decode_event(@json.Json) -> Result[ChatRealtimeEvent, String]
+
+pub fn chat_init() -> @core.UpdateResult[ChatRealtimeModel, ChatRealtimeEvent]
+
+pub fn chat_subscriptions(ChatRealtimeModel, @core.Environment) -> Array[@core.Sub[ChatRealtimeEvent]]
+
+pub fn chat_update(ChatRealtimeEvent, ChatRealtimeModel) -> @core.UpdateResult[ChatRealtimeModel, ChatRealtimeEvent]
+
+pub fn chat_view_model(ChatRealtimeModel, @core.Environment) -> @json.Json
+
+pub fn chat_view_slices(ChatRealtimeModel, @core.Environment) -> Map[String, @json.Json]
+
+pub fn register() -> Unit
+
+pub fn spec() -> @core.AppSpec[ChatRealtimeModel, ChatRealtimeEvent]
+
+// Errors
+
+// Types and methods
+pub(all) enum AuthEvent {
+  SignIn(String)
+  SignOut
+  SessionExpired(String)
+}
+
+pub(all) struct AuthModel {
+  phase : AuthPhase
+  expired_notice : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AuthPhase {
+  SignedOut
+  SignedIn(String)
+}
+pub fn AuthPhase::equal(Self, Self) -> Bool
+pub fn AuthPhase::not_equal(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChatMessage {
+  id : String
+  peer : String
+  body : String
+  outgoing : Bool
+  status : MessageStatus
+}
+pub fn ChatMessage::equal(Self, Self) -> Bool
+pub fn ChatMessage::not_equal(Self, Self) -> Bool
+
+pub(all) enum ChatRealtimeEvent {
+  Auth(AuthEvent)
+  Realtime(@realtime.RealtimeEvent)
+  RestoredAddress(String?)
+  DbHydrated(Array[ChatMessage])
+  SelectPeer(String)
+  EditDraft(String)
+  Send
+  WsOpened
+  WsClosed
+  IncomingDm(id~ : String, peer~ : String, body~ : String)
+  MessageAcked(String)
+  NetworkChanged(Bool)
+  SignInWithApple
+  SignInWithGoogle
+  PickPhoto
+  PhotoPicked(String)
+  PhotoUploaded(Bool, String)
+  UpgradePro
+  ProUpgraded(Bool)
+  DismissBanner
+}
+
+pub(all) struct ChatRealtimeModel {
+  auth : AuthModel
+  peer : String
+  peers : Array[String]
+  messages : Array[ChatMessage]
+  draft : String
+  online : Bool
+  ws_connected : Bool
+  hydrated : Bool
+  next_seq : Int32
+  realtime : @realtime.RealtimeModel
+  is_pro : Bool
+  attachment_path : String?
+  banner : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MessageStatus {
+  Sending
+  Sent
+}
+pub fn MessageStatus::equal(Self, Self) -> Bool
+pub fn MessageStatus::not_equal(Self, Self) -> Bool
+
+// Type aliases
+
+// Traits
