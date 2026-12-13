@@ -30,41 +30,6 @@ fn insert_kotlin_ns_node(
 }
 
 ///|
-fn escape_kotlin_keyword(ident : String) -> String {
-  match ident {
-    "as"
-    | "break"
-    | "class"
-    | "continue"
-    | "do"
-    | "else"
-    | "false"
-    | "for"
-    | "fun"
-    | "if"
-    | "in"
-    | "interface"
-    | "is"
-    | "null"
-    | "object"
-    | "package"
-    | "return"
-    | "super"
-    | "this"
-    | "throw"
-    | "true"
-    | "try"
-    | "typealias"
-    | "typeof"
-    | "val"
-    | "var"
-    | "when"
-    | "while" => "`" + ident + "`"
-    _ => ident
-  }
-}
-
-///|
 fn kotlin_param_type(ty : ParamType) -> String {
   match ty {
     PString => "String"
@@ -99,7 +64,7 @@ fn emit_kotlin_ns_node(
   for entry_pair in node.entries {
     let member_raw = entry_pair.0
     let entry = entry_pair.1
-    let member_name = escape_kotlin_keyword(member_raw)
+    let member_name = @ident.kotlin(member_raw)
     let res_id = android_res_id(entry.key)
     match entry.description {
       Some(desc) => buf.write_string("\{indent}/** \{sanitize_kdoc(desc)} */\n")
@@ -118,7 +83,7 @@ fn emit_kotlin_ns_node(
       let sig_parts : Array[String] = []
       let arg_parts : Array[String] = []
       for p in entry.params {
-        let p_ident = escape_kotlin_keyword(to_camel_case(p.name))
+        let p_ident = @ident.kotlin(to_camel_case(p.name))
         sig_parts.push("\{p_ident}: \{kotlin_param_type(p.ty)}")
         arg_parts.push(p_ident)
       }
@@ -144,7 +109,7 @@ fn emit_kotlin_ns_node(
     }
   }
   for child in node.children {
-    let child_ident = escape_kotlin_keyword(child.name)
+    let child_ident = @ident.kotlin(child.name)
     buf.write_string("\{indent}object \{child_ident} {\n")
     emit_kotlin_ns_node(child, indent + "  ", buf)
     buf.write_string("\{indent}}\n\n")

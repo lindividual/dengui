@@ -53,14 +53,14 @@ pub fn emit_swift(spec : TokenSpec) -> String {
   out = out + "#endif\n\n"
   out = out + "enum \{root_name} {\n"
   for g in spec.colors {
-    let gname = to_pascal_case(g.group)
+    let gname = @ident.swift(to_pascal_case(g.group))
     out = out + "  enum \{gname} {\n"
     for t in g.tokens {
       match t.doc {
         Some(d) => out = out + "    /// \{d}\n"
         None => ()
       }
-      let cname = to_camel_case(t.name)
+      let cname = @ident.swift(to_camel_case(t.name))
       let fallback = swift_color_fallback_expr(t.value)
       match t.ios {
         Some(alias_str) => {
@@ -77,14 +77,14 @@ pub fn emit_swift(spec : TokenSpec) -> String {
     out = out + "  }\n\n"
   }
   for g in spec.dimensions {
-    let gname = to_pascal_case(g.group)
+    let gname = @ident.swift(to_pascal_case(g.group))
     out = out + "  enum \{gname} {\n"
     for t in g.tokens {
       match t.doc {
         Some(d) => out = out + "    /// \{d}\n"
         None => ()
       }
-      let cname = to_camel_case(t.name)
+      let cname = @ident.swift(to_camel_case(t.name))
       out = out +
         "    static let \{cname}: CGFloat = \{format_swift_num(t.value)}\n"
     }
@@ -97,7 +97,7 @@ pub fn emit_swift(spec : TokenSpec) -> String {
         Some(d) => out = out + "    /// \{d}\n"
         None => ()
       }
-      let cname = to_camel_case(t.name)
+      let cname = @ident.swift(to_camel_case(t.name))
       let w = swift_font_weight(t.weight)
       let mut expr = match t.ios {
         Some(style) =>

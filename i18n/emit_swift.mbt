@@ -31,69 +31,6 @@ fn insert_swift_ns_node(
 }
 
 ///|
-fn escape_swift_keyword(ident : String) -> String {
-  match ident {
-    "associatedtype"
-    | "class"
-    | "deinit"
-    | "enum"
-    | "extension"
-    | "fileprivate"
-    | "func"
-    | "import"
-    | "init"
-    | "inout"
-    | "internal"
-    | "let"
-    | "open"
-    | "operator"
-    | "private"
-    | "precedencegroup"
-    | "protocol"
-    | "public"
-    | "rethrows"
-    | "static"
-    | "struct"
-    | "subscript"
-    | "typealias"
-    | "var"
-    | "break"
-    | "case"
-    | "continue"
-    | "default"
-    | "defer"
-    | "do"
-    | "else"
-    | "fallthrough"
-    | "for"
-    | "guard"
-    | "if"
-    | "in"
-    | "repeat"
-    | "return"
-    | "switch"
-    | "where"
-    | "while"
-    | "as"
-    | "Any"
-    | "catch"
-    | "false"
-    | "is"
-    | "nil"
-    | "self"
-    | "Self"
-    | "super"
-    | "throw"
-    | "throws"
-    | "true"
-    | "try"
-    | "Type"
-    | "Protocol" => "`" + ident + "`"
-    _ => ident
-  }
-}
-
-///|
 fn escape_swift_string_literal(s : String) -> String {
   let buf = StringBuilder()
   for ch in s {
@@ -135,7 +72,7 @@ fn emit_swift_ns_node(
   for entry_pair in node.entries {
     let member_raw = entry_pair.0
     let entry = entry_pair.1
-    let member_name = escape_swift_keyword(member_raw)
+    let member_name = @ident.swift(member_raw)
     match entry.description {
       Some(desc) => {
         let clean = desc
@@ -164,7 +101,7 @@ fn emit_swift_ns_node(
       let dict_parts : Array[String] = []
       for p in entry.params {
         let p_camel = to_camel_case(p.name)
-        let p_ident = escape_swift_keyword(p_camel)
+        let p_ident = @ident.swift(p_camel)
         sig_parts.push("\{p_ident}: \{swift_param_type(p.ty)}")
         let p_key = escape_swift_string_literal(p.name)
         let val_expr = swift_param_to_string_expr(p, p_ident)
@@ -185,7 +122,7 @@ fn emit_swift_ns_node(
     }
   }
   for child in node.children {
-    let child_ident = escape_swift_keyword(child.name)
+    let child_ident = @ident.swift(child.name)
     buf.write_string("\{indent}enum \{child_ident} {\n")
     emit_swift_ns_node(child, default_locale, indent + "  ", buf)
     buf.write_string("\{indent}}\n\n")

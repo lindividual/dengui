@@ -89,7 +89,10 @@ fn find_palette_color_ref(
   match spec.find_color(group_name + "." + token_name) {
     Some(_) =>
       Some(
-        "palette." + to_camel_case(group_name) + "." + to_camel_case(token_name),
+        "palette." +
+        @ident.kotlin(to_camel_case(group_name)) +
+        "." +
+        @ident.kotlin(to_camel_case(token_name)),
       )
     None => None
   }
@@ -100,13 +103,16 @@ fn m3_color_scheme_mappings(spec : TokenSpec) -> Array[(String, String)] {
   let out : Array[(String, String)] = []
   let seen : Map[String, String] = Map([])
   for g in spec.colors {
-    let gcamel = to_camel_case(g.group)
+    let gcamel = @ident.kotlin(to_camel_case(g.group))
     for t in g.tokens {
       match t.android {
         Some(alias_str) if alias_str.has_prefix("m3:") => {
           let slot = alias_str[3:].to_owned()
           if is_m3_color_scheme_param(slot) && !seen.contains(slot) {
-            let ref_expr = "palette." + gcamel + "." + to_camel_case(t.name)
+            let ref_expr = "palette." +
+              gcamel +
+              "." +
+              @ident.kotlin(to_camel_case(t.name))
             seen[slot] = ref_expr
             out.push((slot, ref_expr))
           }
@@ -199,11 +205,11 @@ fn kotlin_palette_init(
 ) -> String {
   let mut out = "\{base_name}ColorPalette(\n"
   for gi, g in spec.colors {
-    let gcamel = to_camel_case(g.group)
+    let gcamel = @ident.kotlin(to_camel_case(g.group))
     let gclass = base_name + to_pascal_case(g.group) + "Colors"
     out = out + "    \{gcamel} = \{gclass}(\n"
     for ti, t in g.tokens {
-      let tcamel = to_camel_case(t.name)
+      let tcamel = @ident.kotlin(to_camel_case(t.name))
       let rgba = match t.value {
         Fixed(c) => c
         Adaptive(light~, dark~) => if is_dark { dark } else { light }
@@ -273,13 +279,14 @@ pub fn emit_kotlin(
       out = out + "@Immutable\ndata class \{gclass}(\n"
       for i, t in g.tokens {
         let comma = if i + 1 < g.tokens.length() { "," } else { "" }
-        out = out + "  val \{to_camel_case(t.name)}: Color\{comma}\n"
+        out = out +
+          "  val \{@ident.kotlin(to_camel_case(t.name))}: Color\{comma}\n"
       }
       out = out + ")\n\n"
     }
     out = out + "@Immutable\ndata class \{base_name}ColorPalette(\n"
     for i, g in spec.colors {
-      let gcamel = to_camel_case(g.group)
+      let gcamel = @ident.kotlin(to_camel_case(g.group))
       let gclass = base_name + to_pascal_case(g.group) + "Colors"
       let comma = if i + 1 < spec.colors.length() { "," } else { "" }
       out = out + "  val \{gcamel}: \{gclass}\{comma}\n"
@@ -327,7 +334,7 @@ pub fn emit_kotlin(
         None => ()
       }
       out = out +
-        "    val \{to_camel_case(t.name)}: Dp = \{format_kotlin_num(t.value)}.dp\n"
+        "    val \{@ident.kotlin(to_camel_case(t.name))}: Dp = \{format_kotlin_num(t.value)}.dp\n"
     }
     out = out + "  }\n"
   }
@@ -339,7 +346,7 @@ pub fn emit_kotlin(
         Some(d) => out = out + "    // \{d}\n"
         None => ()
       }
-      let cname = to_camel_case(t.name)
+      let cname = @ident.kotlin(to_camel_case(t.name))
       let parts : Array[String] = [
         "fontSize = \{format_kotlin_num(t.size)}.sp",
         "fontWeight = \{kotlin_font_weight(t.weight)}",
@@ -357,7 +364,7 @@ pub fn emit_kotlin(
         ")\n"
       match t.android {
         Some(m3_style) => {
-          out = out + "    val \{cname}Semantic: TextStyle\n"
+          out = out + "    val \{to_camel_case(t.name)}Semantic: TextStyle\n"
           out = out + "      @Composable\n"
           out = out + "      @ReadOnlyComposable\n"
           out = out + "      get() = MaterialTheme.typography.\{m3_style}\n"
@@ -401,13 +408,15 @@ pub fn emit_kotlin(
         }
       }
       for gi, g in groups_with_m3 {
-        let gcamel = to_camel_case(g.group)
+        let gcamel = @ident.kotlin(to_camel_case(g.group))
         out = out + "        \{gcamel} = base.\{gcamel}.copy(\n"
         let m3_tokens : Array[(String, String)] = []
         for t in g.tokens {
           match t.android {
             Some(alias_str) =>
-              m3_tokens.push((to_camel_case(t.name), alias_str[3:].to_owned()))
+              m3_tokens.push(
+                (@ident.kotlin(to_camel_case(t.name)), alias_str[3:].to_owned()),
+              )
             None => ()
           }
         }

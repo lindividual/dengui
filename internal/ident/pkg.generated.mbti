@@ -1,0 +1,15 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/internal/ident"
+
+// Values
+pub fn kotlin(String) -> String
+
+pub fn swift(String) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
