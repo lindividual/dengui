@@ -76,6 +76,8 @@ class DengCore<VM>(
 
   private val _lastDecodeError = MutableStateFlow<String?>(null)
   val lastDecodeError: StateFlow<String?> = _lastDecodeError.asStateFlow()
+  /** Only for synthetic fixtures. View models and effects can include private data. */
+  @Volatile var includeDecodePayloads: Boolean = false
 
   private val isDebugDiagnosticsEnabled: Boolean
     get() = debugDiagnostics || BuildConfig.DEBUG || effectRuntime.isAppDebuggable()
@@ -85,7 +87,7 @@ class DengCore<VM>(
     private val initial: T,
     private val key: String,
     private val decode: (JSONObject) -> T,
-    private val onError: (String, String, Throwable) -> Unit,
+    private val onError: (String, Any?, Throwable) -> Unit,
   ) {
     private val typedRef = WeakReference(typed)
 
@@ -97,7 +99,7 @@ class DengCore<VM>(
       try {
         target.value = if (obj == null) initial else decode(obj)
       } catch (t: Throwable) {
-        onError("slice observer '$key'", obj.toString(), t)
+        onError("slice observer '$key'", obj, t)
       }
       return true
     }
@@ -127,11 +129,19 @@ class DengCore<VM>(
 
   private fun recordDecodeError(
     contextLabel: String,
-    payloadSnippet: String,
+    payload: Any?,
     error: Throwable,
   ) {
     if (!isDebugDiagnosticsEnabled) return
-    val snippet = payloadSnippet.replace('\n', ' ').take(240)
+    if (!includeDecodePayloads) {
+      // Exception messages and causes may also contain source text.
+      val category = error::class.java.simpleName
+      val summary = "[DengCore] $contextLabel decode failed: $category"
+      _lastDecodeError.value = summary
+      logDecodeError(summary, IllegalArgumentException(category))
+      return
+    }
+    val snippet = payload.toString().replace('\n', ' ').take(240)
     val detail = error.message ?: error::class.java.simpleName
     val formatted = "[DengCore] $contextLabel decode failed: $detail | snippet: $snippet"
     _lastDecodeError.value = formatted
@@ -197,7 +207,7 @@ class DengCore<VM>(
       try {
         decode(obj)
       } catch (t: Throwable) {
-        recordDecodeError("slice '$key'", obj.toString(), t)
+        recordDecodeError("slice '$key'", obj, t)
         null
       }
     } ?: initial
@@ -428,7 +438,7 @@ class DengCore<VM>(
       try {
         _viewModel.value = decodeViewModel(vmObj)
       } catch (t: Throwable) {
-        recordDecodeError("view_model", vmObj.toString(), t)
+        recordDecodeError("view_model", vmObj, t)
       }
     }
 

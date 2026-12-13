@@ -378,6 +378,26 @@ final class HostConformanceTests: XCTestCase {
   }
 
   @MainActor
+  func testDecodeDiagnosticsOmitPrivateValuesAndDecoderMessagesByDefault() {
+    struct Record: Decodable, Sendable {
+      init() {}
+      init(from decoder: Decoder) throws {
+        throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "private-error"))
+      }
+    }
+    let core = DengCore(initial: Record())
+    let line = #"{"rev":1,"changed":true,"view_model":{"note":"private-note"},"effects":[],"pending_effects":0}"#
+    core.applyStepJSON(line)
+    let error = core.lastDecodeError ?? ""
+    XCTAssertTrue(error.contains("dataCorrupted"))
+    XCTAssertFalse(error.contains("private-"))
+    XCTAssertFalse(error.contains("snippet"))
+    core.includeDecodePayloads = true
+    core.applyStepJSON(line)
+    XCTAssertTrue(core.lastDecodeError?.contains("private-note") == true)
+  }
+
+  @MainActor
   func testDengCoreExposesLastDecodeErrorOnStepAndSliceDrift() {
     struct TestVM: Decodable, Sendable {
       let title: String

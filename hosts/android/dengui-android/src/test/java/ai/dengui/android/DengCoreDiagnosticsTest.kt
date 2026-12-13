@@ -62,6 +62,25 @@ private class TestContext(
 
 class DengCoreDiagnosticsTest {
   @Test
+  fun diagnosticsOmitInputsAndDecoderMessagesByDefault() {
+    val logs = mutableListOf<String>()
+    val core = DengCore(
+      initial = "init",
+      decodeViewModel = { throw JSONException("private-error") },
+      effectRuntime = EffectRuntime(TestContext(debuggable = true)),
+      debugDiagnostics = true,
+      logDecodeError = { msg, err -> logs.add(msg + err.stackTraceToString()) },
+    )
+    core.applyStepJson("{private-payload")
+    core.applyStepJson("""{"rev":1,"changed":true,"view_model":{"note":"private-note"},"effects":[]}""")
+    assertEquals(2, logs.size)
+    assertTrue(logs.none { it.contains("private-") })
+    assertTrue(core.lastDecodeError.value!!.contains("view_model"))
+    assertTrue(core.lastDecodeError.value!!.contains("JSONException"))
+    assertTrue(!core.lastDecodeError.value!!.contains("private-"))
+  }
+
+  @Test
   fun debugModeLogsAndExposesLastDecodeErrorForMalformedStepVmAndSlice() {
     val logs = mutableListOf<String>()
     val runtime = EffectRuntime(TestContext(debuggable = true))
@@ -76,6 +95,7 @@ class DengCoreDiagnosticsTest {
       logDecodeError = { msg, _ -> logs.add(msg) },
     )
 
+    core.includeDecodePayloads = true
     // 1. Malformed step JSON
     core.applyStepJson("{bad-json")
     val stepErr = core.lastDecodeError.value

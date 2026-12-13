@@ -250,6 +250,8 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   @Published private(set) var lastChangedSlices: [String] = []
   @Published private(set) var slices: [String: JSONValue] = [:]
   @Published private(set) var lastDecodeError: String? = nil
+  /// Opt in only for synthetic fixtures. An effect can contain private local records.
+  var includeDecodePayloads = false
 
   let effectRuntime: EffectRuntime
   let subscriptionRuntime: SubscriptionRuntime
@@ -404,6 +406,15 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   }
 
   private func describeDecodeError(_ error: Error) -> String {
+    if !includeDecodePayloads {
+      switch error {
+      case DecodingError.keyNotFound(let key, _): return "keyNotFound('\(key.stringValue)')"
+      case DecodingError.typeMismatch(let type, _): return "typeMismatch(\(type))"
+      case DecodingError.valueNotFound(let type, _): return "valueNotFound(\(type))"
+      case DecodingError.dataCorrupted: return "dataCorrupted"
+      default: return String(describing: type(of: error))
+      }
+    }
     if let decodingError = error as? DecodingError {
       let pathString: ([CodingKey]) -> String = { keys in
         let joined = keys.map { key in
@@ -430,9 +441,12 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
 
   private func recordDecodeError(context: String, payloadSnippet: String, error: Error) {
     #if DEBUG
-    let singleLine = payloadSnippet.replacingOccurrences(of: "\n", with: " ")
-    let snippet = singleLine.count > 240 ? String(singleLine.prefix(240)) + "..." : singleLine
-    let message = "[DengCore] \(context) decode failed: \(describeDecodeError(error)) | snippet: \(snippet)"
+    var message = "[DengCore] \(context) decode failed: \(describeDecodeError(error))"
+    if includeDecodePayloads {
+      let singleLine = payloadSnippet.replacingOccurrences(of: "\n", with: " ")
+      let snippet = singleLine.count > 240 ? String(singleLine.prefix(240)) + "..." : singleLine
+      message += " | snippet: \(snippet)"
+    }
     lastDecodeError = message
     fputs("\(message)\n", stderr)
     #endif
@@ -440,6 +454,10 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
 
   private func recordDecodeError(context: String, payloadValue: JSONValue, error: Error) {
     #if DEBUG
+    guard includeDecodePayloads else {
+      recordDecodeError(context: context, payloadSnippet: "", error: error)
+      return
+    }
     let snippet: String
     if let data = try? encoder.encode(payloadValue), let text = String(data: data, encoding: .utf8) {
       snippet = text
