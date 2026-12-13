@@ -41,3 +41,10 @@ test "platform keywords are escaped at declarations and use sites only" {
   assert_true(@tokens.emit_ts(spec).contains("when.Class"))
   assert_true(@tokens.emit_moonbit(spec).contains("when.Class"))
 }
+
+///|
+test "the generated MoonBit banner survives moon fmt" {
+  let spec = @tokens.parse_tokens("{\"name\":\"Example\"}").unwrap()
+  let output = @tokens.emit_moonbit(spec)
+  assert_true(output.contains("manually.\n\n///|\n#derive"))
+}
