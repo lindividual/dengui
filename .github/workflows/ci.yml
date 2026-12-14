@@ -324,6 +324,8 @@ jobs:
     name: Android Madolumo Register APK
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      DENGUI_CI_CENTRAL_MIRROR: '1'
 
     steps:
       - name: Checkout
@@ -334,6 +336,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            hosts/android/**/*.gradle.kts
+            hosts/android/gradle.properties
 
       - name: Install Android SDK packages
         run: |

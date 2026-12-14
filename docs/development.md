@@ -107,6 +107,14 @@ The [Android library](../hosts/android/dengui-android/) contains the
 Compose host and JVM tests. The Gradle task `:dengui-android:testDebugUnitTest`
 covers the host, subscription lifecycle and storage acknowledgements.
 
+The Android CI job caches Gradle dependencies and sets
+`DENGUI_CI_CENTRAL_MIRROR=1` to consult the
+[Google-hosted Maven Central mirror](https://docs.cloud.google.com/docs/buildpacks/java#google_cloud_hosted_maven_central_mirror)
+before Maven Central for plugins and libraries. Google Maven remains first
+for Android artifacts. Local builds keep the standard repository order
+unless you explicitly set the same variable. For a warm local cache you
+can also run the Gradle task with `--offline`.
+
 ## Performance evidence
 
 Use [core measurements](./benchmarks-v0.8.md) to isolate projections and
