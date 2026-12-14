@@ -7,6 +7,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DengInlineTest {
+  @Test fun routeMovementUsesVisitAncestryAndStepOrder() {
+    val parent = RouteKey(0, listOf(1, 4), 0)
+    val child = RouteKey(0, listOf(1, 4, 7), 0)
+    assertEquals(RouteMove.Push, child.from(parent))
+    assertEquals(RouteMove.Pop, parent.from(child))
+    assertEquals(RouteMove.Push, parent.copy(path = listOf(1, 6)).from(parent))
+    assertEquals(RouteMove.Pop, parent.from(parent.copy(step = 1)))
+    assertEquals(RouteMove.Next, parent.copy(tab = 1).from(child))
+    assertEquals(RouteMove.Previous, child.from(parent.copy(tab = 1)))
+    assertEquals(null, parent.from(parent))
+    assertEquals(null, parent.from(parent.copy(path = emptyList())))
+  }
+
   @Test fun pathKeepsOtherTabsOutOfTheActiveStack() {
     val path = DengRoutePath.read(JSONObject(
       """{"version":7,"tab":1,"path":[2,7],"retained":[1,4,2,7,3],"presented":false}"""

@@ -4,6 +4,23 @@ import XCTest
 @testable import DenguiApple
 
 final class InlineTests: XCTestCase {
+  func testPairedRouteDirectionsUseIdentityRatherThanRevisions() {
+    func frame(_ ids: [Int], tab: Int = 0, step: Int = 0, sheet: Bool = false) -> DengRouteFrame {
+      DengRouteFrame(DengRoutePath(version: 7, tab: tab, path: ids,
+        retained: ids, presented: sheet), step: step, allowsExit: true)
+    }
+    let page = frame([1, 4])
+    XCTAssertEqual(page.movement(from: frame([1])), .push)
+    XCTAssertEqual(page.movement(from: frame([1, 4, 5, 6])), .pop)
+    XCTAssertEqual(page.movement(from: frame([1, 3])), .push)
+    XCTAssertEqual(page.movement(from: frame([1, 4], step: 1)), .pop)
+    XCTAssertEqual(frame([2], tab: 1).movement(from: page), .tab(1))
+    XCTAssertEqual(page.movement(from: frame([2], tab: 1)), .tab(-1))
+    XCTAssertNil(page.movement(from: frame([])))
+    XCTAssertNil(page.movement(from: frame([1, 4], sheet: true)))
+    XCTAssertFalse(frame([1], sheet: true).allowsExit)
+  }
+
   @MainActor
   func testRouteBindingAcceptsOnlyShorterPrefixesAndFencesDismissal() throws {
     let stack = DengRoutePath(version: 7, tab: 0, path: [1, 4, 7], retained: [1, 4, 7], presented: false)
