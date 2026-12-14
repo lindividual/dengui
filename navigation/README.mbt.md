@@ -41,6 +41,11 @@ test "a sheet closes before a detail pops" {
 
 ## Host bindings
 
+See [embedded native motion](../docs/semantic-ui.md#motion-in-embedded-native-screens)
+for a single scrolling viewport with coordinated insertion and removal. Keep
+the tab strip outside the viewport. A platform navigation stack already
+animates its own destinations and needs no extra transition.
+
 Publish `projection()` as JSON. It carries only the selected tab index,
 path IDs, IDs retained across all tabs, presentation flag and version.
 Discard cached viewport state for IDs missing from `retained`.

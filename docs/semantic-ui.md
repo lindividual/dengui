@@ -825,31 +825,87 @@ P=ui/driver/fixtures/graphics
 
 ### Motion in embedded native screens
 
-The host can animate a stable viewport when its route changes. Use a route or step as the trigger. Do not use the model revision, draft text or a ticking quote. Keep the scroll container mounted. Only the incoming content participates, so the previous action tree is no longer available during the transition.
+Keep the viewport mounted. Give it the [navigation projection](../navigation/README.mbt.md)
+and, optionally, an ordered step within the current visit. A path or step change
+moves the pages. Changing a field, receiving a message or updating a quote should
+leave the viewport still. Use a platform navigation container's own transition
+when it already manages these pages.
 
-Apple hosts can apply these modifiers to a SwiftUI scroll view and button.
+#### Paired page transitions
+
+The outgoing surface and the incoming page move together. Only the current
+page has controls, keyboard focus and accessibility actions. Back commits in
+the reducer. Animation completion never sends a second action.
+
+| Change | What the user sees |
+| --- | --- |
+| Push, replace or advance a step | The new page enters from the trailing edge. The old page moves 26% of the viewport toward the leading edge in 340 ms. |
+| Return to an ancestor or earlier step | The front page exits toward the trailing edge while the parent returns from behind it in 340 ms. |
+| Switch tabs | The tab order determines the direction of a shorter 240 ms slide and fade. |
+| Present a sheet | The host handles presentation. The underlying route stays in place. |
+
+These are nominal durations. Horizontal movement mirrors in right-to-left
+layouts. System motion settings take precedence over the app preference.
+
+On iOS, replace the existing vertical `ScrollView` with
+`DengRouteScrollView`. Keep the header and dock outside it. Bind the version
+at render time so a delayed callback cannot pop another page.
 
 ```swift
-ScrollView { page }
-  .dengArrival(on: route, style: .detail)
-  .dengEdgeBack(enabled: canGoBack, inset: 16) { back() }
-  .environment(\.dengMotionEnabled, useMotion)
-Button("Open", action: open).buttonStyle(DengPressStyle())
+let frame = DengRouteFrame(path, step: step, allowsExit: isPublic)
+DengRouteScrollView(frame, background: surface) {
+  page
+}
+.dengEdgeBack(enabled: path.canGoBack && !path.presented, inset: 16) {
+  back(path.version)
+}
+.environment(\.dengMotionEnabled, useMotion)
 ```
 
-Apply the environment value to a common ancestor to cover buttons and sheets. A system request for reduced motion always wins. Use `.expand(from:)` with a tapped rectangle measured in viewport points. Invalid or offscreen bounds fall back to the full viewport. Reserve an empty leading gutter for edge navigation and keep an accessible back button. The host supplies the same back action for both inputs. Leave this gesture off when a native navigation container already handles it.
+Use an opaque surface color. An optional `expandFrom:` rectangle in viewport
+points expands the new page from a tapped card as the prior page fades.
+Clear the origin after the move. Reserve the leading gesture for an empty
+gutter and keep an accessible Back button. A short drag cancels without
+changing the route. Avoid installing this gesture inside `NavigationStack`.
 
-Compose hosts can use the matching modifiers on a stable container and a labelled control.
+On Android, place the modifier outside scrolling content so the render
+layers stay viewport-sized. Keep the Back handler at a stable call site.
 
 ```kotlin
 CompositionLocalProvider(LocalDengMotionEnabled provides useMotion) {
-  Column(Modifier.dengArrival(route, DengArrival.Detail)) {
-    Text("Open", Modifier.dengClickable(onClick = open).padding(16.dp))
+  DengRouteBackHandler(path) { expected -> back(expected) }
+  val scroll = rememberDengVisit(path) { ScrollState(0) }
+  Box(Modifier.fillMaxSize().dengRouteTransition(
+    path, surface, step = step, allowsExit = isPublic
+  )) {
+    Column(Modifier.verticalScroll(scroll)) { Page() }
   }
 }
 ```
 
-Compose uses the system animation scale. The click modifier preserves the indication and role. Put it before the background for a whole-control press. Use the platform back dispatcher for navigation. Both hosts support page, detail, return and reply arrivals, a bounded press scale (0.90–1), and an immediate disabled-motion path. An interrupted animation never schedules actions or replays a prior route. Apple additionally provides card expansion and leading-edge drag.
+**Privacy.** Exits are opt-in. Enable them only on public surfaces. iOS uses
+a short-lived visual snapshot of the enclosing scroll view. Compose alternates
+two render layers. Neither creates a second live page. Keep exits disabled for
+private notes, pictures, transaction inputs and confirmations. A change across
+this boundary can fade the incoming content without retaining a private page.
+Keep private controls outside the public subtree even when they are transient.
+Use a system sheet for a modal task.
+
+**Smaller interactions.** For a single arriving message, or a host without a
+route projection, use `.dengArrival(on: key, style: .reply)` in SwiftUI or
+`Modifier.dengArrival(key, DengArrival.Reply)` in Compose. The other styles are
+page, detail and returning. This modifier animates only the incoming content.
+Avoid stacking it on a paired viewport. For buttons, use
+`.buttonStyle(DengPressStyle())` or `Modifier.dengClickable(onClick = open)`
+before the Compose background. Press scale is bounded from 0.90 to 1.
+Apply motion preferences to a common ancestor to include sheets.
+
+**Check a build.** Scroll a public detail, open a second page and go back.
+Watch a recording frame by frame. Both pages should be visible halfway
+through, with the earlier scroll position intact. Interrupt a transition,
+cancel an edge swipe, change tabs and dismiss a sheet. Check the final path
+and try the same actions with reduced motion. Check a private field with
+fictional data and verify that its outgoing pixels disappear immediately.
 
 ### Inspecting a motion frame
 
