@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | Start with one file | [Preview, build and create a project](./projects.md#single-file-apps) | [Navigation and editing](../ui/driver/fixtures/navigation/navigation.mbt) |
 | Share a layout and animations | [Responsive grids, motion and reduced motion](./semantic-ui.md#adaptive-groups-and-transitions) | [Reading Journal](../demos/reading/reading.mbt) |
+| Share sections inside a native scroll view | [Inline content](./semantic-ui.md#inline-content) | [One screen and two hosts](../ui/inline_test.mbt) |
 | Keep a selection across rotation | [Sheet and split-pane detail](./semantic-ui.md#open-details-from-any-row) | [Inbox](../ui/driver/fixtures/detail.mbt) |
 | Edit and restore a draft | [Text input](../ui/README.mbt.md) and [versioned records](../core/README.mbt.md#store-part-of-a-model) | [Editor](../ui/driver/fixtures/storage/storage.mbt) |
 | Browse large collections | [Paged lists](./semantic-ui.md#paged-lists-on-a-page) and [wrapping text](./semantic-ui.md#wrapping-content) | [Orders](../demos/gui_bench/catalog/catalog.mbt) |

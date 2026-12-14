@@ -117,6 +117,52 @@ The listener stores 12 longs per frame. Capacity ranges from 1 to 65,536 frames 
 
 Align app events with `(System.nanoTime() - trace.originNanos) / 1e6`. Each `frames` row contains intended vsync relative to the origin, total duration, layout, drawing and deadline in milliseconds. Each `phases` array shares the frame index. Android versions before API 31 use `-1` for the deadline and JSON null for GPU time. Divide process-wide `processCpuMs` by monotonic `elapsedMs` for average CPU cores used. See [the window comparison](./gui-bench.md#android-window-phases) for interpretation.
 
+## Inline content
+
+Use [`UiScreen::inline_content`](../ui/inline.mbt) when an existing SwiftUI
+or Compose view owns the navigation, scroll position and platform controls.
+For example, a native camera preview and a shared form can use one scroll
+view. The form is still a regular semantic screen. Supply the same value to
+`UiSession.present_json` for headless interaction tests.
+
+```mbt
+let screen = @ui.ui_screen("note", Literal("Note"), [
+  @ui.ui_section("actions", [
+    Button(@ui.ui_button("send", Literal("Send"), @ui.ui_event("send"))),
+  ]),
+])
+let content = screen.inline_content(
+  items={ "send": "primary" },
+  wrap=["actions"],
+)
+```
+
+Emit the `Ok` value as a named slice. Handle `Err` as a projection failure.
+Section and item variants are short names for local styles, keyed by stable
+IDs. `wrap` lists the sections that may put their children on the same line
+when space allows. Render a regular screen if the content needs sheets,
+navigation or a row provider.
+
+* [SwiftUI](../hosts/apple/DengInlineContent.swift) decodes the slice as
+  `DengInlinePage`. Put `DengInlineContent(page, dispatchJSON: send)` in
+  the parent stack. The closure receives an encoded event string. Return
+  `nil` from the optional `control` renderer for the stock row.
+* [Compose](../hosts/android/dengui-android/src/main/java/ai/dengui/android/DengInlineContent.kt)
+  decodes with `DengInlinePage.fromJson(value)`. Call
+  `DengInlineContent(page, dispatch = send)` with a `JSONObject` callback.
+  Invoke the supplied `fallback()` for unrecognized variants.
+* A custom `section` decorates its child content. A custom `control` uses
+  the resolved label, disabled state, values and activation closure from
+  `DengInlineControl`. Render every supported state, preserve accessibility
+  semantics and invoke that closure to respect the original confirmation.
+  The host should only accept a new event for the current screen revision.
+
+The [shared fixture](../ui/__snapshot__/inline.json) exercises the default
+wire format on [Apple](../hosts/apple/Tests/DenguiAppleTests/InlineTests.swift)
+and [Android](../hosts/android/dengui-android/src/test/java/ai/dengui/android/DengInlineTest.kt).
+The Web renderer and headless session use the base screen and ignore local
+style names.
+
 ## Paged lists on a page
 
 Declare `@ui.ui_page(..., rows="orders")` and register the same slice
@@ -674,6 +720,13 @@ moon run hosts/android/test-reading.mbtx progress
 ```
 
 ### Charts and vector drawings
+
+For a pair of series, combine `@ui.dot(x, y, paint, radius=4)` with
+`@ui.square_marker(x, y, paint, radius=4)`. Both use the same center and
+fixed diameter in logical units. The square carries `square: true` on a
+`dot` layer, so older renderers can still draw a circle. Include labels
+and values in the summary and give the series distinct line styles. A
+reader should be able to distinguish them without color or shape.
 
 Use [`@ui.chart`](../ui/chart.mbt) for both numeric samples and
 [record-based comparisons](../ui/README.mbt.md#compare-series-on-a-shared-time-axis).
