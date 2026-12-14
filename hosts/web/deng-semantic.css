@@ -117,7 +117,12 @@ body > [data-du-viewport] > .du-screen > dialog:modal {
 .du-metrics > div { flex: 1 1 5rem; text-align: center; }
 .du-metrics dd { font-size: 1.15rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .du-metrics dt { margin-bottom: .25rem; }
-.du-graphic { padding: 16px; display: grid; gap: 4px; }
+.du-graphic { padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; position: relative; }
+.du-graphic > strong, .du-graphic > span { order: -2; }
+.du-graphic svg text { font: 11px system-ui, sans-serif; font-variant-numeric: tabular-nums; fill: var(--du-muted); }
+.du-chart-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .8rem; overflow-wrap: anywhere; }
+.du-chart-legend i { display: inline-block; width: .75em; height: .75em; margin-inline-end: .4em; border-radius: 50%; }
+.du-chart-tip { position: absolute; inset: auto 16px 12px; pointer-events: none; background: var(--du-ink); color: var(--du-bg); border-radius: 6px; padding: 5px 9px; font: 12px system-ui; overflow-wrap: anywhere; }
 .du-graphic > span { color: var(--du-muted); font-size: .94rem; font-variant-numeric: tabular-nums; }
 .du-graphic > svg { display: block; width: 100%; min-width: 0; overflow: visible; margin-top: 8px; }
 .du-progress { padding: 16px; }
@@ -361,4 +366,82 @@ body > main:only-of-type > .du-styled:not(.du-split,[data-du-navigation]) > .du-
 }
 @media (forced-colors: active) {
   .du-switch, .du-switch::before, .du-option[aria-pressed=true] { border: 2px solid ButtonText; }
+}
+
+.du-chart-zoom { justify-self: end; display: flex; align-items: center; gap: 4px; }
+.du-chart-zoom button { font: inherit; font-size: .9rem; color: inherit; background: var(--du-fill); border: 1px solid var(--du-line); border-radius: 7px; min-width: 36px; min-height: 34px; cursor: pointer; }
+.du-chart-zoom button:disabled { opacity: .55; cursor: default; }
+.du-chart-zoom button:nth-child(2) { min-width: 62px; font-variant-numeric: tabular-nums; }
+.du-graphic:has(.du-chart-zoom) .du-chart-tip { bottom: 65px; }
+
+/* A composition is a single semantic section. Its nodes own their spacing. */
+.du-screen .du-list.du-composition {
+  display: block; background: none; border: 0; border-radius: 0;
+  box-shadow: none; container-type: normal; overflow: visible;
+}
+.du-node { min-width: 0; max-width: 100%; margin: 0; }
+.du-node:is([data-du-node=row],[data-du-node=column]) { display: flex; }
+.du-node[data-du-node=column], .du-node.du-vertical { flex-direction: column; }
+.du-node.du-vertical { align-items: stretch !important; }
+.du-node[data-du-node=row]:not(.du-vertical) > .du-grow { flex: 1 1 0; }
+.du-node[data-du-node=overlay] { display: grid; grid-template-columns: minmax(0,1fr); justify-items: inherit; }
+.du-node[data-du-node=overlay] > * { grid-area: 1 / 1; }
+.du-node[data-du-node=text] { white-space: pre-wrap; overflow-wrap: anywhere; }
+.du-node[data-du-node=image] { position: relative; width: 100%; }
+.du-node[data-du-node=image] img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.du-node[data-du-node=item] > .du-field { padding: 0; }
+
+.du-screen[data-du-navigation=top]:not([hidden]) {
+  grid-template: "nav" auto "page" minmax(0, 1fr) / minmax(0, 1fr);
+}
+.du-screen[data-du-navigation=top].du-split:not([hidden]) {
+  grid-template: "nav nav nav" auto "page . detail" minmax(0, 1fr) /
+    minmax(0, 1fr) var(--du-gap) minmax(0, 1fr);
+}
+[data-du-navigation=top] > .du-navigation { border-bottom: 1px solid var(--du-line); }
+.du-navigation[data-style=tabs] .du-destination {
+  justify-content: center; flex: 1 0 auto; border-radius: 0; border-bottom: 3px solid transparent;
+}
+.du-navigation[data-style=tabs] [aria-current] {
+  color: var(--du-accent); background: none; border-color: currentColor;
+}
+.du-navigation[data-style=rail] { padding-inline: 4px; }
+.du-navigation[data-style=rail] .du-destination {
+  flex-direction: column; padding: 8px 2px; gap: 4px; font-size: .8rem; overflow-wrap: anywhere;
+}
+.du-navigation.du-custom, .du-navigation[data-style=menu] { display: block; padding: 0; }
+.du-navigation.du-custom > .du-group { display: contents; }
+.du-navigation[data-style=menu] { position: relative; z-index: 2; overflow: visible; }
+.du-navigation summary { cursor: pointer; padding: 12px 16px; min-height: 44px; }
+.du-navigation .du-menu {
+  position: absolute; inset: 100% 0 auto; background: var(--du-surface); overflow: auto;
+  max-height: min(60dvh, 30rem); padding: 6px; box-shadow: 0 8px 20px #0002;
+}
+.du-menu .du-destination { width: 100%; }
+
+/* The button owns the hit area, focus ring and accessible name. */
+.du-node[data-du-node=picker] { display: flex; flex-wrap: wrap; }
+.du-node[data-du-node=picker].du-options-vertical { flex-direction: column; }
+.du-node[data-du-node=picker] > .du-custom-control { flex: 1 1 auto; }
+.du-node > .du-custom-control {
+  display: flex; align-items: center; justify-content: center; min-width: 0;
+  min-height: 44px; min-inline-size: min(44px, 100%); gap: .45rem; padding: 6px 12px;
+  color: var(--du-accent); background: transparent; border: 1px solid transparent;
+  border-radius: min(12px,var(--du-radius,12px)); font: inherit; text-align: center;
+}
+.du-node:not([data-du-node=picker]) > .du-custom-control { width: 100%; }
+.du-custom-control > .du-node { pointer-events: none; }
+.du-node > .du-custom-control[data-appearance=outlined] { border-color: currentColor; }
+.du-node > .du-custom-control.du-danger-control { --du-accent: var(--du-danger); }
+.du-node > .du-custom-control.du-selected,
+.du-node > .du-custom-control[data-appearance=filled]:is([data-kind=button],[data-kind=action_row]) {
+  color: var(--du-active); background: var(--du-accent);
+}
+.du-node > .du-custom-control[data-appearance=filled]:not(.du-selected,[data-kind=button],[data-kind=action_row]) {
+  color: var(--du-ink); background: var(--du-fill);
+}
+.du-custom-control:focus-visible { outline: 3px solid currentColor; outline-offset: -4px; }
+.du-custom-control:enabled:active { opacity: .72; }
+@media (forced-colors: active) {
+  .du-node > .du-custom-control.du-selected { border: 2px solid Highlight; }
 }

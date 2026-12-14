@@ -637,14 +637,19 @@ data class DengUiSection(
   val header: DengUiText?,
   val footer: DengUiText?,
   val items: List<DengUiItem>,
+  val composition: DengNode? = null,
 ) {
   companion object {
-    fun fromJson(obj: JSONObject): DengUiSection = DengUiSection(
-      id = obj.optString("id", ""),
-      header = obj.optJSONObject("header")?.let { DengUiText.fromJson(it) },
-      footer = obj.optJSONObject("footer")?.let { DengUiText.fromJson(it) },
-      items = obj.optJSONArray("items").toList { DengUiItem.fromJson(it) },
-    )
+    fun fromJson(obj: JSONObject): DengUiSection {
+      val items = obj.optJSONArray("items").toList { DengUiItem.fromJson(it) }
+      return DengUiSection(
+        id = obj.optString("id", ""),
+        header = obj.optJSONObject("header")?.let { DengUiText.fromJson(it) },
+        footer = obj.optJSONObject("footer")?.let { DengUiText.fromJson(it) },
+        items = items,
+        composition = obj.optJSONObject("composition")?.let { DengNode.fromJson(it, items) },
+      )
+    }
   }
 }
 
@@ -979,6 +984,8 @@ data class DengUiScreen(
           it.opt("section") as? String ?: return@let null,
           it.opt("selected") as? String ?: return@let null,
           it.exactInt("rail_width") ?: return@let null,
+          it.opt("style") as? String,
+          it.optJSONArray("destinations")?.let { ids -> List(ids.length()) { i -> ids.getString(i) } },
         )
       },
     )
@@ -1428,6 +1435,9 @@ private fun DengScreenContent(
       modifier = modifier.then(controlIDs).fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding(),
       style = style, destinations = remember(screen) { screen.destinations() },
       resolveText = resolveText, activate = executeOrConfirm,
+      accessory = { item ->
+        DengSemanticItemView(item, resolveText, avatarContent, onTrigger = executeOrConfirm)
+      },
     ) {
       DengStyledPane(screen, style, Modifier.weight(1f), bottomContentPadding, resolveText,
         avatarContent, executeOrConfirm, pageRows) { action, cache, index ->
@@ -1586,7 +1596,14 @@ private fun DengSemanticSectionView(
 
     val isStandaloneButtonSection = section.items.size == 1 &&
       section.items[0] is DengUiItem.Button
-    if (isStandaloneButtonSection && LocalStyle.current == null) {
+    if (section.composition != null) {
+      DengComposition(section.composition, section.items, resolveText, onTrigger) { slot ->
+        val item = section.items[slot]
+        item.WithItemKey(slot) {
+          DengSemanticItemView(item, resolveText, avatarContent, onTrigger = onTrigger)
+        }
+      }
+    } else if (isStandaloneButtonSection && LocalStyle.current == null) {
       val btn = (section.items[0] as DengUiItem.Button).button
       DengSemanticButtonRow(button = btn, resolveText = resolveText, onTrigger = onTrigger)
     } else {
@@ -1993,7 +2010,7 @@ internal fun DengSemanticItemView(
         rememberValueReveal(shapes, motion, LocalDurationScale.current)) {
         key(shapes) { revealTransform(motion, true) }
       } else Modifier
-      DengGraphicView(item.graphic, resolveText, transform)
+      DengGraphicView(item.graphic, resolveText, transform, onTrigger)
     }
 
     is DengUiItem.MetricStrip -> {

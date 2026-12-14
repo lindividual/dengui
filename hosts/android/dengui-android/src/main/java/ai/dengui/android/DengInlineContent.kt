@@ -135,7 +135,7 @@ fun DengInlineContent(
                 }
                 val cell = DengInlineControl.make(item, page, resolveText, trigger)
                 if (item is DengUiItem.Graphic && graphicCaption != null) {
-                  DengGraphicView(item.graphic, resolveText, Modifier, graphicCaption)
+                  DengGraphicView(item.graphic, resolveText, Modifier, trigger, graphicCaption)
                 } else if (cell == null) fallback() else control(cell, fallback)
               }
             }

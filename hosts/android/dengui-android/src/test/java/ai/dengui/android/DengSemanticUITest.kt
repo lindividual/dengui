@@ -1,5 +1,6 @@
 package ai.dengui.android
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.AbstractApplier
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Composition
@@ -13,6 +14,75 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DengSemanticUITest {
+  @Test fun customLabelsKeepTheOriginalControlsAndRequireOneLabelPerOption() {
+    val raw = JSONObject(java.io.File("../../../ui/__snapshot__/control_content.json").readText())
+    val section = DengUiScreen.fromJson(raw).sections.first()
+    val nodes = requireNotNull(section.composition).children
+    assertEquals(5, section.items.size)
+    assertEquals("filled", nodes[0].control?.style)
+    assertTrue((section.items[1] as DengUiItem.Button).button.disabled)
+    assertEquals(DengUiText.Literal("On"), nodes[2].children.single().caption)
+    assertEquals(2, nodes[3].children.size)
+    assertEquals("account", (section.items[4] as DengUiItem.ActionRow).id)
+    assertEquals("outlined", nodes[4].control?.style)
+    assertEquals(DengUiText.Literal("Ada"), nodes[4].children.single().children.last().caption)
+    val tree = raw.getJSONArray("sections").getJSONObject(0).getJSONObject("composition")
+    tree.getJSONArray("children").getJSONObject(3).getJSONArray("children").remove(1)
+    assertTrue(runCatching { DengUiScreen.fromJson(raw) }.isFailure)
+  }
+
+  @Test fun customNavigationSeparatesDestinationsFromAccessoryControls() {
+    val raw = JSONObject(java.io.File("../../../ui/__snapshot__/navigation_content.json").readText())
+    val screen = DengUiScreen.fromJson(raw)
+    val routes = requireNotNull(screen.destinations())
+    assertTrue(routes.top && !routes.rail)
+    assertEquals(listOf("shop", "cart", "later"), routes.buttons.map { it.id })
+    assertEquals("cart", routes.spec.selected)
+    assertTrue(routes.buttons.last().disabled)
+    assertTrue(screen.copy(navigation = routes.spec.copy(style = "sidebar")).destinations() == null)
+    assertTrue(screen.copy(navigation = routes.spec.copy(destinations = listOf("cart", "unknown"))).destinations() == null)
+  }
+
+  @Test fun compositionUsesExistingItemsAndValidatesReferences() {
+    val page = JSONObject(java.io.File("../../../ui/__snapshot__/composition.json").readText())
+    val raw = page.getJSONArray("sections").getJSONObject(0)
+    val section = DengUiSection.fromJson(raw)
+    val tree = requireNotNull(section.composition)
+    assertEquals(640, tree.below)
+    assertEquals(2, tree.children[0].children[0].typography?.heading)
+    assertEquals("images/night.png", tree.children[1].children[0].image?.dark)
+    val invalid = JSONObject(raw.toString().replace("images/night.png", "../escape.png"))
+    assertTrue(runCatching { DengUiSection.fromJson(invalid) }.isFailure)
+    raw.getJSONObject("composition").getJSONArray("children").getJSONObject(0)
+      .getJSONArray("children").getJSONObject(1).put("slot", 0)
+    assertTrue(runCatching { DengUiSection.fromJson(raw) }.isFailure)
+  }
+
+  @Test fun chartPreservesGapsAndRejectsUnknownLayers() {
+    val item = JSONObject(java.io.File("../../../ui/__snapshot__/chart.json").readText())
+    val raw = item.getJSONObject("graphic")
+    val graphic = DengUiGraphic.fromJson(raw)
+    assertEquals(4, graphic.actions[2].eventJson?.getInt("event"))
+    val chart = requireNotNull(graphic.chart)
+    assertEquals(listOf(6.0, 8.0, null, 10.0, 10.0), chart.series[1].values)
+    assertEquals("D4 · Sales 7", chart.tips[2].text)
+    assertEquals(2, chart.dashed.size)
+    val view = requireNotNull(graphic.viewport)
+    assertEquals(graphic.shapes.size, view.shapes.size)
+    val center = Offset(500f, 500f)
+    val zoomed = ChartCamera().change(view, 2f, center, Offset.Zero)
+    assertEquals(500f, zoomed.x(500), 0.001f)
+    val panned = zoomed.change(view, 1f, center, Offset(5000f, 0f))
+    assertEquals(view.left.toFloat(), panned.x(view.left), 0.001f)
+    val max = panned.change(view, 100f, center, Offset.Zero)
+    assertEquals(view.limit, max.scale, 0.001f)
+    val invalid = JSONObject(raw.toString())
+    invalid.getJSONObject("viewport").getJSONArray("labels").put(0, 4)
+    assertTrue(runCatching { DengUiGraphic.fromJson(invalid) }.isFailure)
+    raw.getJSONObject("chart").getJSONArray("dashed").put(0, 9999)
+    assertTrue(runCatching { DengUiGraphic.fromJson(raw) }.isFailure)
+  }
+
   @Test fun graphicsPreserveSeriesAndRejectInvalidShapes() {
     val source = java.io.File("../../../ui/driver/fixtures/graphics/__snapshot__/graphics.json").readText()
     val page = DengUiScreen.fromJson(JSONObject(source))

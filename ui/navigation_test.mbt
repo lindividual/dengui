@@ -187,3 +187,173 @@ test "navigation changes at safe width and text scale, preserves split and stays
     is { "control": { "role": "button", .. }, .. },
   )
 }
+
+///|
+fn primary_routes() -> @ui.UiNavigation {
+  @ui.navigation(
+    "main",
+    Literal("Main"),
+    [
+      @ui.destination("shop", Literal("Shop"), 1),
+      @ui.destination("cart", Literal("Cart"), 2),
+      @ui.destination("later", Literal("Later"), 3, disabled=true),
+    ],
+    selected="cart",
+  )
+}
+
+///|
+fn nav_page(nav : @ui.UiNavigation) -> @ui.UiLayout {
+  @ui.ui_page(
+    "store",
+    Literal("Store"),
+    [@ui.stack([@ui.ui_section("body", [Divider])])],
+    navigation=nav,
+  )
+}
+
+///|
+fn custom_routes() -> @ui.UiNavigation {
+  primary_routes()
+  .style(TopBar)
+  .content(items => {
+    @ui.row([
+      @ui.text("brand", Literal("Store")),
+      @ui.spacer(),
+      @ui.row(
+        items.map(it => {
+          if it.selected {
+            it.label().padding(x=8).radius(4)
+          } else {
+            it.label()
+          }
+        }),
+        gap=10,
+      ),
+      @ui.item(
+        Button(@ui.ui_button("account", Literal("Account"), @ui.ui_event(4))),
+      ),
+    ])
+  })
+}
+
+///|
+test "custom navigation fixture for all hosts" (t : @test.Test) {
+  t.writeln(nav_page(custom_routes()).to_json_value().stringify())
+  t.snapshot(filename="navigation_content.json")
+}
+
+///|
+test "styles preserve routes and recompute space independently of selection" {
+  let env : @core.Environment = {
+    ..@core.Environment::default(),
+    viewport_width: 1200,
+  }
+  let session = @ui.UiSession::new()
+  let styles : Array[(@ui.UiNavigationStyle, Int32)] = [
+    (TopBar, 0),
+    (BottomBar, 0),
+    (Rail, 80),
+    (Sidebar, 208),
+    (Menu, 0),
+    (Tabs, 0),
+    (Automatic, 208),
+  ]
+  for pair in styles {
+    let page = nav_page(primary_routes().style(pair.0))
+    guard page.measure(env) is Ok(data) else { fail("failed to measure") }
+    assert_eq(data.rail_width, pair.1)
+    assert_eq(session.present_json(page.to_json_value()), Ok(()))
+    assert_true(
+      session.command({ "cmd": "control", "id": "cart" })
+      is { "control": { "selected": true, .. }, .. },
+    )
+  }
+  assert_eq(
+    nav_page(primary_routes()).screen,
+    nav_page(primary_routes().style(Sidebar)).screen,
+  )
+}
+
+///|
+test "custom navigation preserves destination actions and accessory roles" {
+  let page = nav_page(custom_routes())
+  let session = @ui.UiSession::new()
+  assert_eq(session.present_layout(page), Ok(()))
+  assert_eq(session.present_json(page.to_json_value()), Ok(()))
+  assert_true(
+    session.command({ "cmd": "control", "id": "account" })
+    is { "control": { "role": "button", .. }, .. },
+  )
+  assert_true(
+    session.command({ "cmd": "control", "id": "cart" })
+    is { "control": { "role": "destination", "selected": true, .. }, .. },
+  )
+  assert_true(
+    session.command({ "cmd": "activate", "id": "later", "rev": 2 })
+    is { "ok": false, .. },
+  )
+  assert_true(
+    session.command({ "cmd": "activate", "id": "shop", "rev": 2 })
+    is { "event_json": { "event": 1, .. }, .. },
+  )
+  let before = session.inspect_ui()
+  let missing = primary_routes().content(items => items[0].label())
+  let duplicate = primary_routes().content(items => {
+    @ui.row([
+      items[0].label(),
+      items[0].label(),
+      items[1].label(),
+      items[2].label(),
+    ])
+  })
+  for bad in [missing, duplicate] {
+    assert_true(session.present_layout(nav_page(bad)) is Err(_))
+    assert_true(session.present_json(nav_page(bad).to_json_value()) is Err(_))
+  }
+  let wire = page.to_json_value()
+  guard wire is { "navigation": Object(nav), .. } else { fail("navigation") }
+  nav["style"] = "unknown"
+  assert_true(session.present_json(wire) is Err(_))
+  assert_eq(session.inspect_ui(), before)
+}
+
+///|
+test "automatic navigation follows app environment without an explicit argument" {
+  let runtime : @core.Core[Int32, Int32] = @ui.app(
+    init=() => @core.pure(0),
+    update=(n, _) => @core.pure(n),
+    view=(_, _) => nav_page(primary_routes()),
+  )
+  let env = runtime.environment()
+  assert_true(
+    runtime.set_env({ ..env, viewport_width: 1250, }).slices["main"]
+    is { "navigation": { "rail_width": 208, "selected": "cart", .. }, .. },
+  )
+  assert_true(
+    runtime.set_env({ ..env, viewport_width: 400, }).slices["main"]
+    is { "navigation": { "rail_width": 0, "selected": "cart", .. }, .. },
+  )
+  assert_eq(runtime.model(), 0)
+}
+
+///|
+test "a replacement label cannot override a route action or disabled state" {
+  let nav = primary_routes().content(entries => {
+    @ui.row([
+      @ui.item(Button(@ui.destination("shop", Literal("Different"), 999))),
+      entries[1].label(),
+      @ui.item(Button(@ui.destination("later", Literal("Later"), 999))),
+    ])
+  })
+  let session = @ui.UiSession::new()
+  assert_eq(session.present_layout(nav_page(nav)), Ok(()))
+  assert_true(
+    session.command({ "cmd": "activate", "id": "later", "rev": 1 })
+    is { "ok": false, .. },
+  )
+  assert_true(
+    session.command({ "cmd": "activate", "id": "shop", "rev": 1 })
+    is { "event_json": { "event": 1, .. }, .. },
+  )
+}

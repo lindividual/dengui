@@ -1,6 +1,7 @@
 import {
   "dengui/core",
   "moonbitlang/core/json",
+  "moonbitlang/core/double",
 }
 
 import {

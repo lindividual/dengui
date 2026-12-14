@@ -1,7 +1,7 @@
 <div align="center">
   <img src="./docs/assets/dengui-logo.png" width="290" alt="dengui" />
   <p><strong>One MoonBit UI for Web, iOS, Android and macOS</strong></p>
-  <p><a href="#quick-start">Quick start</a> · <a href="./docs/README.md">Guides</a> · <a href="./docs/roadmap-v1.md">Road to 1.0</a></p>
+  <p><a href="#quick-start">Quick start</a> · <a href="./docs/README.md">Guides</a> · <a href="./website/">Playground</a> · <a href="./docs/roadmap-v1.md">Road to 1.0</a></p>
 </div>
 
 Write the model, events and page once in MoonBit. Dengui renders the page

@@ -7,8 +7,28 @@ The generated project uses `@ui.app` and a single MoonBit page.
 | --- | --- |
 | A responsive page | [Shared appearance](#shared-appearance-native-interaction), [navigation](#adaptive-navigation), [groups and transitions](#adaptive-groups-and-transitions) |
 | A collection | [Indexed sources](#paged-lists-on-a-page), [detail presentation](#open-details-from-any-row), [paged sheets](#paged-sheets) |
-| A form | [Typed events](#typed-events), [controlled inputs](#controlled-text-fields), [draft recovery](../ui/README.mbt.md#save-a-draft-across-restarts) |
+| A form | [Typed events](#typed-events), [control labels](#style-buttons-toggles-and-pickers), [controlled inputs](#controlled-text-fields), [draft recovery](../ui/README.mbt.md#save-a-draft-across-restarts) |
 | An automated check | [Commands](#headless-and-web-commands), [motion frames](#inspecting-a-motion-frame), [rendered windows](./projects.md#verify-several-windows) |
+
+## Component design principle
+
+**Declare meaning once. Let the host provide a default appearance and let
+the application progressively take control of presentation.**
+
+1. Describe identity, labels, state, available actions and accessibility in
+   MoonBit. The reducer decides whether an action changes the model.
+2. Supply an adaptive default. A style can change placement and appearance
+   without changing the action, selection, or identity of a control.
+3. When presets are insufficient, let the application compose the original
+   controls into its own view. Keep validation, disabled states, focus,
+   keyboard operation and accessibility attached to those controls.
+   Resizing or restyling must never synthesize user actions.
+
+Navigation, buttons, toggles, pickers and action rows follow this principle. Apply it
+when evolving progress indicators and charts, too.
+For example, changing a destination from a bottom bar item to a sidebar
+item preserves its ID and event. A theme switch beside it remains a regular
+button and cannot become the selected destination.
 
 ## Run one screen on four platforms
 
@@ -38,7 +58,13 @@ Run these commands from the repository root with the relevant platform SDK insta
 | Android | `./hosts/android/build.sh --entry demos/reading/app --abi arm64-v8a build` | `dist/android/reading.apk` for the selected ABI |
 
 iOS and macOS share the [SwiftUI entry point](../hosts/apple/Examples/ReadingApp.swift) and observe a typed `SliceBox`. The [Compose host](../hosts/android/app/src/semantic/java/ai/dengui/compose/MainActivity.kt) collects a typed `StateFlow`. Both reset to their initial value on slice removal.
-The [DOM host](../hosts/web/deng-semantic.js) subscribes with `mountSemantic(root, core, key, options)`. It reuses unchanged rows, restores keyboard focus and uses native dialogs, a switch and a select. It accepts `resolveText(key, args)`, `avatar` and `onError` hooks. Call `destroy()` to unsubscribe. The extra JS module wraps `UiSession` independently of the app's six exported bridge functions.
+The [DOM host](../hosts/web/deng-semantic.js) subscribes with `mountSemantic(root, core, key, options)`. It reuses unchanged rows, restores keyboard focus and uses native dialogs, a switch and a select. It accepts `resolveText(key, args)`, `avatar` and `onError` hooks.
+For passive rows an optional `renderRow(item, text)` hook may return a DOM
+element or defer to the built-in renderer by returning `null`. Use
+`text(item.title)` to resolve labels. Return only trusted destinations for
+links. Action rows and editable fields keep their usual session bindings.
+The [website host](../website/public/app.js) uses this hook for anchors,
+images and code blocks. Each section exposes its ID as `data-du-section`. Call `destroy()` to unsubscribe. The extra JS module wraps `UiSession` independently of the app's six exported bridge functions.
 
 ### Language and text direction
 
@@ -312,8 +338,8 @@ path works for any styled semantic app. The command is read-only.
 
 ## Adaptive navigation
 
-Keep the current destination in the reducer. Pass the same environment to
-[`navigation`](../ui/navigation.mbt) and `present_detail`. The screen ID
+Keep the current destination in the reducer. [`navigation`](../ui/navigation.mbt)
+is the single entry point for all placements. The screen ID
 can be independent of selection. The [complete example](../ui/driver/fixtures/navigation/navigation.mbt)
 uses three routes and keeps the saved story and profile text in one model.
 
@@ -334,6 +360,63 @@ dispatches a typed event and the next page sets selection. For a confirmed
 transition, use `ui_button` with a confirmed action in the same array.
 Keep destructive operations in the page. A modal sheet or pending confirmation
 blocks the navigation controls. A split view keeps them available.
+
+### Choosing a presentation
+
+`@ui.app` and `@ui.stored_app` resolve placement with the current window.
+When serializing a page directly or using an explicit selector, supply
+`env~` to `navigation` and include width, safe area and font scale in the
+selector if they affect the result. Use the same environment for
+`present_detail`.
+
+| Style | Presentation |
+| --- | --- |
+| `Automatic` (default) | Bottom bar or leading sidebar according to the window |
+| `TopBar` | Horizontal controls above the page |
+| `BottomBar` | Horizontal controls below the page |
+| `Sidebar` | Leading column with space for labels, 208–320 logical units |
+| `Rail` | Compact leading column, 80–128 logical units |
+| `Tabs` | Tab strip above the page |
+| `Menu` | A disclosure above the page, named by the navigation title |
+
+Choose a style directly or use the shared breakpoints. The destination
+list stays the same across presentations.
+
+```mbt
+let placed = nav.style(@ui.responsive(env, compact=Menu, medium=TopBar, expanded=Sidebar))
+```
+
+For a custom layout use the interactive label once per destination.
+`entry.id`, `entry.selected` and `entry.disabled` are available to the builder.
+Use `@ui.item` for independent controls. The original destination retains
+its label, icon, disabled state and action. Missing and repeated routes
+fail session validation. The builder runs in MoonBit and sends a layout
+tree with references to the existing section items.
+
+```mbt
+let header = nav.style(TopBar).content(entries => {
+  @ui.row([
+    @ui.text("brand", Literal("Journal"), weight=700),
+    @ui.spacer(),
+    @ui.row(entries.map(entry => entry.label()), gap=12),
+    @ui.spacer(),
+    @ui.item(Button(theme_button)),
+  ])
+})
+let page = @ui.ui_page(id, title, groups, navigation=header)
+```
+
+Style controls placement. Custom content controls the arrangement inside
+that space. Choose a compatible row or column when switching placements.
+See the [website header](../website/site/view.mbt) and the
+[shared navigation fixture](../ui/__snapshot__/navigation_content.json).
+The Web host accepts `destinationHref(id)` for local fragment targets
+such as `#examples`. Enabled links use native browser history and expose
+`aria-current="location"`. Buttons that require confirmation keep their
+normal action path. The application can update selection as sections scroll
+into view.
+
+### Automatic placement
 
 MoonBit places the rail at a safe width of `1024 × max(1, font_scale)`.
 It reserves `208 × max(1, font_scale)` logical units rounded up, capped at 320.
@@ -356,8 +439,8 @@ exposes a selectable group of tabs. On Web, the named navigation landmark
 uses `aria-current="page"`. Arrow keys follow the bar or rail direction,
 Home and End move to the first and last enabled destinations, and Enter
 or Space activates the focused button. Reduced motion disables the
-selection transition. The first section remains an ordinary group of
-buttons for renderers that ignore the navigation extension. Use icons
+selection transition. The first section keeps the original controls for renderers that ignore
+the navigation extension. Use icons
 supported by those renderers when mixing SDK versions.
 
 ```sh
@@ -418,6 +501,121 @@ Row order has its own clock in each mounted section. An insertion, removal or re
 
 The [MoonBit timeline](../ui/__snapshot__/row_motion.json) checks a 180 ms effect at intervals including 179 ms and 180 ms. The SwiftUI transaction, Compose composition and DOM animation tests use the same sequence. Compose scales the interval by the system animation speed setting. Its list adopts the new size immediately and applies a graphics transform only to arriving rows. SwiftUI can also animate removal and placement. Group entry and native sheet transitions remain platform-specific. See [Android window timing](./gui-bench.md#android-row-transitions) and [browser opacity](./gui-bench.md#row-visibility-during-bursts).
 
+### Compose a responsive section
+
+Use [`@ui.compose`](../ui/composition.mbt) for one section of a page.
+Its children can mix text, local images, overlays and existing controls.
+This example stacks the image above the caption on a narrow card.
+
+```mbt
+let photo = @ui.image(
+  "boat", "day.png", Literal("A boat on the river"),
+  dark="night.png", fit=Cover, ratio=1.6,
+).radius(12)
+let details = @ui.column([
+  @ui.text("title", Literal("River"), size=24, weight=700, heading=2),
+  @ui.item(Button(@ui.ui_button("visit", Literal("Visit"), @ui.ui_event(42)))),
+], gap=12)
+let card = @ui.row(
+  [photo.grow(), details.grow()], gap=20, collapse_below=640,
+).padding(x=16, y=16).background(@ui.paint(0xfaf9f6, dark=0x121b28)).radius(18)
+let page = @ui.ui_page("home", Literal("Home"), [@ui.compose("card", card)])
+```
+
+- `row` divides remaining horizontal space equally among `.grow()` children.
+  `spacer()` takes one share. `column` stacks children and `overlay` draws them
+  in order from back to front. Use `gap` and `align` for spacing and cross-axis
+  alignment. A row collapses below its **own content width** threshold, which
+  grows with the font scale. A zero threshold disables this behavior.
+- `@ui.responsive(env, compact=12, medium=18, expanded=24)` chooses a value
+  by safe viewport width divided by the font scale (minimum scale 1).
+  Medium starts at 600 logical units and expanded at 1024. The existing
+  `measure` API measures outer groups and tracks. Hosts lay out the inner nodes.
+- Nodes accept `.width()`, `.height()`, `.padding()`, `.background()`, `.border()`
+  and `.radius()`. Zero width or height means automatic sizing. Paints can
+  carry light and dark RGB colors and a percentage opacity.
+- Text accepts a localized `UiText`, logical font size, weight, line-height
+  multiplier, tracking and color. Headings use levels 1–6. Native platforms
+  apply their font metrics and accessibility settings.
+- Image descriptions are localized too. Supply a width-to-height ratio and
+  choose `Contain` or `Cover`. Package both variants under their declared names
+  alongside the Web page, in Android assets or in the Apple app's image
+  resources. Paths use ASCII letters, numbers, dots, hyphens, underscores and
+  single slashes. Absolute paths, parent traversal and remote URLs are rejected.
+  Web follows system appearance by default. A host may call
+  `setColorScheme("light")`, `setColorScheme("dark")` or `setColorScheme("auto")`
+  on the handle returned by `mountSemantic`.
+
+Each section keeps one ordered item list. The optional `composition` tree
+indexes it in depth-first order. The [shared fixture](../ui/__snapshot__/composition.json)
+shows how text and alternative descriptions remain readable as ordinary rows
+for older hosts. Use `page.to_json_value()` or `present_layout(page)` to retain
+the tree. Each tree may have at most 512 nodes and 32 levels including the
+root. Sessions validate item references, image paths and numeric bounds.
+For charts, match the result of `@ui.chart(...)` and pass the `Ok` item to
+`@ui.item` to keep its existing actions.
+
+### Style buttons, toggles and pickers
+
+Wrap a button, toggle, picker or action row in `@ui.item` inside a
+composition. Leave it unchanged
+for the host's normal control. Use `.style(Plain)`, `.style(Outlined)` or
+`.style(Filled)` for a preset. Use `.content` to build the visible label.
+You can combine these modifiers in either order. `.style(Automatic)` resets
+the preset and keeps any custom content.
+
+```mbt
+let save = @ui.ui_button("save", Literal("Save"), @ui.ui_event(1))
+let alerts = @ui.item(Toggle(
+  id="alerts", title=Literal("Alerts"), checked=true,
+  subtitle=None, action=@ui.ui_event(2),
+))
+let controls = @ui.column([
+  @ui.text("heading", Literal("Settings")),
+  alerts,
+  @ui.item(Button(save)).style(Filled),
+], gap=12).style(Outlined).content(c => {
+  if c.kind is Toggle && c.selected {
+    @ui.row([c.label(), @ui.text("mark", Literal("✓"))], gap=6)
+  } else {
+    c.label()
+  }
+})
+let section = @ui.compose("actions", controls)
+```
+
+Apply either modifier to a row, column or overlay to share it with descendant
+controls. The nearest style and the nearest builder win independently. In
+the example, Alerts inherits both settings. Save uses the same builder with
+a filled background. The heading keeps its own typography. Fields, charts
+and other unsupported items also ignore inherited settings. Applying a
+custom label directly to an unsupported item fails layout validation.
+
+The builder receives a read-only `UiControlLabel` when the composition is
+built. `c.label()` renders the localized title. Use `c.id` for the semantic
+control ID, `c.disabled` for availability and `c.kind` to share one builder.
+
+| Kind | Title and state |
+| --- | --- |
+| `Button` | The original button label. |
+| `Toggle` | The title, optional `subtitle` and checked state in `selected`. |
+| `Picker` | One call per option in order, with its title, string `value` and `selected` flag. |
+| `ActionRow` | The title, optional `subtitle` and localized row value in `detail`. |
+| `Destination` | The original navigation label and current selection. Accessory buttons keep kind `Button`. |
+
+To stack the options of a picker use
+`.content(c => c.label(), vertical=true, gap=10)`.
+
+Build labels from text, images, spacers and layout nodes. Nested controls
+are rejected. The original item owns the accessible name, focus, actions,
+confirmation and disabled state. Label nodes add no separate targets to
+the flat screen. On the Web, Tab focuses the selected option and the arrow
+keys move through the group.
+
+Try the [reading example](../website/public/samples.js) in the Playground.
+The [shared tests](../ui/control_content_test.mbt) compare the original
+screen and its styled version and exercise the same semantic commands.
+
 ### Measure responsive tracks
 
 Use [`page.measure(env)`](../ui/README.mbt.md#measure-a-grid) for section
@@ -477,16 +675,68 @@ moon run hosts/android/test-reading.mbtx progress
 
 ### Charts and vector drawings
 
-Use [`@ui.chart`](../ui/chart.mbt) for a single series of 1 to 256 signed
-`Int32` values. `Line` uses the minimum and maximum samples. `Area` and
-`Bars` include zero. A fixed `range=(low, high)` must include all samples
-and the baseline for filled charts. The result is `Err` for empty data or
-an invalid range. In an app, handle that case with an empty state.
+Use [`@ui.chart`](../ui/chart.mbt) for both numeric samples and
+[record-based comparisons](../ui/README.mbt.md#compare-series-on-a-shared-time-axis).
+Pass 1 to 256 rows. A numeric array gives one series with equally spaced
+samples by default. Choose `Line`, `Area`, `Bars` or `Scatter`.
 
 ```mbt
 @ui.chart("net", Literal("Net growth"), Literal("Up by 5 today"),
   [4, -2, 5], kind=Bars, range=(-8, 8))
 ```
+
+For records, derive `ToJson` and pass 1 to 8 named `@ui.Series` projections
+that return `Double`. Only the projected measurements and any actions you
+provide travel to the host. Each series owns its kind and color. Layers draw
+in declaration order. Put bars and fills before lines and points.
+
+| Goal | Options |
+| --- | --- |
+| Show irregular dates | Pass strictly increasing finite `x=row => row.time` and format short tick labels with `x_format`. The default X value is the zero-based row index. |
+| Compare scales | Set `axes=true`. Use `range` for integer Y bounds or `y_range` for fractional bounds. `x_range` fixes horizontal bounds. Set `right_axis=true` on a series to give it a separate Y scale with optional `right_range` and `right_format`. Keep at least one primary series. |
+| Adjust guides and captions | The grid defaults to four vertical intervals. Choose `intervals` from 1 to 12, `grid=false`, `legend=Top` or `Bottom`, `labels=true` for point values, and `y_format` for units. Supply localized names and formatted strings. |
+| Style lines and areas | Choose `curve=Linear`, `Stepped` or `Monotone`. Enable `dashed` or `markers` per series. |
+| Group or stack | Bars group automatically. Assign the same `stack` string to bars or areas of the same kind, axis and curve. Positive and negative totals accumulate separately. |
+| Leave gaps | Set `defined=row => row.plan is Some(_)`. The chart skips the accessor for missing values and breaks the path there. |
+| Inspect a column | Enable `tooltip=true` for the nearest X value on hover or tap. On the web, use the arrow keys to move and Escape to dismiss. |
+| Handle selection | Pass `on_select=row => @ui.ui_event(row.id)` to build an action for each row. This also enables tips. A click, tap or Enter on a selected web column runs its action. A session uses `activate` with the chart ID, the current revision and the zero-based row index as a string in `option`. |
+
+Set `zoom=true` to enable horizontal zoom, with dragging after zooming.
+Use the buttons or pinch, then press the displayed factor to reset.
+On the web, use the wheel, **+**, **−**, **0** and **Shift + Left/Right**.
+Set `zoom_y=true` to include the vertical axis and allow Up/Down.
+Set `pan=false` to disable dragging. The default maximum is 8×.
+`max_zoom` must be above 1 and at most 64. The viewport is local to
+each host. Zooming clips the existing geometry and ticks without
+resampling the data or changing selection indexes.
+
+For explicit paint order pass 1 to 64 entries in `layers`. The list replaces
+the default grid, axes and series order. Include each zero-based series
+once using `Data(i)`, or use `AllSeries` to paint the remaining series.
+Place `Grid` and `Axes` at most once each. `Band(low, high, paint)` and
+`Rule(y, paint)` use the primary Y scale. Labels render above the geometry.
+A `Draw` callback receives the plot bounds and a converter for both Y axes.
+`p.point(x, y, right_axis=true)` uses the secondary scale if present.
+Points clamp to the plot bounds. For example, to highlight the middle
+sample in `[1, 4, 2]` with `range=(0, 5)`, use
+
+```mbt
+layers=[
+  Grid, Band(1, 2, @ui.paint(0x41d8cf, opacity=18)), Data(0),
+  Rule(3, @ui.paint(0xc99436)),
+  Draw(p => {
+    let (x, y) = p.point(1, 4)
+    [@ui.dot(x, y, @ui.paint(0xc99436), radius=6)]
+  }),
+  Label(1, 4.5, "Peak"), Axes,
+]
+```
+
+Fixed ranges must enclose the data, cumulative totals and the zero baseline
+of bars and areas. Every active axis needs a finite measurement. Invalid
+inputs and drawings over the shape or point budget return `Err`. Handle
+that result in the view. For dense charts, reduce markers or aggregate
+samples before plotting. Use short labels and allow enough height for text.
 
 For a [custom drawing](../ui/README.mbt.md#draw-a-series-or-a-custom-path),
 give `@ui.graphic` a list of `stroke`, `fill` and `dot` shapes in paint
@@ -500,10 +750,11 @@ shapes and up to 4096 points.
 MoonBit computes the geometry once per change. SwiftUI Canvas, Compose
 and browser SVG render it. The title and summary are visible, localizable
 and read together by screen readers. Both are available from `content`,
-along with `shape_count` and the original `values` for charts. The group
-motion setting controls reveals. Reduced motion and rapid updates settle
-immediately. Drawings are read-only. Use a named button beside a plot
-for an action such as changing its time range.
+along with `shape_count`. Simple integer charts retain their original
+`values`. Detailed charts expose `x` and `series` with raw values and
+`null` gaps. The group motion setting controls reveals. Reduced motion and
+rapid updates settle immediately. Use an external control to change the
+time range. Custom vector drawings remain read-only.
 
 Try this [fixture](../ui/driver/fixtures/graphics/graphics.mbt) with
 [the CLI](./projects.md). The first command runs without a host. The

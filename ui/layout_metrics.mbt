@@ -138,8 +138,8 @@ fn UiLayout::measure_content(
 ) -> UiLayoutMetrics {
   let style = self.style
   let gap = style.gap.to_double()
-  let rail_width = if self.navigation is Some(_) {
-    rail_width_for(width, font_scale)
+  let rail_width = if self.navigation is Some(nav) {
+    nav.width(width, font_scale)
   } else {
     0
   }

@@ -169,7 +169,7 @@ public struct DengInlineContent: View {
         }
       } else if case .graphic(let g) = item, let graphicCaption {
         DengGraphic(graphic: g, title: g.title.resolve(resolve), summary: g.summary.resolve(resolve),
-                    muted: .secondary, motion: nil, caption: graphicCaption)
+                    muted: .secondary, motion: nil, onTrigger: trigger, caption: graphicCaption)
       } else {
         DengSemanticItemRow(item: item, resolveText: resolve, avatarView: nil, onTrigger: trigger)
       }

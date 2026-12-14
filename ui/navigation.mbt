@@ -3,8 +3,11 @@
 /// That keeps event validation, localized labels and non-adaptive hosts on
 /// the same path as any other action.
 pub struct UiNavigation {
-  priv section : UiSection
+  priv title : UiText
+  priv buttons : Array[UiButton]
   priv spec : NavigationSpec
+  priv env : @core.Environment
+  priv custom : UiGroup?
 }
 
 ///|
@@ -13,6 +16,8 @@ priv struct NavigationSpec {
   section : String
   selected : String
   rail_width : Int32
+  style : String?
+  destinations : Array[String]?
 }
 
 ///|
@@ -60,20 +65,132 @@ pub fn navigation(
   title : UiText,
   destinations : Array[UiButton],
   selected~ : String,
-  env~ : @core.Environment,
+  env~ : @core.Environment = @core.Environment::default(),
 ) -> UiNavigation {
-  let items = destinations.map(b => {
-    let role : UiButtonRole = match b.role {
-      Destructive => Destructive
-      _ if b.id == selected => Primary
-      _ => Plain
-    }
-    UiItem::Button({ ..b, role, })
-  })
   {
-    section: ui_section(id, items, header=Some(title)),
-    spec: { section: id, selected, rail_width: navigation_rail_width(env), },
+    title,
+    buttons: destinations.copy(),
+    spec: {
+      section: id,
+      selected,
+      rail_width: navigation_rail_width(env),
+      style: None,
+      destinations: None,
+    },
+    env,
+    custom: None,
   }
+}
+
+///|
+pub(all) enum UiNavigationStyle {
+  Automatic
+  TopBar
+  BottomBar
+  Sidebar
+  Rail
+  Tabs
+  Menu
+}
+
+///|
+fn NavigationSpec::width(
+  self : NavigationSpec,
+  width : Double,
+  scale : Double,
+) -> Int32 {
+  match self.style {
+    None => rail_width_for(width, scale)
+    Some("sidebar") => (208.0 * scale.max(1.0)).ceil().min(320.0).to_int()
+    Some("rail") => (80.0 * scale.max(1.0)).ceil().min(128.0).to_int()
+    _ => 0
+  }
+}
+
+///|
+/// Placement is independent of destination identity and the content builder.
+pub fn UiNavigation::style(
+  self : UiNavigation,
+  style : UiNavigationStyle,
+) -> UiNavigation {
+  let name = match style {
+    Automatic => None
+    TopBar => Some("top")
+    BottomBar => Some("bottom")
+    Sidebar => Some("sidebar")
+    Rail => Some("rail")
+    Tabs => Some("tabs")
+    Menu => Some("menu")
+  }
+  let spec = { ..self.spec, style: name, }
+  {
+    ..self,
+    spec: {
+      ..spec,
+      rail_width: spec.width(self.env.safe_width(), self.env.font_scale),
+    },
+  }
+}
+
+///|
+pub struct UiDestination {
+  id : String
+  selected : Bool
+  disabled : Bool
+  priv button : UiButton
+}
+
+///|
+/// The original interactive label, including its icon and action.
+pub fn UiDestination::label(self : UiDestination) -> UiNode {
+  item(Button(self.button))
+}
+
+///|
+/// Place every destination once. Extra controls keep their ordinary roles.
+pub fn UiNavigation::content(
+  self : UiNavigation,
+  build : (Array[UiDestination]) -> UiNode,
+) -> UiNavigation {
+  let entries = self.buttons.map(b => UiDestination::{
+    id: b.id,
+    selected: b.id == self.spec.selected,
+    disabled: b.disabled,
+    button: b,
+  })
+  let ids = entries.map(it => it.id)
+  let originals : Map[String, (UiButton, Bool)] = Map([])
+  for entry in entries {
+    originals[entry.id] = (entry.button, entry.selected)
+  }
+  let group = build(entries).compose_group(
+    self.spec.section,
+    Some(self.title),
+    None,
+    Some(originals),
+  )
+  {
+    ..self,
+    spec: { ..self.spec, destinations: Some(ids), },
+    custom: Some(group),
+  }
+}
+
+///|
+/// The standard app views supply their current window even when navigation
+/// was constructed in a helper with no environment argument.
+fn UiLayout::place_navigation(
+  self : UiLayout,
+  env : @core.Environment,
+) -> UiLayout {
+  guard self.navigation is Some(nav) else { return self }
+  let width = nav.width(env.safe_width(), env.font_scale)
+  { ..self, navigation: Some({ ..nav, rail_width: width, }), }
+}
+
+///|
+fn NavigationSpec::includes(self : NavigationSpec, id : String) -> Bool {
+  self.destinations.map(ids => ids.contains(id)).unwrap_or(true)
 }
 
 ///|
@@ -88,13 +205,41 @@ fn UiLayout::check_navigation(self : UiLayout) -> Result[Unit, String] {
     !text_is_empty(label) &&
     section.footer is None &&
     section.items.length() >= 2 &&
-    (nav.rail_width == 0 || (nav.rail_width >= 208 && nav.rail_width <= 320)) else {
+    (match nav.style {
+      None =>
+        nav.rail_width == 0 || (nav.rail_width >= 208 && nav.rail_width <= 320)
+      Some("sidebar") => nav.rail_width >= 208 && nav.rail_width <= 320
+      Some("rail") => nav.rail_width >= 80 && nav.rail_width <= 128
+      Some("top" | "bottom" | "tabs" | "menu") => nav.rail_width == 0
+      _ => false
+    }) else {
     return Err("invalid navigation section")
+  }
+  let custom = nav.destinations is Some(_)
+  guard custom == self.trees.contains(0) else {
+    return Err("missing navigation content")
+  }
+  let expected : Map[String, Bool] = Map([])
+  if nav.destinations is Some(ids) {
+    guard ids.length() >= 2 && ids.length() <= 512 else {
+      return Err("invalid destination count")
+    }
+    for id in ids {
+      guard !expected.contains(id) else { return Err("repeated destination") }
+      expected[id] = true
+    }
   }
   let mut found = false
   for item in section.items {
+    if custom && !(item is Button(b) && nav.includes(b.id)) {
+      continue
+    }
     guard item is Button(b) && b.role != Destructive && !text_is_empty(b.label) else {
       return Err("expected a labeled navigation destination")
+    }
+    if custom {
+      guard expected.contains(b.id) else { return Err("repeated destination") }
+      expected.remove(b.id)
     }
     if b.id == nav.selected {
       guard !b.disabled && !found else {
@@ -103,7 +248,7 @@ fn UiLayout::check_navigation(self : UiLayout) -> Result[Unit, String] {
       found = true
     }
   }
-  if found {
+  if found && expected.is_empty() {
     Ok(())
   } else {
     Err("missing navigation selection")

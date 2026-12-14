@@ -14,9 +14,13 @@ pub fn[Model, Event : @json.FromJson, Input : Eq] app_with_selector(init~ : () -
 
 pub fn audit_safety(UiScreen) -> Array[String]
 
-pub fn chart(String, UiText, UiText, Array[Int32], kind? : UiChartKind, height? : Int32, range? : (Int32, Int32), style? : UiStyle, color? : UiPaint) -> Result[UiItem, String]
+pub fn[T : @json.ToJson] chart(String, UiText, UiText, Array[T], kind? : UiChartKind, height? : Int32, range? : (Int32, Int32), style? : UiStyle, color? : UiPaint, x? : (T) -> Double, series? : Array[Series[T]], x_range? : (Double, Double), y_range? : (Double, Double), right_range? : (Double, Double), layers? : Array[UiChartLayer], zoom? : Bool, pan? : Bool, zoom_y? : Bool, max_zoom? : Double, axes? : Bool, intervals? : Int32, grid? : Bool, legend? : UiChartLegend, tooltip? : Bool, on_select? : (T) -> UiAction, labels? : Bool, x_format? : (Double) -> String, y_format? : (Double) -> String, right_format? : (Double) -> String) -> Result[UiItem, String]
 
 pub fn collect_i18n_keys(UiScreen) -> Array[String]
+
+pub fn column(Array[UiNode], gap? : Int32, align? : UiAlign) -> UiNode
+
+pub fn compose(String, UiNode, header? : UiText?, footer? : UiText?) -> UiGroup
 
 pub fn[Event : @json.FromJson] decode_event(@json.Json) -> Result[Event, String]
 
@@ -34,17 +38,29 @@ pub fn graphic(String, UiText, UiText, Array[UiShape], height? : Int32) -> Resul
 
 pub fn grid(Array[UiSection], columns? : Int32, min_column? : Int32, motion? : UiMotion) -> UiGroup
 
+pub fn image(String, String, UiText, dark? : String, fit? : UiImageFit, ratio? : Double) -> UiNode
+
+pub fn item(UiItem) -> UiNode
+
 pub fn motion(Int32, Array[UiEffect], curve? : UiCurve) -> UiMotion
 
-pub fn navigation(String, UiText, Array[UiButton], selected~ : String, env~ : @core.Environment) -> UiNavigation
+pub fn navigation(String, UiText, Array[UiButton], selected~ : String, env? : @core.Environment) -> UiNavigation
 
 pub fn navigation_rail_width(@core.Environment) -> Int32
+
+pub fn overlay(Array[UiNode], align? : UiAlign) -> UiNode
 
 pub fn paint(Int32, dark? : Int32, opacity? : Int32) -> UiPaint
 
 pub fn progress(String, UiText, completed? : Int32, total? : Int32, label? : UiText) -> UiItem
 
+pub fn[T] responsive(@core.Environment, compact~ : T, medium~ : T, expanded~ : T) -> T
+
+pub fn row(Array[UiNode], gap? : Int32, align? : UiAlign, collapse_below? : Int32) -> UiNode
+
 pub fn row_window(Int32, row_height~ : Int32, viewport~ : Int32, scroll~ : Double, overscan? : Int32, extent_limit? : Int32) -> RowWindow
+
+pub fn spacer() -> UiNode
 
 pub fn square_marker(Int32, Int32, UiPaint, radius? : Int32) -> UiShape
 
@@ -55,6 +71,8 @@ pub fn[Model : Eq, Event : @json.FromJson, Data : Eq + @json.FromJson + @json.To
 pub fn[Model, Event : @json.FromJson, Data : Eq + @json.FromJson + @json.ToJson, Input : Eq] stored_app_with_selector(@core.Storage[Model, Data], init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], select~ : (Model, @core.StorageStatus, @core.Environment) -> Input, view~ : (Input) -> UiLayout, storage_action? : (Event) -> @core.StorageAction?, on_edit? : (String, String) -> Result[Event, String], on_edit_area? : (String, String) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]]) -> @core.Core[@core.Stored[Model, Data], @core.StoredEvent[Event]]
 
 pub fn stroke(Array[(Int32, Int32)], UiPaint, width? : Int32) -> UiShape
+
+pub fn text(String, UiText, size? : Int32, weight? : Int32, line_height? : Double, tracking? : Double, color? : UiPaint, heading? : Int32) -> UiNode
 
 pub fn text_area(String, UiText, String, placeholder? : UiText, disabled? : Bool, min_lines? : Int32, max_lines? : Int32) -> UiItem
 
@@ -110,6 +128,11 @@ pub struct RowWindow {
   extent : Double
 }
 
+pub struct Series[T] {
+  // private fields
+}
+pub fn[T] Series::Series((T) -> Double, name~ : String, kind? : UiChartKind, color? : UiPaint, defined? : (T) -> Bool, curve? : UiChartCurve, stack? : String, dashed? : Bool, markers? : Bool, right_axis? : Bool) -> Self[T]
+
 #derive(Eq, @debug.Debug)
 pub(all) enum UiAccessory {
   Empty
@@ -130,6 +153,13 @@ pub(all) struct UiAction {
 pub fn UiAction::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiAction::paged_event(Self, UiTone) -> Result[@json.Json, String]
 pub fn UiAction::to_json_value(Self) -> @json.Json
+
+pub(all) enum UiAlign {
+  Start
+  Center
+  End
+  Stretch
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct UiBanner {
@@ -168,11 +198,46 @@ pub fn UiButtonRole::to_json_value(Self) -> @json.Json
 pub fn UiButtonRole::to_wire(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) enum UiChartCurve {
+  Linear
+  Stepped
+  Monotone
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum UiChartKind {
   Line
   Area
   Bars
+  Scatter
 }
+
+pub(all) enum UiChartLayer {
+  Grid
+  Axes
+  AllSeries
+  Data(Int32)
+  Band(Double, Double, UiPaint)
+  Rule(Double, UiPaint)
+  Label(Double, Double, String)
+  Draw((UiChartPlane) -> Array[UiShape])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UiChartLegend {
+  Hidden
+  Top
+  Bottom
+}
+
+pub struct UiChartPlane {
+  left : Int32
+  right : Int32
+  top : Int32
+  bottom : Int32
+  // private fields
+}
+pub fn UiChartPlane::point(Self, Double, Double, right_axis? : Bool) -> (Int32, Int32)
 
 #derive(Eq, @debug.Debug)
 pub(all) struct UiConfirm {
@@ -185,12 +250,48 @@ pub(all) struct UiConfirm {
 pub fn UiConfirm::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiConfirm::to_json_value(Self) -> @json.Json
 
+#derive(Eq, @debug.Debug)
+pub(all) enum UiControlKind {
+  Button
+  Toggle
+  Picker
+  ActionRow
+  Destination
+}
+
+pub struct UiControlLabel {
+  kind : UiControlKind
+  subtitle : UiText?
+  detail : UiText?
+  id : String
+  title : UiText
+  value : String?
+  selected : Bool
+  disabled : Bool
+}
+pub fn UiControlLabel::label(Self) -> UiNode
+
+pub(all) enum UiControlStyle {
+  Automatic
+  Plain
+  Outlined
+  Filled
+}
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) enum UiCurve {
   Linear
   EaseOut
   EaseInOut
 }
+
+pub struct UiDestination {
+  id : String
+  selected : Bool
+  disabled : Bool
+  // private fields
+}
+pub fn UiDestination::label(Self) -> UiNode
 
 #derive(Eq, @debug.Debug)
 pub(all) enum UiEffect {
@@ -264,6 +365,11 @@ pub fn UiIcon::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiIcon::from_wire(String) -> Self?
 pub fn UiIcon::to_json_value(Self) -> @json.Json
 pub fn UiIcon::to_wire(Self) -> String
+
+pub(all) enum UiImageFit {
+  Contain
+  Cover
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum UiItem {
@@ -345,6 +451,31 @@ pub struct UiMotionFrame {
 pub struct UiNavigation {
   // private fields
 }
+pub fn UiNavigation::content(Self, (Array[UiDestination]) -> UiNode) -> Self
+pub fn UiNavigation::style(Self, UiNavigationStyle) -> Self
+
+pub(all) enum UiNavigationStyle {
+  Automatic
+  TopBar
+  BottomBar
+  Sidebar
+  Rail
+  Tabs
+  Menu
+}
+
+pub struct UiNode {
+  // private fields
+}
+pub fn UiNode::background(Self, UiPaint) -> Self
+pub fn UiNode::border(Self, UiPaint) -> Self
+pub fn UiNode::content(Self, (UiControlLabel) -> Self, vertical? : Bool, gap? : Int32) -> Self
+pub fn UiNode::grow(Self) -> Self
+pub fn UiNode::height(Self, Int32) -> Self
+pub fn UiNode::padding(Self, x? : Int32, y? : Int32) -> Self
+pub fn UiNode::radius(Self, Int32) -> Self
+pub fn UiNode::style(Self, UiControlStyle) -> Self
+pub fn UiNode::width(Self, Int32) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct UiOption {
