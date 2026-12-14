@@ -12,6 +12,7 @@ import org.json.JSONObject
 
 /** A single stack embedded in the parent's existing scrolling surface. */
 @Immutable
+@ConsistentCopyVisibility
 data class DengInlinePage internal constructor(
   internal val screen: DengUiScreen,
   internal val sections: Map<String, String>,

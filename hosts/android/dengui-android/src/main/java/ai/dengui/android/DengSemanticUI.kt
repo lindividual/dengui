@@ -1443,7 +1443,7 @@ private fun DengScreenContent(
         avatarContent, executeOrConfirm, pageRows) { action, cache, index ->
         if (activeSheetId == null || split) request(action, cache, index)
       }
-      if (split && sheet != null && detail != null) key(sheet.id) {
+      if (split && detail != null) key(sheet.id) {
         BackHandler(enabled = pending == null) { dismiss(sheet.id) }
         DengStyledPane(detail, style, Modifier.weight(1f), bottomContentPadding, resolveText,
           avatarContent, executeOrConfirm, sheetRows, onDismiss = { dismiss(sheet.id) }) { action, cache, index ->
