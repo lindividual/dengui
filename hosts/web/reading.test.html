@@ -156,11 +156,148 @@ function checkSharedGrid() {
   }
 }
 
+function checkControlContent() {
+  const app = get('#app');
+  const page = structuredClone(fixtures.control_content);
+  const events = [];
+  let send;
+  const host = mountSemantic(app, {
+    subscribeSlice(_, cb) {
+      send = () => cb(structuredClone(page));
+      send();
+      return () => {};
+    },
+    dispatch(value) { events.push(value.event); }
+  },'settings');
+  const save = app.querySelector('[data-du-id=save]');
+  const locked = app.querySelector('[data-du-id=locked]');
+  check(save.textContent.includes('Now') && save.getAttribute('aria-label') === 'Save', 'custom button label');
+  check(locked.disabled && locked.dataset.appearance === 'outlined', 'disabled preset');
+  locked.click();
+  save.click();
+  check(!events.length && app.querySelector('.du-confirm').open, 'confirm before dispatch');
+  app.querySelector('.du-confirm .du-primary').click();
+  const toggle = app.querySelector('[role=switch]');
+  check(toggle.getAttribute('aria-checked') === 'true' && toggle.textContent === 'On', 'custom toggle state');
+  toggle.click();
+  const [day,night] = app.querySelectorAll('[role=radio]');
+  check(day.tabIndex === 0 && night.tabIndex === -1 && day.getAttribute('aria-checked') === 'true', 'radio group');
+  day.click();
+  day.focus();
+  day.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}));
+  check(events.join() === '1,3,5', 'control event identity');
+  page.sections[0].items[3].selected = 'b';
+  send();
+  check(night === document.activeElement && night.tabIndex === 0 &&
+    night.getAttribute('aria-checked') === 'true', 'focus and selection after update');
+  page.sections[0].items[3].options.reverse();
+  page.sections[0].composition.children[3].children.reverse();
+  send();
+  check(app.querySelector('[role=radio]') === night && night === document.activeElement, 'keyed option reorder');
+  const account = app.querySelector('[data-du-id=account]');
+  check(account.getAttribute('aria-label') === 'Account' && account.textContent.includes('Signed in') &&
+    account.textContent.includes('Ada') && account.dataset.appearance === 'outlined', 'custom action row');
+  account.focus();
+  page.sections[0].composition.children[4].control.style = 'filled';
+  send();
+  check(account === document.activeElement && account.dataset.appearance === 'filled' &&
+    events.join() === '1,3,5', 'restyle preserves focus and dispatches nothing');
+  account.click();
+  page.sections[0].items[4].disabled = true;
+  send();
+  account.click();
+  check(account.disabled && events.join() === '1,3,5,6', 'row keeps action and disabled state');
+  host.destroy();
+}
+
+function checkNavigationContent() {
+  const page = structuredClone(fixtures.navigation_content);
+  const app = get('#app');
+  let send, last;
+  const host = mountSemantic(app, {
+    subscribeSlice(_, cb) {
+      send = () => cb(structuredClone(page));
+      send();
+      return () => {};
+    },
+    dispatch(value) { last = value.event; },
+  }, 'store');
+  const nav = app.querySelector('nav');
+  const shop = nav.querySelector('[data-du-id=shop]');
+  const cart = nav.querySelector('[data-du-id=cart]');
+  const account = nav.querySelector('[data-du-id=account]');
+  check(nav.querySelectorAll('.du-destination').length === 3 &&
+    cart.getAttribute('aria-current') === 'page' && !account.matches('.du-destination'), 'custom roles');
+  cart.focus();
+  cart.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowRight',bubbles:true}));
+  check(document.activeElement === shop, 'skip disabled and accessory');
+  shop.click();
+  check(last === 1, 'custom destination event');
+  page.navigation.selected = 'shop';
+  send();
+  account.click();
+  check(last === 4 && shop.isConnected && !cart.hasAttribute('aria-current'), 'accessory action');
+  for (const [style,width,placement] of [
+    ['sidebar',208,'rail'], ['rail',80,'rail'], ['tabs',0,'top'], ['bottom',0,'bar'], ['menu',0,'top']
+  ]) {
+    Object.assign(page.navigation,{style,rail_width:width});
+    send();
+    check(nav.parentNode.dataset.duNavigation === placement &&
+      nav.querySelector('[aria-current]') === shop, 'reflow '+style);
+  }
+  nav.querySelector('summary').click();
+  check(nav.querySelector('details').open, 'open menu');
+  cart.click();
+  check(last === 2 && !nav.querySelector('details').open, 'close menu on activation');
+  delete page.sections[0].composition;
+  delete page.navigation.destinations;
+  delete page.navigation.style;
+  page.sections[0].items = page.sections[0].items.filter(it => ['shop','cart','later'].includes(it.button?.id));
+  send();
+  check(!nav.querySelector('details') && nav.querySelector('[aria-current]') === shop, 'return to automatic');
+  host.destroy();
+}
+
+function checkComposition() {
+  const page = structuredClone(fixtures.composition);
+  const app = get('#app');
+  const asset = page.sections[0].composition.children[1].children[0].image;
+  asset.src = asset.dark = 'composition-test.svg';
+  let publish, event, failed = 0;
+  const host = mountSemantic(app, {
+    subscribeSlice(_, cb) {
+      publish = () => cb(structuredClone(page));
+      publish();
+      return () => {};
+    },
+    dispatch(value) { event = value.event; }
+  }, 'card', {onError: () => failed++});
+  check(app.querySelector('h2.du-node')?.textContent === 'River', 'semantic heading');
+  const image = app.querySelector('[data-du-node=overlay] img');
+  check(image.alt === 'Boat' && image.getAttribute('src') === 'composition-test.svg', 'composition image');
+  host.setColorScheme('dark');
+  check(image.parentNode.querySelector('source').media === 'all', 'explicit theme');
+  const button = app.querySelector('.du-node button');
+  page.sections[0].items[0].title.text = 'Lake';
+  publish();
+  check(app.querySelector('h2.du-node').textContent === 'Lake' &&
+    app.querySelector('.du-node button') === button, 'preserve nested control');
+  button.click();
+  check(event === 42, 'nested button uses section action');
+  page.sections[0].composition.children[0].children[1].slot = 0;
+  publish();
+  check(failed === 1 && !host.inspect().ok && !button.isConnected, 'invalid composition cleared');
+  host.destroy();
+}
+
 function checkGraphic() {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const page = structuredClone(fixtures.graphics);
+  const selected = [];
+
   let send, failed = 0;
   const host = mountSemantic(get('#app'), {
+    dispatch(value) { selected.push(value.event); },
     subscribeSlice(_, cb) {
       send = () => cb(structuredClone(page));
       send();
@@ -206,6 +343,37 @@ function checkGraphic() {
     send();
     check(host.inspect().ok && get('.du-graphic') && !get('#app .du-screen').hidden, 'valid graphic did not recover');
   }
+  page.sections[0].items[0] = structuredClone(fixtures.chart);
+  send();
+  const chart = get('.du-graphic');
+  const svg = chart.querySelector('svg');
+  check(chart.querySelectorAll('.du-chart-legend i').length === 2 &&
+    svg.querySelectorAll('polyline[stroke-dasharray]').length === 2, 'series legend and gaps');
+  check([...svg.querySelectorAll('text')].some(label => label.textContent === 'D4'), 'formatted x labels');
+  const box = svg.getBoundingClientRect();
+  svg.dispatchEvent(new PointerEvent('pointermove', {clientX: box.left + box.width * 0.55}));
+  const tip = chart.querySelector('output');
+  check(!tip.hidden && tip.textContent === 'D4 · Sales 7', 'nearest column excludes missing values');
+  chart.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));
+  check(tip.textContent === 'D6 · Sales 9 · Plan 10', 'keyboard selection');
+  chart.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
+  check(tip.hidden, 'dismiss tooltip');
+  svg.dispatchEvent(new MouseEvent('click', {clientX:box.left + box.width * 0.55}));
+  check(selected.length === 1 && selected[0] === 4, 'chart click selects the nearest day once');
+  const path = svg.querySelector('polygon');
+  const original = path.getAttribute('points');
+  chart.querySelector('[aria-label="Zoom in"]').click();
+  const zoomed = path.getAttribute('points');
+  check(zoomed !== original && tip.hidden && path.hasAttribute('clip-path'), 'zoom clips data and clears cursor');
+  chart.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',shiftKey:true}));
+  check(path.getAttribute('points') !== zoomed, 'pan the zoomed view');
+  svg.dispatchEvent(new WheelEvent('wheel',{deltaY:-80,clientX:box.left+box.width/2}));
+  check(parseFloat(chart.querySelector('[aria-label="Reset zoom"]').textContent) > 1.5, 'wheel zoom');
+  chart.dispatchEvent(new KeyboardEvent('keydown',{key:'0'}));
+  check(path.getAttribute('points') === original, 'reset chart viewport');
+  page.sections[0].items[0].graphic.chart.dashed = [9999];
+  send();
+  check(!host.inspect().ok, 'reject invalid dashed shape index');
   host.destroy();
 }
 
@@ -958,6 +1126,9 @@ try {
   check(!journal.inspect().ok && !get('.du-screen'), 'unmount');
   checkTextField();
   checkProgress();
+  checkControlContent();
+  checkNavigationContent();
+  checkComposition();
   checkGraphic();
   checkPageSource();
   checkRowUpdates();

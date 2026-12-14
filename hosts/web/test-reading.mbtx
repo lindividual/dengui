@@ -28,6 +28,11 @@ async fn main {
     fail("offline reading.html did not mount")
   }
   println("Offline HTML mounted")
+  @fs.write_text(
+    out + "/composition-test.svg",
+    "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='10'/>",
+  )
+  defer @fs.remove(out + "/composition-test.svg", allow_missing=true)
   let fixtures = Json::object({
     "inventory": @json.parse(
       @fs.read_text("ui/rows/__snapshot__/inventory.json"),
@@ -40,6 +45,14 @@ async fn main {
     ),
     "timeline": @json.parse(@fs.read_text("ui/__snapshot__/row_motion.json")),
     "grid": @json.parse(@fs.read_text("ui/__snapshot__/grid.json")),
+    "control_content": @json.parse(
+      @fs.read_text("ui/__snapshot__/control_content.json"),
+    ),
+    "navigation_content": @json.parse(
+      @fs.read_text("ui/__snapshot__/navigation_content.json"),
+    ),
+    "composition": @json.parse(@fs.read_text("ui/__snapshot__/composition.json")),
+    "chart": @json.parse(@fs.read_text("ui/__snapshot__/chart.json")),
     "graphics": @json.parse(
       @fs.read_text("ui/driver/fixtures/graphics/__snapshot__/graphics.json"),
     ),

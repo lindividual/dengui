@@ -18,6 +18,16 @@ pub fn paint(light : Int32, dark? : Int32, opacity~ : Int32 = 100) -> UiPaint {
 }
 
 ///|
+fn UiPaint::valid(p : UiPaint) -> Bool {
+  p.light >= 0 &&
+  p.light <= 0xffffff &&
+  p.dark >= 0 &&
+  p.dark <= 0xffffff &&
+  p.opacity >= 0 &&
+  p.opacity <= 100
+}
+
+///|
 /// Coordinates range from 0 to 1000 on each axis, with (0, 0) at the
 /// top left. Strokes and dots keep their thickness in logical units.
 #derive(Eq, Debug, FromJson, ToJson)
@@ -68,13 +78,7 @@ pub fn dot(
 ///|
 fn UiShape::valid(self : UiShape) -> Bool {
   let count = self.points.length()
-  let p = self.paint
-  p.light >= 0 &&
-  p.light <= 0xffffff &&
-  p.dark >= 0 &&
-  p.dark <= 0xffffff &&
-  p.opacity >= 0 &&
-  p.opacity <= 100 &&
+  self.paint.valid() &&
   (match self.kind {
     "stroke" => count >= 2 && self.size >= 1 && self.size <= 32
     "fill" => count >= 3 && self.size == 0
@@ -90,7 +94,7 @@ fn UiShape::valid(self : UiShape) -> Bool {
 }
 
 ///|
-/// A noninteractive drawing with visible, localizable alternative text.
+/// A drawing with localizable alternative text and optional chart data.
 #derive(Eq, Debug)
 pub struct UiGraphic {
   id : String
@@ -98,6 +102,9 @@ pub struct UiGraphic {
   summary : UiText
   height : Int32
   priv shapes : Array[UiShape]
+  priv actions : Array[UiAction]
+  priv viewport : ChartViewport?
+  priv chart : ChartInfo?
   priv values : Array[Int32]?
 }
 
@@ -124,6 +131,9 @@ fn checked_graphic(
   shapes : Array[UiShape],
   height : Int32,
   values : Array[Int32]?,
+  chart? : ChartInfo,
+  viewport? : ChartViewport,
+  actions~ : Array[UiAction] = [],
 ) -> Result[UiItem, String] {
   guard id.trim() != "" && height >= 48 && height <= 480 else {
     return Err("expected a graphic ID and a height from 48 to 480")
@@ -144,7 +154,33 @@ fn checked_graphic(
   if values is Some(data) && (data.is_empty() || data.length() > 256) {
     return Err("expected 1 to 256 chart values")
   }
-  Ok(Graphic({ id, title, summary, shapes: shapes.copy(), height, values, }))
+  if chart is Some(info) && !info.valid(shapes) {
+    return Err("invalid chart metadata")
+  }
+  if viewport is Some(view) {
+    guard chart is Some(info) &&
+      view.valid(shapes.length(), info.labels.length()) else {
+      return Err("invalid chart viewport")
+    }
+  }
+  if !actions.is_empty() {
+    guard chart is Some(info) && actions.length() == info.tips.length() else {
+      return Err("expected one action per chart column")
+    }
+  }
+  Ok(
+    Graphic({
+      viewport,
+      actions,
+      id,
+      title,
+      summary,
+      shapes: shapes.copy(),
+      height,
+      values,
+      chart,
+    }),
+  )
 }
 
 ///|
@@ -161,12 +197,16 @@ fn UiGraphic::content(self : UiGraphic) -> Json {
   if self.values is Some(values) {
     fields["values"] = Json(values)
   }
+  if self.chart is Some(chart) {
+    fields["x"] = Json(chart.x)
+    fields["series"] = Json(chart.series)
+  }
   Json::object(fields)
 }
 
 ///|
 fn UiGraphic::to_json_value(self : UiGraphic) -> Json {
-  {
+  let fields : Map[String, Json] = {
     "id": Json(self.id),
     "title": self.title.to_json_value(),
     "summary": self.summary.to_json_value(),
@@ -177,6 +217,16 @@ fn UiGraphic::to_json_value(self : UiGraphic) -> Json {
       Some(values) => Json(values)
     },
   }
+  if self.chart is Some(chart) {
+    fields["chart"] = Json(chart)
+  }
+  if self.viewport is Some(view) {
+    fields["viewport"] = Json(view)
+  }
+  if !self.actions.is_empty() {
+    fields["actions"] = Json::array(self.actions.map(a => a.to_json_value()))
+  }
+  Json::object(fields)
 }
 
 ///|
@@ -221,5 +271,71 @@ fn UiGraphic::read(raw : Json) -> Result[UiItem, String] {
   let shapes : Array[UiShape] = @json.from_json(Json::array(items)) catch {
     _ => return Err("invalid graphic shapes")
   }
-  checked_graphic(id, title, summary, shapes, height, data)
+  let chart : ChartInfo? = match fields.get("chart") {
+    None => None
+    Some(raw) => {
+      guard raw
+        is {
+          "x": Array(xs),
+          "series": Array(series),
+          "labels": Array(labels),
+          "dashed": Array(dashed),
+          "tips": Array(tips),
+          ..
+        } &&
+        xs.length() <= 256 &&
+        series.length() <= 8 &&
+        labels.length() <= 512 &&
+        dashed.length() <= 512 &&
+        tips.length() <= 256 else {
+        return Err("invalid chart metadata")
+      }
+      for field in series {
+        guard field is { "values": Array(v), .. } && v.length() == xs.length() else {
+          return Err("invalid chart series")
+        }
+      }
+      Some(
+        @json.from_json(raw) catch {
+          _ => return Err("invalid chart metadata")
+        },
+      )
+    }
+  }
+  let actions = []
+  if fields.get("actions") is Some(raw) {
+    guard raw is Array(entries) &&
+      !entries.is_empty() &&
+      entries.length() <= 256 else {
+      return Err("invalid chart actions")
+    }
+    for entry in entries {
+      match UiAction::from_json_value(entry) {
+        Ok(action) => actions.push(action)
+        Err(e) => return Err(e)
+      }
+    }
+  }
+  let viewport : ChartViewport? = match fields.get("viewport") {
+    None => None
+    Some(raw) => {
+      guard raw is { "shapes": Array(modes), "labels": Array(labels), .. } &&
+        modes.length() == shapes.length() &&
+        labels.length() <= 512 else {
+        return Err("invalid viewport layers")
+      }
+      Some(@json.from_json(raw) catch { _ => return Err("invalid viewport") })
+    }
+  }
+  checked_graphic(
+    id,
+    title,
+    summary,
+    shapes,
+    height,
+    data,
+    chart?,
+    actions~,
+    viewport?,
+  )
 }

@@ -1,0 +1,235 @@
+:root {
+  --paper:#faf9f6; --line:#e4e2dc; --panel:#fff; --pale:#f6f5f1;
+  --wash:#fbf7ef; --landscape:url("day.png"); --action:#d74c20;
+  --green:#197161; --bar:72px; --width:min(1160px,86vw);
+  --kw:#a33669; --num:#b44e13; --fn:#2058ad; --str:#127163; --comment:#65717a;
+  color-scheme:light; scroll-behavior:smooth; scroll-padding-top:calc(var(--bar) + 20px)
+}
+@media(prefers-color-scheme:dark){:root:not([data-theme]) {background:#0b111a;color-scheme:dark}}
+:root[data-theme=dark] {
+  color-scheme:dark; --paper:#0b111a; --line:#2b3646; --panel:#121b28; --pale:#161f2d;
+  --wash:#0a1019; --landscape:url("night.png"); --action:#ff9761; --green:#72d6b9;
+  --kw:#d4a1ff; --num:#ffac7d; --fn:#98c8ff; --str:#8cdec7; --comment:#9baabf
+}
+* {box-sizing:border-box}
+body {margin:0;background:var(--paper)}
+.symbols,.du-title,[hidden] {display:none!important}
+#home .du-screen {color-scheme:inherit;font-family:Inter,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif}
+#home .du-layout {max-width:none;display:block}
+#home .du-grid:not(:where(#demo *)) {width:var(--width);margin-inline:auto;position:relative;--du-gap:20px;gap:var(--du-gap)}
+#home .du-grid:not(:where(#demo *)) > section {min-width:0}
+#home .du-grid:not(:where(#demo *)) > section > .du-list {
+  container-type:normal;overflow:visible;background:none;box-shadow:none;border:none;border-radius:0
+}
+#home .du-grid:not(:where(#demo *)) > section > .du-list > button {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;font:inherit;font-size:.94rem;
+  margin:0;width:auto;min-height:42px;border-radius:9px;padding:0 13px;border:0;cursor:pointer;
+  background:transparent;color:var(--du-muted);white-space:nowrap;transition:transform .12s
+}
+#home .du-grid:not(:where(#demo *)) > section > .du-list > button:hover {color:var(--du-ink);background:var(--pale)}
+#home .du-grid:not(:where(#demo *)) > section > .du-list > button.icon-only {font-size:0;width:44px;height:44px;padding:0;gap:0}
+.icon {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+a {text-decoration:none;color:inherit;display:inline-flex;gap:8px;align-items:center;justify-content:center}
+a:hover {color:var(--du-accent)}
+a:focus-visible,button:focus-visible {outline:3px solid var(--du-accent);outline-offset:3px}
+#home h2:not(.du-node) {color:var(--du-ink);font-size:clamp(1.5rem,2.4vw,2rem);font-weight:720;margin:0;letter-spacing:-.035em}
+#home p:not(.du-node) {color:var(--du-muted);line-height:1.85}
+#home > .du-screen[data-du-navigation=top] {display:block;height:auto}
+#home > .du-screen > .du-page {height:auto;overflow:visible}
+#home #header .du-list {container-type:normal}
+#home #header button.icon-only {width:44px;min-height:44px;padding:0;background:none;border:none;color:var(--du-muted);display:inline-flex;align-items:center;justify-content:center}
+#home #header button.icon-only:hover {background:var(--pale)}
+#home #header {
+  overflow:visible;position:sticky;top:0;z-index:15;height:var(--bar);width:100%;display:flex;
+  justify-content:space-between;align-items:center;padding-inline:calc((100% - var(--width))/2);
+  background:color-mix(in srgb,var(--paper) 95%,transparent);backdrop-filter:blur(18px);border-bottom:1px solid var(--line)
+}
+#header .du-list > .du-node,#footer .du-list,#playground .du-list,#feedback .du-list {display:flex;align-items:center}
+#logo,#back {font:750 1.78rem/1 system-ui,sans-serif;letter-spacing:-.06em;color:var(--du-ink)}
+#logo img,#back img {height:38px;width:34px}
+#header .du-group,#header .du-list {width:100%}
+#nav a {min-height:46px;padding:0;white-space:nowrap;background:none;color:var(--du-muted);font-size:.97rem;font-weight:520}
+#nav a[aria-current],#nav a:hover {color:var(--du-accent)}
+#github {font-weight:620;font-size:.94rem;border-left:1px solid var(--line);padding-left:22px}
+#home #header #menu,#theme .icon:last-child,[data-theme=dark] #theme .icon:first-child,
+:is(#menu,#expand) .icon:last-child,#menu[aria-expanded=true] .icon:first-child,.expanded #expand .icon:first-child {display:none}
+[data-theme=dark] #theme .icon:last-child,#menu[aria-expanded=true] .icon:last-child,.expanded #expand .icon:last-child {display:block}
+#home .du-grid:not(:where(#demo *)):has(> #intro) {
+  width:100%;isolation:isolate;background:var(--wash);overflow:hidden;
+  min-height:clamp(482px,38vw,620px);align-items:center;display:grid;grid-template-columns:1fr
+}
+#intro {width:var(--width);margin:auto;padding:48px 0 54px}
+#intro::before,#intro::after {content:"";position:absolute;inset:0;z-index:-1}
+#intro::before {background:var(--landscape) center center / 100% 100% no-repeat}
+#intro::after {
+  background:linear-gradient(90deg,var(--wash) 5%,color-mix(in srgb,var(--wash) 92%,transparent) 23%,transparent 60%),
+    linear-gradient(0deg,var(--paper),transparent 14%)
+}
+#intro .du-list {display:flex;flex-wrap:wrap;align-items:center;max-width:485px;column-gap:15px}
+#release {font:560 .84rem/1.5 ui-monospace,monospace;display:flex;align-items:center;gap:9px;color:var(--du-muted);margin-bottom:16px}
+#release::before {content:"";width:8px;height:8px;background:var(--action);border-radius:100%}
+#home #headline {flex-basis:100%;font-size:clamp(3.25rem,4.8vw,4.65rem);font-weight:800;line-height:1.18;letter-spacing:-.055em}
+#headline em {font-style:normal;color:var(--du-accent)}
+#home #description {flex-basis:100%;font-size:clamp(1.02rem,1.3vw,1.19rem);margin:20px 0 28px;text-wrap:pretty}
+#quick,#try {min-height:49px;padding:0 21px;font-size:1rem;font-weight:600;border-radius:10px;gap:9px}
+#quick,#home #editor #run {color:light-dark(white,#1a1210);background:var(--action)}
+#quick:hover,#home #editor #run:hover {filter:brightness(1.08)}
+#try {border:1px solid color-mix(in srgb,var(--du-ink) 24%,transparent);background:color-mix(in srgb,var(--panel) 58%,transparent)}
+#try .icon,#run .icon {fill:currentColor;stroke:none;width:15px}
+.platform {display:flex;gap:7px;align-items:center;color:var(--du-muted);font-weight:520;margin-top:26px;font-size:.94rem}
+.platform .icon {width:19px}
+#ios .icon {fill:currentColor;stroke:none}
+#web {margin-right:6px}
+#mac {margin-right:auto}
+#intro .du-list::after {content:"";order:1;width:100%}
+.platform {order:2}
+#playground {margin:34px 0 20px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+#playground h2,#filename,#previewTitle {display:flex;align-items:center;gap:10px}
+#playground h2 .icon {color:var(--du-accent);width:30px;height:30px;stroke-width:2.2}
+#playground .du-list {gap:5px;flex-wrap:wrap}
+#home #playground button[aria-pressed=true] {background:var(--du-highlight);color:var(--du-accent);font-weight:650}
+#home #workbench {border-radius:17px 17px 0 0;border:1px solid var(--line);background:var(--panel);gap:0;overflow:clip}
+#workbench > section > .du-list {display:flex;flex-wrap:wrap;align-items:center;padding:0 14px;background:linear-gradient(var(--pale) 57px,transparent 57px)!important}
+#preview {border-left:1px solid var(--line)}
+#filename,#previewTitle {height:57px;margin-right:auto;padding-left:6px;font-size:.92rem;font-weight:570}
+#filename .icon,#previewTitle .icon {width:18px;color:var(--du-muted)}
+#home #editor #run {min-height:34px;font-size:.9rem;font-weight:600;margin-left:8px}
+#home #editor .du-field,#output {
+  position:relative;flex:0 0 calc(100% + 28px);height:408px;margin-inline:-14px;
+  overflow:hidden;padding:0;border-top:1px solid var(--line);background:var(--panel)
+}
+#editor .du-field>span {position:absolute;clip-path:inset(100%)}
+#editor .du-field:focus-within {box-shadow:inset 0 0 0 1px var(--du-accent)}
+#editor pre,#home #source,#commands,#error {
+  font:.91rem/1.78 "SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  tab-size:2;font-variant-ligatures:none;margin:0
+}
+#editor pre,#home #source {
+  position:absolute;inset:0;white-space:pre;word-break:normal;overflow:hidden;border:0;outline:none;
+  resize:none;padding:19px 14px 19px 60px;background:none;pointer-events:none
+}
+#home #source {min-height:0;max-height:none;width:100%;height:100%;overflow:auto;pointer-events:auto;border-radius:0;color:transparent;caret-color:var(--du-ink)}
+#highlight span {font:inherit}
+#source::selection {background:#8594e955}
+#editor #lines {padding-inline:0;text-align:right;color:var(--comment);width:42px}
+#highlight .kw {color:var(--kw)}
+#highlight .fn {color:var(--fn)}
+#highlight .num {color:var(--num)}
+#highlight .str {color:var(--str)}
+#highlight .comment {color:var(--comment)}
+#output {display:grid;align-items:center;overflow:auto;padding:14px}
+#output>* {min-width:0}
+#demo .du-screen {
+  --du-bg:var(--panel);--du-fill:var(--pale);--du-line:var(--line);--du-ink:inherit;
+  --du-active:var(--panel);--du-accent:inherit;--du-muted:inherit;--du-surface:var(--panel);
+  background:var(--panel);color:var(--du-ink)
+}
+#demo .du-list {box-shadow:none}
+#demo .du-styled {background:none}
+#demo .du-node .du-button {min-height:44px;padding:0 18px}
+#demo .du-node .du-primary {background:var(--du-accent);color:var(--panel)}
+#demo .du-graphic {padding:10px;row-gap:7px}
+#demo .du-graphic>strong {font-size:1.24rem}
+#demo .du-chart-legend {justify-content:center;font-size:.9rem}
+#demo .du-graphic svg text {font-size:12px}
+#demo .du-chart-zoom {position:absolute;right:8px;top:12px}
+#demo .du-graphic:has(.du-chart-zoom) .du-chart-tip {bottom:44px}
+#demo .du-chart-zoom button {display:grid;place-items:center;min-height:34px;font-size:.86rem;min-width:36px}
+#demo .du-chart-zoom button:nth-child(2) {min-width:56px}
+#error {color:light-dark(#b92f28,#ff9696);white-space:pre-wrap;word-break:break-word;padding:12px}
+#feedback {padding:13px 20px;background:var(--pale);border:1px solid var(--line);border-top:0;border-radius:0 0 17px 17px}
+#feedback .du-list {justify-content:space-between;font-size:.89rem;color:var(--du-muted);flex-wrap:wrap;gap:6px}
+#status {color:var(--green)}
+#status.bad {color:var(--du-accent)}
+#preview.expanded {position:fixed;inset:4vh 4vw;z-index:30;background:var(--panel);border:1px solid var(--line);box-shadow:0 0 0 120vmax #060a11bb;border-radius:14px;overflow:auto}
+#preview.expanded #output {height:calc(92vh - 60px);padding:4vw}
+.expanded #demo .du-graphic>svg {height:min(50vh,480px)!important}
+#copy-result {position:fixed;bottom:30px;left:50%;transform:translateX(-50%);background:var(--du-ink);color:var(--du-surface);padding:10px 20px;z-index:40;border-radius:9px}
+#galleryTitle {padding:0 0 22px}
+#gallery section {border-radius:15px;background:var(--panel);border:1px solid var(--line);padding:14px}
+#gallery .du-graphic {padding:10px;gap:8px;display:flex;flex-direction:column;align-items:start}
+#gallery .du-graphic>svg {order:-1;margin:8px 0 15px}
+#gallery .du-graphic>strong {font-size:1.16rem}
+#home #gallery button {color:var(--du-accent);font-weight:570}
+#start {padding:88px 0 70px}
+#start .du-list {position:relative}
+#setup {margin:16px 0}
+#commands {padding:24px 60px 24px 24px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+#home #start #copyCommands {position:absolute;right:10px;top:70px;background:var(--panel)}
+#start a {margin:18px 24px 0 0;color:var(--du-accent)}
+#footer .du-list {gap:18px;flex-wrap:wrap;padding:22px 0 32px;color:var(--du-muted);font-size:.9rem;border-top:1px solid var(--line)!important}
+#back {font-size:1.4rem}
+#back img {width:28px}
+#built {margin-right:auto}
+#home #footer #auto[aria-pressed=true] {color:var(--du-accent)}
+@media(max-width:1050px) {
+  :root {--width:91vw}
+  #intro .du-list {max-width:395px}
+  #home #description {font-size:1.04rem}
+  #intro::before {background-size:cover;background-position:60% center}
+  #intro::after {background:linear-gradient(90deg,var(--wash),color-mix(in srgb,var(--wash) 93%,transparent) 31%,transparent 66%),linear-gradient(0deg,var(--paper),transparent 14%)}
+  #home #gallery {--du-gap:14px}
+  #home #playground button {padding-inline:10px}
+}
+@media(max-width:800px) {
+  :root {--bar:62px;--width:90vw}
+  #home #header {gap:0}
+  #logo {font-size:1.5rem}
+  #logo img {height:33px;width:29px}
+  #github {padding:0 6px;border:0;font-size:.88rem}
+  #home #header #menu {display:inline-flex}
+  #nav {display:none;position:absolute;top:100%;left:0;right:0;height:auto;max-height:calc(100vh - var(--bar));max-height:calc(100dvh - var(--bar));overflow-y:auto;overscroll-behavior:contain;background:var(--paper);padding:8px 5vw 16px!important;border-bottom:1px solid var(--line);box-shadow:0 15px 18px #0f1b2810}
+  #nav.open {display:block}
+  #nav a {display:flex;justify-content:start;min-height:46px}
+  #home #headline {font-size:2.95rem}
+  #intro .du-list {max-width:365px;column-gap:12px}
+  #intro::before {background-size:auto 100%;background-position:61% center}
+  #intro::after {background:linear-gradient(90deg,var(--wash),color-mix(in srgb,var(--wash) 90%,transparent) 33%,transparent 73%),linear-gradient(0deg,var(--paper),transparent 13%)}
+  #quick,#try {padding:0 14px;font-size:.94rem}
+  #playground {gap:10px;margin:28px 0 14px}
+  #home #workbench {grid-template-columns:minmax(0,1fr)}
+  #home #editor .du-field {height:320px}
+  #preview {border-left:0;border-top:1px solid var(--line)}
+  #start {padding:54px 0}
+  #home #start #copyCommands {top:0;right:0}
+  #start #setup {padding-right:50px}
+  #footer .du-list {gap:12px}
+  #built {flex:1 1 50%}
+}
+@media(max-width:640px) {
+  #home .du-grid:not(:where(#demo *)):has(>#intro) {min-height:0;display:block}
+  #intro {padding:28px 0 clamp(192px,47vw,270px)}
+  #intro .du-list {max-width:none}
+  #intro::before {background-size:auto clamp(215px,55vw,288px);background-position:75% bottom}
+  #intro::after {background:linear-gradient(0deg,var(--paper),transparent 7%,transparent 24%,var(--wash) 36%)}
+  #release {margin-bottom:12px}
+  #home #headline {font-size:clamp(2.2rem,9.7vw,3.25rem)}
+  #home #description {margin:14px 0 18px;font-size:1rem;line-height:1.65}
+  #quick,#try {flex:1 1 auto;padding:0 10px;font-size:.91rem;gap:6px;min-height:46px}
+  #home .platform {margin:18px 0 0;font-size:.87rem;flex:1 0 auto;gap:5px}
+  #home .platform:last-child {flex:none}
+  .platform .icon {width:17px}
+  #playground .du-list {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;width:100%}
+  #home #playground button {font-size:.875rem;padding-inline:5px;min-height:44px}
+  #workbench > section > .du-list {padding:0 8px}
+  #home #editor .du-field,#output {flex-basis:calc(100% + 16px);margin-inline:-8px}
+  #home #editor #run {margin-left:1px}
+  #editor pre,#home #source {font-size:.86rem;padding-left:40px}
+  #editor #lines {width:28px}
+  #output {height:418px;padding:6px}
+  #demo .du-chart-zoom {position:static}
+  #demo .du-graphic:has(.du-chart-zoom) .du-chart-tip {bottom:65px}
+  #commands {padding:14px;font-size:.85rem}
+  #start #setup {padding:0}
+  #home #start #copyCommands {position:static;display:flex;font-size:.89rem;gap:8px;width:auto}
+  #home #start #copyCommands::after {content:attr(aria-label)}
+  #start a {margin:8px 18px 0 0}
+  #feedback {padding:12px}
+}
+@media(max-width:370px) {
+  #github {font-size:0;gap:0}
+  #quick,#try {font-size:.86rem;padding:0 6px}
+  #intro .du-list {column-gap:7px}
+  #intro .platform {font-size:.8rem}
+}
+@media(prefers-reduced-motion:reduce) {:root {scroll-behavior:auto}}

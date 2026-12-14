@@ -364,6 +364,50 @@ test "draw a series and a path" {
 The [four-platform fixture](./driver/fixtures/graphics/graphics.mbt)
 shows two charts sharing a responsive grid and one period switch.
 
+## Compare series on a shared time axis
+
+Pass one record per observation. Use a numeric time coordinate to preserve
+uneven intervals. The chart builds the selection actions while constructing
+the view. Give each event a stable identifier from the record.
+
+```mbt check
+///|
+#derive(ToJson)
+priv struct SalesDay {
+  day : Double
+  income : Double
+  expense : Double
+}
+
+///|
+test "compare sales and expenses" {
+  let rows : Array[SalesDay] = [
+    { day: 1, income: 120.5, expense: 80.2 },
+    { day: 3, income: 180.3, expense: 95.6 },
+    { day: 10, income: 210.8, expense: 110.4 },
+  ]
+  let result = @ui.chart(
+    "sales",
+    Literal("Daily sales"),
+    Literal("Income exceeded expenses on all three days"),
+    rows,
+    x=row => row.day,
+    series=[
+      @ui.Series(row => row.income, name="Income", curve=Monotone),
+      @ui.Series(row => row.expense, name="Expense", dashed=true),
+    ],
+    zoom=true,
+    layers=[Grid, Data(0), Rule(150, @ui.paint(0xa04428)), AllSeries, Axes],
+    legend=Bottom,
+    tooltip=true,
+    x_format=day => "Jan " + day.to_int().to_string(),
+    on_select=row => @ui.ui_event(row.day),
+    height=220,
+  )
+  assert_true(result is Ok(_))
+}
+```
+
 ## Exercise the form without a display
 
 For a short headless test, use [`@driver.run`](./driver/README.mbt.md).

@@ -50,6 +50,7 @@ pub fn motion(
 ///|
 /// An ordered group of sections. The controls stay in the semantic tree.
 pub struct UiGroup {
+  priv tree : NodeSpec?
   priv sections : Array[UiSection]
   priv columns : Int32
   priv minimum : Int32?
@@ -66,6 +67,7 @@ pub fn grid(
 ) -> UiGroup {
   {
     sections,
+    tree: None,
     columns: columns.clamp(min=1, max=12),
     minimum: min_column,
     motion,
@@ -110,6 +112,7 @@ pub struct UiLayout {
   priv selected_row : String?
   priv sheet_rows : Map[String, String]
   priv groups : Array[GroupSpec]
+  priv trees : Map[Int32, NodeSpec]
 }
 
 ///|
@@ -144,9 +147,21 @@ pub fn ui_page(
 ) -> UiLayout {
   let sections : Array[UiSection] = []
   let specs : Array[GroupSpec] = []
+  let trees : Map[Int32, NodeSpec] = Map([])
   let theme = if style.valid() { style } else { UiStyle::default() }
   if navigation is Some(nav) {
-    sections.push(nav.section)
+    if nav.custom is Some(group) && group.tree is Some(tree) {
+      trees[0] = tree
+      sections.push(group.sections[0])
+    } else {
+      sections.push(
+        ui_section(
+          nav.spec.section,
+          nav.buttons.map(b => Button(b)),
+          header=Some(nav.title),
+        ),
+      )
+    }
     specs.push({
       count: 1,
       columns: 1,
@@ -157,6 +172,9 @@ pub fn ui_page(
   for group in groups {
     if group.sections.is_empty() {
       continue
+    }
+    if group.tree is Some(tree) {
+      trees[sections.length()] = tree
     }
     sections.append(group.sections)
     let effect = group.motion.unwrap_or(motion(theme.motion_ms, [Fade]))
@@ -180,6 +198,7 @@ pub fn ui_page(
     navigation: navigation.map(nav => nav.spec),
     presentation: None,
     groups: specs,
+    trees,
     row_source: rows,
     selected_row,
     sheet_rows: sheet_rows.copy(),
@@ -231,7 +250,9 @@ pub fn[Event : ToJson] UiLayout::present_detail(
   let content = min_column.unwrap_or(s.min_column).clamp(min=120, max=2048)
   let pane = content.to_double() * env.font_scale.max(1.0) +
     2.0 * s.inset.to_double()
-  let rail = self.navigation.map(nav => nav.rail_width).unwrap_or(0)
+  let rail = self.navigation
+    .map(nav => nav.width(env.safe_width(), env.font_scale))
+    .unwrap_or(0)
   let split = env.safe_width() - rail.to_double() >=
     2.0 * pane + s.gap.to_double() &&
     pane <= s.max_width.to_double()
@@ -270,6 +291,13 @@ pub fn UiLayout::to_json_value(self : UiLayout) -> Json {
   let json = self.screen.styled(self.style)
   if json is Object(obj) {
     obj["layout"] = Json(self.groups)
+    if obj["sections"] is Array(sections) {
+      for i, tree in self.trees {
+        if i < sections.length() && sections[i] is Object(fields) {
+          fields["composition"] = Json(tree)
+        }
+      }
+    }
     if self.labels is Some(labels) {
       obj["labels"] = Json(labels)
     }
@@ -427,8 +455,20 @@ pub fn UiSession::present_json(
   } else {
     {}
   }
+  let trees : Map[Int32, NodeSpec] = Map([])
+  if value is { "sections": Array(sections), .. } {
+    for i, section in sections {
+      if section is { "composition": raw, .. } {
+        match read_tree(raw) {
+          Err(message) => return Err(message)
+          Ok(tree) => trees[i] = tree
+        }
+      }
+    }
+  }
   self.install_layout(
     {
+      trees,
       screen,
       labels,
       navigation,
@@ -471,6 +511,12 @@ fn UiSession::install_layout(
   page : UiLayout,
   styled~ : Bool = true,
 ) -> Result[Unit, String] {
+  for index, tree in page.trees {
+    guard index < page.screen.sections.length() &&
+      tree.valid(page.screen.sections[index].items) else {
+      return Err("invalid section composition")
+    }
+  }
   if page.check_navigation() is Err(error) {
     return Err(error)
   }

@@ -107,7 +107,9 @@ fn UiSession::index(self : UiSession) -> Unit {
             add_button_target(self.targets, b)
           }
         }
-        Button(b) if section_index == 0 && navigation is Some(nav) =>
+        Button(b) if section_index == 0 &&
+          navigation is Some(nav) &&
+          nav.includes(b.id) =>
           self.targets[(b.id, None)] = {
             role: "destination",
             label: b.label,
@@ -172,11 +174,22 @@ fn UiSession::index(self : UiSession) -> Unit {
               binding: Trigger(action),
             }
           }
+        Graphic(g) =>
+          if g.chart is Some(chart) {
+            for i, action in g.actions {
+              self.targets[(g.id, Some(i.to_string()))] = {
+                role: "chart_point",
+                label: Literal(chart.tips[i].text),
+                disabled: false,
+                selected: None,
+                binding: Trigger(action),
+              }
+            }
+          }
         EmptyState(action=None, ..)
         | Divider
         | MetricStrip(..)
         | Progress(_)
-        | Graphic(_)
         | Row(..) => ()
       }
     }

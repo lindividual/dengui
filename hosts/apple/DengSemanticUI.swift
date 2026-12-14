@@ -616,11 +616,332 @@ enum DengUiItem: Codable, Equatable, Sendable {
   }
 }
 
+// The layout carries references to the existing section items. Reuse the
+// ordinary action renderer for every interactive leaf.
+struct DengNode: Codable, Equatable, Sendable {
+  typealias Paint = DengUiGraphic.Paint
+  struct Typography: Codable, Equatable, Sendable {
+    let size, weight, heading: Int
+    let line_height, tracking: CGFloat
+    let color: Paint?
+  }
+  struct Asset: Codable, Equatable, Sendable {
+    let src, dark, fit: String
+    let ratio: CGFloat
+
+    var valid: Bool {
+      [src, dark].allSatisfy { path in
+        !path.isEmpty && path.utf8.count <= 512 && !path.hasPrefix("/") &&
+          !path.contains("..") && !path.contains("//") &&
+          path.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._/-".contains($0)) }
+      } && ["contain", "cover"].contains(fit) && (0.05...20).contains(ratio)
+    }
+  }
+
+  let kind, align: String
+  let slot, gap, below, width, height, pad_x, pad_y, radius: Int
+  let grow: Bool
+  let children: [DengNode]
+  let background, border: Paint?
+  let typography: Typography?
+  let image: Asset?
+  struct Control: Codable, Equatable, Sendable {
+    let style: String
+    let vertical: Bool
+  }
+  let control: Control?
+  let caption: DengUiText?
+
+  func valid(for items: [DengUiItem]) -> Bool {
+    var next = 0
+    var count = 0
+    func visit(_ node: DengNode, depth: Int, passive: Bool = false) -> Bool {
+      count += 1
+      guard count <= 512, depth <= 32,
+            node.control == nil || (node.kind == "item" && !passive),
+            (node.caption != nil) == (passive && (node.kind == "text" || node.kind == "image")),
+            ["start", "center", "end", "stretch"].contains(node.align),
+            [node.width, node.height, node.below].allSatisfy({ (0...8192).contains($0) }),
+            [node.gap, node.pad_x, node.pad_y, node.radius].allSatisfy({ (0...512).contains($0) }),
+            node.background?.valid != false, node.border?.valid != false,
+            (node.kind == "text") == (node.typography != nil),
+            (node.kind == "image") == (node.image != nil), node.image?.valid != false
+      else { return false }
+      if let t = node.typography {
+        guard (8...256).contains(t.size), (100...900).contains(t.weight),
+              (1...4).contains(t.line_height), (-8...32).contains(t.tracking),
+              (0...6).contains(t.heading), t.color?.valid != false else { return false }
+      }
+      switch node.kind {
+      case "row", "column", "overlay":
+        return node.slot == -1 && node.children.allSatisfy { visit($0, depth: depth + 1, passive: passive) }
+      case "spacer":
+        return node.slot == -1 && node.children.isEmpty
+      case "text", "image":
+        guard node.children.isEmpty else { return false }
+        if passive { return node.slot == -1 }
+        guard node.slot == next, items.indices.contains(next), case .row = items[next] else { return false }
+        next += 1
+        return true
+      case "item":
+        guard !passive, node.slot == next, items.indices.contains(next) else { return false }
+        next += 1
+        guard let control = node.control else { return node.children.isEmpty }
+        guard ["automatic", "plain", "outlined", "filled"].contains(control.style) else { return false }
+        let expected: Int
+        switch items[node.slot] {
+        case .button, .toggle, .actionRow: expected = 1
+        case .picker(_, _, _, _, let options) where options.count >= 2: expected = options.count
+        default: return false
+        }
+        guard node.children.count == expected || (node.children.isEmpty && control.style != "automatic")
+        else { return false }
+        return node.children.allSatisfy { visit($0, depth: depth + 1, passive: true) }
+      default: return false
+      }
+    }
+    return visit(self, depth: 1) && next == items.count
+  }
+}
+
+// Keep the subviews mounted when crossing the local width threshold.
+private struct DengNodeLayout: Layout {
+  let node: DengNode
+  let scale: CGFloat
+
+  private func frames(_ proposed: CGFloat?, _ views: Subviews) -> (CGSize, [CGRect]) {
+    let width = proposed.flatMap { $0.isFinite ? max(0, $0) : nil }
+    let row = node.kind == "row" && (width ?? .infinity) >= CGFloat(node.below) * max(1, scale)
+    let gap = CGFloat(node.gap)
+    let gaps = CGFloat(max(0, views.count - 1)) * gap
+    let growing = node.children.filter(\.grow).count
+    let align = node.kind == "row" && !row ? "stretch" : node.align
+    var cells = Array(repeating: CGSize.zero, count: views.count)
+    var available = max(0, (width ?? 0) - gaps)
+    for i in views.indices {
+      let child = node.children[i]
+      if row && child.grow && width != nil { continue }
+      let w = row ? width.map { min($0, available) } : width
+      cells[i] = views[i].sizeThatFits(.init(width: w, height: nil))
+      if row { available = max(0, available - cells[i].width) }
+      else if align == "stretch", child.width == 0, let w { cells[i].width = w }
+    }
+    if row && growing > 0 && width != nil {
+      let share = available / CGFloat(growing)
+      for i in views.indices where node.children[i].grow {
+        cells[i] = views[i].sizeThatFits(.init(width: share, height: nil))
+        cells[i].width = share
+      }
+    }
+    let total = cells.reduce(gaps) { $0 + (row ? $1.width : $1.height) }
+    let cross = cells.map { row ? $0.height : $0.width }.max() ?? 0
+    // A nested row of fixed controls must leave space for its siblings.
+    let fit = row && growing == 0 && node.below == 0
+    let size = CGSize(width: fit ? total : (width ?? (row ? total : cross)), height: row ? cross : total)
+    var cursor: CGFloat = 0
+    let frames = cells.map { cell -> CGRect in
+      let extra = row ? size.height - cell.height : size.width - cell.width
+      let offset = align == "center" ? extra / 2 : align == "end" ? extra : 0
+      defer { cursor += gap + (row ? cell.width : cell.height) }
+      return CGRect(x: row ? cursor : offset, y: row ? offset : cursor, width: cell.width,
+                    height: row && align == "stretch" ? size.height : cell.height)
+    }
+    return (size, frames)
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    frames(proposal.width, subviews).0
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let rects = frames(bounds.width, subviews).1
+    for i in subviews.indices {
+      let r = rects[i]
+      subviews[i].place(at: CGPoint(x: bounds.minX + r.minX, y: bounds.minY + r.minY),
+                        anchor: .topLeading, proposal: ProposedViewSize(r.size))
+    }
+  }
+}
+
+private struct DengNodeView: View {
+  let node: DengNode
+  let items: [DengUiItem]
+  let resolve: (String, [String: String]) -> String
+  let render: (DengUiItem) -> AnyView
+  let activate: (DengUiAction) -> Void
+  let selectedRoute: String?
+  @Environment(\.colorScheme) private var scheme
+  @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+
+  init(node: DengNode, items: [DengUiItem],
+       resolve: @escaping (String, [String: String]) -> String,
+       activate: @escaping (DengUiAction) -> Void, selectedRoute: String? = nil,
+       render: @escaping (DengUiItem) -> AnyView) {
+    self.activate = activate
+    self.selectedRoute = selectedRoute
+    self.node = node
+    self.items = items
+    self.resolve = resolve
+    self.render = render
+  }
+
+  private func paint(_ p: DengNode.Paint?) -> Color {
+    guard let p else { return .clear }
+    return Color(rgb: scheme == .dark ? p.dark : p.light).opacity(Double(p.opacity) / 100)
+  }
+
+  private var label: String {
+    if let caption = node.caption { return caption.resolve(resolve) }
+    guard items.indices.contains(node.slot), case .row(_, let text, _, _, _, _, _) = items[node.slot]
+    else { return "" }
+    return text.resolve(resolve)
+  }
+
+  private func child(_ index: Int) -> DengNodeView {
+    DengNodeView(node: node.children[index], items: items, resolve: resolve,
+                 activate: activate, selectedRoute: selectedRoute, render: render)
+  }
+
+  private var children: some View {
+    ForEach(node.children.indices, id: \.self) { i in child(i) }
+  }
+
+  @ViewBuilder private func controlLabel(_ control: DengNode.Control, index: Int,
+                                         title: String, selected: Bool,
+                                         primary: Bool = false, destructive: Bool = false) -> some View {
+    let accent = destructive ? Color.red : Color.accentColor
+    let filled = control.style == "filled" && (primary || selected)
+    let shape = RoundedRectangle(cornerRadius: 12)
+    let background = filled ? accent : accent.opacity(selected ? 0.15 : control.style == "filled" ? 0.08 : 0)
+    Group {
+      if node.children.indices.contains(index) {
+        AnyView(child(index))
+      } else {
+        HStack {
+          if selected { Image(systemName: "checkmark") }
+          Text(verbatim: title)
+        }
+      }
+    }
+    .padding(.horizontal, 12).padding(.vertical, 6)
+    .frame(minWidth: 44, minHeight: 44)
+    .foregroundStyle(filled ? Color.white : accent)
+    .background(background, in: shape)
+    .overlay { shape.strokeBorder(control.style == "outlined" ? accent : Color.clear) }
+    .contentShape(Rectangle())
+  }
+
+  private func styledAction(_ control: DengNode.Control, id: String, label: DengUiText,
+                            action: DengUiAction, disabled: Bool, destructive: Bool) -> some View {
+    let selected = selectedRoute == id
+    let title = label.resolve(resolve)
+    return DengSemanticActionControl(action: action, role: destructive ? .destructive : nil,
+                                     disabled: disabled, onTrigger: activate) {
+      controlLabel(control, index: 0, title: title, selected: selected,
+                   primary: true, destructive: destructive)
+    }
+    .buttonStyle(.plain).accessibilityLabel(Text(verbatim: title))
+    .accessibilityAddTraits(selected ? .isSelected : [])
+    .dengControlID(id, disabled: disabled)
+    .id(id)
+  }
+
+  @ViewBuilder private func styledControl(_ control: DengNode.Control) -> some View {
+    switch items[node.slot] {
+    case .button(let button):
+      styledAction(control, id: button.id, label: button.label, action: button.action,
+                   disabled: button.disabled, destructive: button.role == .destructive)
+    case .actionRow(let id, let title, _, _, _, _, let tone, _, let disabled, let action):
+      styledAction(control, id: id, label: title, action: action, disabled: disabled,
+                   destructive: tone == .destructive)
+    case .toggle(let id, let name, _, let checked, let action):
+      let title = name.resolve(resolve)
+      Button { activate(action) } label: {
+        controlLabel(control, index: 0, title: title, selected: checked)
+      }
+      .buttonStyle(.plain)
+      .accessibilityRepresentation {
+        Toggle(title, isOn: Binding(get: { checked }, set: { if $0 != checked { activate(action) } }))
+      }
+      .dengControlID(id)
+    case .picker(let id, let title, _, let selected, let options):
+      let gap = CGFloat(node.gap)
+      let layout = control.vertical ? AnyLayout(VStackLayout(spacing: gap)) : AnyLayout(HStackLayout(spacing: gap))
+      layout {
+        ForEach(Array(options.enumerated()), id: \.element.value) { i, option in
+          let active = selected == option.value
+          let label = option.label.resolve(resolve)
+          Button {
+            if !active { activate(option.action) }
+          } label: {
+            controlLabel(control, index: i, title: label, selected: active)
+          }
+          .buttonStyle(.plain).accessibilityLabel(Text(verbatim: label))
+          .accessibilityAddTraits(active ? .isSelected : [])
+          .dengControlID(id + ":" + option.value)
+        }
+      }
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel(Text(verbatim: title.resolve(resolve)))
+      .dengControlID(id, takesTap: false)
+    default:
+      EmptyView()
+    }
+  }
+
+
+  @ViewBuilder private var content: some View {
+    if let t = node.typography {
+      let size = CGFloat(t.size) * scale
+      let weights: [Font.Weight] = [.ultraLight, .thin, .light, .regular, .medium, .semibold, .bold, .heavy, .black]
+      Text(verbatim: label).font(.system(size: size, weight: weights[(t.weight + 50) / 100 - 1]))
+        .tracking(t.tracking * scale).lineSpacing(max(0, size * (t.line_height - 1.2)))
+        .foregroundColor(t.color == nil ? nil : paint(t.color))
+        .accessibilityAddTraits(t.heading == 0 ? [] : .isHeader)
+    } else if let image = node.image {
+      Color.clear.aspectRatio(image.ratio, contentMode: .fit)
+        .overlay {
+          Image(scheme == .dark ? image.dark : image.src).resizable()
+            .aspectRatio(contentMode: image.fit == "cover" ? .fill : .fit)
+        }
+        .clipped().accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: label))
+    } else if let control = node.control {
+      styledControl(control)
+    } else if node.kind == "item" {
+      render(items[node.slot])
+    } else if node.kind == "spacer" {
+      Color.clear.frame(height: 0)
+    } else if node.kind == "overlay" {
+      ZStack(alignment: node.align == "start" ? .topLeading : node.align == "end" ? .bottomTrailing : .center) {
+        children
+      }
+    } else {
+      DengNodeLayout(node: node, scale: scale) { children }
+    }
+  }
+
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: CGFloat(node.radius))
+    content
+      .padding(.horizontal, CGFloat(node.pad_x)).padding(.vertical, CGFloat(node.pad_y))
+      .frame(width: node.width == 0 ? nil : CGFloat(node.width),
+             height: node.height == 0 ? nil : CGFloat(node.height))
+      .background(paint(node.background)).clipShape(shape)
+      .overlay { shape.strokeBorder(paint(node.border), lineWidth: 1).allowsHitTesting(false) }
+  }
+}
+
 struct DengUiSection: Codable, Equatable, Sendable, Identifiable {
   let id: String
   let header: DengUiText?
   let footer: DengUiText?
   let items: [DengUiItem]
+
+  var composition: DengNode? = nil
+  var checkedComposition: DengNode? {
+    guard let composition, composition.valid(for: items) else { return nil }
+    return composition
+  }
 
   var rows: [(key: String, offset: Int, item: DengUiItem)] {
     items.enumerated().map { index, item in
@@ -825,9 +1146,21 @@ extension Color {
 struct DengUiNavigation: Codable, Equatable, Sendable {
   let section, selected: String
   let railWidth: Int
+  var style: String? = nil
+  var destinations: [String]? = nil
+
+  var validPlacement: Bool {
+    switch style {
+    case nil: return railWidth == 0 || (208...320).contains(railWidth)
+    case "sidebar": return (208...320).contains(railWidth)
+    case "rail": return (80...128).contains(railWidth)
+    case "tabs", "top", "bottom", "menu": return railWidth == 0
+    default: return false
+    }
+  }
 
   private enum CodingKeys: String, CodingKey {
-    case section, selected
+    case section, selected, style, destinations
     case railWidth = "rail_width"
   }
 }
@@ -836,7 +1169,9 @@ struct DengUiDestinations {
   let spec: DengUiNavigation
   let title: DengUiText
   let buttons: [DengUiButton]
+  let section: DengUiSection
   var rail: Bool { spec.railWidth > 0 }
+  var top: Bool { spec.style == "top" || spec.style == "tabs" || spec.style == "menu" }
 }
 
 struct DengUiLabels: Codable, Equatable, Sendable {
@@ -911,16 +1246,26 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
           group.count == 1, group.columns == 1, group.valid,
           let section = sections.first, nav.section == section.id, let title = section.header,
           section.footer == nil, section.items.count >= 2,
-          nav.railWidth == 0 || (208...320).contains(nav.railWidth) else { return nil }
+          nav.validPlacement,
+          (nav.destinations == nil) == (section.composition == nil) else { return nil }
+    let expected = nav.destinations.map { Set($0) }
+    if let expected {
+      guard expected.count >= 2, expected.count == nav.destinations?.count,
+            section.checkedComposition != nil else { return nil }
+    }
     var buttons = [DengUiButton]()
     var ids = Set<String>()
     for item in section.items {
+      if let expected {
+        guard case .button(let button) = item, expected.contains(button.id) else { continue }
+      }
       guard case .button(let b) = item, !b.id.isEmpty, ids.insert(b.id).inserted,
             b.role != .destructive else { return nil }
       buttons.append(b)
     }
     guard buttons.contains(where: { $0.id == nav.selected && !$0.disabled }) else { return nil }
-    return DengUiDestinations(spec: nav, title: title, buttons: buttons)
+    if let expected, ids != expected { return nil }
+    return DengUiDestinations(spec: nav, title: title, buttons: buttons, section: section)
   }
 
   func groups(width: CGFloat, scale: CGFloat, reduceMotion: Bool) -> [DengUiSectionGroup] {
@@ -1506,15 +1851,17 @@ struct DengSemanticListView: View {
     if let routes = screen.destinations {
       let controls = DengNavigationView(
         routes: routes, style: style, palette: palette, scale: scale,
-        resolveText: resolveText, onTrigger: handleAction
+        resolveText: resolveText, onTrigger: handleAction,
+        accessory: { item in AnyView(semanticRow(item, palette: palette, motion: nil)) }
       )
       // The same page subtree stays mounted through bar/rail changes.
       VStack(spacing: 0) {
+        if routes.top { controls }
         HStack(spacing: 0) {
           if routes.rail { controls }
           panes.id(routes.spec.selected)
         }
-        if !routes.rail { controls }
+        if !routes.rail && !routes.top { controls }
       }
     } else {
       panes
@@ -1604,36 +1951,42 @@ struct DengSemanticListView: View {
           .foregroundStyle(Color(rgb: palette.muted)).padding(.horizontal, 6)
           .accessibilityAddTraits(.isHeader)
       }
-      VStack(spacing: 0) {
-        ForEach(rows, id: \.key) { _, index, item in
-          if index > 0 { Divider().padding(.horizontal, 16) }
-          semanticRow(item, palette: palette, motion: motion)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, item.drawsRowInsets ? 0 : 16)
-            .padding(.vertical, item.drawsRowInsets ? 0 : 14)
-            .background {
-              if case .hero = item {
-                Color(rgb: palette.hero)
-                if style.rings {
-                  Canvas { context, size in
-                    for i in 1...11 {
-                      let r = CGFloat(i * 11)
-                      let rect = CGRect(x: size.width - 44 - r, y: 32 - r, width: 2*r, height: 2*r)
-                      context.stroke(Path(ellipseIn: rect), with: .color(Color(rgb: palette.highlight).opacity(0.16)), lineWidth: 1)
-                    }
-                  }.allowsHitTesting(false).accessibilityHidden(true)
+      if let tree = section.checkedComposition {
+        DengNodeView(node: tree, items: section.items, resolve: resolveText, activate: handleAction) { item in
+          AnyView(semanticRow(item, palette: palette, motion: motion))
+        }
+      } else {
+        VStack(spacing: 0) {
+          ForEach(rows, id: \.key) { _, index, item in
+            if index > 0 { Divider().padding(.horizontal, 16) }
+            semanticRow(item, palette: palette, motion: motion)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .padding(.horizontal, item.drawsRowInsets ? 0 : 16)
+              .padding(.vertical, item.drawsRowInsets ? 0 : 14)
+              .background {
+                if case .hero = item {
+                  Color(rgb: palette.hero)
+                  if style.rings {
+                    Canvas { context, size in
+                      for i in 1...11 {
+                        let r = CGFloat(i * 11)
+                        let rect = CGRect(x: size.width - 44 - r, y: 32 - r, width: 2*r, height: 2*r)
+                        context.stroke(Path(ellipseIn: rect), with: .color(Color(rgb: palette.highlight).opacity(0.16)), lineWidth: 1)
+                      }
+                    }.allowsHitTesting(false).accessibilityHidden(true)
+                  }
                 }
               }
-            }
-            .clipped()
-            .transition(motion?.effect ?? .identity)
+              .clipped()
+              .transition(motion?.effect ?? .identity)
+          }
         }
+        .background(Color(rgb: palette.surface))
+        .clipShape(RoundedRectangle(cornerRadius: CGFloat(style.radius), style: .continuous))
+        // Only animate structural changes here. Live text has an independent
+        // timeline and must not animate the surrounding button layout.
+        .modifier(DengRowMotion(ids: rows.map(\.key), motion: motion))
       }
-      .background(Color(rgb: palette.surface))
-      .clipShape(RoundedRectangle(cornerRadius: CGFloat(style.radius), style: .continuous))
-      // Only animate structural changes here. Live text has an independent
-      // timeline and must not animate the surrounding button layout.
-      .modifier(DengRowMotion(ids: rows.map(\.key), motion: motion))
       if let footer = section.footer {
         Text(footer.resolve(resolveText)).font(.footnote)
           .foregroundStyle(Color(rgb: palette.muted)).padding(.horizontal, 6)
@@ -1664,8 +2017,14 @@ struct DengSemanticListView: View {
     List {
       ForEach(screen.sections) { section in
         Section {
-          ForEach(Array(section.items.enumerated()), id: \.offset) { _, item in
-            semanticRow(item, palette: nil, motion: nil)
+          if let tree = section.checkedComposition {
+            DengNodeView(node: tree, items: section.items, resolve: resolveText, activate: handleAction) { item in
+              AnyView(semanticRow(item, palette: nil, motion: nil))
+            }
+          } else {
+            ForEach(Array(section.items.enumerated()), id: \.offset) { _, item in
+              semanticRow(item, palette: nil, motion: nil)
+            }
           }
         } header: {
           if let hdr = section.header {
@@ -1743,10 +2102,50 @@ private struct DengNavigationView: View {
   let onTrigger: (DengUiAction) -> Void
   @Environment(\.dengReduceMotion) private var reduceMotion
 
+  let accessory: (DengUiItem) -> AnyView
+  @State private var expanded = false
+
+  @ViewBuilder private var custom: some View {
+    if let tree = routes.section.checkedComposition {
+      DengNodeView(node: tree, items: routes.section.items, resolve: resolveText,
+                   activate: { expanded = false; onTrigger($0) }, selectedRoute: routes.spec.selected) { item in
+        if case .button(let button) = item, routes.spec.destinations?.contains(button.id) == true {
+          return AnyView(destination(button))
+        }
+        return accessory(item)
+      }
+    }
+  }
+
   var body: some View {
+    if routes.spec.style == "menu" {
+      Button(routes.title.resolve(resolveText)) { expanded.toggle() }
+        .frame(minHeight: 44)
+        .popover(isPresented: $expanded) {
+          ScrollView {
+            if routes.section.composition != nil {
+              custom
+            } else {
+              VStack { ForEach(routes.buttons, id: \.id) { destination($0) } }
+            }
+          }
+          .frame(idealWidth: 320, idealHeight: 360).padding()
+        }
+    } else {
+      bar
+    }
+  }
+
+  private var bar: some View {
     ScrollViewReader { proxy in
       Group {
-        if routes.rail {
+        if routes.section.composition != nil {
+          if routes.rail {
+            ScrollView { custom }.frame(width: CGFloat(routes.spec.railWidth))
+          } else {
+            custom.fixedSize(horizontal: false, vertical: true)
+          }
+        } else if routes.rail {
           ScrollView(.vertical) {
             VStack(spacing: 4) {
               ForEach(routes.buttons, id: \.id) { destination($0) }
@@ -1785,9 +2184,10 @@ private struct DengNavigationView: View {
   private func destination(_ item: DengUiButton) -> some View {
     let selected = item.id == routes.spec.selected
     let title = item.label.resolve(resolveText)
-    let rail = routes.rail
+    let rail = routes.spec.style != "rail" && (routes.rail || routes.spec.style == "top" || routes.spec.style == "menu")
     let layout = rail ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 3))
     return Button {
+      expanded = false
       onTrigger(item.action)
     } label: {
       layout {
@@ -1806,7 +2206,8 @@ private struct DengNavigationView: View {
       }
       .padding(.horizontal, rail ? 14 : 6)
       .padding(.vertical, rail ? 8 : 6)
-      .frame(maxWidth: .infinity, minHeight: rail ? 48 : 54, alignment: rail ? .leading : .center)
+      .frame(maxWidth: routes.section.composition == nil ? .infinity : nil,
+             minHeight: rail ? 48 : 54, alignment: rail ? .leading : .center)
       .foregroundStyle(Color(rgb: selected ? palette.surface : palette.muted))
       .background(selected ? Color(rgb: palette.accent) : Color.clear,
                   in: RoundedRectangle(cornerRadius: min(16, CGFloat(style.radius))))
@@ -2380,7 +2781,8 @@ private struct DengSemanticItemRow: View {
 
     case .graphic(let g):
       DengGraphic(graphic: g, title: g.title.resolve(resolveText), summary: g.summary.resolve(resolveText),
-                  muted: palette.map { Color(rgb: $0.muted) } ?? .secondary, motion: motion)
+                  muted: palette.map { Color(rgb: $0.muted) } ?? .secondary, motion: motion,
+                  onTrigger: onTrigger)
 
     case .metricStrip(_, let metrics):
       let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())

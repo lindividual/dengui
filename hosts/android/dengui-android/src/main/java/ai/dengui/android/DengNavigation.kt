@@ -22,6 +22,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,13 +55,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Immutable
-data class DengUiNavigation(val section: String, val selected: String, val railWidth: Int)
+data class DengUiNavigation(
+  val section: String, val selected: String, val railWidth: Int,
+  val style: String? = null, val destinations: List<String>? = null,
+) {
+  internal val valid get() = when (style) {
+    null -> railWidth == 0 || railWidth in 208..320
+    "rail" -> railWidth in 80..128
+    "sidebar" -> railWidth in 208..320
+    "top", "bottom", "tabs", "menu" -> railWidth == 0
+    else -> false
+  }
+}
 
 @Immutable
 internal data class DengDestinations(
-  val spec: DengUiNavigation, val title: DengUiText, val buttons: List<DengUiButton>,
+  val spec: DengUiNavigation, val title: DengUiText, val buttons: List<DengUiButton>, val section: DengUiSection,
 ) {
   val rail get() = spec.railWidth > 0
+  val top get() = spec.style in listOf("top", "tabs", "menu")
 }
 
 // An older or invalid extension leaves the original section visible.
@@ -65,15 +84,19 @@ internal fun DengUiScreen.destinations(): DengDestinations? {
   val title = section.header ?: return null
   if (style == null || !first.valid || first.count != 1 || first.columns != 1 ||
       section.id != spec.section || section.footer != null || section.items.size < 2 ||
-      spec.railWidth != 0 && spec.railWidth !in 208..320) return null
+      !spec.valid || (spec.destinations == null) != (section.composition == null)) return null
+  val expected = spec.destinations?.toSet()
+  if (expected != null && (expected.size < 2 || expected.size != spec.destinations.size)) return null
   val ids = HashSet<String>()
-  val buttons = section.items.map {
+  val buttons = section.items.mapNotNull {
+    if (expected != null && (it as? DengUiItem.Button)?.button?.id !in expected) return@mapNotNull null
     val button = (it as? DengUiItem.Button)?.button ?: return null
     if (button.id.isEmpty() || !ids.add(button.id) || button.role == DengUiButtonRole.Destructive) return null
     button
   }
+  if (expected != null && ids != expected) return null
   if (buttons.none { it.id == spec.selected && !it.disabled }) return null
-  return DengDestinations(spec, title, buttons)
+  return DengDestinations(spec, title, buttons, section)
 }
 
 @Composable
@@ -81,6 +104,7 @@ internal fun DengStyledWindow(
   modifier: Modifier, style: DengUiStyle, destinations: DengDestinations?,
   resolveText: (String, Map<String, String>) -> String,
   activate: (DengUiAction) -> Unit,
+  accessory: @Composable (DengUiItem) -> Unit,
   panes: @Composable RowScope.() -> Unit,
 ) {
   val spacing = Arrangement.spacedBy(style.gap.dp)
@@ -92,16 +116,19 @@ internal fun DengStyledWindow(
   // Keep the editable pane and scroll state at the same composition slot
   // when changing placement. Reset the pane only on a real route change.
   Column(modifier) {
+    if (destinations.top) {
+      DengNavigation(destinations, title, style, resolveText, activate, accessory)
+    }
     Row(Modifier.fillMaxWidth().weight(1f)) {
       if (destinations.rail) {
-        DengNavigation(destinations, title, style, resolveText, activate)
+        DengNavigation(destinations, title, style, resolveText, activate, accessory)
       }
       key(destinations.spec.selected) {
         Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = spacing, content = panes)
       }
     }
-    if (!destinations.rail) {
-      DengNavigation(destinations, title, style, resolveText, activate)
+    if (!destinations.rail && !destinations.top) {
+      DengNavigation(destinations, title, style, resolveText, activate, accessory)
     }
   }
 }
@@ -110,12 +137,48 @@ internal fun DengStyledWindow(
 private fun DengNavigation(
   routes: DengDestinations, title: String, style: DengUiStyle,
   resolveText: (String, Map<String, String>) -> String,
-  activate: (DengUiAction) -> Unit,
+  activate: (DengUiAction) -> Unit, accessory: @Composable (DengUiItem) -> Unit,
 ) {
-  val state = rememberLazyListState()
   val base = Modifier.selectableGroup().semantics { paneTitle = title }
     .background(MaterialTheme.colorScheme.surface)
   val selected = routes.spec.selected
+  val tree = routes.section.composition
+  val menu = routes.spec.style == "menu"
+  var expanded by remember(routes.spec.section, menu) { mutableStateOf(false) }
+  val trigger: (DengUiAction) -> Unit = { expanded = false; activate(it) }
+  val custom = @Composable { modifier: Modifier ->
+    if (tree != null) {
+      val items = routes.section.items
+      DengComposition(tree, items, resolveText, trigger, modifier, routes.spec) { slot ->
+        val item = items[slot]
+        val button = (item as? DengUiItem.Button)?.button
+        if (button != null && routes.spec.destinations?.contains(button.id) == true) {
+          key(button.id) {
+            Destination(Modifier, button, button.id == selected, routes.spec.style != "rail",
+              style, resolveText, trigger)
+          }
+        } else accessory(item)
+      }
+    }
+  }
+  if (menu) {
+    Box(base.fillMaxWidth()) {
+      TextButton(onClick = { expanded = true }) { Text(title) }
+      DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        if (tree != null) custom(Modifier.width(288.dp))
+        else routes.buttons.forEach { button ->
+          Destination(Modifier.fillMaxWidth(), button, button.id == selected, true, style, resolveText, trigger)
+        }
+      }
+    }
+    return
+  }
+  if (tree != null) {
+    custom(if (routes.rail) base.width(routes.spec.railWidth.dp).verticalScroll(rememberScrollState())
+           else base.fillMaxWidth())
+    return
+  }
+  val state = rememberLazyListState()
   val viewport by remember(state) { derivedStateOf { state.layoutInfo.viewportSize } }
   val index = routes.buttons.indexOfFirst { it.id == selected }
   LaunchedEffect(selected, index, viewport) {
@@ -129,10 +192,10 @@ private fun DengNavigation(
     LazyColumn(
       modifier = base.width(routes.spec.railWidth.dp).fillMaxHeight(),
       state = state, verticalArrangement = Arrangement.spacedBy(4.dp),
-      contentPadding = PaddingValues(horizontal = 10.dp, vertical = style.inset.dp),
+      contentPadding = PaddingValues(horizontal = if (routes.spec.style == "rail") 4.dp else 10.dp, vertical = style.inset.dp),
     ) {
       items(routes.buttons, key = { it.id }) { button ->
-        Destination(Modifier.fillMaxWidth(), button, button.id == selected, true, style, resolveText, activate)
+        Destination(Modifier.fillMaxWidth(), button, button.id == selected, routes.spec.style != "rail", style, resolveText, activate)
       }
     }
   } else {
@@ -146,7 +209,7 @@ private fun DengNavigation(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
       ) {
         items(routes.buttons, key = { it.id }) { button ->
-          Destination(Modifier.width(slot), button, button.id == selected, false, style, resolveText, activate)
+          Destination(Modifier.width(slot), button, button.id == selected, routes.spec.style == "top", style, resolveText, activate)
         }
       }
     }

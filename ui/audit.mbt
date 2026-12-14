@@ -120,6 +120,9 @@ fn collect_keys_section(
       Graphic(g) => {
         push_key_from_text(g.title, out, seen)
         push_key_from_text(g.summary, out, seen)
+        for action in g.actions {
+          collect_keys_action(action, out, seen)
+        }
       }
       Progress(p) => {
         push_key_from_text(p.title, out, seen)
@@ -198,6 +201,12 @@ fn find_action_in_sections(
         Toggle(action~, ..) =>
           if action_matches_event(action, event_type) {
             return Some(action)
+          }
+        Graphic(g) =>
+          for action in g.actions {
+            if action_matches_event(action, event_type) {
+              return Some(action)
+            }
           }
         Picker(options~, ..) =>
           for opt in options {
@@ -334,7 +343,17 @@ fn audit_sections(
           }
         }
         Progress(p) => audit_id(p.id, ids, sctx, errors)
-        Graphic(g) => audit_id(g.id, ids, sctx, errors)
+        Graphic(g) => {
+          audit_id(g.id, ids, sctx, errors)
+          for action in g.actions {
+            audit_action_valid(
+              action,
+              sheet_ids,
+              () => sctx + ".chart(" + g.id + ")",
+              errors,
+            )
+          }
+        }
         Banner(b) => audit_id(b.id, ids, sctx, errors)
         Button(b) => audit_id(b.id, ids, sctx, errors)
         Divider => ()
