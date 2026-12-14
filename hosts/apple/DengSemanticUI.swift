@@ -2185,7 +2185,7 @@ private struct DengEditor: View {
   }
 }
 
-private struct DengSemanticItemRow: View {
+struct DengSemanticItemRow: View {
   let item: DengUiItem
   @Environment(\.dengLabels) private var labels
   let resolveText: (String, [String: String]) -> String

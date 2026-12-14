@@ -24,6 +24,17 @@ class DengSemanticUITest {
     assertEquals(DengUiGraphic.Kind.Dot, marker.kind)
     assertEquals(976, marker.points.single().x)
     assertEquals(82, marker.points.single().y)
+    assertTrue(!marker.square)
+    val squarePage = DengUiScreen.fromJson(JSONObject(
+      source.replace("\"kind\":\"dot\"", "\"kind\":\"dot\",\"square\":true")
+    ))
+    val comparison = squarePage.sections[0].items[0] as DengUiItem.Graphic
+    assertTrue(comparison.graphic.shapes.last().square)
+    for (key in listOf("\"kind\":\"stroke\"", "\"kind\":\"fill\"")) {
+      val edited = source.replace(key, "$key,\"square\":true")
+      assertTrue(edited != source)
+      assertTrue(runCatching { DengUiScreen.fromJson(JSONObject(edited)) }.isFailure)
+    }
     assertEquals(10, bars.graphic.values?.first())
     assertEquals(13, bars.graphic.shapes.count { it.kind == DengUiGraphic.Kind.Fill })
     for (bad in listOf("[1001,60]", "[-1,60]", "[1.5,60]", "[1,2,3]")) {

@@ -37,6 +37,7 @@ let package = Package(
         "HostPlugins.swift",
         "DengCore.swift",
         "DengSemanticUI.swift",
+        "DengInlineContent.swift",
         "DengGraphic.swift",
       ],
       resources: [

@@ -1,0 +1,175 @@
+package ai.dengui.android
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import org.json.JSONObject
+
+/** A single stack embedded in the parent's existing scrolling surface. */
+@Immutable
+data class DengInlinePage internal constructor(
+  internal val screen: DengUiScreen,
+  internal val sections: Map<String, String>,
+  internal val items: Map<String, String>,
+  internal val wrap: Set<String>,
+) {
+  val id: String get() = screen.id
+
+  companion object {
+    fun fromJson(value: JSONObject): DengInlinePage {
+      val screen = DengUiScreen.fromJson(value)
+      require(screen.sheets.isEmpty() && screen.rowSource == null &&
+        screen.navigation == null && screen.presentation == null) {
+        "Inline content needs a flat semantic screen"
+      }
+      val names = value.getJSONObject("inline")
+      fun variants(key: String): Map<String, String> {
+        val obj = names.getJSONObject(key)
+        return obj.keys().asSequence().associateWith { obj.getString(it) }
+      }
+      val rows = names.getJSONArray("wrap")
+      return DengInlinePage(screen, variants("sections"), variants("items"),
+        (0 until rows.length()).map { rows.getString(it) }.toSet())
+    }
+  }
+}
+
+/** Local themes receive resolved values and gated actions, not wire events. */
+class DengInlineControl internal constructor(
+  val id: String,
+  val variant: String,
+  val title: String,
+  val kind: Kind,
+  val subtitle: String? = null,
+  val value: String? = null,
+  val avatarSeed: String? = null,
+  val icon: String? = null,
+  val disabled: Boolean = false,
+) {
+  class Option(val id: String, val label: String, val choose: () -> Unit)
+  sealed interface Kind
+  data object Label : Kind
+  class Metric(val label: String, val value: String)
+  class Metrics(val rows: List<Metric>) : Kind
+  class Button(val role: String, val activate: () -> Unit) : Kind
+  class ActionRow(val activate: () -> Unit) : Kind
+  class Picker(val options: List<Option>) : Kind
+  class Toggle(val checked: Boolean, val change: () -> Unit) : Kind
+  class Field(val multiline: Boolean, val edit: (String) -> Unit) : Kind
+
+  companion object {
+    internal fun make(
+      item: DengUiItem,
+      page: DengInlinePage,
+      resolve: (String, Map<String, String>) -> String,
+      trigger: (DengUiAction) -> Unit,
+    ): DengInlineControl? {
+      val id = item.slotKey(0) as? String ?: return null
+      val variant = page.items[id].orEmpty()
+      return when (item) {
+        is DengUiItem.MetricStrip -> DengInlineControl(id, variant, "",
+          Metrics(item.items.map { Metric(it.label.resolve(resolve), it.value.resolve(resolve)) }))
+        is DengUiItem.Row -> DengInlineControl(id, variant, item.title.resolve(resolve), Label,
+          item.subtitle?.resolve(resolve), item.value?.resolve(resolve), item.avatarSeed, item.icon?.wire)
+        is DengUiItem.ActionRow -> DengInlineControl(id, variant, item.title.resolve(resolve),
+          ActionRow { if (!item.disabled) trigger(item.action) }, item.subtitle?.resolve(resolve),
+          item.value?.resolve(resolve), item.avatarSeed, item.icon?.wire, item.disabled)
+        is DengUiItem.Button -> item.button.let { b ->
+          DengInlineControl(id, variant, b.label.resolve(resolve),
+            Button(b.role.wire) { if (!b.disabled) trigger(b.action) }, icon = b.icon?.wire,
+            disabled = b.disabled)
+        }
+        is DengUiItem.Picker -> DengInlineControl(id, variant, item.title.resolve(resolve),
+          Picker(item.options.map { option ->
+            Option(option.value, option.label.resolve(resolve)) { trigger(option.action) }
+          }), value = item.selected)
+        is DengUiItem.Toggle -> DengInlineControl(id, variant, item.title.resolve(resolve),
+          Toggle(item.checked) { trigger(item.action) }, item.subtitle?.resolve(resolve))
+        is DengUiItem.TextField -> DengInlineControl(id, variant, item.title.resolve(resolve),
+          Field(item.maxLines > 1) { edit -> item.edit(edit)?.let(trigger) },
+          item.placeholder?.resolve(resolve), item.value, disabled = item.disabled)
+        else -> null
+      }
+    }
+  }
+}
+
+/** Inline content never creates a second navigation host, runtime or scroll
+ * surface. Invoke the final argument of control for the stock semantic row. */
+@Composable
+fun DengInlineContent(
+  page: DengInlinePage,
+  dispatch: (JSONObject) -> Unit,
+  modifier: Modifier = Modifier,
+  spacing: Dp = 16.dp,
+  gap: Dp = 8.dp,
+  resolveText: (String, Map<String, String>) -> String = { key, _ -> key },
+  graphicCaption: (@Composable (String, String) -> Unit)? = null,
+  section: @Composable (String, @Composable () -> Unit) -> Unit = { _, body -> body() },
+  control: @Composable (DengInlineControl, @Composable () -> Unit) -> Unit = { _, fallback -> fallback() },
+) {
+  var pending by remember(page) { mutableStateOf<DengUiAction?>(null) }
+  val current by rememberUpdatedState(page)
+  val trigger = rememberActionHandler { action ->
+    if (pending == null && !action.dismissSheet && action.openSheet == null && action.eventJson != null) {
+      if (action.confirm == null) dispatch(action.eventJson) else pending = action
+    }
+  }
+  Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing)) {
+    for (group in page.screen.sections) key(group.id) {
+      section(page.sections[group.id].orEmpty()) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
+          group.header?.let {
+            Text(it.resolve(resolveText), Modifier.semantics { heading() }, style = MaterialTheme.typography.labelLarge)
+          }
+          val rows: @Composable () -> Unit = {
+            group.items.forEachIndexed { index, item ->
+              item.WithItemKey(index) {
+                val fallback: @Composable () -> Unit = {
+                  DengSemanticItemView(item, resolveText, null, trigger)
+                }
+                val cell = DengInlineControl.make(item, page, resolveText, trigger)
+                if (item is DengUiItem.Graphic && graphicCaption != null) {
+                  DengGraphicView(item.graphic, resolveText, Modifier, graphicCaption)
+                } else if (cell == null) fallback() else control(cell, fallback)
+              }
+            }
+          }
+          if (group.id in page.wrap) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap),
+              itemVerticalAlignment = Alignment.CenterVertically) { rows() }
+          } else rows()
+          group.footer?.let { Text(it.resolve(resolveText), style = MaterialTheme.typography.bodySmall) }
+        }
+      }
+    }
+  }
+  val action = pending
+  val prompt = action?.confirm
+  if (action != null && prompt != null) {
+    AlertDialog(
+      onDismissRequest = { pending = null },
+      title = { Text(prompt.title.resolve(resolveText)) },
+      text = { prompt.body?.let { Text(it.resolve(resolveText)) } },
+      confirmButton = {
+        TextButton(onClick = {
+          if (current == page && pending === action) {
+            pending = null
+            action.eventJson?.let(dispatch)
+          }
+        }) {
+          Text(prompt.confirmLabel.resolve(resolveText),
+            color = if (prompt.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { pending = null }) { Text(prompt.cancelLabel?.resolve(resolveText) ?: "Cancel") }
+      },
+    )
+  }
+}

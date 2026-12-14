@@ -26,6 +26,7 @@ pub struct UiShape {
   priv paint : UiPaint
   priv points : Array[(Int32, Int32)]
   priv size : Int32
+  priv square : Bool?
 }
 
 ///|
@@ -40,13 +41,14 @@ pub fn stroke(
     paint: color,
     points: points.copy(),
     size: width.clamp(min=1, max=32),
+    square: None,
   }
 }
 
 ///|
 /// A closed polygon with nonzero winding. Use at least three points.
 pub fn fill(points : Array[(Int32, Int32)], color : UiPaint) -> UiShape {
-  { kind: "fill", paint: color, points: points.copy(), size: 0, }
+  { kind: "fill", paint: color, points: points.copy(), size: 0, square: None, }
 }
 
 ///|
@@ -62,13 +64,27 @@ pub fn dot(
     paint: color,
     points: [(x, y)],
     size: radius.clamp(min=1, max=32),
+    square: None,
   }
+}
+
+///|
+/// A fixed-size square for a second data series. The optional flag
+/// preserves the same center and diameter in older dot renderers.
+pub fn square_marker(
+  x : Int32,
+  y : Int32,
+  color : UiPaint,
+  radius~ : Int32 = 4,
+) -> UiShape {
+  { ..dot(x, y, color, radius~), square: Some(true), }
 }
 
 ///|
 fn UiShape::valid(self : UiShape) -> Bool {
   let count = self.points.length()
   let p = self.paint
+  (self.square is None || self.kind == "dot") &&
   p.light >= 0 &&
   p.light <= 0xffffff &&
   p.dark >= 0 &&

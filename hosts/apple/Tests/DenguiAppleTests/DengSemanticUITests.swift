@@ -32,6 +32,18 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertEqual(try JSONDecoder().decode(DengUiScreen.self,
       from: JSONEncoder().encode(page)), page)
     let source = String(decoding: data, as: UTF8.self)
+    XCTAssertNil(area.shapes.last?.square)
+    let withSquare = source.replacingOccurrences(of: "\"kind\":\"dot\"", with: "\"kind\":\"dot\",\"square\":true")
+    let marked = try JSONDecoder().decode(DengUiScreen.self, from: Data(withSquare.utf8))
+    guard case .graphic(let plot) = marked.sections[0].items[0] else {
+      return XCTFail("expected a graphic")
+    }
+    XCTAssertEqual(plot.shapes.last?.square, true)
+    for key in ["\"kind\":\"stroke\"", "\"kind\":\"fill\""] {
+      let invalid = source.replacingOccurrences(of: key, with: key + ",\"square\":true")
+      XCTAssertNotEqual(invalid, source)
+      XCTAssertThrowsError(try JSONDecoder().decode(DengUiScreen.self, from: Data(invalid.utf8)))
+    }
     for bad in ["[1001,60]", "[-1,60]", "[1.5,60]", "[1,2,3]"] {
       let edited = source.replacingOccurrences(of: "[24,60]", with: bad)
       XCTAssertNotEqual(edited, source)

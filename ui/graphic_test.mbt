@@ -40,6 +40,39 @@ test "graphic roundtrip, snapshot isolation, labels and compact content" {
 }
 
 ///|
+test "square markers keep the dot wire format and obey the marker bounds" {
+  let paint = @ui.paint(0)
+  let item = @ui.graphic("chart", Literal("Compare"), Literal("Two series"), [
+    @ui.dot(100, 240, paint, radius=0),
+    @ui.square_marker(900, 240, paint, radius=33),
+    @ui.stroke([(100, 240), (900, 240)], paint),
+  ]).unwrap()
+  let wire = item.to_json_value()
+  assert_eq(@ui.UiItem::from_json_value(wire), Ok(item))
+  guard wire
+    is {
+      "graphic": {
+        "shapes": [
+          { "kind": "dot", "size": 1, .. },
+          Object(marker),
+          Object(line),
+        ],
+        ..
+      },
+      ..
+    } else {
+    fail("layers")
+  }
+  assert_true(Json(marker) is { "kind": "dot", "size": 32, "square": true, .. })
+  marker["square"] = "true"
+  assert_true(@ui.UiItem::from_json_value(wire) is Err(_))
+  marker.remove("square")
+  assert_true(@ui.UiItem::from_json_value(wire) is Ok(_))
+  line["square"] = true
+  assert_true(@ui.UiItem::from_json_value(wire) is Err(_))
+}
+
+///|
 test "chart coordinates do not overflow or lose signed data" {
   for kind in [@ui.UiChartKind::Line, Area, Bars] {
     for

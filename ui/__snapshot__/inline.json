@@ -1,0 +1,118 @@
+{
+  "id": "draft",
+  "title": {
+    "kind": "literal",
+    "text": "Draft"
+  },
+  "title_mode": "large",
+  "sections": [
+    {
+      "id": "body",
+      "header": null,
+      "footer": null,
+      "items": [
+        {
+          "kind": "row",
+          "id": "heading",
+          "title": {
+            "kind": "literal",
+            "text": "New idea"
+          },
+          "subtitle": null,
+          "value": null,
+          "icon": null,
+          "avatar_seed": null,
+          "tone": "default"
+        },
+        {
+          "kind": "text_field",
+          "id": "name",
+          "title": {
+            "kind": "literal",
+            "text": "Name"
+          },
+          "value": "Draft",
+          "placeholder": null,
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "id": "actions",
+      "header": null,
+      "footer": null,
+      "items": [
+        {
+          "kind": "button",
+          "button": {
+            "id": "save",
+            "label": {
+              "kind": "literal",
+              "text": "Save"
+            },
+            "icon": null,
+            "role": "secondary",
+            "disabled": true,
+            "action": {
+              "event_json": {
+                "event": 10
+              },
+              "open_sheet": null,
+              "dismiss_sheet": false,
+              "confirm": null
+            }
+          }
+        },
+        {
+          "kind": "button",
+          "button": {
+            "id": "clear",
+            "label": {
+              "kind": "literal",
+              "text": "Clear draft"
+            },
+            "icon": null,
+            "role": "destructive",
+            "disabled": false,
+            "action": {
+              "event_json": {
+                "op": "clear",
+                "v": 7
+              },
+              "open_sheet": null,
+              "dismiss_sheet": false,
+              "confirm": {
+                "title": {
+                  "kind": "literal",
+                  "text": "Clear the draft?"
+                },
+                "body": null,
+                "confirm_label": {
+                  "kind": "literal",
+                  "text": "Clear"
+                },
+                "cancel_label": {
+                  "kind": "literal",
+                  "text": "Cancel"
+                },
+                "destructive": true
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "sheets": [],
+  "inline": {
+    "sections": {
+      "body": "card"
+    },
+    "items": {
+      "heading": "lead"
+    },
+    "wrap": [
+      "actions"
+    ]
+  }
+}

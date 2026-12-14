@@ -16,12 +16,14 @@ struct DengUiGraphic: Codable, Equatable, Sendable {
     let paint: Paint
     let points: [CGPoint]
     let size: Int
+    let square: Bool?
 
     init(from decoder: Decoder) throws {
       let object = try decoder.container(keyedBy: CodingKeys.self)
       kind = try object.decode(Kind.self, forKey: .kind)
       paint = try object.decode(Paint.self, forKey: .paint)
       size = try object.decode(Int.self, forKey: .size)
+      square = try object.decodeIfPresent(Bool.self, forKey: .square)
       // CGPoint's decoder ignores trailing coordinates. Read complete
       // pairs here so every host accepts the same set of drawings.
       var source = try object.nestedUnkeyedContainer(forKey: .points)
@@ -39,7 +41,7 @@ struct DengUiGraphic: Codable, Equatable, Sendable {
     }
 
     var valid: Bool {
-      guard paint.valid else { return false }
+      guard paint.valid, square == nil || kind == .dot else { return false }
       switch kind {
       case .stroke: return points.count >= 2 && (1...32).contains(size)
       case .fill: return points.count >= 3 && size == 0
@@ -73,13 +75,16 @@ struct DengGraphic: View {
   let title, summary: String
   let muted: Color
   let motion: DengUiMotion?
+  var caption: ((String, String) -> AnyView)? = nil
   @Environment(\.colorScheme) private var scheme
 
   var body: some View {
     let dark = scheme == .dark
     VStack(alignment: .leading, spacing: 4) {
-      Text(title).font(.headline)
-      Text(summary).font(.subheadline).monospacedDigit().foregroundStyle(muted)
+      if caption == nil {
+        Text(title).font(.headline)
+        Text(summary).font(.subheadline).monospacedDigit().foregroundStyle(muted)
+      }
       Canvas { context, size in
         let margin = graphic.shapes.reduce(CGFloat.zero) { value, shape in
           max(value, CGFloat(shape.size) * (shape.kind == .dot ? 1 : 0.5))
@@ -98,7 +103,7 @@ struct DengGraphic: View {
           if layer.kind == .dot {
             let rect = CGRect(x: start.x - measure, y: start.y - measure,
                               width: 2 * measure, height: 2 * measure)
-            context.fill(Path(ellipseIn: rect), with: .color(color))
+            context.fill(layer.square == true ? Path(rect) : Path(ellipseIn: rect), with: .color(color))
             continue
           }
           var path = Path()
@@ -115,7 +120,8 @@ struct DengGraphic: View {
       }
       .frame(height: CGFloat(graphic.height))
       .modifier(DengValueReveal(value: graphic.shapes, motion: motion))
-      .padding(.top, 8)
+      .padding(.top, caption == nil ? 8 : 0)
+      if let caption { caption(title, summary) }
     }
     .accessibilityElement(children: .ignore)
     .accessibilityAddTraits(.isImage)

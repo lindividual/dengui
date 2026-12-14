@@ -1760,7 +1760,7 @@ private fun DengProgress(item: DengUiItem.Progress, resolveText: (String, Map<St
 }
 
 @Composable
-private fun DengSemanticItemView(
+internal fun DengSemanticItemView(
   item: DengUiItem,
   resolveText: (String, Map<String, String>) -> String,
   avatarContent: (@Composable (String, DengUiIcon?) -> Unit)?,

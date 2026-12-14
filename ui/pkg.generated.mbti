@@ -46,6 +46,8 @@ pub fn progress(String, UiText, completed? : Int32, total? : Int32, label? : UiT
 
 pub fn row_window(Int32, row_height~ : Int32, viewport~ : Int32, scroll~ : Double, overscan? : Int32, extent_limit? : Int32) -> RowWindow
 
+pub fn square_marker(Int32, Int32, UiPaint, radius? : Int32) -> UiShape
+
 pub fn stack(Array[UiSection], motion? : UiMotion) -> UiGroup
 
 pub fn[Model : Eq, Event : @json.FromJson, Data : Eq + @json.FromJson + @json.ToJson] stored_app(@core.Storage[Model, Data], init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], view~ : (Model, @core.StorageStatus, @core.Environment) -> UiLayout, storage_action? : (Event) -> @core.StorageAction?, on_edit? : (String, String) -> Result[Event, String], on_edit_area? : (String, String) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]]) -> @core.Core[@core.Stored[Model, Data], @core.StoredEvent[Event]]
@@ -400,6 +402,7 @@ pub(all) struct UiScreen {
   sheets : Array[UiSheet]
 }
 pub fn UiScreen::from_json_value(@json.Json) -> Result[Self, String]
+pub fn UiScreen::inline_content(Self, sections? : Map[String, String], items? : Map[String, String], wrap? : Array[String]) -> Result[@json.Json, String]
 pub fn UiScreen::styled(Self, UiStyle) -> @json.Json
 pub fn UiScreen::to_json_value(Self) -> @json.Json
 

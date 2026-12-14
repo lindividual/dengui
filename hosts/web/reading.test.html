@@ -188,8 +188,19 @@ function checkGraphic() {
   shape.points[0][0] = x;
   send();
   check(plot.getAnimations().length === 0, 'interrupted graphic motion');
+  shape.square = true;
+  send();
+  const square = plot.querySelector('rect');
+  check(square && square.getAttribute('x') === '97.6%' &&
+    square.getAttribute('transform') === 'translate(-8 -8)' &&
+    Math.abs(square.getBoundingClientRect().width - 16) < .05, 'square marker size and center');
+  delete shape.square;
+  send();
+  check(!plot.querySelector('rect') && plot.querySelector('circle'), 'default dot restored');
   const valid = structuredClone(graphic);
   for (const mutate of [
+    g => g.shapes.at(-1).square = 1,
+    g => g.shapes[0].square = true,
     g => g.shapes.at(-1).points[0] = [-1,0],
     g => g.shapes.at(-1).points[0] = [1,2,3],
     g => g.shapes.at(-1).points[0] = [1.5,0],

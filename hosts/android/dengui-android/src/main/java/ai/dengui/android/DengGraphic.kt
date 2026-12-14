@@ -14,6 +14,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -42,6 +43,7 @@ data class DengUiGraphic(
   data class Shape(
     val kind: Kind, val points: List<IntOffset>, val size: Int,
     val light: Int, val dark: Int, val opacity: Int,
+    val square: Boolean = false,
   )
 
   companion object {
@@ -81,7 +83,11 @@ data class DengUiGraphic(
           require(pair.length() == 2 && x in 0..1000 && y in 0..1000)
           IntOffset(x, y)
         }
-        Shape(kind, coords, size, light, dark, opacity)
+        val square = if (raw.isNull("square")) false else {
+          require(kind == Kind.Dot && raw.get("square") is Boolean)
+          raw.getBoolean("square")
+        }
+        Shape(kind, coords, size, light, dark, opacity, square)
       }
       val values = if (obj.isNull("values")) null else {
         val array = obj.getJSONArray("values")
@@ -110,7 +116,9 @@ private fun Modifier.plot(shapes: List<DengUiGraphic.Shape>, dark: Boolean) = dr
     val measure = shape.size * density
     val start = position(shape.points.first())
     if (shape.kind == DengUiGraphic.Kind.Dot) {
-      layers.add { drawCircle(color, measure, start) }
+      if (shape.square) {
+        layers.add { drawRect(color, start - Offset(measure, measure), Size(2 * measure, 2 * measure)) }
+      } else layers.add { drawCircle(color, measure, start) }
       continue
     }
     val path = Path()
@@ -133,6 +141,7 @@ private fun Modifier.plot(shapes: List<DengUiGraphic.Shape>, dark: Boolean) = dr
 @Composable
 internal fun DengGraphicView(
   item: DengUiGraphic, resolveText: (String, Map<String, String>) -> String, transform: Modifier,
+  caption: (@Composable (String, String) -> Unit)? = null,
 ) {
   val title = item.title.resolve(resolveText)
   val summary = item.summary.resolve(resolveText)
@@ -141,12 +150,15 @@ internal fun DengGraphicView(
       role = Role.Image
       contentDescription = title
       stateDescription = summary
-    }.padding(16.dp),
+    }.padding(if (caption == null) 16.dp else 0.dp),
     verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
-    Text(title, style = MaterialTheme.typography.titleMedium)
-    Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(item.height.dp)
+    if (caption == null) {
+      Text(title, style = MaterialTheme.typography.titleMedium)
+      Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Box(Modifier.fillMaxWidth().padding(top = if (caption == null) 8.dp else 0.dp).height(item.height.dp)
       .then(transform).plot(item.shapes, isSystemInDarkTheme()))
+    caption?.invoke(title, summary)
   }
 }

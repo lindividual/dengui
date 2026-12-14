@@ -295,16 +295,24 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     let paths, pad = 0;
     const layers = document.createDocumentFragment();
     const hex = rgb => '#' + rgb.toString(16).padStart(6,'0');
-    for (const {points,kind,size,paint} of g.shapes) {
+    for (const {points,kind,size,paint,square} of g.shapes) {
       const color = 'light-dark('+hex(paint.light)+','+hex(paint.dark)+')';
-      const mark = svg(kind === 'stroke' ? 'polyline' : kind === 'fill' ? 'polygon' : 'circle');
+      const mark = svg(kind === 'stroke' ? 'polyline' : kind === 'fill' ? 'polygon' : square ? 'rect' : 'circle');
       mark.setAttribute('opacity', paint.opacity / 100);
       if (kind === 'dot') {
         paths = null;
         const [[x,y]] = points;
-        mark.setAttribute('cx', x / 10 + '%');
-        mark.setAttribute('cy', y / 10 + '%');
-        mark.setAttribute('r', size);
+        if (square) {
+          mark.setAttribute('x', x / 10 + '%');
+          mark.setAttribute('y', y / 10 + '%');
+          mark.setAttribute('width', size * 2);
+          mark.setAttribute('height', size * 2);
+          mark.setAttribute('transform', 'translate(' + -size + ' ' + -size + ')');
+        } else {
+          mark.setAttribute('cx', x / 10 + '%');
+          mark.setAttribute('cy', y / 10 + '%');
+          mark.setAttribute('r', size);
+        }
         mark.style.fill = color;
         pad = Math.max(pad, size);
         layers.append(mark);
