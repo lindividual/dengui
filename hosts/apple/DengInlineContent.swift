@@ -1,6 +1,154 @@
 import Foundation
 import SwiftUI
 
+// Embedded surfaces share the device preference, even inside native sheets.
+private enum DengMotionPreference: EnvironmentKey {
+  static let defaultValue = true
+}
+
+extension EnvironmentValues {
+  public var dengMotionEnabled: Bool {
+    get { self[DengMotionPreference.self] && !dengReduceMotion }
+    set { self[DengMotionPreference.self] = newValue }
+  }
+}
+
+/// A press never delays activation, changes layout or replaces the button's action.
+public struct DengPressStyle: ButtonStyle {
+  @Environment(\.dengMotionEnabled) private var enabled
+  let scale: CGFloat
+
+  public init(scale: CGFloat = 0.96) {
+    self.scale = scale.isFinite ? min(1, max(0.9, scale)) : 1
+  }
+
+  public func makeBody(configuration: Configuration) -> some View {
+    let down = configuration.isPressed
+    configuration.label
+      .opacity(down ? 0.76 : 1)
+      .scaleEffect(enabled && down ? scale : 1)
+      .animation(enabled ? (down ? .easeOut(duration: 0.075)
+        : .spring(response: 0.32, dampingFraction: 0.72)) : nil, value: down)
+  }
+}
+
+/// Animate the new content in place. No outgoing action, focus target or
+/// accessibility subtree is retained, and the trigger is not a view identity.
+public enum DengArrival: Sendable {
+  case page, detail, returning, reply
+  /// Origin in the destination viewport's coordinates, in points.
+  case expand(from: CGRect)
+
+  var start: (x: CGFloat, y: CGFloat, scale: CGFloat, opacity: Double) {
+    switch self {
+    case .page: (0, 21, 0.975, 0.32)
+    case .detail: (34, 5, 0.954, 0.3)
+    case .returning: (-26, 0, 0.985, 0.5)
+    case .reply: (0, 12, 1, 0.15)
+    case .expand: (0, 0, 0.94, 0.45)
+    }
+  }
+
+  func aperture(in bounds: CGRect, amount: CGFloat) -> CGRect {
+    guard case .expand(let source) = self, amount > 0,
+          source.width.isFinite, source.height.isFinite,
+          source.midX.isFinite, source.midY.isFinite else { return bounds }
+    let frame = source.intersection(bounds)
+    guard !frame.isEmpty else { return bounds }
+    let t = min(1, amount)
+    return CGRect(x: bounds.minX + (frame.minX - bounds.minX) * t,
+                  y: bounds.minY + (frame.minY - bounds.minY) * t,
+                  width: bounds.width + (frame.width - bounds.width) * t,
+                  height: bounds.height + (frame.height - bounds.height) * t)
+  }
+}
+
+private struct DengAperture: Shape {
+  let style: DengArrival
+  let amount: CGFloat
+  func path(in rect: CGRect) -> Path {
+    let window = style.aperture(in: rect, amount: amount)
+    return Path(roundedRect: window, cornerRadius: window == rect ? 0 : 22 * amount)
+  }
+}
+
+private struct DengArrivalModifier<Key: Equatable & Sendable>: ViewModifier {
+  let key: Key
+  let style: DengArrival
+  @Environment(\.dengMotionEnabled) var enabled
+  @Environment(\.layoutDirection) var direction
+
+  func body(content: Content) -> some View {
+    let start = style.start
+    let effect = style
+    let animate = enabled
+    let sign: CGFloat = direction == .rightToLeft ? -1 : 1
+    content.keyframeAnimator(initialValue: CGFloat.zero, trigger: key) { view, phase in
+      let amount = animate ? phase : 0
+      view
+        .opacity(1 - Double(amount) * (1 - start.opacity))
+        .scaleEffect(1 - amount * (1 - start.scale), anchor: .top)
+        .offset(x: sign * start.x * amount, y: start.y * amount)
+        .clipShape(DengAperture(style: effect, amount: amount))
+    } keyframes: { _ in
+      MoveKeyframe(CGFloat(1))
+      CubicKeyframe(CGFloat.zero, duration: animate ? 0.32 : 0, startVelocity: -7, endVelocity: 0)
+    }
+  }
+}
+
+enum DengBackSwipe {
+  static func commits(width: CGFloat, dx: CGFloat, dy: CGFloat, predicted: CGFloat) -> Bool {
+    width > 0 && dx > abs(dy) * 1.4 &&
+      (dx > min(width * 0.26, 112) || (dx > 38 && predicted > width * 0.55))
+  }
+}
+
+private struct DengEdgeBack: ViewModifier {
+  let enabled: Bool
+  let inset: CGFloat
+  let back: () -> Void
+  @Environment(\.dengMotionEnabled) private var motion
+  @Environment(\.layoutDirection) private var direction
+  @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.28, dampingFraction: 0.88)))
+  private var offset: CGFloat = 0
+
+  func body(content: Content) -> some View {
+    let sign: CGFloat = direction == .rightToLeft ? -1 : 1
+    content.offset(x: motion && enabled ? offset : 0)
+      .overlay(alignment: .leading) {
+        if enabled {
+          GeometryReader { proxy in
+            Color.clear.frame(width: min(24, max(0, inset)))
+              .contentShape(Rectangle()).accessibilityHidden(true)
+              .gesture(DragGesture(minimumDistance: 10, coordinateSpace: .global)
+                .updating($offset) { value, shift, _ in
+                  let dx = value.translation.width * sign
+                  guard dx > abs(value.translation.height) else { return }
+                  shift = sign * min(proxy.size.width * 0.32, dx * 0.64)
+                }.onEnded { value in
+                  if DengBackSwipe.commits(width: proxy.size.width,
+                    dx: value.translation.width * sign, dy: value.translation.height,
+                    predicted: value.predictedEndTranslation.width * sign) { back() }
+                })
+          }
+        }
+      }
+  }
+}
+
+extension View {
+  /// Reserve only the host's empty leading gutter. Keep a visible back control.
+  public func dengEdgeBack(enabled: Bool, inset: CGFloat = 18,
+                           perform back: @escaping () -> Void) -> some View {
+    modifier(DengEdgeBack(enabled: enabled, inset: inset, back: back))
+  }
+
+  public func dengArrival<Key: Equatable & Sendable>(on key: Key, style: DengArrival = .page) -> some View {
+    modifier(DengArrivalModifier(key: key, style: style))
+  }
+}
+
 /// A non-scrolling screen inside a host view. The optional names refer
 /// exclusively to local styles. All controls come from the semantic screen.
 public struct DengInlinePage: Decodable, Equatable, Sendable {

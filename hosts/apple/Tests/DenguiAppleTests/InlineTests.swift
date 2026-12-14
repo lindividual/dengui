@@ -1,8 +1,39 @@
 import Foundation
+import SwiftUI
 import XCTest
 @testable import DenguiApple
 
 final class InlineTests: XCTestCase {
+  func testLeadingSwipeRejectsVerticalAndCancelledDrags() {
+    XCTAssertFalse(DengBackSwipe.commits(width: 390, dx: 10, dy: 0, predicted: 500))
+    XCTAssertFalse(DengBackSwipe.commits(width: 390, dx: 150, dy: 140, predicted: 300))
+    XCTAssertFalse(DengBackSwipe.commits(width: 390, dx: -170, dy: 4, predicted: -200))
+    XCTAssertTrue(DengBackSwipe.commits(width: 390, dx: 54, dy: 10, predicted: 260))
+    XCTAssertTrue(DengBackSwipe.commits(width: 390, dx: 140, dy: 10, predicted: 145))
+  }
+
+  @MainActor
+  func testEmbeddedMotionPolicyAndBounds() {
+    var environment = EnvironmentValues()
+    environment.dengMotionEnabled = false
+    XCTAssertFalse(environment.dengMotionEnabled)
+    environment.dengMotionEnabled = true
+    XCTAssertEqual(environment.dengMotionEnabled, !environment.accessibilityReduceMotion)
+    XCTAssertEqual(DengPressStyle(scale: .nan).scale, 1)
+    XCTAssertEqual(DengPressStyle(scale: -1).scale, 0.9)
+    XCTAssertEqual(DengPressStyle(scale: 1.1).scale, 1)
+    XCTAssertGreaterThan(DengArrival.detail.start.x, 0)
+    XCTAssertLessThan(DengArrival.returning.start.x, 0)
+    XCTAssertEqual(DengArrival.reply.start.scale, 1)
+    let viewport = CGRect(x: 0, y: 0, width: 390, height: 600)
+    let card = CGRect(x: 16, y: 80, width: 358, height: 100)
+    let expand = DengArrival.expand(from: card)
+    XCTAssertEqual(expand.aperture(in: viewport, amount: 1), card)
+    XCTAssertEqual(expand.aperture(in: viewport, amount: 0), viewport)
+    XCTAssertEqual(expand.aperture(in: viewport, amount: 0.5).minY, 40)
+    XCTAssertEqual(DengArrival.expand(from: .null).aperture(in: viewport, amount: 1), viewport)
+  }
+
   @MainActor
   func testThemeKeepsTheSemanticActions() throws {
     let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent()

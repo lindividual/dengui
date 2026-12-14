@@ -1,5 +1,15 @@
 package ai.dengui.android
 
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -9,6 +19,64 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
+
+/** Optional application override. The system animation scale still wins. */
+val LocalDengMotionEnabled = compositionLocalOf { true }
+
+internal fun dengPressScale(scale: Float): Float =
+  if (scale.isFinite()) scale.coerceIn(0.9f, 1f) else 1f
+
+/** Retains normal indication, keyboard, disabled state and accessibility actions. */
+@Composable
+fun Modifier.dengClickable(
+  enabled: Boolean = true, role: Role = Role.Button, scale: Float = 0.96f, onClick: () -> Unit
+): Modifier {
+  val source = remember { MutableInteractionSource() }
+  val pressed by source.collectIsPressedAsState()
+  val motion = LocalDengMotionEnabled.current && dengMotionScale() > 0f
+  val amount by animateFloatAsState(
+    if (motion && pressed && enabled) dengPressScale(scale) else 1f,
+    if (!motion) snap() else if (pressed) tween(75) else spring(0.72f, 410f),
+    label = "Dengui press"
+  )
+  return graphicsLayer {
+    scaleX = if (motion) amount else 1f
+    scaleY = scaleX
+  }.clickable(interactionSource = source, indication = LocalIndication.current,
+    enabled = enabled, role = role, onClick = onClick)
+}
+
+enum class DengArrival(internal val x: Float, internal val y: Float,
+                       internal val scale: Float, internal val opacity: Float) {
+  Page(0f, 21f, .975f, .32f), Detail(34f, 5f, .954f, .3f),
+  Returning(-26f, 0f, .985f, .5f), Reply(0f, 12f, 1f, .15f)
+}
+
+/** Animate a route change without composing the outgoing page twice. */
+@Composable
+fun Modifier.dengArrival(key: Any?, style: DengArrival = DengArrival.Page): Modifier {
+  val enabled = LocalDengMotionEnabled.current && dengMotionScale() > 0f
+  val phase = remember { Animatable(0f) }
+  val direction = LocalLayoutDirection.current
+  var previous by remember { mutableStateOf(key) }
+  LaunchedEffect(key, enabled) {
+    val changed = previous != key
+    previous = key
+    if (enabled && changed) {
+      phase.snapTo(1f)
+      phase.animateTo(0f, tween(320, easing = LinearOutSlowInEasing))
+    } else phase.snapTo(0f)
+  }
+  return graphicsLayer {
+    val amount = if (enabled) phase.value else 0f
+    transformOrigin = TransformOrigin(.5f, 0f)
+    alpha = 1f - amount * (1f - style.opacity)
+    scaleX = 1f - amount * (1f - style.scale)
+    scaleY = scaleX
+    translationX = style.x.dp.toPx() * amount * (if (direction == LayoutDirection.Rtl) -1 else 1)
+    translationY = style.y.dp.toPx() * amount
+  }
+}
 
 /** A single stack embedded in the parent's existing scrolling surface. */
 @Immutable

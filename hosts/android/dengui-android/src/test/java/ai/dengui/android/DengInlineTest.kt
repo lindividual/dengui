@@ -7,6 +7,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DengInlineTest {
+  @Test fun embeddedMotionBoundsAndDirection() {
+    assertEquals(1f, dengPressScale(Float.NaN))
+    assertEquals(.9f, dengPressScale(-1f))
+    assertEquals(1f, dengPressScale(1.5f))
+    assertTrue(DengArrival.Detail.x > 0 && DengArrival.Returning.x < 0)
+    assertEquals(1f, DengArrival.Reply.scale)
+  }
+
   @Test fun controlsKeepSemanticGatesAndStableIDs() {
     val source = File("../../../ui/__snapshot__/inline.json").readText()
     val page = DengInlinePage.fromJson(JSONObject(source))

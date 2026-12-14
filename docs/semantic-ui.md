@@ -819,6 +819,34 @@ P=ui/driver/fixtures/graphics
 "$DENGUI" verify --source "$P/graphics.mbt" --matrix "$P/windows.json" --out dist/studio
 ```
 
+### Motion in embedded native screens
+
+The host can animate a stable viewport when its route changes. Use a route or step as the trigger. Do not use the model revision, draft text or a ticking quote. Keep the scroll container mounted. Only the incoming content participates, so the previous action tree is no longer available during the transition.
+
+Apple hosts can apply these modifiers to a SwiftUI scroll view and button.
+
+```swift
+ScrollView { page }
+  .dengArrival(on: route, style: .detail)
+  .dengEdgeBack(enabled: canGoBack, inset: 16) { back() }
+  .environment(\.dengMotionEnabled, useMotion)
+Button("Open", action: open).buttonStyle(DengPressStyle())
+```
+
+Apply the environment value to a common ancestor to cover buttons and sheets. A system request for reduced motion always wins. Use `.expand(from:)` with a tapped rectangle measured in viewport points. Invalid or offscreen bounds fall back to the full viewport. Reserve an empty leading gutter for edge navigation and keep an accessible back button. The host supplies the same back action for both inputs. Leave this gesture off when a native navigation container already handles it.
+
+Compose hosts can use the matching modifiers on a stable container and a labelled control.
+
+```kotlin
+CompositionLocalProvider(LocalDengMotionEnabled provides useMotion) {
+  Column(Modifier.dengArrival(route, DengArrival.Detail)) {
+    Text("Open", Modifier.dengClickable(onClick = open).padding(16.dp))
+  }
+}
+```
+
+Compose uses the system animation scale. The click modifier preserves the indication and role. Put it before the background for a whole-control press. Use the platform back dispatcher for navigation. Both hosts support page, detail, return and reply arrivals, a bounded press scale (0.90–1), and an immediate disabled-motion path. An interrupted animation never schedules actions or replays a prior route. Apple additionally provides card expansion and leading-edge drag.
+
 ### Inspecting a motion frame
 
 Use [`UiMotion::sample`](../ui/motion.mbt) in a MoonBit test or ask a semantic session for the same prediction. The command is read-only. It samples the group's effect at a hypothetical time after a value change. It does not advance a clock or report whether any particular view is currently animating.
