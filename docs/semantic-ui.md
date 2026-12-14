@@ -831,6 +831,24 @@ moves the pages. Changing a field, receiving a message or updating a quote shoul
 leave the viewport still. Use a platform navigation container's own transition
 when it already manages these pages.
 
+#### Global motion theme
+
+Export `@navigation.MotionTheme::new()` from MoonBit as JSON alongside the
+route projection. Override individual keys once at the root. Omitting the
+theme uses these defaults on both hosts.
+
+| Keys | Defaults | Unit and bounds |
+| --- | --- | --- |
+| `route_ms`, `tab_ms`, `card_ms`, `fade_ms` | 340, 240, 420, 220 | Milliseconds, 80–800 |
+| `press_ms`, `release_ms` | 75, 320 | Milliseconds, 30–200 for press and 80–800 for release |
+| `press_percent`, `parallax_percent` | 96, 26 | Percent, 90–100 for scale and 0–50 for parent travel |
+| `corner` | 22 | Points on iOS, dp on Android, 0–64 |
+
+SwiftUI takes a `[String: Int]` and Compose takes a `JSONObject`. Both hosts
+bound incoming values. Keep user motion preferences separate from the theme.
+For manual Swift builds, include [DengMotion.swift](../hosts/apple/DengMotion.swift)
+alongside [DengInlineContent.swift](../hosts/apple/DengInlineContent.swift).
+
 #### Paired page transitions
 
 The outgoing surface and the incoming page move together. Only the current
@@ -852,7 +870,7 @@ On iOS, replace the existing vertical `ScrollView` with
 at render time so a delayed callback cannot pop another page.
 
 ```swift
-let frame = DengRouteFrame(path, step: step, allowsExit: isPublic)
+let frame = DengRouteFrame(path, step: step, allowsExit: isPublic, card: sourceID)
 DengRouteScrollView(frame, background: surface) {
   page
 }
@@ -860,28 +878,54 @@ DengRouteScrollView(frame, background: surface) {
   back(path.version)
 }
 .environment(\.dengMotionEnabled, useMotion)
+.environment(\.dengMotionTheme, DengMotionTheme(tokens))
 ```
 
-Use an opaque surface color. An optional `expandFrom:` rectangle in viewport
-points expands the new page from a tapped card as the prior page fades.
-Clear the origin after the move. Reserve the leading gesture for an empty
+Use an opaque surface color. Leave `expandFrom:` unset for paired cards.
+The older rectangle option supports a one-way arrival.
+Reserve the leading gesture for an empty
 gutter and keep an accessible Back button. A short drag cancels without
 changing the route. Avoid installing this gesture inside `NavigationStack`.
 
-On Android, place the modifier outside scrolling content so the render
+On Android, place the viewport outside scrolling content so the render
 layers stay viewport-sized. Keep the Back handler at a stable call site.
 
 ```kotlin
-CompositionLocalProvider(LocalDengMotionEnabled provides useMotion) {
+CompositionLocalProvider(
+  LocalDengMotionEnabled provides useMotion,
+  LocalDengMotionTheme provides DengMotionTheme(tokens)
+) {
   DengRouteBackHandler(path) { expected -> back(expected) }
   val scroll = rememberDengVisit(path) { ScrollState(0) }
-  Box(Modifier.fillMaxSize().dengRouteTransition(
-    path, surface, step = step, allowsExit = isPublic
-  )) {
+  DengRouteViewport(
+    path, surface, Modifier.fillMaxSize(), step = step,
+    allowsExit = isPublic, card = sourceID
+  ) {
     Column(Modifier.verticalScroll(scroll)) { Page() }
   }
 }
 ```
+
+#### Card transitions and shared elements
+
+- On the parent, apply `.dengCardSource("story.7")` to the whole tappable
+  card. On the child, set `sourceID` to `"story.7"`. Use nil or null on a
+  root page. Both screens must allow public exits. The viewport pairs a
+  direct push and pop on the same tab. Opening uses the visible source
+  bounds. Back measures the parent again. A missing, duplicated or
+  offscreen card falls back to a regular page transition.
+- To move a picture between layouts, mark the resizable artwork at both
+  ends with the same unique ID. Use a separate ID for the enclosing card.
+  The viewport draws the picture above the moving pages and interpolates
+  its position and size. Leave its accessible description on the parent.
+  Avoid controls, input, side effects and private data in this layer.
+- In SwiftUI use `Image("cover").resizable().dengSharedElement("cover.7").frame(width: 48, height: 48)`.
+  In Compose use `Modifier.size(48.dp).dengSharedElement("cover.7")`.
+  Change the size on the detail page and keep the ID. Reuse the same
+  aspect ratio. Scrolling alone should update the position immediately.
+- Compose apps using only `Modifier.dengRouteTransition` can continue to
+  use it for page slides. Use `DengRouteViewport` for card or artwork
+  matching. It installs the modifier internally.
 
 **Privacy.** Exits are opt-in. Enable them only on public surfaces. iOS uses
 a short-lived visual snapshot of the enclosing scroll view. Compose alternates

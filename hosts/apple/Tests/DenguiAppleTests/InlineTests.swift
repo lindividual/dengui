@@ -4,6 +4,40 @@ import XCTest
 @testable import DenguiApple
 
 final class InlineTests: XCTestCase {
+  func testCardPairUsesTheVisibleParentAndItsLiveReturnFrame() {
+    func frame(_ ids: [Int], _ card: String? = nil, tab: Int = 0, visible: Bool = true) -> DengRouteFrame {
+      DengRouteFrame(DengRoutePath(version: 4, tab: tab, path: ids,
+        retained: ids, presented: false), allowsExit: visible, card: card)
+    }
+    let parent = frame([1])
+    let detail = frame([1, 4], "coffee")
+    let a = CGRect(x: 16, y: 64, width: 280, height: 100)
+    let b = a.offsetBy(dx: 0, dy: 90)
+    let view = CGRect(x: 0, y: 0, width: 360, height: 600)
+    func resolve(_ old: DengRouteFrame, _ next: DengRouteFrame, _ start: CGRect = a) -> CGRect? {
+      next.cardRect(from: old, previous: ["coffee": start], current: ["coffee": b], viewport: view)
+    }
+    XCTAssertEqual(resolve(parent, detail), a)
+    XCTAssertEqual(resolve(detail, parent), b)
+    XCTAssertNil(resolve(parent, frame([1, 4], "other")))
+    XCTAssertNil(resolve(parent, frame([1, 4], "coffee", tab: 1)))
+    XCTAssertNil(resolve(parent, frame([1, 4], "coffee", visible: false)))
+    XCTAssertNil(resolve(parent, frame([1, 4, 7], "coffee")))
+    XCTAssertNil(resolve(parent, detail, .null))
+    XCTAssertNil(resolve(parent, detail, a.offsetBy(dx: 0, dy: 650)))
+  }
+
+  func testGlobalMotionDefaultsAndBounds() {
+    let custom = DengMotionTheme(["card_ms": 460, "press_percent": 1, "corner": 400,
+                                  "release_ms": -10, "parallax_percent": 24])
+    XCTAssertEqual(custom.card, 0.46)
+    XCTAssertEqual(custom.pressScale, 0.9)
+    XCTAssertEqual(custom.corner, 64)
+    XCTAssertEqual(custom.release, 0.08)
+    XCTAssertEqual(custom.parallax, 0.24)
+    XCTAssertEqual(DengMotionTheme().card, 0.42)
+  }
+
   func testPairedRouteDirectionsUseIdentityRatherThanRevisions() {
     func frame(_ ids: [Int], tab: Int = 0, step: Int = 0, sheet: Bool = false) -> DengRouteFrame {
       DengRouteFrame(DengRoutePath(version: 7, tab: tab, path: ids,

@@ -29,14 +29,15 @@ internal fun dengPressScale(scale: Float): Float =
 /** Retains normal indication, keyboard, disabled state and accessibility actions. */
 @Composable
 fun Modifier.dengClickable(
-  enabled: Boolean = true, role: Role = Role.Button, scale: Float = 0.96f, onClick: () -> Unit
+  enabled: Boolean = true, role: Role = Role.Button, scale: Float = LocalDengMotionTheme.current.pressScale, onClick: () -> Unit
 ): Modifier {
   val source = remember { MutableInteractionSource() }
   val pressed by source.collectIsPressedAsState()
   val motion = LocalDengMotionEnabled.current && dengMotionScale() > 0f
+  val theme = LocalDengMotionTheme.current
   val amount by animateFloatAsState(
     if (motion && pressed && enabled) dengPressScale(scale) else 1f,
-    if (!motion) snap() else if (pressed) tween(75) else spring(0.72f, 410f),
+    if (!motion) snap() else if (pressed) tween(theme.press) else spring(0.72f, 410f * 320f * 320f / (theme.release * theme.release)),
     label = "Dengui press"
   )
   return graphicsLayer {
@@ -56,6 +57,7 @@ enum class DengArrival(internal val x: Float, internal val y: Float,
 @Composable
 fun Modifier.dengArrival(key: Any?, style: DengArrival = DengArrival.Page): Modifier {
   val enabled = LocalDengMotionEnabled.current && dengMotionScale() > 0f
+  val theme = LocalDengMotionTheme.current
   val phase = remember { Animatable(0f) }
   val direction = LocalLayoutDirection.current
   var previous by remember { mutableStateOf(key) }
@@ -64,7 +66,7 @@ fun Modifier.dengArrival(key: Any?, style: DengArrival = DengArrival.Page): Modi
     previous = key
     if (enabled && changed) {
       phase.snapTo(1f)
-      phase.animateTo(0f, tween(320, easing = LinearOutSlowInEasing))
+      phase.animateTo(0f, tween(theme.route, easing = LinearOutSlowInEasing))
     } else phase.snapTo(0f)
   }
   return graphicsLayer {

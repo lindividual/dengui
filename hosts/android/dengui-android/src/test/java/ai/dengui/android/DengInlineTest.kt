@@ -1,5 +1,7 @@
 package ai.dengui.android
 
+import androidx.compose.ui.geometry.Rect
+
 import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -7,6 +9,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DengInlineTest {
+  @Test fun cardPairsOnlyMatchDirectPublicPathsAndVisibleFrames() {
+    val parent = RouteKey(0, listOf(1), 0)
+    val child = RouteKey(0, listOf(1, 3), 0)
+    val a = Rect(16f, 20f, 240f, 100f)
+    val b = Rect(16f, 80f, 240f, 160f)
+    val viewport = Rect(0f, 0f, 320f, 640f)
+    fun resolve(old: RouteKey, next: RouteKey, id: String = "coffee", start: Rect = a) =
+      sourceCard(old, next, id, id, mapOf("coffee" to start), mapOf("coffee" to b), viewport)
+    assertEquals(a, resolve(parent, child))
+    assertEquals(b, resolve(child, parent))
+    assertEquals(null, resolve(parent, child, "other"))
+    assertEquals(null, resolve(parent, child.copy(tab = 1)))
+    assertEquals(null, resolve(parent, child.copy(path = listOf(1, 3, 5))))
+    assertEquals(null, resolve(parent, child, start = Rect(0f, 800f, 200f, 950f)))
+  }
+
+  @Test fun themeClampsIncomingTokens() {
+    val theme = DengMotionTheme(JSONObject("""{"card_ms":460,"corner":900,"press_percent":0}"""))
+    assertEquals(460, theme.card)
+    assertEquals(64, theme.corner)
+    assertEquals(.9f, theme.pressScale)
+    assertEquals(420, DengMotionTheme().card)
+  }
+
   @Test fun routeMovementUsesVisitAncestryAndStepOrder() {
     val parent = RouteKey(0, listOf(1, 4), 0)
     val child = RouteKey(0, listOf(1, 4, 7), 0)

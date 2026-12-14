@@ -81,3 +81,18 @@ test "restoration validates every edge and native pop only accepts a live ancest
   assert_eq(restored.pop_to(2, expected=restored.version).current().route, Home)
   assert_eq(restored.select(Explore).path(), app.path())
 }
+
+///|
+test "motion theme exports bounded native tokens" {
+  let theme = @navigation.MotionTheme::new(
+    card_ms=12000,
+    parallax_percent=-3,
+    press_percent=50,
+    corner=99,
+  )
+  assert_eq(theme.card_ms, 800)
+  assert_eq(theme.parallax_percent, 0)
+  assert_eq(theme.press_percent, 90)
+  assert_eq(theme.corner, 64)
+  assert_eq(@navigation.MotionTheme::new().card_ms, 420)
+}

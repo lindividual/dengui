@@ -7,7 +7,7 @@
 | I want to… | Guide | Working source |
 | --- | --- | --- |
 | Keep each tab's place | [Typed navigation and guarded links](../navigation/README.mbt.md) | [Tab, sheet and restoration tests](../navigation/navigation_test.mbt) |
-| Animate both sides of a route change | [Embedded native motion](./semantic-ui.md#motion-in-embedded-native-screens) | [iOS viewport](../hosts/apple/DengInlineContent.swift) and [Compose modifier](../hosts/android/dengui-android/src/main/java/ai/dengui/android/DengRouteMotion.kt) |
+| Animate routes, cards and shared elements | [Embedded native motion](./semantic-ui.md#motion-in-embedded-native-screens) | [iOS viewport](../hosts/apple/DengMotion.swift) and [Compose modifier](../hosts/android/dengui-android/src/main/java/ai/dengui/android/DengRouteMotion.kt) |
 | Start with one file | [Preview, build and create a project](./projects.md#single-file-apps) | [Navigation and editing](../ui/driver/fixtures/navigation/navigation.mbt) |
 | Share a layout and animations | [Responsive grids, motion and reduced motion](./semantic-ui.md#adaptive-groups-and-transitions) | [Reading Journal](../demos/reading/reading.mbt) |
 | Share sections inside a native scroll view | [Inline content](./semantic-ui.md#inline-content) | [One screen and two hosts](../ui/inline_test.mbt) |

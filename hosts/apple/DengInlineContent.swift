@@ -60,10 +60,12 @@ extension EnvironmentValues {
 /// A press never delays activation, changes layout or replaces the button's action.
 public struct DengPressStyle: ButtonStyle {
   @Environment(\.dengMotionEnabled) private var enabled
-  let scale: CGFloat
+  @Environment(\.dengMotionTheme) private var theme
+  private let custom: CGFloat?
+  var scale: CGFloat { custom ?? theme.pressScale }
 
-  public init(scale: CGFloat = 0.96) {
-    self.scale = scale.isFinite ? min(1, max(0.9, scale)) : 1
+  public init(scale: CGFloat? = nil) {
+    custom = scale.map { $0.isFinite ? min(1, max(0.9, $0)) : 1 }
   }
 
   public func makeBody(configuration: Configuration) -> some View {
@@ -71,8 +73,8 @@ public struct DengPressStyle: ButtonStyle {
     configuration.label
       .opacity(down ? 0.76 : 1)
       .scaleEffect(enabled && down ? scale : 1)
-      .animation(enabled ? (down ? .easeOut(duration: 0.075)
-        : .spring(response: 0.32, dampingFraction: 0.72)) : nil, value: down)
+      .animation(enabled ? (down ? .easeOut(duration: theme.press)
+        : .spring(response: theme.release, dampingFraction: 0.72)) : nil, value: down)
   }
 }
 
@@ -116,7 +118,8 @@ private struct DengAperture: Shape {
   }
 }
 
-private struct DengArrivalModifier<Key: Equatable & Sendable>: ViewModifier {
+struct DengArrivalModifier<Key: Equatable & Sendable>: ViewModifier {
+  @Environment(\.dengMotionTheme) private var theme
   let key: Key
   let style: DengArrival
   var play = true
@@ -137,199 +140,10 @@ private struct DengArrivalModifier<Key: Equatable & Sendable>: ViewModifier {
         .clipShape(DengAperture(style: effect, amount: amount))
     } keyframes: { _ in
       MoveKeyframe(CGFloat(1))
-      CubicKeyframe(CGFloat.zero, duration: animate ? 0.32 : 0, startVelocity: -7, endVelocity: 0)
+      CubicKeyframe(CGFloat.zero, duration: animate ? theme.route : 0, startVelocity: -7, endVelocity: 0)
     }
   }
 }
-
-/// A stable route identity. Version and presentation changes alone don't move pages.
-public struct DengRouteFrame: Equatable, Sendable {
-  let tab: Int
-  let path: [Int]
-  let step: Int
-  let presented: Bool
-  let allowsExit: Bool
-
-  public init(_ navigation: DengRoutePath, step: Int = 0, allowsExit: Bool = false) {
-    tab = navigation.tab
-    path = navigation.path
-    self.step = step
-    presented = navigation.presented
-    self.allowsExit = allowsExit && !navigation.presented
-  }
-
-  enum Move: Equatable { case push, pop, tab(Int) }
-
-  func movement(from old: Self) -> Move? {
-    guard !old.path.isEmpty, !path.isEmpty else { return nil }
-    if old.tab != tab { return .tab(tab > old.tab ? 1 : -1) }
-    if path != old.path { return old.path.starts(with: path) ? .pop : .push }
-    if step != old.step { return step < old.step ? .pop : .push }
-    return nil
-  }
-}
-
-#if os(iOS)
-import UIKit
-
-/// A transient, inert copy of the previously committed scroll surface.
-/// Capture only the enclosing scroll view, never the window or sheet.
-@MainActor private final class DengExitPlane: UIView {
-  weak var source: UIScrollView?
-  var previous: DengRouteFrame?
-  private var exit: UIView?
-  private let arrival = "ai.dengui.arrival"
-
-  func clear() {
-    exit?.removeFromSuperview()
-    exit = nil
-    source?.layer.removeAnimation(forKey: arrival)
-  }
-
-  func update(_ next: DengRouteFrame, enabled: Bool, sign: CGFloat,
-              fill: UIColor, expand: Bool) {
-    let old = previous
-    previous = next
-    guard enabled, !next.presented else { clear(); return }
-    guard let old, !old.presented, let move = next.movement(from: old) else {
-      if !next.allowsExit { exit?.removeFromSuperview(); exit = nil }
-      return
-    }
-    clear()
-    guard let source, window != nil, source.window === window,
-          bounds.width > 0, bounds.height > 0 else { return }
-    // An opt-out on either side keeps any pixels from a private visit out
-    // of the transition. The new content can still animate in place.
-    guard old.allowsExit, next.allowsExit,
-          abs(source.bounds.width - bounds.width) < 2,
-          abs(source.bounds.height - bounds.height) < 2,
-          let image = source.snapshotView(afterScreenUpdates: false) else {
-      let reveal = CABasicAnimation(keyPath: "opacity")
-      reveal.fromValue = 0.36
-      reveal.toValue = 1
-      reveal.duration = 0.22
-      reveal.timingFunction = CAMediaTimingFunction(name: .easeOut)
-      source.layer.add(reveal, forKey: arrival)
-      return
-    }
-    let plane = UIView(frame: bounds)
-    plane.backgroundColor = fill
-    plane.clipsToBounds = true
-    plane.isUserInteractionEnabled = false
-    plane.accessibilityElementsHidden = true
-    image.frame = plane.bounds
-    plane.addSubview(image)
-    addSubview(plane)
-    exit = plane
-
-    let w = bounds.width * sign
-    let entering: CGFloat, leaving: CGFloat, parallax: CGFloat, fade: CGFloat
-    let duration: Double
-    switch move {
-    case .push where expand:
-      (entering, leaving, parallax, fade, duration) = (0, 0, 0, 0, 0.22)
-    case .push:
-      (entering, leaving, parallax, fade, duration) = (w, -w, 0.74 * w, 0.78, 0.34)
-    case .pop:
-      (entering, leaving, parallax, fade, duration) = (-0.26 * w, w, 0, 1, 0.34)
-    case .tab(let direction):
-      let delta = 0.12 * w * CGFloat(direction)
-      (entering, leaving, parallax, fade, duration) = (delta, -delta, 0, 0, 0.24)
-    }
-    if entering != 0 {
-      let slide = CABasicAnimation(keyPath: "transform.translation.x")
-      slide.fromValue = entering
-      slide.toValue = 0
-      slide.isAdditive = true
-      slide.duration = duration
-      slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
-      source.layer.add(slide, forKey: arrival)
-    }
-    UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
-      plane.transform = CGAffineTransform(translationX: leaving, y: 0)
-      image.transform = CGAffineTransform(translationX: parallax, y: 0)
-      if fade == 0 { plane.alpha = 0 } else { image.alpha = fade }
-    } completion: { [weak self, weak plane] _ in
-      if self?.exit === plane { plane?.removeFromSuperview(); self?.exit = nil }
-    }
-  }
-}
-
-private final class DengScrollAnchor: UIView {
-  weak var plane: DengExitPlane?
-  override func didMoveToWindow() {
-    super.didMoveToWindow()
-    guard window != nil else { return }
-    var node = superview
-    while let ancestor = node {
-      if let scroll = ancestor as? UIScrollView { plane?.source = scroll; return }
-      node = ancestor.superview
-    }
-  }
-}
-
-private struct DengScrollProbe: UIViewRepresentable {
-  let plane: DengExitPlane
-  func makeUIView(context: Context) -> DengScrollAnchor {
-    let anchor = DengScrollAnchor()
-    anchor.plane = plane
-    return anchor
-  }
-  func updateUIView(_ view: DengScrollAnchor, context: Context) {}
-}
-
-private struct DengExitOverlay: UIViewRepresentable {
-  let plane: DengExitPlane
-  let frame: DengRouteFrame
-  let enabled: Bool
-  let fill: Color
-  let expand: Bool
-  func makeUIView(context: Context) -> DengExitPlane {
-    plane.isUserInteractionEnabled = false
-    plane.accessibilityElementsHidden = true
-    plane.clipsToBounds = true
-    return plane
-  }
-  func updateUIView(_ view: DengExitPlane, context: Context) {
-    view.update(frame, enabled: enabled,
-      sign: context.environment.layoutDirection == .rightToLeft ? -1 : 1,
-      fill: UIColor(fill), expand: expand)
-  }
-  static func dismantleUIView(_ view: DengExitPlane, coordinator: ()) { view.clear() }
-}
-
-/// Keep one live semantic tree. Opt in to exits only for public viewports.
-public struct DengRouteScrollView<Content: View>: View {
-  @Environment(\.dengMotionEnabled) private var motion
-  @Environment(\.scenePhase) private var phase
-  @State private var plane = DengExitPlane()
-  private let frame: DengRouteFrame
-  private let fill: Color
-  private let origin: CGRect?
-  private let content: Content
-
-  public init(_ frame: DengRouteFrame, background: Color, expandFrom: CGRect? = nil,
-              @ViewBuilder content: () -> Content) {
-    self.frame = frame
-    fill = background
-    origin = expandFrom
-    self.content = content()
-  }
-
-  public var body: some View {
-    ScrollView {
-      content.background(DengScrollProbe(plane: plane).allowsHitTesting(false))
-    }
-    .modifier(DengArrivalModifier(key: frame.path, style: .expand(from: origin ?? .null),
-                                  play: origin != nil && phase == .active))
-    .overlay {
-      DengExitOverlay(plane: plane, frame: frame, enabled: motion && phase == .active,
-                      fill: fill, expand: origin != nil)
-        .allowsHitTesting(false).accessibilityHidden(true)
-    }
-  }
-}
-#endif
 
 enum DengBackSwipe {
   static func commits(width: CGFloat, dx: CGFloat, dy: CGFloat, predicted: CGFloat) -> Bool {
