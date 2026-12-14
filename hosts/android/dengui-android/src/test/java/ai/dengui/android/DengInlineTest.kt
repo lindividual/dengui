@@ -7,6 +7,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DengInlineTest {
+  @Test fun pathKeepsOtherTabsOutOfTheActiveStack() {
+    val path = DengRoutePath.read(JSONObject(
+      """{"version":7,"tab":1,"path":[2,7],"retained":[1,4,2,7,3],"presented":false}"""
+    ))
+    assertEquals(7, path.current)
+    assertEquals(listOf(2,7), path.path)
+    assertTrue(4 in path.retained)
+    assertTrue(path.canGoBack)
+    assertTrue(!path.copy(path = listOf(2)).canGoBack)
+    assertTrue(path.copy(path = listOf(2), presented = true).canGoBack)
+  }
+
   @Test fun embeddedMotionBoundsAndDirection() {
     assertEquals(1f, dengPressScale(Float.NaN))
     assertEquals(.9f, dengPressScale(-1f))

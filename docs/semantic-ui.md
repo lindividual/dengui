@@ -3,6 +3,10 @@
 Start with [a standalone application](./projects.md) for a fresh project.
 The generated project uses `@ui.app` and a single MoonBit page.
 
+For independent tab stacks, sheets, validated links and native Back, see
+[typed navigation](../navigation/README.mbt.md). Adaptive navigation below
+controls the layout of destination selectors.
+
 | Build | References |
 | --- | --- |
 | A responsive page | [Shared appearance](#shared-appearance-native-interaction), [navigation](#adaptive-navigation), [groups and transitions](#adaptive-groups-and-transitions) |

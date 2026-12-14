@@ -1,6 +1,50 @@
 import Foundation
 import SwiftUI
 
+/// Payload-free projection of dengui/navigation. A SwiftUI stack omits the
+/// root from its binding. The reducer owns pushes and validates every pop.
+public struct DengRoutePath: Equatable, Codable, Sendable {
+  public let version: Int
+  public let tab: Int
+  public let path: [Int]
+  public let retained: [Int]
+  public let presented: Bool
+
+  public init(version: Int, tab: Int, path: [Int], retained: [Int], presented: Bool) {
+    self.version = version
+    self.tab = tab
+    self.path = path
+    self.retained = retained
+    self.presented = presented
+  }
+
+  public var current: Int? { path.last }
+  public var canGoBack: Bool { presented || path.count > 1 }
+
+  public func popTarget(for destinations: [Int]) -> Int? {
+    let old = path.dropFirst()
+    guard !presented, destinations.count < old.count, old.starts(with: destinations)
+    else { return nil }
+    return destinations.last ?? path.first
+  }
+
+  @MainActor public func binding(
+    onPop: @escaping (_ ancestor: Int, _ expected: Int) -> Void
+  ) -> Binding<[Int]> {
+    Binding(get: { Array(path.dropFirst()) }, set: { newPath in
+      if let target = popTarget(for: newPath) { onPop(target, version) }
+    })
+  }
+
+  @MainActor public func presentation(
+    onDismiss: @escaping (_ expected: Int) -> Void
+  ) -> Binding<Bool> {
+    Binding(get: { presented }, set: { value in
+      if presented && !value { onDismiss(version) }
+    })
+  }
+}
+
 // Embedded surfaces share the device preference, even inside native sheets.
 private enum DengMotionPreference: EnvironmentKey {
   static let defaultValue = true

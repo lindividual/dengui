@@ -4,6 +4,23 @@ import XCTest
 @testable import DenguiApple
 
 final class InlineTests: XCTestCase {
+  @MainActor
+  func testRouteBindingAcceptsOnlyShorterPrefixesAndFencesDismissal() throws {
+    let stack = DengRoutePath(version: 7, tab: 0, path: [1, 4, 7], retained: [1, 4, 7], presented: false)
+    var events = [Int]()
+    let path = stack.binding { events += [$0, $1] }
+    XCTAssertEqual(path.wrappedValue, [4, 7])
+    path.wrappedValue = [2]
+    path.wrappedValue = [4, 7, 8]
+    path.wrappedValue = [4]
+    path.wrappedValue = []
+    XCTAssertEqual(events, [4, 7, 1, 7])
+    let popup = DengRoutePath(version: 8, tab: 0, path: [1, 4], retained: [1, 4], presented: true)
+    XCTAssertNil(popup.popTarget(for: []))
+    popup.presentation { events.append($0) }.wrappedValue = false
+    XCTAssertEqual(events.last, 8)
+  }
+
   func testLeadingSwipeRejectsVerticalAndCancelledDrags() {
     XCTAssertFalse(DengBackSwipe.commits(width: 390, dx: 10, dy: 0, predicted: 500))
     XCTAssertFalse(DengBackSwipe.commits(width: 390, dx: 150, dy: 140, predicted: 300))

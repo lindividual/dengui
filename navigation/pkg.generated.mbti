@@ -1,0 +1,70 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/navigation"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub enum Change {
+  Initial
+  Forward
+  Backward
+  Replaced
+  Switched
+  Presented
+  Dismissed
+  Restored
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Entry[R] {
+  id : Int32
+  route : R
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Navigation[T, R, S] {
+  sheet : S?
+  version : Int32
+  change : Change
+  // private fields
+}
+pub fn[T : Eq, R, S] Navigation::add_tab(Self[T, R, S], T, R) -> Self[T, R, S]
+pub fn[T, R, S] Navigation::back(Self[T, R, S], expected? : Int32) -> Self[T, R, S]
+pub fn[T, R, S] Navigation::can_go_back(Self[T, R, S]) -> Bool
+pub fn[T, R, S] Navigation::current(Self[T, R, S]) -> Entry[R]
+pub fn[T, R, S] Navigation::depth(Self[T, R, S]) -> Int32
+pub fn[T, R, S] Navigation::dismiss(Self[T, R, S]) -> Self[T, R, S]
+pub fn[T, R, S] Navigation::new(T, R, seed? : Int32) -> Self[T, R, S]
+pub fn[T : Eq, R, S] Navigation::open_path(Self[T, R, S], T, Array[R], expected~ : Int32, allow~ : (T, R, R) -> Bool) -> Self[T, R, S]?
+pub fn[T, R, S] Navigation::path(Self[T, R, S]) -> Array[Entry[R]]
+pub fn[T, R, S] Navigation::pop(Self[T, R, S]) -> Self[T, R, S]
+pub fn[T, R, S] Navigation::pop_to(Self[T, R, S], Int32, expected~ : Int32) -> Self[T, R, S]
+pub fn[T, R, S] Navigation::present(Self[T, R, S], S) -> Self[T, R, S]
+pub fn[T, R, S] Navigation::projection(Self[T, R, S]) -> Projection
+pub fn[T, R, S] Navigation::push(Self[T, R, S], R) -> Self[T, R, S]
+pub fn[T, R, S] Navigation::replace(Self[T, R, S], R) -> Self[T, R, S]
+pub fn[T, R, S] Navigation::reset(Self[T, R, S]) -> Self[T, R, S]
+pub fn[T : Eq, R, S] Navigation::select(Self[T, R, S], T) -> Self[T, R, S]
+pub fn[T, R, S] Navigation::selected(Self[T, R, S]) -> T
+pub fn[T, R, S] Navigation::update(Self[T, R, S], R) -> Self[T, R, S]
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub struct Projection {
+  version : Int32
+  path : Array[Int32]
+  retained : Array[Int32]
+  presented : Bool
+  tab : Int32
+}
+
+// Type aliases
+
+// Traits
