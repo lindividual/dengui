@@ -2,12 +2,28 @@
 
 [Quick start](../README.md#quick-start) · [Complete counter](../README.md#a-complete-single-file-app) · [Build requirements](./projects.md#build-outputs) · [Release status](./roadmap-v1.md)
 
+## Architecture layers and host modes
+
+Dengui splits every application into three layers:
+
+1. **Pure state & logic** (`dengui/core`, `dengui/navigation`, `dengui/realtime`, `dengui/i18n`): reducer, effects, subscriptions, and pure route stacks.
+2. **Semantic IR & shared tokens** (`dengui/ui`, `dengui/motion`, `dengui/tokens`): screens, compositions, charts, entry reveal (`UiMotion`), and portable native motion tokens (`MotionTheme`).
+3. **Two host integration modes** sharing the same core, charts, forms, and route motion:
+   - **Full Page (`@ui.ui_page` + `@ui.compose`)**: Dengui owns page scrolling, adaptive chrome, sheets/split panes, and optional paired route transitions (`route`, `motion_theme`). Runs across Web, macOS, iOS, Android, and the headless driver.
+   - **Embedded Shell (`UiScreen::inline_content` + `DengRouteScrollView`/`DengRouteViewport`)**: An existing iOS or Android app owns the outer navigation shell while embedding flat Dengui semantic blocks and sharing the same route projection and motion theme.
+
+| Capability | Web | macOS | iOS | Android | Headless (`UiSession`) |
+| --- | --- | --- | --- | --- | --- |
+| Semantic pages, forms, charts & `@ui.compose` | Yes | Yes | Yes | Yes | Yes |
+| Local reveal (`UiMotion::sample`) | Yes | Yes | Yes | Yes | Yes |
+| Native paired route / card / shared artwork (`DengRouteScrollView`/`Viewport`) | Fallback | ScrollView fallback | Yes | Yes | Route state via `navigation` |
+
 ## Build an application
 
 | I want to… | Guide | Working source |
 | --- | --- | --- |
 | Keep each tab's place | [Typed navigation and guarded links](../navigation/README.mbt.md) | [Tab, sheet and restoration tests](../navigation/navigation_test.mbt) |
-| Animate routes, cards and shared elements | [Embedded native motion](./semantic-ui.md#motion-in-embedded-native-screens) | [iOS viewport](../hosts/apple/DengMotion.swift) and [Compose modifier](../hosts/android/dengui-android/src/main/java/ai/dengui/android/DengRouteMotion.kt) |
+| Share portable motion tokens | [Motion theme](../motion/README.mbt.md) and [route transitions](./semantic-ui.md#route-and-card-transitions) | [iOS viewport](../hosts/apple/DengMotion.swift) and [Compose modifier](../hosts/android/dengui-android/src/main/java/ai/dengui/android/DengRouteMotion.kt) |
 | Start with one file | [Preview, build and create a project](./projects.md#single-file-apps) | [Navigation and editing](../ui/driver/fixtures/navigation/navigation.mbt) |
 | Share a layout and animations | [Responsive grids, motion and reduced motion](./semantic-ui.md#adaptive-groups-and-transitions) | [Reading Journal](../demos/reading/reading.mbt) |
 | Share sections inside a native scroll view | [Inline content](./semantic-ui.md#inline-content) | [One screen and two hosts](../ui/inline_test.mbt) |

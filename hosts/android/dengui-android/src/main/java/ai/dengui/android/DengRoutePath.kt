@@ -12,10 +12,15 @@ data class DengRoutePath(
     val tab: Int,
     val path: List<Int>,
     val retained: Set<Int>,
-    val presented: Boolean
+    val presented: Boolean,
+    internal val duplicateRetained: Boolean = false,
 ) {
     val current get() = path.lastOrNull()
     val canGoBack get() = presented || path.size > 1
+    val valid: Boolean
+        get() = !duplicateRetained && tab >= 0 && path.size in 1..65 &&
+            retained.size in path.size..1024 &&
+            path.toSet().size == path.size && path.all { it in retained }
 
     companion object {
         fun read(node: JSONObject): DengRoutePath {
@@ -23,8 +28,10 @@ data class DengRoutePath(
                 val array = node.optJSONArray(key) ?: return emptyList()
                 return List(array.length()) { array.getInt(it) }
             }
+            val retainedList = ids("retained")
+            val retainedSet = retainedList.toSet()
             return DengRoutePath(node.optInt("version"), node.optInt("tab"), ids("path"),
-                ids("retained").toSet(), node.optBoolean("presented"))
+                retainedSet, node.optBoolean("presented"), retainedList.size != retainedSet.size)
         }
     }
 }

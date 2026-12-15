@@ -41,25 +41,17 @@ test "a sheet closes before a detail pops" {
 
 ## Motion theme
 
-Export one theme beside the route projection. Hosts can reuse it across tabs
-and sheets. Keep the card source ID on the child visit so that Back can
-resolve the parent card after layout. IDs are local to one viewport.
-
-```mbt check
-///|
-test "one theme for both native hosts" {
-  let motion = @navigation.MotionTheme::new(card_ms=460, parallax_percent=24)
-  assert_eq(motion.card_ms, 460)
-  assert_eq(motion.route_ms, 340)
-}
-```
+Export a [`@motion.MotionTheme`](../motion/README.mbt.md) beside the route
+projection or pass it to `@ui.ui_page`. Hosts can reuse it across tabs and
+sheets. Keep the card source ID on the child visit so that Back can resolve the
+parent card after layout. IDs are local to one viewport.
 
 See [card and artwork matching](../docs/semantic-ui.md#card-transitions-and-shared-elements)
 for placement, privacy and fallback rules.
 
 ## Host bindings
 
-See [embedded native motion](../docs/semantic-ui.md#motion-in-embedded-native-screens)
+See [route and card transitions](../docs/semantic-ui.md#route-and-card-transitions)
 for a single scrolling viewport with coordinated insertion and removal. Keep
 the tab strip outside the viewport. A platform navigation stack already
 animates its own destinations and needs no extra transition.

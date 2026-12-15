@@ -1,1 +1,4 @@
 // No host, storage or UI dependencies.
+import {
+  "moonbitlang/core/json",
+}

@@ -1,9 +1,14 @@
 import SwiftUI
 
-/// Portable tokens from dengui/navigation.MotionTheme. Unknown keys are ignored.
-public struct DengMotionTheme: Equatable, Sendable {
+/// Portable tokens from dengui/motion.MotionTheme. Unknown keys are ignored.
+public struct DengMotionTheme: Codable, Equatable, Sendable {
   public let route, tab, card, fade, press, release: Double
   public let pressScale, parallax, corner: CGFloat
+
+  private enum CodingKeys: String, CodingKey {
+    case route_ms, tab_ms, card_ms, fade_ms, press_ms, release_ms
+    case press_percent, parallax_percent, corner
+  }
 
   public init(_ values: [String: Int] = [:]) {
     func token(_ key: String, _ fallback: Int, _ range: ClosedRange<Int> = 80...800) -> Int {
@@ -18,6 +23,31 @@ public struct DengMotionTheme: Equatable, Sendable {
     pressScale = CGFloat(token("press_percent", 96, 90...100)) / 100
     parallax = CGFloat(token("parallax_percent", 26, 0...50)) / 100
     corner = CGFloat(token("corner", 22, 0...64))
+  }
+
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    var values: [String: Int] = [:]
+    for key in [CodingKeys.route_ms, .tab_ms, .card_ms, .fade_ms, .press_ms,
+                .release_ms, .press_percent, .parallax_percent, .corner] {
+      if let v = try c.decodeIfPresent(Int.self, forKey: key) {
+        values[key.rawValue] = v
+      }
+    }
+    self.init(values)
+  }
+
+  public func encode(to encoder: Encoder) throws {
+    var c = encoder.container(keyedBy: CodingKeys.self)
+    try c.encode(Int((route * 1000).rounded()), forKey: .route_ms)
+    try c.encode(Int((tab * 1000).rounded()), forKey: .tab_ms)
+    try c.encode(Int((card * 1000).rounded()), forKey: .card_ms)
+    try c.encode(Int((fade * 1000).rounded()), forKey: .fade_ms)
+    try c.encode(Int((press * 1000).rounded()), forKey: .press_ms)
+    try c.encode(Int((release * 1000).rounded()), forKey: .release_ms)
+    try c.encode(Int((pressScale * 100).rounded()), forKey: .press_percent)
+    try c.encode(Int((parallax * 100).rounded()), forKey: .parallax_percent)
+    try c.encode(Int(corner.rounded()), forKey: .corner)
   }
 }
 
@@ -57,14 +87,37 @@ public struct DengRouteFrame: Equatable, Sendable {
     guard allowsExit, old.allowsExit, tab == old.tab else { return nil }
     let target: CGRect?
     if path.count == old.path.count + 1 && path.starts(with: old.path) {
-      target = card.flatMap { previous[$0] }
+      target = card.flatMap { $0.isEmpty ? nil : previous[$0] }
     } else if old.path.count == path.count + 1 && old.path.starts(with: path) {
-      target = old.card.flatMap { current[$0] }
+      target = old.card.flatMap { $0.isEmpty ? nil : current[$0] }
     } else { return nil }
     guard let target, !target.isEmpty, target.width.isFinite, target.height.isFinite,
           target.midX.isFinite, target.midY.isFinite else { return nil }
     let visible = viewport.intersection(target)
     return visible.width >= 8 && visible.height >= 8 ? visible : nil
+  }
+
+  /// Keep start and end path topologies identical even when corner is 0 or a card is small.
+  static func cardCornerRadius(_ corner: CGFloat, for rect: CGRect) -> CGFloat {
+    let limit = max(0.1, min(rect.width, rect.height) / 2 - 0.1)
+    return max(0.1, min(corner, limit))
+  }
+
+  /// Match unique, visible shared artwork within the same public tab transition.
+  func matchedSharedRects(
+    from old: Self, previous: [String: CGRect], current: [String: CGRect], viewport: CGRect
+  ) -> [String: (from: CGRect, to: CGRect)] {
+    guard allowsExit, old.allowsExit, tab == old.tab, movement(from: old) != nil else { return [:] }
+    var matches: [String: (from: CGRect, to: CGRect)] = [:]
+    for (id, end) in current where !id.isEmpty {
+      guard let start = previous[id],
+            !start.isEmpty, !end.isEmpty,
+            start.width.isFinite, start.height.isFinite, start.midX.isFinite, start.midY.isFinite,
+            end.width.isFinite, end.height.isFinite, end.midX.isFinite, end.midY.isFinite,
+            viewport.intersects(start), viewport.intersects(end) else { continue }
+      matches[id] = (start, end)
+    }
+    return matches
   }
 
   enum Move: Equatable { case push, pop, tab(Int) }
@@ -94,25 +147,35 @@ private enum DengMarks: PreferenceKey {
   }
 }
 
-private enum DengLiftsArtwork: EnvironmentKey {
+private enum DengCollectsMarks: EnvironmentKey {
   static let defaultValue = false
 }
 
+private enum DengHiddenShared: EnvironmentKey {
+  static let defaultValue: Set<String> = []
+}
+
 extension EnvironmentValues {
-  fileprivate var dengLiftsArtwork: Bool {
-    get { self[DengLiftsArtwork.self] }
-    set { self[DengLiftsArtwork.self] = newValue }
+  fileprivate var dengCollectsMarks: Bool {
+    get { self[DengCollectsMarks.self] }
+    set { self[DengCollectsMarks.self] = newValue }
+  }
+
+  fileprivate var dengHiddenShared: Set<String> {
+    get { self[DengHiddenShared.self] }
+    set { self[DengHiddenShared.self] = newValue }
   }
 }
 
 private struct DengSharedArtwork<Artwork: View>: View {
   let id: String
-  @Environment(\.dengLiftsArtwork) private var lift
+  @Environment(\.dengCollectsMarks) private var collect
+  @Environment(\.dengHiddenShared) private var hidden
   let artwork: Artwork
   var body: some View {
-    artwork.opacity(lift && !id.isEmpty ? 0 : 1)
+    artwork.opacity(!id.isEmpty && hidden.contains(id) ? 0 : 1)
       .anchorPreference(key: DengMarks.self, value: .bounds) { anchor in
-        lift && !id.isEmpty ? [DengMark(id: id, anchor: anchor, artwork: AnyView(artwork))] : []
+        collect && !id.isEmpty ? [DengMark(id: id, anchor: anchor, artwork: AnyView(artwork))] : []
       }
   }
 }
@@ -121,7 +184,9 @@ extension View {
   /// The parent card's local identity, also supplied by its child route.
   public func dengCardSource(_ id: String) -> some View {
     transformAnchorPreference(key: DengMarks.self, value: .bounds) { marks, anchor in
-      marks.append(DengMark(id: id, anchor: anchor, artwork: nil))
+      if !id.isEmpty {
+        marks.append(DengMark(id: id, anchor: anchor, artwork: nil))
+      }
     }
   }
 
@@ -131,30 +196,37 @@ extension View {
   }
 }
 
-/// Same ID, same overlay identity. Ordinary scrolling tracks the anchors
-/// immediately. Only a visit or step change starts interpolation.
-private struct DengArtworkLayer: View {
-  let marks: [DengMark]
-  let geometry: GeometryProxy
-  let frame: DengRouteFrame
+private struct PendingFlight {
+  let token: Int
+  let from: DengRouteFrame
+  let to: DengRouteFrame
+  let priorArt: [String: CGRect]
+}
+
+private struct DengFlight {
+  let token: Int
+  let id: String
+  let from: CGRect
+  let to: CGRect
+  let artwork: AnyView
+  var key: String { "\(token):\(id)" }
+}
+
+private struct DengFlightView: View {
+  let flight: DengFlight
   let duration: Double
+  @State private var landed = false
 
   var body: some View {
-    let grouped = Dictionary(grouping: marks.filter { $0.artwork != nil }, by: \.id)
-    ForEach(grouped.keys.sorted(), id: \.self) { key in
-      let items = grouped[key] ?? []
-      ForEach(items.indices, id: \.self) { index in
-        let item = items[index]
-        let box = geometry[item.anchor]
-        if box.intersects(CGRect(origin: .zero, size: geometry.size)) {
-          item.artwork
-            .frame(width: box.width, height: box.height)
-            .position(x: box.midX, y: box.midY)
-            .animation(items.count == 1 ? .timingCurve(0.22, 0.78, 0.2, 1, duration: duration) : nil,
-                       value: frame.path + [frame.step])
+    let box = landed ? flight.to : flight.from
+    flight.artwork
+      .frame(width: box.width, height: box.height)
+      .position(x: box.midX, y: box.midY)
+      .onAppear {
+        withAnimation(.timingCurve(0.22, 0.78, 0.2, 1, duration: duration)) {
+          landed = true
         }
       }
-    }
   }
 }
 
@@ -165,8 +237,25 @@ private struct DengArtworkLayer: View {
   weak var source: UIScrollView?
   var previous: DengRouteFrame?
   private var cards: [String: CGRect] = [:]
+  private var artworks: [String: CGRect] = [:]
+  private var lastTransitionFrame: DengRouteFrame?
+  private var lastTransitionArtworks: [String: CGRect] = [:]
   private var exit: UIView?
   private let arrival = "ai.dengui.arrival"
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    if let exit,
+       abs(exit.bounds.width - bounds.width) >= 1 ||
+       abs(exit.bounds.height - bounds.height) >= 1 {
+      clear()
+    }
+  }
+
+  func transitionArtworks(for next: DengRouteFrame) -> [String: CGRect]? {
+    guard next.allowsExit, !next.presented else { return nil }
+    return lastTransitionFrame == next ? lastTransitionArtworks : artworks
+  }
 
   func clear() {
     exit?.removeFromSuperview()
@@ -175,14 +264,31 @@ private struct DengArtworkLayer: View {
   }
 
   func update(_ next: DengRouteFrame, enabled: Bool, sign: CGFloat,
-              fill: UIColor, expand: Bool, marks: [String: CGRect], theme: DengMotionTheme) {
+              fill: UIColor, marks: [String: CGRect],
+              artworks nextArtworks: [String: CGRect], theme: DengMotionTheme) {
     let prior = cards
+    let priorArt = artworks
     cards = enabled && next.allowsExit ? marks : [:]
+    artworks = enabled && next.allowsExit ? nextArtworks : [:]
     let old = previous
+    if next != old {
+      lastTransitionFrame = next
+      lastTransitionArtworks = priorArt
+    }
     previous = next
-    guard enabled, !next.presented else { clear(); return }
+    guard enabled, !next.presented else {
+      lastTransitionFrame = nil
+      lastTransitionArtworks = [:]
+      clear()
+      return
+    }
     guard let old, !old.presented, let move = next.movement(from: old) else {
-      if !next.allowsExit { exit?.removeFromSuperview(); exit = nil }
+      if !next.allowsExit {
+        lastTransitionFrame = nil
+        lastTransitionArtworks = [:]
+        exit?.removeFromSuperview()
+        exit = nil
+      }
       return
     }
     clear()
@@ -220,8 +326,6 @@ private struct DengArtworkLayer: View {
     let entering: CGFloat, leaving: CGFloat, parallax: CGFloat, fade: CGFloat
     let duration: Double
     switch move {
-    case .push where expand:
-      (entering, leaving, parallax, fade, duration) = (0, 0, 0, 0, theme.fade)
     case .push:
       (entering, leaving, parallax, fade, duration) = (w, -w, (1 - theme.parallax) * w, 0.78, theme.route)
     case .pop:
@@ -258,7 +362,7 @@ private struct DengArtworkLayer: View {
       path.append(UIBezierPath(roundedRect: box, cornerRadius: radius))
       return path.cgPath
     }
-    let small = outline(rect, radius: min(theme.corner, min(rect.height, rect.width) / 2))
+    let small = outline(rect, radius: DengRouteFrame.cardCornerRadius(theme.corner, for: rect))
     let full = outline(bounds, radius: 0.1)
     let mask = CAShapeLayer()
     mask.frame = bounds
@@ -308,8 +412,8 @@ private struct DengExitOverlay: UIViewRepresentable {
   let frame: DengRouteFrame
   let enabled: Bool
   let fill: Color
-  let expand: Bool
   let cards: [String: CGRect]
+  let artworks: [String: CGRect]
   let theme: DengMotionTheme
   func makeUIView(context: Context) -> DengExitPlane {
     plane.isUserInteractionEnabled = false
@@ -320,7 +424,7 @@ private struct DengExitOverlay: UIViewRepresentable {
   func updateUIView(_ view: DengExitPlane, context: Context) {
     view.update(frame, enabled: enabled,
       sign: context.environment.layoutDirection == .rightToLeft ? -1 : 1,
-      fill: UIColor(fill), expand: expand, marks: cards, theme: theme)
+      fill: UIColor(fill), marks: cards, artworks: artworks, theme: theme)
   }
   static func dismantleUIView(_ view: DengExitPlane, coordinator: ()) { view.clear() }
 }
@@ -331,26 +435,27 @@ public struct DengRouteScrollView<Content: View>: View {
   @Environment(\.scenePhase) private var phase
   @Environment(\.dengMotionTheme) private var theme
   @State private var plane = DengExitPlane()
+  @State private var flights: [DengFlight] = []
+  @State private var pendingFlight: PendingFlight?
+  @State private var flightToken = 0
   private let frame: DengRouteFrame
   private let fill: Color
-  private let origin: CGRect?
   private let content: Content
 
-  public init(_ frame: DengRouteFrame, background: Color, expandFrom: CGRect? = nil,
+  public init(_ frame: DengRouteFrame, background: Color,
               @ViewBuilder content: () -> Content) {
     self.frame = frame
     fill = background
-    origin = expandFrom
     self.content = content()
   }
 
   public var body: some View {
+    let active = motion && phase == .active
     ScrollView {
       content.background(DengScrollProbe(plane: plane).allowsHitTesting(false))
     }
-    .modifier(DengArrivalModifier(key: frame.path, style: .expand(from: origin ?? .null),
-                                  play: origin != nil && phase == .active))
-    .environment(\.dengLiftsArtwork, motion && phase == .active && frame.allowsExit)
+    .environment(\.dengCollectsMarks, active && frame.allowsExit)
+    .environment(\.dengHiddenShared, Set(flights.map(\.id)))
     .overlayPreferenceValue(DengMarks.self) { marks in
       GeometryReader { proxy in
         let groups = Dictionary(grouping: marks.filter { $0.artwork == nil }, by: \.id)
@@ -358,13 +463,105 @@ public struct DengRouteScrollView<Content: View>: View {
           guard entries.count == 1, let mark = entries.first else { return nil }
           return proxy[mark.anchor]
         }
+        let artItems = Dictionary(grouping: marks.filter { $0.artwork != nil }, by: \.id)
+          .compactMapValues { entries -> (rect: CGRect, artwork: AnyView)? in
+            guard entries.count == 1, let mark = entries.first, let artwork = mark.artwork else { return nil }
+            return (proxy[mark.anchor], artwork)
+          }
+        let artRects = artItems.mapValues(\.rect)
+        let viewport = CGRect(origin: .zero, size: proxy.size)
         ZStack(alignment: .topLeading) {
-          DengExitOverlay(plane: plane, frame: frame, enabled: motion && phase == .active,
-                          fill: fill, expand: origin != nil, cards: cards, theme: theme)
-          DengArtworkLayer(marks: marks, geometry: proxy, frame: frame, duration: theme.card)
-        }.clipped().allowsHitTesting(false).accessibilityHidden(true)
+          DengExitOverlay(plane: plane, frame: frame, enabled: active,
+                          fill: fill, cards: cards,
+                          artworks: artRects, theme: theme)
+          ForEach(flights, id: \.key) { flight in
+            DengFlightView(flight: flight, duration: theme.card)
+          }
+        }
+        .clipped().allowsHitTesting(false).accessibilityHidden(true)
+        .onChange(of: frame) { old, next in
+          flightToken &+= 1
+          pendingFlight = nil
+          guard active, let priorArt = plane.transitionArtworks(for: next) else {
+            flights = []
+            return
+          }
+          let matches = next.matchedSharedRects(
+            from: old, previous: priorArt, current: artRects, viewport: viewport
+          )
+          if artRects != priorArt && !matches.isEmpty {
+            flights = matches.keys.sorted().compactMap { id in
+              guard let pair = matches[id], let item = artItems[id] else { return nil }
+              return DengFlight(token: flightToken, id: id, from: pair.from, to: pair.to, artwork: item.artwork)
+            }
+          } else {
+            flights = []
+            pendingFlight = PendingFlight(token: flightToken, from: old, to: next, priorArt: priorArt)
+          }
+        }
+        .onChange(of: artRects) { _, nextArtRects in
+          guard active, let pending = pendingFlight, pending.to == frame else { return }
+          let matches = pending.to.matchedSharedRects(
+            from: pending.from, previous: pending.priorArt, current: nextArtRects, viewport: viewport
+          )
+          guard !matches.isEmpty else { return }
+          pendingFlight = nil
+          flights = matches.keys.sorted().compactMap { id in
+            guard let pair = matches[id], let item = artItems[id] else { return nil }
+            return DengFlight(token: flightToken, id: id, from: pair.from, to: pair.to, artwork: item.artwork)
+          }
+        }
+        .task(id: flightToken) {
+          if flights.isEmpty {
+            guard pendingFlight != nil else { return }
+            let token = flightToken
+            try? await Task.sleep(for: .milliseconds(60))
+            if !Task.isCancelled && flightToken == token {
+              pendingFlight = nil
+            }
+            return
+          }
+          try? await Task.sleep(for: .seconds(theme.card))
+          if !Task.isCancelled { flights = [] }
+        }
+        .onChange(of: active) { _, isActive in
+          if !isActive && (!flights.isEmpty || pendingFlight != nil) {
+            flightToken &+= 1
+            pendingFlight = nil
+            flights = []
+          }
+        }
+        .onChange(of: proxy.size) { _, _ in
+          if !flights.isEmpty || pendingFlight != nil {
+            flightToken &+= 1
+            pendingFlight = nil
+            flights = []
+          }
+        }
       }
     }
+  }
+}
+#else
+extension View {
+  /// The parent card's local identity, also supplied by its child route.
+  public func dengCardSource(_ id: String) -> some View { self }
+
+  /// Apply to a decorative, resizable view with no controls or side effects.
+  public func dengSharedElement(_ id: String) -> some View { self }
+}
+
+/// Keep one live semantic tree. On macOS, falls back to a standard ScrollView.
+public struct DengRouteScrollView<Content: View>: View {
+  private let content: Content
+
+  public init(_ frame: DengRouteFrame, background: Color,
+              @ViewBuilder content: () -> Content) {
+    self.content = content()
+  }
+
+  public var body: some View {
+    ScrollView { content }
   }
 }
 #endif

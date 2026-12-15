@@ -105,6 +105,7 @@ internal fun DengStyledWindow(
   resolveText: (String, Map<String, String>) -> String,
   activate: (DengUiAction) -> Unit,
   accessory: @Composable (DengUiItem) -> Unit,
+  hasRoute: Boolean = false,
   panes: @Composable RowScope.() -> Unit,
 ) {
   val spacing = Arrangement.spacedBy(style.gap.dp)
@@ -123,8 +124,12 @@ internal fun DengStyledWindow(
       if (destinations.rail) {
         DengNavigation(destinations, title, style, resolveText, activate, accessory)
       }
-      key(destinations.spec.selected) {
+      if (hasRoute) {
         Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = spacing, content = panes)
+      } else {
+        key(destinations.spec.selected) {
+          Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = spacing, content = panes)
+        }
       }
     }
     if (!destinations.rail && !destinations.top) {

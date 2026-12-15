@@ -175,6 +175,26 @@ struct DengGraphic: View {
   @State private var pinchOrigin: DengChartCamera?
   @State private var selected: DengUiGraphic.Chart.Tip?
 
+  private struct CameraKey: Equatable {
+    let id: String
+    let left, right, top, bottom: Int
+    let limit: CGFloat
+    let pan, vertical: Bool
+
+    init(_ id: String, _ view: DengUiGraphic.Viewport?) {
+      self.id = id
+      left = view?.left ?? 0
+      right = view?.right ?? 0
+      top = view?.top ?? 0
+      bottom = view?.bottom ?? 0
+      limit = view?.limit ?? 1
+      pan = view?.pan ?? false
+      vertical = view?.vertical ?? false
+    }
+  }
+
+  private var cameraKey: CameraKey { CameraKey(graphic.id, graphic.viewport) }
+
   private var margin: CGFloat {
     graphic.shapes.reduce(CGFloat.zero) { value, shape in
       max(value, CGFloat(shape.size) * (shape.kind == .dot ? 1 : 0.5))
@@ -207,24 +227,28 @@ struct DengGraphic: View {
     if activate, let actions = graphic.actions { onTrigger(actions[i]) }
   }
 
-  private func gestures(_ view: DengUiGraphic.Viewport, size: CGSize) -> some Gesture {
+  private func pinchGesture(_ view: DengUiGraphic.Viewport, size: CGSize) -> some Gesture {
     let sx = 1000 / max(1, size.width - 2 * margin)
     let sy = 1000 / max(1, size.height - 2 * margin)
-    let pinch = MagnifyGesture().onChanged { value in
+    return MagnifyGesture().onChanged { value in
       selected = nil
       if pinchOrigin == nil { pinchOrigin = camera }
       let anchor = CGPoint(x: (value.startAnchor.x * size.width - margin) * sx,
                            y: (value.startAnchor.y * size.height - margin) * sy)
       camera = (pinchOrigin ?? camera).changed(view, factor: value.magnification, anchor: anchor)
     }.onEnded { _ in pinchOrigin = nil }
-    let drag = DragGesture().onChanged { value in
+  }
+
+  private func dragGesture(_ view: DengUiGraphic.Viewport, size: CGSize) -> some Gesture {
+    let sx = 1000 / max(1, size.width - 2 * margin)
+    let sy = 1000 / max(1, size.height - 2 * margin)
+    return DragGesture().onChanged { value in
       guard view.pan, pinchOrigin == nil, camera.scale > 1 else { return }
       selected = nil
       if dragOrigin == nil { dragOrigin = camera }
       let shift = CGSize(width: value.translation.width * sx, height: value.translation.height * sy)
       camera = (dragOrigin ?? camera).changed(view, factor: 1, anchor: view.center, shift: shift)
     }.onEnded { _ in dragOrigin = nil }
-    return pinch.exclusively(before: drag)
   }
 
   private func controls(_ view: DengUiGraphic.Viewport) -> some View {
@@ -311,9 +335,12 @@ struct DengGraphic: View {
                        anchor: label.end_align ? .trailing : .center)
         }
         if let selected {
+          let cursorTop = CGFloat(view?.top ?? 0)
+          let hasBottomTicks = (graphic.chart?.labels ?? []).contains { $0.y > 850 }
+          let cursorBottom = CGFloat(view?.bottom ?? (hasBottomTicks ? 820 : 1000))
           var cursor = Path()
-          cursor.move(to: position(CGPoint(x: camera.x(selected.x), y: 0)))
-          cursor.addLine(to: position(CGPoint(x: camera.x(selected.x), y: 1000)))
+          cursor.move(to: position(CGPoint(x: camera.x(selected.x), y: cursorTop)))
+          cursor.addLine(to: position(CGPoint(x: camera.x(selected.x), y: cursorBottom)))
           context.stroke(cursor, with: .color(muted), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
         }
       }
@@ -323,7 +350,11 @@ struct DengGraphic: View {
         if graphic.chart?.tips.isEmpty == false || graphic.viewport != nil {
           GeometryReader { proxy in
             Color.clear.contentShape(Rectangle())
-              .simultaneousGesture(graphic.viewport.map { gestures($0, size: proxy.size) })
+              .simultaneousGesture(graphic.viewport.map { pinchGesture($0, size: proxy.size) })
+              .simultaneousGesture(
+                graphic.viewport.map { dragGesture($0, size: proxy.size) },
+                including: (graphic.viewport?.pan == true && camera.scale > 1) ? .all : .none
+              )
               .onTapGesture { point in select(point, width: proxy.size.width, activate: true) }
               .onContinuousHover { phase in
                 switch phase {
@@ -342,9 +373,8 @@ struct DengGraphic: View {
     }
     .onChange(of: graphic.chart) {
       selected = nil
-      camera = DengChartCamera()
     }
-    .onChange(of: graphic.viewport) {
+    .onChange(of: cameraKey) {
       selected = nil
       camera = DengChartCamera()
     }

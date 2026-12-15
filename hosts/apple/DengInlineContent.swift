@@ -20,6 +20,15 @@ public struct DengRoutePath: Equatable, Codable, Sendable {
 
   public var current: Int? { path.last }
   public var canGoBack: Bool { presented || path.count > 1 }
+  public var valid: Bool {
+    guard tab >= 0, (1...65).contains(path.count),
+          (path.count...1024).contains(retained.count) else { return false }
+    let pathSet = Set(path)
+    let retainedSet = Set(retained)
+    return pathSet.count == path.count &&
+      retainedSet.count == retained.count &&
+      pathSet.isSubset(of: retainedSet)
+  }
 
   public func popTarget(for destinations: [Int]) -> Int? {
     let old = path.dropFirst()
@@ -82,8 +91,6 @@ public struct DengPressStyle: ButtonStyle {
 /// accessibility subtree is retained, and the trigger is not a view identity.
 public enum DengArrival: Sendable {
   case page, detail, returning, reply
-  /// Origin in the destination viewport's coordinates, in points.
-  case expand(from: CGRect)
 
   var start: (x: CGFloat, y: CGFloat, scale: CGFloat, opacity: Double) {
     switch self {
@@ -91,30 +98,7 @@ public enum DengArrival: Sendable {
     case .detail: (34, 5, 0.954, 0.3)
     case .returning: (-26, 0, 0.985, 0.5)
     case .reply: (0, 12, 1, 0.15)
-    case .expand: (0, 0, 0.94, 0.45)
     }
-  }
-
-  func aperture(in bounds: CGRect, amount: CGFloat) -> CGRect {
-    guard case .expand(let source) = self, amount > 0,
-          source.width.isFinite, source.height.isFinite,
-          source.midX.isFinite, source.midY.isFinite else { return bounds }
-    let frame = source.intersection(bounds)
-    guard !frame.isEmpty else { return bounds }
-    let t = min(1, amount)
-    return CGRect(x: bounds.minX + (frame.minX - bounds.minX) * t,
-                  y: bounds.minY + (frame.minY - bounds.minY) * t,
-                  width: bounds.width + (frame.width - bounds.width) * t,
-                  height: bounds.height + (frame.height - bounds.height) * t)
-  }
-}
-
-private struct DengAperture: Shape {
-  let style: DengArrival
-  let amount: CGFloat
-  func path(in rect: CGRect) -> Path {
-    let window = style.aperture(in: rect, amount: amount)
-    return Path(roundedRect: window, cornerRadius: window == rect ? 0 : 22 * amount)
   }
 }
 
@@ -122,14 +106,12 @@ struct DengArrivalModifier<Key: Equatable & Sendable>: ViewModifier {
   @Environment(\.dengMotionTheme) private var theme
   let key: Key
   let style: DengArrival
-  var play = true
   @Environment(\.dengMotionEnabled) var enabled
   @Environment(\.layoutDirection) var direction
 
   func body(content: Content) -> some View {
     let start = style.start
-    let effect = style
-    let animate = enabled && play
+    let animate = enabled
     let sign: CGFloat = direction == .rightToLeft ? -1 : 1
     content.keyframeAnimator(initialValue: CGFloat.zero, trigger: key) { view, phase in
       let amount = animate ? phase : 0
@@ -137,7 +119,6 @@ struct DengArrivalModifier<Key: Equatable & Sendable>: ViewModifier {
         .opacity(1 - Double(amount) * (1 - start.opacity))
         .scaleEffect(1 - amount * (1 - start.scale), anchor: .top)
         .offset(x: sign * start.x * amount, y: start.y * amount)
-        .clipShape(DengAperture(style: effect, amount: amount))
     } keyframes: { _ in
       MoveKeyframe(CGFloat(1))
       CubicKeyframe(CGFloat.zero, duration: animate ? theme.route : 0, startVelocity: -7, endVelocity: 0)
@@ -216,7 +197,7 @@ public struct DengInlinePage: Decodable, Equatable, Sendable {
     let fields = try decoder.container(keyedBy: CodingKeys.self)
     names = try fields.decode(Names.self, forKey: .inline)
     guard screen.sheets.isEmpty, screen.rowSource == nil, screen.navigation == nil,
-          screen.presentation == nil else {
+          screen.presentation == nil, screen.route == nil else {
       throw DecodingError.dataCorruptedError(forKey: .inline, in: fields,
         debugDescription: "Inline content needs a flat semantic screen")
     }

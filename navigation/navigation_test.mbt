@@ -83,16 +83,62 @@ test "restoration validates every edge and native pop only accepts a live ancest
 }
 
 ///|
-test "motion theme exports bounded native tokens" {
-  let theme = @navigation.MotionTheme::new(
-    card_ms=12000,
-    parallax_percent=-3,
-    press_percent=50,
-    corner=99,
-  )
-  assert_eq(theme.card_ms, 800)
-  assert_eq(theme.parallax_percent, 0)
-  assert_eq(theme.press_percent, 90)
-  assert_eq(theme.corner, 64)
-  assert_eq(@navigation.MotionTheme::new().card_ms, 420)
+test "route projection validates path and retained visit identities" {
+  let nav = start().push(Account).push(Detail(1))
+  let proj = nav.projection()
+  assert_true(proj.valid())
+  let wire = ToJson::to_json(proj)
+  let decoded : @navigation.Projection = @json.from_json(wire)
+  assert_eq(decoded, proj)
+  assert_eq(@navigation.Projection::read({}), Ok(None))
+  assert_eq(@navigation.Projection::read(Json::array([])), Ok(None))
+  assert_eq(@navigation.Projection::read({ "route": wire }), Ok(Some(proj)))
+  let too_long : Array[Int32] = []
+  for i in 1..<=66 {
+    too_long.push(i)
+  }
+  let bads : Array[Json] = [
+    {
+      "version": 1,
+      "tab": -1,
+      "path": [1],
+      "retained": [1],
+      "presented": false,
+    },
+    { "version": 1, "tab": 0, "path": [], "retained": [1], "presented": false },
+    {
+      "version": 1,
+      "tab": 0,
+      "path": Json(too_long),
+      "retained": Json(too_long),
+      "presented": false,
+    },
+    {
+      "version": 1,
+      "tab": 0,
+      "path": [1, 1],
+      "retained": [1, 2, 3, 4, 5],
+      "presented": false,
+    },
+    {
+      "version": 1,
+      "tab": 0,
+      "path": [1, 4],
+      "retained": [1, 4, 4],
+      "presented": false,
+    },
+    {
+      "version": 1,
+      "tab": 0,
+      "path": [1, 99],
+      "retained": [1, 4, 5],
+      "presented": false,
+    },
+  ]
+  for bad_json in bads {
+    let bad : @navigation.Projection = @json.from_json(bad_json)
+    assert_false(bad.valid())
+    assert_true(@navigation.Projection::read({ "route": bad_json }) is Err(_))
+  }
+  assert_true(@navigation.Projection::read({ "route": "bad" }) is Err(_))
 }

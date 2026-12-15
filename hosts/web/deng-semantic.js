@@ -403,13 +403,21 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     plot.style.touchAction = '';
     plot.style.cursor = '';
     plot.onwheel = plot.onpointerup = plot.onlostpointercapture = null;
-    if (!view) return api;
+    if (!view) { delete el._duCamera; return api; }
 
     const marks = plot.querySelectorAll('circle,rect,polygon,polyline');
     const labels = plot.querySelectorAll('text');
     const { left, right, top, bottom, vertical, pan, limit } = view;
     const mid = [(left+right)/2,(top+bottom)/2];
     const clamp = (v,lo,hi) => Math.max(lo,Math.min(v,hi));
+    const camKey = [g.id, left, right, top, bottom, limit, pan, vertical].join(':');
+    if (el._duCamera?.key === camKey) {
+      scale = clamp(el._duCamera.scale, 1, limit);
+      dx = clamp(el._duCamera.dx, right * (1 - scale), left * (1 - scale));
+      dy = clamp(el._duCamera.dy, bottom * (1 - scale), top * (1 - scale));
+    } else {
+      el._duCamera = { key: camKey, scale, dx, dy };
+    }
     const clip = document.createElementNS(plot.namespaceURI,'clipPath');
     clip.id = 'du-plot-' + (++chartClipId);
     const rect = document.createElementNS(plot.namespaceURI,'rect');
@@ -464,6 +472,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       dx = clamp(anchor[0] + (dx-anchor[0])*ratio + (pan ? shiftX : 0),right*(1-next),left*(1-next));
       dy = clamp(anchor[1] + (dy-anchor[1])*ratio + (pan ? shiftY : 0),bottom*(1-next),top*(1-next));
       scale = next;
+      el._duCamera = { key: camKey, scale, dx, dy };
       paint();
     }
     plot.onwheel = e => {
@@ -524,7 +533,11 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     const summary = el.getAttribute('aria-label');
     const tip = node('output','du-chart-tip');
     const cursor = document.createElementNS(plot.namespaceURI,'line');
-    cursor.setAttribute('y2','100%');
+    const hasBottomTicks = (g.chart?.labels ?? []).some(l => l.y > 850);
+    const cursorTop = g.viewport ? g.viewport.top : 0;
+    const cursorBottom = g.viewport ? g.viewport.bottom : (hasBottomTicks ? 820 : 1000);
+    cursor.setAttribute('y1',cursorTop / 10 + '%');
+    cursor.setAttribute('y2',cursorBottom / 10 + '%');
     cursor.setAttribute('stroke','currentColor');
     cursor.setAttribute('stroke-dasharray','3 3');
     plot.append(cursor);

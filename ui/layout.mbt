@@ -107,6 +107,9 @@ pub struct UiLayout {
   style : UiStyle
   priv labels : UiLabels?
   priv navigation : NavigationSpec?
+  priv route : @navigation.Projection?
+  priv allows_exit : Bool
+  priv motion_theme : @motion.MotionTheme?
   priv presentation : SheetPresentation?
   priv row_source : String?
   priv selected_row : String?
@@ -141,6 +144,9 @@ pub fn ui_page(
   title_mode~ : UiTitleMode = Large,
   sheets~ : Array[UiSheet] = [],
   navigation? : UiNavigation,
+  route? : @navigation.Projection,
+  allows_exit~ : Bool = false,
+  motion_theme? : @motion.MotionTheme,
   rows? : String,
   selected_row? : String,
   sheet_rows~ : Map[String, String] = {},
@@ -196,6 +202,9 @@ pub fn ui_page(
     style: theme,
     labels,
     navigation: navigation.map(nav => nav.spec),
+    route,
+    allows_exit,
+    motion_theme,
     presentation: None,
     groups: specs,
     trees,
@@ -303,6 +312,15 @@ pub fn UiLayout::to_json_value(self : UiLayout) -> Json {
     }
     if self.navigation is Some(nav) {
       obj["navigation"] = Json(nav)
+    }
+    if self.route is Some(route) && route.valid() {
+      obj["route"] = Json(route)
+      if self.allows_exit {
+        obj["allows_exit"] = true
+      }
+    }
+    if self.motion_theme is Some(theme) && theme.valid() {
+      obj["motion_theme"] = Json(theme)
     }
     if self.presentation is Some(p) {
       let presentation : Map[String, Json] = {
@@ -418,6 +436,30 @@ pub fn UiSession::present_json(
     { "navigation": _, .. } => return Err("navigation requires layout")
     _ => None
   }
+  let route : @navigation.Projection? = match
+    @navigation.Projection::read(value) {
+    Err(msg) => return Err(msg)
+    Ok(Some(proj)) => {
+      guard value is { "layout": _, .. } else {
+        return Err("route requires layout")
+      }
+      Some(proj)
+    }
+    Ok(None) => None
+  }
+  let allows_exit = match value {
+    { "allows_exit": True, .. } => {
+      guard route is Some(_) else { return Err("allows_exit requires route") }
+      true
+    }
+    { "allows_exit": False, .. } => false
+    { "allows_exit": _, .. } => return Err("invalid allows_exit")
+    _ => false
+  }
+  let motion_theme = match @motion.MotionTheme::read(value) {
+    Err(msg) => return Err(msg)
+    Ok(theme) => theme
+  }
   let row_source = match value {
     { "row_source": String(key), .. } => Some(key)
     { "row_source": _, .. } => return Err("invalid page row source")
@@ -472,6 +514,9 @@ pub fn UiSession::present_json(
       screen,
       labels,
       navigation,
+      route,
+      allows_exit,
+      motion_theme,
       presentation,
       row_source,
       selected_row,
@@ -519,6 +564,15 @@ fn UiSession::install_layout(
   }
   if page.check_navigation() is Err(error) {
     return Err(error)
+  }
+  if page.route is Some(r) && !r.valid() {
+    return Err("invalid route projection")
+  }
+  if page.allows_exit && page.route is None {
+    return Err("allows_exit requires route")
+  }
+  if page.motion_theme is Some(t) && !t.valid() {
+    return Err("invalid motion theme")
   }
   if page.labels is Some(labels) &&
     (
@@ -603,6 +657,13 @@ fn UiSession::resolve_layout(
   let out = self.state()
   if page.navigation is Some(nav) {
     out["navigation"] = Json({ ..nav, rail_width: metrics.rail_width, })
+  }
+  if page.route is Some(route) {
+    out["route"] = Json(route)
+    out["allows_exit"] = Json(page.allows_exit)
+  }
+  if page.motion_theme is Some(theme) {
+    out["motion_theme"] = Json(theme)
   }
   if split {
     out["pane_width"] = Json(metrics.pane_width)

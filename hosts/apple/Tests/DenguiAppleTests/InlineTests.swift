@@ -25,9 +25,53 @@ final class InlineTests: XCTestCase {
     XCTAssertNil(resolve(parent, frame([1, 4, 7], "coffee")))
     XCTAssertNil(resolve(parent, detail, .null))
     XCTAssertNil(resolve(parent, detail, a.offsetBy(dx: 0, dy: 650)))
+    XCTAssertNil(nextCard(frame([1, 4], "")))
   }
 
-  func testGlobalMotionDefaultsAndBounds() {
+  private func nextCard(_ child: DengRouteFrame) -> CGRect? {
+    let parent = DengRouteFrame(DengRoutePath(version: 4, tab: 0, path: [1], retained: [1], presented: false), allowsExit: true)
+    let rect = CGRect(x: 16, y: 64, width: 280, height: 100)
+    let view = CGRect(x: 0, y: 0, width: 360, height: 600)
+    return child.cardRect(from: parent, previous: ["": rect], current: [:], viewport: view)
+  }
+
+  func testCardCornerRadiusPreservesArcTopology() {
+    let normal = CGRect(x: 0, y: 0, width: 200, height: 120)
+    let tiny = CGRect(x: 0, y: 0, width: 20, height: 20)
+    XCTAssertEqual(DengRouteFrame.cardCornerRadius(0, for: normal), 0.1, accuracy: 0.001)
+    XCTAssertEqual(DengRouteFrame.cardCornerRadius(22, for: normal), 22, accuracy: 0.001)
+    XCTAssertEqual(DengRouteFrame.cardCornerRadius(64, for: tiny), 9.9, accuracy: 0.001)
+  }
+
+  func testSharedArtworkMatchesOnlyUniqueVisibleSameTabTransitions() {
+    func frame(_ ids: [Int], tab: Int = 0, step: Int = 0, visible: Bool = true, sheet: Bool = false) -> DengRouteFrame {
+      DengRouteFrame(DengRoutePath(version: 4, tab: tab, path: ids, retained: ids, presented: sheet),
+                     step: step, allowsExit: visible)
+    }
+    let parent = frame([1])
+    let child = frame([1, 4])
+    let view = CGRect(x: 0, y: 0, width: 360, height: 600)
+    let start = CGRect(x: 16, y: 80, width: 64, height: 64)
+    let end = CGRect(x: 24, y: 120, width: 140, height: 140)
+    let offscreen = CGRect(x: 16, y: 700, width: 64, height: 64)
+    let prev = ["cover": start, "off": offscreen, "": start, "onlyPrev": start]
+    let curr = ["cover": end, "off": end, "": end, "onlyCurr": end]
+
+    let pushed = child.matchedSharedRects(from: parent, previous: prev, current: curr, viewport: view)
+    XCTAssertEqual(Array(pushed.keys), ["cover"])
+    XCTAssertEqual(pushed["cover"]?.from, start)
+    XCTAssertEqual(pushed["cover"]?.to, end)
+
+    let stepped = frame([1, 4], step: 1).matchedSharedRects(from: child, previous: prev, current: curr, viewport: view)
+    XCTAssertEqual(Array(stepped.keys), ["cover"])
+
+    XCTAssertTrue(frame([1, 4], tab: 1).matchedSharedRects(from: parent, previous: prev, current: curr, viewport: view).isEmpty)
+    XCTAssertTrue(frame([1, 4], visible: false).matchedSharedRects(from: parent, previous: prev, current: curr, viewport: view).isEmpty)
+    XCTAssertTrue(frame([1, 4], sheet: true).matchedSharedRects(from: parent, previous: prev, current: curr, viewport: view).isEmpty)
+    XCTAssertTrue(parent.matchedSharedRects(from: parent, previous: prev, current: curr, viewport: view).isEmpty)
+  }
+
+  func testGlobalMotionDefaultsAndBounds() throws {
     let custom = DengMotionTheme(["card_ms": 460, "press_percent": 1, "corner": 400,
                                   "release_ms": -10, "parallax_percent": 24])
     XCTAssertEqual(custom.card, 0.46)
@@ -36,6 +80,15 @@ final class InlineTests: XCTestCase {
     XCTAssertEqual(custom.release, 0.08)
     XCTAssertEqual(custom.parallax, 0.24)
     XCTAssertEqual(DengMotionTheme().card, 0.42)
+
+    let raw = #"{"card_ms":460,"corner":18,"unknown":999,"press_percent":2}"#.data(using: .utf8)!
+    let decoded = try JSONDecoder().decode(DengMotionTheme.self, from: raw)
+    XCTAssertEqual(decoded.card, 0.46)
+    XCTAssertEqual(decoded.corner, 18)
+    XCTAssertEqual(decoded.pressScale, 0.9)
+    XCTAssertEqual(decoded.route, 0.34)
+    let roundTrip = try JSONDecoder().decode(DengMotionTheme.self, from: JSONEncoder().encode(decoded))
+    XCTAssertEqual(roundTrip, decoded)
   }
 
   func testPairedRouteDirectionsUseIdentityRatherThanRevisions() {
@@ -90,16 +143,31 @@ final class InlineTests: XCTestCase {
     XCTAssertEqual(DengPressStyle(scale: .nan).scale, 1)
     XCTAssertEqual(DengPressStyle(scale: -1).scale, 0.9)
     XCTAssertEqual(DengPressStyle(scale: 1.1).scale, 1)
-    XCTAssertGreaterThan(DengArrival.detail.start.x, 0)
+    XCTAssertEqual(DengArrival.detail.start.x, 0.34 * 100)
     XCTAssertLessThan(DengArrival.returning.start.x, 0)
     XCTAssertEqual(DengArrival.reply.start.scale, 1)
-    let viewport = CGRect(x: 0, y: 0, width: 390, height: 600)
-    let card = CGRect(x: 16, y: 80, width: 358, height: 100)
-    let expand = DengArrival.expand(from: card)
-    XCTAssertEqual(expand.aperture(in: viewport, amount: 1), card)
-    XCTAssertEqual(expand.aperture(in: viewport, amount: 0), viewport)
-    XCTAssertEqual(expand.aperture(in: viewport, amount: 0.5).minY, 40)
-    XCTAssertEqual(DengArrival.expand(from: .null).aperture(in: viewport, amount: 1), viewport)
+  }
+
+  @MainActor
+  func testRoutePageSnapshotDecodesUnifiedRouteAndMotionTheme() throws {
+    let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appendingPathComponent("../../../../ui/__snapshot__/route_page.json")
+    let data = try Data(contentsOf: source)
+    let screen = try JSONDecoder().decode(DengUiScreen.self, from: data)
+    XCTAssertEqual(screen.route?.valid, true)
+    XCTAssertEqual(screen.allowsExit, true)
+    XCTAssertEqual(screen.motionTheme?.card, 0.46)
+    XCTAssertEqual(screen.motionTheme?.corner, 18)
+
+    XCTAssertFalse(DengRoutePath(version: 1, tab: -1, path: [1], retained: [1], presented: false).valid)
+    XCTAssertFalse(DengRoutePath(version: 1, tab: 0, path: [], retained: [1], presented: false).valid)
+    XCTAssertFalse(DengRoutePath(version: 1, tab: 0, path: [1, 1], retained: [1], presented: false).valid)
+    XCTAssertFalse(DengRoutePath(version: 1, tab: 0, path: [1, 2], retained: [1], presented: false).valid)
+
+    var inlinePayload = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+    inlinePayload["inline"] = ["sections": [:], "items": [:], "wrap": []]
+    let inlineData = try JSONSerialization.data(withJSONObject: inlinePayload)
+    XCTAssertThrowsError(try JSONDecoder().decode(DengInlinePage.self, from: inlineData))
   }
 
   @MainActor

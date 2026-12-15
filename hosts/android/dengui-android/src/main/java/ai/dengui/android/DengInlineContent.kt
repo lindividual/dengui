@@ -95,7 +95,7 @@ data class DengInlinePage internal constructor(
     fun fromJson(value: JSONObject): DengInlinePage {
       val screen = DengUiScreen.fromJson(value)
       require(screen.sheets.isEmpty() && screen.rowSource == null &&
-        screen.navigation == null && screen.presentation == null) {
+        screen.navigation == null && screen.presentation == null && screen.route == null) {
         "Inline content needs a flat semantic screen"
       }
       val names = value.getJSONObject("inline")

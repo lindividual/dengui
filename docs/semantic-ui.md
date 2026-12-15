@@ -144,8 +144,9 @@ let content = screen.inline_content(
 Emit the `Ok` value as a named slice. Handle `Err` as a projection failure.
 Section and item variants are short names for local styles, keyed by stable
 IDs. `wrap` lists the sections that may put their children on the same line
-when space allows. Render a regular screen if the content needs sheets,
-navigation or a row provider.
+when space allows. Keep `inline_content` flat: use `@ui.compose` for
+cross-platform declarative layouts, and render a regular `@ui.ui_page` if the
+content needs sheets, navigation, route projections or a row provider.
 
 * [SwiftUI](../hosts/apple/DengInlineContent.swift) decodes the slice as
   `DengInlinePage`. Put `DengInlineContent(page, dispatchJSON: send)` in
@@ -823,19 +824,23 @@ P=ui/driver/fixtures/graphics
 "$DENGUI" verify --source "$P/graphics.mbt" --matrix "$P/windows.json" --out dist/studio
 ```
 
-### Motion in embedded native screens
+### Route and card transitions
 
 Keep the viewport mounted. Give it the [navigation projection](../navigation/README.mbt.md)
 and, optionally, an ordered step within the current visit. A path or step change
 moves the pages. Changing a field, receiving a message or updating a quote should
-leave the viewport still. Use a platform navigation container's own transition
-when it already manages these pages.
+leave the viewport still. Full-page apps can pass `route=nav.projection()`,
+`allows_exit=true`, and `motion_theme=theme` directly to `@ui.ui_page(...)` so
+native Apple and Android hosts automatically reuse the same route viewport and
+motion theme. Use a platform navigation container's own transition when it already
+manages these pages.
 
 #### Global motion theme
 
-Export `@navigation.MotionTheme::new()` from MoonBit as JSON alongside the
-route projection. Override individual keys once at the root. Omitting the
-theme uses these defaults on both hosts.
+Export [`@motion.MotionTheme::new()`](../motion/README.mbt.md) from MoonBit
+as JSON alongside the route projection, or pass it to `@ui.ui_page(..., motion_theme~)`.
+Override individual keys once at the root. Omitting the theme uses these defaults
+on both hosts.
 
 | Keys | Defaults | Unit and bounds |
 | --- | --- | --- |
@@ -881,11 +886,11 @@ DengRouteScrollView(frame, background: surface) {
 .environment(\.dengMotionTheme, DengMotionTheme(tokens))
 ```
 
-Use an opaque surface color. Leave `expandFrom:` unset for paired cards.
-The older rectangle option supports a one-way arrival.
-Reserve the leading gesture for an empty
+Use an opaque surface color. Reserve the leading gesture for an empty
 gutter and keep an accessible Back button. A short drag cancels without
 changing the route. Avoid installing this gesture inside `NavigationStack`.
+On macOS, `DengRouteScrollView` falls back to a standard `ScrollView` so
+shared Apple code compiles without platform conditionals.
 
 On Android, place the viewport outside scrolling content so the render
 layers stay viewport-sized. Keep the Back handler at a stable call site.

@@ -919,6 +919,9 @@ data class DengUiScreen(
   val presentation: DengUiPresentation? = null,
   val selectedRow: String? = null,
   val navigation: DengUiNavigation? = null,
+  val route: DengRoutePath? = null,
+  val allowsExit: Boolean = false,
+  val motionTheme: DengMotionTheme? = null,
   val labels: DengUiLabels? = null,
 ) {
   internal val requestedSheet: String?
@@ -988,6 +991,9 @@ data class DengUiScreen(
           it.optJSONArray("destinations")?.let { ids -> List(ids.length()) { i -> ids.getString(i) } },
         )
       },
+      route = obj.optJSONObject("route")?.let(DengRoutePath::read),
+      allowsExit = obj.optBoolean("allows_exit", false),
+      motionTheme = obj.optJSONObject("motion_theme")?.let(::DengMotionTheme),
     )
   }
 }
@@ -1127,8 +1133,9 @@ fun DengSemanticScreen(
   avatarContent: (@Composable (String, DengUiIcon?) -> Unit)? = null,
 ) {
   val style = screen.style
+  val activeTheme = screen.motionTheme ?: LocalDengMotionTheme.current
   if (style == null) {
-    CompositionLocalProvider(LocalLabels provides screen.labels) {
+    CompositionLocalProvider(LocalLabels provides screen.labels, LocalDengMotionTheme provides activeTheme) {
       DengScreenContent(screen, resolveText, dispatch, modifier, bottomContentPadding, avatarContent, rowProvider)
     }
     return
@@ -1144,7 +1151,12 @@ fun DengSemanticScreen(
     )
   }
   MaterialTheme(colorScheme = colors) {
-    CompositionLocalProvider(LocalStyle provides style, LocalPalette provides p, LocalLabels provides screen.labels) {
+    CompositionLocalProvider(
+      LocalStyle provides style,
+      LocalPalette provides p,
+      LocalLabels provides screen.labels,
+      LocalDengMotionTheme provides activeTheme,
+    ) {
       DengScreenContent(screen, resolveText, dispatch, modifier, bottomContentPadding, avatarContent, rowProvider)
     }
   }
@@ -1438,10 +1450,25 @@ private fun DengScreenContent(
       accessory = { item ->
         DengSemanticItemView(item, resolveText, avatarContent, onTrigger = executeOrConfirm)
       },
+      hasRoute = screen.route != null && screen.route.valid,
     ) {
-      DengStyledPane(screen, style, Modifier.weight(1f), bottomContentPadding, resolveText,
-        avatarContent, executeOrConfirm, pageRows) { action, cache, index ->
-        if (activeSheetId == null || split) request(action, cache, index)
+      if (screen.route != null && screen.route.valid) {
+        DengRouteViewport(
+          screen.route,
+          MaterialTheme.colorScheme.background,
+          Modifier.weight(1f),
+          allowsExit = screen.allowsExit,
+        ) {
+          DengStyledPane(screen, style, Modifier.fillMaxSize(), bottomContentPadding, resolveText,
+            avatarContent, executeOrConfirm, pageRows) { action, cache, index ->
+            if (activeSheetId == null || split) request(action, cache, index)
+          }
+        }
+      } else {
+        DengStyledPane(screen, style, Modifier.weight(1f), bottomContentPadding, resolveText,
+          avatarContent, executeOrConfirm, pageRows) { action, cache, index ->
+          if (activeSheetId == null || split) request(action, cache, index)
+        }
       }
       if (split && detail != null) key(sheet.id) {
         BackHandler(enabled = pending == null) { dismiss(sheet.id) }

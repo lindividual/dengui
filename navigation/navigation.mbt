@@ -260,13 +260,57 @@ pub fn[T : Eq, R, S] Navigation::open_path(
 ///|
 /// Structural host projection only. Do not serialize application routes into
 /// browser history, logs or native restoration bundles.
-#derive(Eq, Debug, ToJson)
+#derive(Eq, Debug, ToJson, FromJson)
 pub struct Projection {
   version : Int32
   path : Array[Int32]
   retained : Array[Int32]
   presented : Bool
   tab : Int32
+}
+
+///|
+pub fn Projection::valid(self : Projection) -> Bool {
+  guard self.tab >= 0 &&
+    !self.path.is_empty() &&
+    self.path.length() <= 65 &&
+    self.retained.length() >= self.path.length() &&
+    self.retained.length() <= 1024 else {
+    return false
+  }
+  let retained_ids : Map[Int32, Bool] = Map([])
+  for id in self.retained {
+    if retained_ids.contains(id) {
+      return false
+    }
+    retained_ids[id] = true
+  }
+  let path_ids : Map[Int32, Bool] = Map([])
+  for id in self.path {
+    if path_ids.contains(id) || !retained_ids.contains(id) {
+      return false
+    }
+    path_ids[id] = true
+  }
+  true
+}
+
+///|
+pub fn Projection::read(value : Json) -> Result[Projection?, String] {
+  guard value is Object(obj) else { return Ok(None) }
+  match obj.get("route") {
+    None => Ok(None)
+    Some(raw) => {
+      let projection : Projection = @json.from_json(raw) catch {
+        _ => return Err("invalid route projection")
+      }
+      if projection.valid() {
+        Ok(Some(projection))
+      } else {
+        Err("invalid route projection")
+      }
+    }
+  }
 }
 
 ///|

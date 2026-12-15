@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Rect
 import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,6 +32,53 @@ class DengInlineTest {
     assertEquals(64, theme.corner)
     assertEquals(.9f, theme.pressScale)
     assertEquals(420, DengMotionTheme().card)
+  }
+
+  @Test fun themeUsesStructuralValueEquality() {
+    val first = DengMotionTheme(JSONObject("""{"card_ms":460,"corner":12}"""))
+    val same = DengMotionTheme(JSONObject("""{"card_ms":460,"corner":12}"""))
+    val other = DengMotionTheme(JSONObject("""{"card_ms":480,"corner":12}"""))
+    assertEquals(first, same)
+    assertEquals(first.hashCode(), same.hashCode())
+    assertNotEquals(first, other)
+  }
+
+  @Test fun sharedArtworkMatchesOnlyVisibleSameTabTransitions() {
+    val parent = RouteKey(0, listOf(1), 0)
+    val child = RouteKey(0, listOf(1, 3), 0)
+    val viewport = Rect(0f, 0f, 320f, 640f)
+    val start = Rect(16f, 40f, 80f, 104f)
+    val end = Rect(24f, 120f, 164f, 260f)
+    val offscreen = Rect(0f, 700f, 80f, 780f)
+    val prev = mapOf("cover" to start, "off" to offscreen, "" to start, "onlyPrev" to start)
+    val curr = mapOf("cover" to end, "off" to end, "" to end, "onlyCurr" to end)
+
+    val matched = matchedSharedRects(parent, child, prev, curr, viewport)
+    assertEquals(setOf("cover"), matched.keys)
+    assertEquals(start to end, matched["cover"])
+    assertEquals(emptyMap<String, Pair<Rect, Rect>>(), matchedSharedRects(parent, child.copy(tab = 1), prev, curr, viewport))
+    assertEquals(emptyMap<String, Pair<Rect, Rect>>(), matchedSharedRects(parent, parent, prev, curr, viewport))
+  }
+
+  @Test fun transitionDurationMatchesActualFallbackAndTabMoves() {
+    val theme = DengMotionTheme()
+    val parent = RouteKey(0, listOf(1), 0)
+    val child = RouteKey(0, listOf(1, 3), 0)
+    val grandchild = RouteKey(0, listOf(1, 3, 5), 0)
+    val viewport = Rect(0f, 0f, 320f, 640f)
+    val box = Rect(16f, 20f, 240f, 100f)
+    val offscreen = Rect(0f, 800f, 200f, 950f)
+
+    assertEquals(theme.tab, transitionDuration(parent, parent.copy(tab = 1), null, null, emptyMap(), viewport, true, theme))
+    assertEquals(theme.card, transitionDuration(parent, child, null, "coffee", mapOf("coffee" to box), viewport, true, theme))
+    assertEquals(theme.route, transitionDuration(parent, child, null, "coffee", emptyMap(), viewport, true, theme))
+    assertEquals(theme.route, transitionDuration(parent, child, null, "coffee", mapOf("coffee" to offscreen), viewport, true, theme))
+    assertEquals(theme.route, transitionDuration(parent, child, null, "coffee", mapOf("coffee" to box), viewport, false, theme))
+    assertEquals(theme.card, transitionDuration(child, parent, "coffee", null, emptyMap(), viewport, true, theme, after = mapOf("coffee" to box)))
+    assertEquals(theme.route, transitionDuration(child, parent, "coffee", null, emptyMap(), viewport, true, theme, after = mapOf("coffee" to offscreen)))
+    assertEquals(theme.route, transitionDuration(child, parent, "coffee", null, emptyMap(), viewport, true, theme))
+    assertEquals(theme.route, transitionDuration(grandchild, parent, "coffee", null, emptyMap(), viewport, true, theme, after = mapOf("coffee" to box)))
+    assertEquals(theme.route, transitionDuration(child, child.copy(step = 1), "coffee", "coffee", mapOf("coffee" to box), viewport, true, theme))
   }
 
   @Test fun routeMovementUsesVisitAncestryAndStepOrder() {
@@ -89,5 +137,27 @@ class DengInlineTest {
     assertEquals(2, actions.size)
     assertEquals("clear", actions.last().eventJson!!.getString("op"))
     assertTrue(actions.last().confirm!!.destructive)
+  }
+
+  @Test fun routePageSnapshotDecodesUnifiedRouteAndMotionTheme() {
+    val source = File("../../../ui/__snapshot__/route_page.json").readText()
+    val obj = JSONObject(source)
+    val screen = DengUiScreen.fromJson(obj)
+    assertTrue(screen.route?.valid == true)
+    assertTrue(screen.allowsExit)
+    assertEquals(460, screen.motionTheme?.card)
+    assertEquals(18, screen.motionTheme?.corner)
+
+    val inlineObj = JSONObject(source).put("inline", JSONObject("""{"sections":{},"items":{},"wrap":[]}"""))
+    val rejected = runCatching { DengInlinePage.fromJson(inlineObj) }.isFailure
+    assertTrue(rejected)
+  }
+
+  @Test fun routePathValidationRejectsMalformedPaths() {
+    assertTrue(!DengRoutePath(1, -1, listOf(1), setOf(1), false).valid)
+    assertTrue(!DengRoutePath(1, 0, emptyList(), setOf(1), false).valid)
+    assertTrue(!DengRoutePath(1, 0, listOf(1, 1), setOf(1), false).valid)
+    assertTrue(!DengRoutePath(1, 0, listOf(1, 2), setOf(1), false).valid)
+    assertTrue(!DengRoutePath.read(JSONObject("""{"version":1,"tab":0,"path":[1],"retained":[1,1],"presented":false}""")).valid)
   }
 }

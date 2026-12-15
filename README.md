@@ -85,7 +85,7 @@ layout assertions and interaction checks on real hosts.
 
 | Task | Start here |
 | --- | --- |
-| Share navigation across hosts | [Typed tab stacks, sheets and Back](./navigation/README.mbt.md), [page transitions](./docs/semantic-ui.md#motion-in-embedded-native-screens) |
+| Share navigation across hosts | [Typed tab stacks, sheets and Back](./navigation/README.mbt.md), [page transitions](./docs/semantic-ui.md#route-and-card-transitions) |
 | Adapt a page to different windows | [Grid and motion](./docs/semantic-ui.md#adaptive-groups-and-transitions), [bar or rail](./docs/semantic-ui.md#adaptive-navigation), [sheet or split view](./docs/semantic-ui.md#open-details-from-any-row) |
 | Build a form | [Typed input](./ui/README.mbt.md), [draft recovery](./ui/README.mbt.md#save-a-draft-across-restarts), [localization](./docs/i18n.md#typed-messages-in-one-shared-view) |
 | Keep updates small | [Typed selectors](./core/README.mbt.md), [indexed lists](./docs/semantic-ui.md#paged-lists-on-a-page), [one million orders](./demos/gui_bench/catalog/catalog.mbt) |

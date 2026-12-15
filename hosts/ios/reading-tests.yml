@@ -24,6 +24,8 @@ targets:
       - ../../hosts/apple/HostPlugins.swift
       - ../../hosts/apple/DengCore.swift
       - ../../hosts/apple/DengSemanticUI.swift
+      - ../../hosts/apple/DengInlineContent.swift
+      - ../../hosts/apple/DengMotion.swift
       - ../../hosts/apple/DengGraphic.swift
     settings:
       base:

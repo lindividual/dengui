@@ -127,6 +127,8 @@ jobs:
           moon coverage report --format cobertura -p dengui/codegen -o coverage/coverage-codegen.xml
           moon coverage report --format cobertura -p dengui/tokens -o coverage/coverage-tokens.xml
           moon coverage report --format cobertura -p dengui/i18n -o coverage/coverage-i18n.xml
+          moon coverage report --format cobertura -p dengui/motion -o coverage/coverage-motion.xml
+          moon coverage report --format cobertura -p dengui/navigation -o coverage/coverage-navigation.xml
           moon coverage report --format cobertura -p dengui/ui -o coverage/coverage-ui.xml
           moon coverage report --format cobertura -p dengui/ui/rows -o coverage/coverage-ui-rows.xml
           moon coverage report --format cobertura -p dengui/ui/driver -o coverage/coverage-ui-driver.xml
@@ -150,6 +152,8 @@ jobs:
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label codegen coverage/coverage-codegen.xml
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label tokens coverage/coverage-tokens.xml
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label i18n coverage/coverage-i18n.xml
+          moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label motion coverage/coverage-motion.xml
+          moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label navigation coverage/coverage-navigation.xml
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label ui coverage/coverage-ui.xml
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label ui/rows coverage/coverage-ui-rows.xml
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label ui/driver coverage/coverage-ui-driver.xml

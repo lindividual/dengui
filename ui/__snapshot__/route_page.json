@@ -1,0 +1,173 @@
+{
+  "id": "detail",
+  "title": {
+    "kind": "literal",
+    "text": "Story"
+  },
+  "title_mode": "large",
+  "sections": [
+    {
+      "id": "routes",
+      "header": {
+        "kind": "literal",
+        "text": "Sections"
+      },
+      "footer": null,
+      "items": [
+        {
+          "kind": "button",
+          "button": {
+            "id": "explore",
+            "label": {
+              "kind": "literal",
+              "text": "Explore"
+            },
+            "icon": "home",
+            "role": "secondary",
+            "disabled": false,
+            "action": {
+              "event_json": {
+                "event": "explore"
+              },
+              "open_sheet": null,
+              "dismiss_sheet": false,
+              "confirm": null
+            }
+          }
+        },
+        {
+          "kind": "button",
+          "button": {
+            "id": "saved",
+            "label": {
+              "kind": "literal",
+              "text": "Saved"
+            },
+            "icon": "bookmark",
+            "role": "secondary",
+            "disabled": false,
+            "action": {
+              "event_json": {
+                "event": "saved"
+              },
+              "open_sheet": null,
+              "dismiss_sheet": false,
+              "confirm": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "summary",
+      "header": null,
+      "footer": null,
+      "items": [
+        {
+          "kind": "row",
+          "id": "lead",
+          "title": {
+            "kind": "literal",
+            "text": "Reading Story"
+          },
+          "subtitle": {
+            "kind": "literal",
+            "text": "Chapter 2"
+          },
+          "value": null,
+          "icon": null,
+          "avatar_seed": null,
+          "tone": "default"
+        }
+      ]
+    }
+  ],
+  "sheets": [],
+  "style": {
+    "light": {
+      "page": 15987437,
+      "surface": 16777215,
+      "ink": 1387818,
+      "muted": 5859687,
+      "accent": 1335891,
+      "hero": 1260856,
+      "on_hero": 16776693,
+      "highlight": 15135674
+    },
+    "dark": {
+      "page": 1054743,
+      "surface": 1779751,
+      "ink": 15857134,
+      "muted": 11781313,
+      "accent": 9561549,
+      "hero": 1260856,
+      "on_hero": 16776693,
+      "highlight": 15135674
+    },
+    "inset": 16,
+    "gap": 20,
+    "radius": 20,
+    "min_column": 360,
+    "max_width": 1040,
+    "motion_ms": 200,
+    "serif": false,
+    "rings": false
+  },
+  "layout": [
+    {
+      "count": 1,
+      "columns": 1,
+      "min_column": 360,
+      "motion": {
+        "ms": 0,
+        "curve": "EaseOut",
+        "fade": false,
+        "rise": 0,
+        "scale": 100
+      }
+    },
+    {
+      "count": 1,
+      "columns": 1,
+      "min_column": 360,
+      "motion": {
+        "ms": 200,
+        "curve": "EaseOut",
+        "fade": true,
+        "rise": 0,
+        "scale": 100
+      }
+    }
+  ],
+  "navigation": {
+    "section": "routes",
+    "selected": "explore",
+    "rail_width": 0
+  },
+  "route": {
+    "version": 3,
+    "path": [
+      1,
+      3
+    ],
+    "retained": [
+      1,
+      3,
+      2
+    ],
+    "presented": false,
+    "tab": 0
+  },
+  "allows_exit": true,
+  "motion_theme": {
+    "route_ms": 340,
+    "tab_ms": 240,
+    "card_ms": 460,
+    "fade_ms": 220,
+    "press_ms": 75,
+    "release_ms": 320,
+    "press_percent": 96,
+    "parallax_percent": 26,
+    "corner": 18
+  }
+}

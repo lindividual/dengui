@@ -1,0 +1,33 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/motion"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub struct MotionTheme {
+  route_ms : Int32
+  tab_ms : Int32
+  card_ms : Int32
+  fade_ms : Int32
+  press_ms : Int32
+  release_ms : Int32
+  press_percent : Int32
+  parallax_percent : Int32
+  corner : Int32
+}
+pub fn MotionTheme::default() -> Self
+pub fn MotionTheme::new(route_ms? : Int32, tab_ms? : Int32, card_ms? : Int32, fade_ms? : Int32, press_ms? : Int32, release_ms? : Int32, press_percent? : Int32, parallax_percent? : Int32, corner? : Int32) -> Self
+pub fn MotionTheme::read(@json.Json) -> Result[Self?, String]
+pub fn MotionTheme::valid(Self) -> Bool
+
+// Type aliases
+
+// Traits

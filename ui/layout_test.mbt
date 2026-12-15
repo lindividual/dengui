@@ -394,3 +394,106 @@ test "shared grid boundaries and accessibility preferences" (t : @test.Test) {
   t.writeln(fixture.stringify(indent=2))
   t.snapshot(filename="grid.json")
 }
+
+///|
+test "ui_page carries validated route projection and portable motion theme" (
+  t : @test.Test,
+) {
+  let nav : @navigation.Navigation[String, String, String] = @navigation.Navigation::new(
+      "explore", "home",
+    )
+    .add_tab("saved", "library")
+    .push("detail")
+  let routes = @ui.navigation(
+    "routes",
+    Literal("Sections"),
+    [
+      @ui.destination("explore", Literal("Explore"), "explore", icon=Home),
+      @ui.destination("saved", Literal("Saved"), "saved", icon=Bookmark),
+    ],
+    selected="explore",
+  )
+  let theme = @motion.MotionTheme::new(card_ms=460, corner=18)
+  let summary = @ui.ui_section("summary", [
+    @ui.ui_row("lead", Literal("Reading Story"), subtitle=Literal("Chapter 2")),
+  ])
+  let default_page = @ui.ui_page(
+    "detail",
+    Literal("Story"),
+    [@ui.stack([summary])],
+    navigation=routes,
+    route=nav.projection(),
+  )
+  let default_raw = default_page.to_json_value()
+  assert_true(default_raw is { "route": _, .. })
+  assert_false(default_raw is { "allows_exit": _, .. })
+  assert_false(default_raw is { "motion_theme": _, .. })
+
+  let page = @ui.ui_page(
+    "detail",
+    Literal("Story"),
+    [@ui.stack([summary])],
+    navigation=routes,
+    route=nav.projection(),
+    allows_exit=true,
+    motion_theme=theme,
+  )
+  let session = @ui.UiSession::new()
+  assert_eq(session.present_layout(page), Ok(()))
+  assert_true(
+    session.command({ "cmd": "layout", "width": 390 })
+    is {
+      "route": { "tab": 0, "path": [1, 3], "retained": [1, 3, 2], .. },
+      "allows_exit": true,
+      "motion_theme": { "card_ms": 460, "corner": 18, .. },
+      ..
+    },
+  )
+
+  let raw = page.to_json_value()
+  assert_eq(session.present_json(raw), Ok(()))
+
+  // Misconfigured typed layout without route
+  assert_true(
+    session.present_layout(
+      @ui.ui_page("bad", Literal("Bad"), [], allows_exit=true),
+    )
+    is Err(_),
+  )
+
+  // Invalid JSON variants must be rejected atomically
+  for
+    mutate in [
+      fn(obj : Map[String, Json]) {
+        obj.remove("layout") |> ignore
+        obj.remove("navigation") |> ignore
+      },
+      fn(obj : Map[String, Json]) { obj["route"] = { "path": [] } },
+      fn(obj : Map[String, Json]) {
+        obj.remove("route") |> ignore
+        obj["allows_exit"] = true
+      },
+      fn(obj : Map[String, Json]) { obj["allows_exit"] = "yes" },
+      fn(obj : Map[String, Json]) {
+        obj["motion_theme"] = {
+          "route_ms": 10,
+          "tab_ms": 240,
+          "card_ms": 420,
+          "fade_ms": 220,
+          "press_ms": 75,
+          "release_ms": 320,
+          "press_percent": 96,
+          "parallax_percent": 26,
+          "corner": 22,
+        }
+      },
+    ] {
+    let bad = page.to_json_value()
+    guard bad is Object(fields) else { fail("expected object") }
+    mutate(fields)
+    assert_true(session.present_json(Json::object(fields)) is Err(_))
+  }
+
+  t.writeln(raw.stringify(indent=2))
+  t.snapshot(filename="route_page.json")
+}

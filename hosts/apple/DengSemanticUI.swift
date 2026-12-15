@@ -1204,10 +1204,15 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
   var selectedRow: String? = nil
   var presentation: DengUiPresentation? = nil
   var navigation: DengUiNavigation? = nil
+  var route: DengRoutePath? = nil
+  var allowsExit: Bool? = nil
+  var motionTheme: DengMotionTheme? = nil
   var labels: DengUiLabels? = nil
 
   private enum CodingKeys: String, CodingKey {
-    case id, title, sections, sheets, style, layout, presentation, navigation, labels
+    case id, title, sections, sheets, style, layout, presentation, navigation, route, labels
+    case allowsExit = "allows_exit"
+    case motionTheme = "motion_theme"
     case sheetRows = "sheet_rows"
     case rowSource = "row_source"
     case selectedRow = "selected_row"
@@ -1636,6 +1641,7 @@ struct DengSemanticScreenView: View {
       activeSheetId: screen.requestedSheet ?? initialSheetID
     )
     .environment(\.dengLabels, screen.labels)
+    .transformEnvironment(\.dengMotionTheme) { if let theme = screen.motionTheme { $0 = theme } }
   }
 }
 
@@ -1859,7 +1865,11 @@ struct DengSemanticListView: View {
         if routes.top { controls }
         HStack(spacing: 0) {
           if routes.rail { controls }
-          panes.id(routes.spec.selected)
+          if screen.route != nil {
+            panes
+          } else {
+            panes.id(routes.spec.selected)
+          }
         }
         if !routes.rail && !routes.top { controls }
       }
@@ -1893,7 +1903,7 @@ struct DengSemanticListView: View {
     let gap = CGFloat(style.gap)
     return GeometryReader { proxy in
       let groups = screen.groups(width: proxy.size.width, scale: scale, reduceMotion: reduceMotion)
-      ScrollView {
+      let scrollBody = Group {
         let header = VStack(alignment: .leading, spacing: gap) {
           if !isModalSheet {
             HStack {
@@ -1938,6 +1948,18 @@ struct DengSemanticListView: View {
         .padding(CGFloat(style.inset))
         .frame(maxWidth: CGFloat(style.max_width), alignment: .leading)
         .frame(maxWidth: .infinity)
+      }
+      if !isModalSheet, let route = screen.route, route.valid {
+        DengRouteScrollView(
+          DengRouteFrame(route, allowsExit: screen.allowsExit == true),
+          background: Color(rgb: palette.page)
+        ) {
+          scrollBody
+        }
+      } else {
+        ScrollView {
+          scrollBody
+        }
       }
     }
   }

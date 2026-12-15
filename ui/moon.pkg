@@ -1,5 +1,7 @@
 import {
   "dengui/core",
+  "dengui/motion",
+  "dengui/navigation",
   "moonbitlang/core/json",
   "moonbitlang/core/double",
 }

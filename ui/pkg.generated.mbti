@@ -3,6 +3,8 @@ package "dengui/ui"
 
 import {
   "dengui/core",
+  "dengui/motion",
+  "dengui/navigation",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
@@ -88,7 +90,7 @@ pub fn[Event : @json.ToJson] ui_event(Event, confirm? : UiConfirm, dismiss_sheet
 
 pub fn ui_open_sheet(String) -> UiAction
 
-pub fn ui_page(String, UiText, Array[UiGroup], style? : UiStyle, labels? : UiLabels, title_mode? : UiTitleMode, sheets? : Array[UiSheet], navigation? : UiNavigation, rows? : String, selected_row? : String, sheet_rows? : Map[String, String]) -> UiLayout
+pub fn ui_page(String, UiText, Array[UiGroup], style? : UiStyle, labels? : UiLabels, title_mode? : UiTitleMode, sheets? : Array[UiSheet], navigation? : UiNavigation, route? : @navigation.Projection, allows_exit? : Bool, motion_theme? : @motion.MotionTheme, rows? : String, selected_row? : String, sheet_rows? : Map[String, String]) -> UiLayout
 
 pub fn ui_row(String, UiText, subtitle? : UiText, value? : UiText, icon? : UiIcon, avatar_seed? : String, tone? : UiTone) -> UiItem
 

@@ -11,14 +11,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.semantics
 import kotlin.math.roundToInt
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,7 +32,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -298,18 +304,26 @@ private fun Modifier.plot(
   }
   onDrawBehind {
     for (draw in layers) draw()
-    if (selected != null) drawLine(muted, position(IntOffset(selected.x, 0), 1),
-      position(IntOffset(selected.x, 1000), 1), strokeWidth = density)
+    if (selected != null) {
+      val cursorTop = view?.top ?: 0
+      val hasBottomTicks = item.chart?.labels?.any { it.y > 850 } == true
+      val cursorBottom = view?.bottom ?: if (hasBottomTicks) 820 else 1000
+      drawLine(muted, position(IntOffset(selected.x, cursorTop), 1),
+        position(IntOffset(selected.x, cursorBottom), 1), strokeWidth = density)
+    }
   }
 }
 
 @Composable
 private fun Legend(chart: DengUiGraphic.Chart, title: String, dark: Boolean) {
-  FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+  FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     for (field in chart.series) {
       val rgb = if (dark) field.dark else field.light
       val color = Color(rgb or 0xff000000.toInt()).copy(alpha = field.opacity / 100f)
-      Text("● " + field.name.ifEmpty { title }, color = color, style = MaterialTheme.typography.labelMedium)
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(Modifier.size(9.dp).clip(CircleShape).background(color))
+        Text(field.name.ifEmpty { title }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+      }
     }
   }
 }
@@ -327,8 +341,10 @@ internal fun DengGraphicView(
   val dark = isSystemInDarkTheme()
   val measurer = rememberTextMeasurer()
   val view = item.viewport
-  var camera by remember(view, chart) { mutableStateOf(ChartCamera()) }
-  var selected by remember(view, chart) { mutableStateOf<DengUiGraphic.Tip?>(null) }
+  var camera by remember(item.id, view?.left, view?.right, view?.top, view?.bottom, view?.limit, view?.pan, view?.vertical) {
+    mutableStateOf(ChartCamera())
+  }
+  var selected by remember(item.id, chart) { mutableStateOf<DengUiGraphic.Tip?>(null) }
   fun change(factor: Float, anchor: Offset, shift: Offset = Offset.Zero) {
     if (view == null) return
     selected = null
