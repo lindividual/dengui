@@ -1420,7 +1420,7 @@ struct DengValueReveal<Value: Equatable & Sendable>: ViewModifier {
           MoveKeyframe(0.0)
           LinearKeyframe(1.0, duration: Double(motion.ms) / 1000, timingCurve: motion.timing)
         }
-        .transaction { $0.animation = nil }
+        .transaction(value: value) { $0.animation = nil }
         .onChange(of: value) {
           let now = Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000
           interrupted = !motion.shouldReveal(after: changedAt.map { now - $0 })

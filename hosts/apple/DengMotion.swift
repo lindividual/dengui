@@ -576,6 +576,39 @@ extension View {
   public func dengSharedElement(_ id: String) -> some View { self }
 }
 
+private struct DengMacRouteTransitionModifier: ViewModifier {
+  let startX: CGFloat
+  let startOpacity: Double
+  let duration: Double
+  let reduceMotion: Bool
+  let trigger: Int
+
+  func body(content: Content) -> some View {
+    let fromX = startX
+    let fromAlpha = startOpacity
+    let dur = duration
+    let reduced = reduceMotion
+    content
+      .compositingGroup()
+      .keyframeAnimator(initialValue: 1.0, trigger: trigger) { [fromX, fromAlpha, reduced] view, progress in
+        let p = reduced ? 1.0 : progress
+        view
+          .offset(x: fromX * (1.0 - p))
+          .opacity(fromAlpha + (1.0 - fromAlpha) * p)
+      } keyframes: { [dur] _ in
+        MoveKeyframe(0.0)
+        LinearKeyframe(
+          1.0,
+          duration: dur,
+          timingCurve: .bezier(
+            startControlPoint: UnitPoint(x: 0.22, y: 0.78),
+            endControlPoint: UnitPoint(x: 0.2, y: 1.0)
+          )
+        )
+      }
+  }
+}
+
 /// Keep one live semantic tree. On macOS, animate route transitions natively inside SwiftUI.
 public struct DengRouteScrollView<Content: View>: View {
   private let frame: DengRouteFrame
@@ -583,8 +616,10 @@ public struct DengRouteScrollView<Content: View>: View {
   @Environment(\.dengMotionTheme) private var theme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var previous: DengRouteFrame?
-  @State private var offsetX: CGFloat = 0
-  @State private var opacity: Double = 1
+  @State private var startX: CGFloat = 0
+  @State private var startOpacity: Double = 1
+  @State private var duration: Double = 0.34
+  @State private var moveToken: Int = 0
 
   public init(_ frame: DengRouteFrame, background: Color,
               @ViewBuilder content: () -> Content) {
@@ -595,9 +630,15 @@ public struct DengRouteScrollView<Content: View>: View {
   public var body: some View {
     GeometryReader { proxy in
       ScrollView {
-        content
-          .offset(x: offsetX)
-          .opacity(opacity)
+        content.modifier(
+          DengMacRouteTransitionModifier(
+            startX: startX,
+            startOpacity: startOpacity,
+            duration: duration,
+            reduceMotion: reduceMotion,
+            trigger: moveToken
+          )
+        )
       }
       .onAppear {
         previous = frame
@@ -607,34 +648,26 @@ public struct DengRouteScrollView<Content: View>: View {
         previous = next
         guard !reduceMotion, let prior, let move = next.movement(from: prior) else { return }
         let width = max(proxy.size.width, 320)
-        let startX: CGFloat
-        let startOpacity: Double
-        let duration: Double
         switch move {
         case .push:
           startX = min(width * 0.14, 96)
-          startOpacity = 0.88
+          startOpacity = 0.85
           duration = theme.route
         case .pop:
           startX = -min(width * theme.parallax, 110)
-          startOpacity = 0.90
+          startOpacity = 0.88
           duration = theme.route
         case .tab(let dir):
           startX = CGFloat(dir) * min(width * 0.05, 36)
           startOpacity = 0.0
           duration = theme.tab
         }
-        offsetX = startX
-        opacity = startOpacity
-        withAnimation(.timingCurve(0.22, 0.78, 0.2, 1, duration: duration)) {
-          offsetX = 0
-          opacity = 1
-        }
+        moveToken &+= 1
       }
       .onChange(of: reduceMotion) { _, reduced in
         if reduced {
-          offsetX = 0
-          opacity = 1
+          startX = 0
+          startOpacity = 1
         }
       }
     }
