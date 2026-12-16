@@ -288,12 +288,21 @@ fn audit_id(
 }
 
 ///|
+#inline
+fn audit_icon(icon : UiIcon?, ctx : String, errors : Array[String]) -> Unit {
+  if icon is Some(ic) && !ic.valid() {
+    errors.push(ctx + ": invalid icon specification")
+  }
+}
+
+///|
 fn audit_button(
   btn : UiButton,
   sheet_ids : Map[String, Bool],
   ctx : String,
   errors : Array[String],
 ) -> Unit {
+  audit_icon(btn.icon, ctx + ".button(" + btn.id + ")", errors)
   if btn.role is Destructive && btn.action.confirm is None {
     errors.push(
       ctx + ".button(" + btn.id + "): destructive button missing confirm dialog",
@@ -324,9 +333,14 @@ fn audit_sections(
     }
     for item in sec.items {
       match item {
-        Row(id~, ..) | MetricStrip(id~, ..) => audit_id(id, ids, sctx, errors)
-        ActionRow(id~, tone~, action~, ..) => {
+        Row(id~, icon~, ..) => {
           audit_id(id, ids, sctx, errors)
+          audit_icon(icon, sctx + ".row(" + id + ")", errors)
+        }
+        MetricStrip(id~, ..) => audit_id(id, ids, sctx, errors)
+        ActionRow(id~, icon~, tone~, action~, ..) => {
+          audit_id(id, ids, sctx, errors)
+          audit_icon(icon, sctx + ".action_row(" + id + ")", errors)
           if tone is Destructive && action.confirm is None {
             errors.push(
               sctx +
@@ -407,8 +421,9 @@ fn audit_sections(
             )
           }
         }
-        EmptyState(id~, action~, ..) => {
+        EmptyState(id~, icon~, action~, ..) => {
           audit_id(id, ids, sctx, errors)
+          audit_icon(icon, sctx + ".empty_state(" + id + ")", errors)
           if action is Some(button) {
             audit_id(button.id, ids, sctx, errors)
             audit_button(button, sheet_ids, sctx + ".empty_state", errors)
@@ -417,6 +432,7 @@ fn audit_sections(
         Hero(h) => {
           audit_id(h.id, ids, sctx, errors)
           let hctx = sctx + ".hero(" + h.id + ")"
+          audit_icon(h.icon, hctx, errors)
           if h.primary_action is Some(button) {
             audit_id(button.id, ids, sctx, errors)
             audit_button(button, sheet_ids, hctx, errors)
@@ -440,6 +456,7 @@ fn audit_sections(
         }
         Banner(b) => {
           audit_id(b.id, ids, sctx, errors)
+          audit_icon(b.icon, sctx + ".banner(" + b.id + ")", errors)
           if b.retry_action is Some(a) {
             audit_action_valid(
               a,

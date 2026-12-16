@@ -14,6 +14,8 @@ pub fn[Model : Eq, Event : @json.FromJson] app(init~ : () -> @core.UpdateResult[
 
 pub fn[Model, Event : @json.FromJson, Input : Eq] app_with_selector(init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], select~ : (Model, @core.Environment) -> Input, view~ : (Input) -> UiLayout, on_edit? : (String, String) -> Result[Event, String], on_edit_area? : (String, String) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]]) -> @core.Core[Model, Event]
 
+pub fn asset_icon(String) -> UiIcon
+
 pub fn audit_safety(UiScreen) -> Array[String]
 
 pub fn[T : @json.ToJson] chart(String, UiText, UiText, Array[T], kind? : UiChartKind, height? : Int32, range? : (Int32, Int32), style? : UiStyle, color? : UiPaint, x? : (T) -> Double, series? : Array[Series[T]], x_range? : (Double, Double), y_range? : (Double, Double), right_range? : (Double, Double), layers? : Array[UiChartLayer], zoom? : Bool, pan? : Bool, zoom_y? : Bool, max_zoom? : Double, axes? : Bool, intervals? : Int32, grid? : Bool, legend? : UiChartLegend, tooltip? : Bool, on_select? : (T) -> UiAction, labels? : Bool, x_format? : (Double) -> String, y_format? : (Double) -> String, right_format? : (Double) -> String) -> Result[UiItem, String]
@@ -73,6 +75,8 @@ pub fn[Model : Eq, Event : @json.FromJson, Data : Eq + @json.FromJson + @json.To
 pub fn[Model, Event : @json.FromJson, Data : Eq + @json.FromJson + @json.ToJson, Input : Eq] stored_app_with_selector(@core.Storage[Model, Data], init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], select~ : (Model, @core.StorageStatus, @core.Environment) -> Input, view~ : (Input) -> UiLayout, storage_action? : (Event) -> @core.StorageAction?, on_edit? : (String, String) -> Result[Event, String], on_edit_area? : (String, String) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]]) -> @core.Core[@core.Stored[Model, Data], @core.StoredEvent[Event]]
 
 pub fn stroke(Array[(Int32, Int32)], UiPaint, width? : Int32) -> UiShape
+
+pub fn svg_icon(String) -> UiIcon
 
 pub fn text(String, UiText, size? : Int32, weight? : Int32, line_height? : Double, tracking? : Double, color? : UiPaint, heading? : Int32) -> UiNode
 
@@ -362,11 +366,14 @@ pub(all) enum UiIcon {
   Trash
   Calendar
   Mail
+  Svg(String)
+  Asset(String)
 }
 pub fn UiIcon::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiIcon::from_wire(String) -> Self?
 pub fn UiIcon::to_json_value(Self) -> @json.Json
 pub fn UiIcon::to_wire(Self) -> String
+pub fn UiIcon::valid(Self) -> Bool
 
 pub(all) enum UiImageFit {
   Contain

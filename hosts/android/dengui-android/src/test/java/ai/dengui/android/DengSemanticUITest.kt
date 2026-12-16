@@ -769,4 +769,18 @@ class DengSemanticUITest {
     assertTrue(row.action.dismissSheet)
     assertEquals("select_roaming_home", row.action.eventJson?.optString("type"))
   }
+
+  @Test fun decodesUnifiedSvgAndAssetIconsAndRejectsInvalid() {
+    val svg = DengUiIcon.fromWire("svg:M3 13h4l3-7 4 14 3-7h4")
+    assertTrue(svg is DengUiIcon.Svg)
+    assertEquals("svg:M3 13h4l3-7 4 14 3-7h4", svg?.wire)
+
+    val asset = DengUiIcon.fromWire("asset:icons/pulse.png")
+    assertTrue(asset is DengUiIcon.Asset)
+    assertEquals("asset:icons/pulse.png", asset?.wire)
+
+    for (bad in listOf("unknown", "svg:", "svg:<script>", "svg:123", "asset:", "asset:../secret.png", "asset:/abs.png")) {
+      assertEquals(null, DengUiIcon.fromWire(bad))
+    }
+  }
 }

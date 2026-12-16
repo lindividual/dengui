@@ -77,10 +77,15 @@ async fn minify_web(
 ///|
 // esbuild can change string delimiters. Only apply these substitutions to
 // the SDK's known imports, never to arbitrary application source strings.
-fn inline_dependency(source : String, name : String) -> String {
+fn inline_module(source : String, filename : String) -> String {
   source
-  .replace(old="'./\{name}.js'", new="'dengui/\{name}.js'")
-  .replace(old="\"./\{name}.js\"", new="\"dengui/\{name}.js\"")
+  .replace(old="'./\{filename}'", new="'dengui/\{filename}'")
+  .replace(old="\"./\{filename}\"", new="\"dengui/\{filename}\"")
+}
+
+///|
+fn inline_dependency(source : String, name : String) -> String {
+  inline_module(source, name + ".js")
 }
 
 ///|
@@ -99,6 +104,10 @@ async fn AppBuild::web(
     "bundle.js": @fs.read_text(app),
     "deng-core.js": @fs.read_text(host + "deng-core.js"),
     "deng-keyed.js": @fs.read_text(host + "deng-keyed.js"),
+    "deng-icons.js": @fs.read_text(host + "deng-icons.js"),
+    "deng-graphic.js": @fs.read_text(host + "deng-graphic.js"),
+    "deng-composition.js": @fs.read_text(host + "deng-composition.js"),
+    "deng-navigation.mjs": @fs.read_text(host + "deng-navigation.mjs"),
     "deng-semantic.js": @fs.read_text(host + "deng-semantic.js"),
   }
   if linked {
@@ -133,12 +142,19 @@ async fn AppBuild::web(
       inline_dependency(source, "semantic")
       |> inline_dependency("measured")
       |> inline_dependency("deng-keyed")
+      |> inline_dependency("deng-icons")
+      |> inline_dependency("deng-graphic")
+      |> inline_dependency("deng-composition")
+      |> inline_module("deng-navigation.mjs")
     } else if linked && (name == "semantic.js" || name == "measured.js") {
       inline_dependency(source, "bundle")
     } else {
       source
     }
-    let key = if ["semantic.js", "measured.js", "deng-keyed.js"].contains(name) ||
+    let key = if [
+        "semantic.js", "measured.js", "deng-keyed.js", "deng-icons.js", "deng-graphic.js",
+        "deng-composition.js", "deng-navigation.mjs",
+      ].contains(name) ||
       (linked && name == "bundle.js") {
       "dengui/" + name
     } else {

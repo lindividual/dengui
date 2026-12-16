@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { connectNavigation } from "./deng-navigation.mjs";
+import fs from "node:fs";
+import {
+  DEFAULT_MOTION_THEME,
+  connectNavigation,
+  isValidRoute,
+  normalizeMotionTheme,
+  routeMovement,
+  routeTransitionSpec,
+} from "./deng-navigation.mjs";
 
 test("back and forward propose known visits only, even after a denial", () => {
   const states = [{ app: 42 }];
@@ -37,4 +45,104 @@ test("back and forward propose known visits only, even after a denial", () => {
   bridge.dispose();
   go(1);
   assert.equal(calls.length, 2);
+});
+
+test("normalizeMotionTheme enforces portable bounds and defaults", () => {
+  assert.deepEqual(normalizeMotionTheme(null), DEFAULT_MOTION_THEME);
+  const clamped = normalizeMotionTheme({
+    route_ms: 10,
+    tab_ms: 9999,
+    card_ms: 460.4,
+    fade_ms: Number.NaN,
+    press_ms: 5,
+    release_ms: 1200,
+    press_percent: 50,
+    parallax_percent: 99,
+    corner: -3,
+    unknown: 123,
+  });
+  assert.deepEqual(clamped, {
+    route_ms: 80,
+    tab_ms: 800,
+    card_ms: 460,
+    fade_ms: 220,
+    press_ms: 30,
+    release_ms: 800,
+    press_percent: 90,
+    parallax_percent: 50,
+    corner: 0,
+  });
+});
+
+test("isValidRoute, routeMovement, and routeTransitionSpec track path & tab changes", () => {
+  const root = { tab: 0, path: [1], version: 1, presented: false };
+  const detail = { tab: 0, path: [1, 3], version: 2, presented: false };
+  const detailUpdate = { tab: 0, path: [1, 3], version: 3, presented: true };
+  const tab1 = { tab: 1, path: [2], version: 4, presented: false };
+
+  assert.equal(isValidRoute(root), true);
+  assert.equal(isValidRoute({ tab: -1, path: [1], version: 1 }), false);
+  assert.equal(isValidRoute({ tab: 0, path: [], version: 1 }), false);
+  assert.equal(isValidRoute({ tab: 0, path: [0], version: 1 }), false);
+  assert.equal(isValidRoute({ tab: 0, path: [1], version: 0 }), false);
+
+  assert.deepEqual(routeMovement(root, detail), { kind: "push", direction: 1 });
+  assert.deepEqual(routeMovement(detail, root), { kind: "pop", direction: -1 });
+  assert.equal(routeMovement(detail, detailUpdate), null);
+  assert.deepEqual(routeMovement(detail, tab1), { kind: "tab", direction: 1 });
+  assert.deepEqual(routeMovement(tab1, root), { kind: "tab", direction: -1 });
+  assert.equal(routeMovement(null, root), null);
+
+  const theme = { route_ms: 300, tab_ms: 200, parallax_percent: 25 };
+  assert.deepEqual(routeTransitionSpec({ kind: "push", direction: 1 }, theme, false, true), {
+    kind: "push",
+    duration: 300,
+    easing: "cubic-bezier(0.22, 0.78, 0.2, 1)",
+    fromX: "18%",
+    fromOpacity: 0.92,
+    exitX: "-25%",
+    exitOpacity: 0,
+    allowsExit: true,
+  });
+  assert.deepEqual(routeTransitionSpec({ kind: "pop", direction: -1 }, theme, false, false), {
+    kind: "pop",
+    duration: 300,
+    easing: "cubic-bezier(0.22, 0.78, 0.2, 1)",
+    fromX: "-25%",
+    fromOpacity: 0.94,
+    exitX: "22%",
+    exitOpacity: 0,
+    allowsExit: false,
+  });
+  assert.deepEqual(routeTransitionSpec({ kind: "tab", direction: -1 }, theme, false, false), {
+    kind: "tab",
+    duration: 200,
+    easing: "cubic-bezier(0.22, 0.78, 0.2, 1)",
+    fromX: "-6%",
+    fromOpacity: 0,
+    exitX: "6%",
+    exitOpacity: 0,
+    allowsExit: false,
+  });
+  assert.equal(routeTransitionSpec({ kind: "push", direction: 1 }, theme, true, true), null);
+});
+
+test("MoonBit route_page snapshot decodes cleanly on Web host helpers", () => {
+  const page = JSON.parse(
+    fs.readFileSync(new URL("../../ui/__snapshot__/route_page.json", import.meta.url), "utf8"),
+  );
+  assert.equal(isValidRoute(page.route), true);
+  assert.equal(page.allows_exit, true);
+  const theme = normalizeMotionTheme(page.motion_theme);
+  assert.equal(theme.card_ms, 460);
+  assert.equal(theme.corner, 18);
+  const spec = routeTransitionSpec(
+    routeMovement({ tab: 0, path: [1], version: 1 }, page.route),
+    theme,
+    false,
+    page.allows_exit,
+  );
+  assert.equal(spec.kind, "push");
+  assert.equal(spec.duration, 340);
+  assert.equal(spec.allowsExit, true);
 });

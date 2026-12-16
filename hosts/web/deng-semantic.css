@@ -1,3 +1,4 @@
+/* === 1. Viewport, Structure & Accessibility === */
 /* Only a document-level screen owns device insets. Embedded views use
    their parent's content box. Read these same lengths in deng-core.js. */
 :root {
@@ -79,6 +80,7 @@ body > [data-du-viewport] > .du-screen > dialog:modal {
 .du-screen :where(button,select):focus-visible { outline: 3px solid #409cfa; outline-offset: -3px; }
 .du-screen button:enabled:hover { filter: brightness(.94); }
 .du-screen button.du-row:enabled:hover { background: var(--du-fill); }
+/* === 2. Semantic Controls, Charts & Dialogs === */
 .du-row, .du-actions, .du-banner, .du-toolbar { display: flex; align-items: center; gap: .75rem; }
 .du-row, .du-banner { width: 100%; padding: 1rem 1.3rem; }
 .du-row > :where(select,.du-value,.du-badge) { max-width: 52%; }
@@ -100,6 +102,9 @@ body > [data-du-viewport] > .du-screen > dialog:modal {
 .du-icon > svg {
   display: block; width: 1em; height: 1em; stroke: currentColor; fill: none;
   stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.9;
+}
+.du-icon > img {
+  display: block; width: 1em; height: 1em; object-fit: contain;
 }
 .du-button .du-icon { margin-inline-end: .5rem; }
 .du-list > .du-button { margin: .65rem; width: calc(100% - 1.3rem); }
@@ -204,6 +209,7 @@ body > [data-du-viewport] > .du-screen > dialog:modal {
 .du-screen .du-toolbar h2, .du-screen .du-confirm h2 { font-size: 1.15rem; }
 .du-confirm p, .du-empty p { margin: .6rem 0 1rem; color: var(--du-muted); }
 .du-confirm .du-actions { justify-content: flex-end; }
+/* === 3. Optional Default Theme (.du-styled) === */
 /* A styled screen owns its layout. Dialogs keep their native modality. */
 .du-styled {
   --du-bg: var(--du-surface);
@@ -240,10 +246,11 @@ body > main:only-of-type > .du-styled:not(.du-split,[data-du-navigation]) > .du-
   border: 0; border-radius: var(--du-radius); background: var(--du-bg);
 }
 .du-split .du-sheet[open] { overflow-anchor: none; }
+/* === 4. Layout Navigation, Composition & Custom Controls === */
 /* A route switch changes page contents. A resize only moves the native
    controls in the grid. Keep scrolling within each pane and the rail. */
 .du-screen[data-du-navigation]:not([hidden]) {
-  display: grid; gap: 0; height: var(--du-viewport-height, 100dvh);
+  display: grid; gap: 0; height: var(--du-viewport-height, 100dvh); overflow: clip;
   grid-template: "page" minmax(0, 1fr) "nav" auto / minmax(0, 1fr);
 }
 .du-screen[data-du-navigation=rail]:not([hidden]) {
@@ -258,11 +265,19 @@ body > main:only-of-type > .du-styled:not(.du-split,[data-du-navigation]) > .du-
     var(--du-rail) minmax(0, 1fr) var(--du-gap) minmax(0, 1fr);
 }
 [data-du-navigation] > .du-page {
-  grid-area: page; min-height: 0; height: 100%; overflow: auto; overscroll-behavior: contain;
+  grid-area: page; position: relative; z-index: 1; min-height: 0; height: 100%; overflow: auto; overscroll-behavior: contain;
+}
+.du-route-exit {
+  grid-area: page; position: relative; z-index: 1; pointer-events: none;
+  overflow: clip; height: 100%; min-height: 0; padding: var(--du-inset);
+  background: var(--du-page);
+}
+.du-styled > .du-route-exit > .du-route-exit-inner {
+  max-width: calc(var(--du-max_width) - 2 * var(--du-inset)); margin-inline: auto;
 }
 [data-du-navigation].du-split > .du-sheet { grid-area: detail; }
 .du-navigation {
-  grid-area: nav; display: flex; gap: 4px; padding: 6px 8px;
+  grid-area: nav; position: relative; z-index: 2; display: flex; gap: 4px; padding: 6px 8px;
   overflow: auto; overscroll-behavior: contain; background: var(--du-surface);
 }
 [data-du-navigation=bar] .du-navigation {
@@ -361,15 +376,20 @@ body > main:only-of-type > .du-styled:not(.du-split,[data-du-navigation]) > .du-
   .du-row.du-menu > select { width: 100%; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .du-styled .du-button { transition: transform var(--du-motion) ease-out; }
-  .du-styled .du-button:active { transform: scale(.97); }
+  .du-styled .du-button { transition: transform var(--du-press-ms, var(--du-motion)) ease-out; }
+  .du-styled .du-button:active { transform: scale(var(--du-press-scale, .97)); }
 }
 @media (forced-colors: active) {
   .du-switch, .du-switch::before, .du-option[aria-pressed=true] { border: 2px solid ButtonText; }
 }
 
 .du-chart-zoom { justify-self: end; display: flex; align-items: center; gap: 4px; }
-.du-chart-zoom button { font: inherit; font-size: .9rem; color: inherit; background: var(--du-fill); border: 1px solid var(--du-line); border-radius: 7px; min-width: 36px; min-height: 34px; cursor: pointer; }
+.du-chart-zoom button {
+  display: inline-flex; align-items: center; justify-content: center; text-align: center;
+  padding: 0 8px; font: inherit; font-size: .9rem; color: inherit;
+  background: var(--du-fill); border: 1px solid var(--du-line); border-radius: 7px;
+  min-width: 36px; min-height: 34px; cursor: pointer;
+}
 .du-chart-zoom button:disabled { opacity: .55; cursor: default; }
 .du-chart-zoom button:nth-child(2) { min-width: 62px; font-variant-numeric: tabular-nums; }
 .du-graphic:has(.du-chart-zoom) .du-chart-tip { bottom: 65px; }

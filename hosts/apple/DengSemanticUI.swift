@@ -156,14 +156,14 @@ enum DengUiTone: String, Codable, Equatable, Sendable {
   }
 }
 
-enum DengUiIcon: String, Codable, Equatable, Sendable {
+enum DengUiIcon: Codable, Equatable, Sendable {
   case sparkles
   case person
   case globe
   case buildings
   case chat
   case wrench
-  case signOut = "sign_out"
+  case signOut
   case search
   case check
   case refresh
@@ -179,6 +179,39 @@ enum DengUiIcon: String, Codable, Equatable, Sendable {
   case trash
   case calendar
   case mail
+  case svg(String)
+  case asset(String)
+
+  var rawValue: String { wireValue }
+
+  var wireValue: String {
+    switch self {
+    case .sparkles: return "sparkles"
+    case .person: return "person"
+    case .globe: return "globe"
+    case .buildings: return "buildings"
+    case .chat: return "chat"
+    case .wrench: return "wrench"
+    case .signOut: return "sign_out"
+    case .search: return "search"
+    case .check: return "check"
+    case .refresh: return "refresh"
+    case .info: return "info"
+    case .warning: return "warning"
+    case .shield: return "shield"
+    case .clock: return "clock"
+    case .home: return "home"
+    case .bookmark: return "bookmark"
+    case .settings: return "settings"
+    case .heart: return "heart"
+    case .plus: return "plus"
+    case .trash: return "trash"
+    case .calendar: return "calendar"
+    case .mail: return "mail"
+    case .svg(let path): return "svg:" + path
+    case .asset(let src): return "asset:" + src
+    }
+  }
 
   var sfSymbolName: String {
     switch self {
@@ -204,6 +237,288 @@ enum DengUiIcon: String, Codable, Equatable, Sendable {
     case .trash: return "trash"
     case .calendar: return "calendar"
     case .mail: return "envelope"
+    case .svg, .asset: return ""
+    }
+  }
+
+  static func isValidSvgPath(_ d: String) -> Bool {
+    guard !d.isEmpty, d.count <= 2048 else { return false }
+    var hasMove = false
+    for scalar in d.unicodeScalars {
+      if scalar == "M" || scalar == "m" { hasMove = true }
+      switch scalar.value {
+      case 0x61...0x7A, 0x41...0x5A, 0x30...0x39, 0x20, 0x2E, 0x2C, 0x2D, 0x2B, 0x09, 0x0A, 0x0D:
+        continue
+      default:
+        return false
+      }
+    }
+    return hasMove
+  }
+
+  static func isValidAssetPath(_ path: String) -> Bool {
+    guard !path.isEmpty, path.count <= 512,
+          !path.hasPrefix("/"), !path.contains(".."), !path.contains("//") else {
+      return false
+    }
+    for scalar in path.unicodeScalars {
+      switch scalar.value {
+      case 0x61...0x7A, 0x41...0x5A, 0x30...0x39, 0x2E, 0x2F, 0x2D, 0x5F:
+        continue
+      default:
+        return false
+      }
+    }
+    return true
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    let raw = try container.decode(String.self)
+    if raw.hasPrefix("svg:") {
+      let path = String(raw.dropFirst(4))
+      guard Self.isValidSvgPath(path) else {
+        throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid svg icon path")
+      }
+      self = .svg(path)
+      return
+    }
+    if raw.hasPrefix("asset:") {
+      let src = String(raw.dropFirst(6))
+      guard Self.isValidAssetPath(src) else {
+        throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid asset icon path")
+      }
+      self = .asset(src)
+      return
+    }
+    switch raw {
+    case "sparkles": self = .sparkles
+    case "person": self = .person
+    case "globe": self = .globe
+    case "buildings": self = .buildings
+    case "chat": self = .chat
+    case "wrench": self = .wrench
+    case "sign_out": self = .signOut
+    case "search": self = .search
+    case "check": self = .check
+    case "refresh": self = .refresh
+    case "info": self = .info
+    case "warning": self = .warning
+    case "shield": self = .shield
+    case "clock": self = .clock
+    case "home": self = .home
+    case "bookmark": self = .bookmark
+    case "settings": self = .settings
+    case "heart": self = .heart
+    case "plus": self = .plus
+    case "trash": self = .trash
+    case "calendar": self = .calendar
+    case "mail": self = .mail
+    default:
+      throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unknown icon: \(raw)")
+    }
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(wireValue)
+  }
+}
+
+struct DengSvgPathShape: Shape {
+  let pathData: String
+
+  func path(in rect: CGRect) -> Path {
+    let side = min(rect.width, rect.height)
+    guard side > 0 else { return Path() }
+    let scale = side / 24.0
+    let ox = rect.minX + (rect.width - side) / 2.0
+    let oy = rect.minY + (rect.height - side) / 2.0
+    func pt(_ x: Double, _ y: Double) -> CGPoint {
+      CGPoint(x: ox + x * scale, y: oy + y * scale)
+    }
+
+    var result = Path()
+    let chars = Array(pathData.unicodeScalars)
+    var index = 0
+    var curX = 0.0, curY = 0.0
+    var startX = 0.0, startY = 0.0
+    var lastCtrlX = 0.0, lastCtrlY = 0.0
+    var lastCmd: UnicodeScalar = " "
+
+    func skipSeparators() {
+      while index < chars.count {
+        let v = chars[index].value
+        if v == 0x20 || v == 0x2C || v == 0x09 || v == 0x0A || v == 0x0D {
+          index += 1
+        } else {
+          break
+        }
+      }
+    }
+
+    func hasNumber() -> Bool {
+      skipSeparators()
+      guard index < chars.count else { return false }
+      let v = chars[index].value
+      return (v >= 0x30 && v <= 0x39) || v == 0x2D || v == 0x2B || v == 0x2E
+    }
+
+    func nextNumber() -> Double? {
+      skipSeparators()
+      guard index < chars.count else { return nil }
+      let start = index
+      if chars[index] == "-" || chars[index] == "+" { index += 1 }
+      var seenDot = false
+      var digits = false
+      while index < chars.count {
+        let v = chars[index].value
+        if v >= 0x30 && v <= 0x39 {
+          digits = true
+          index += 1
+        } else if v == 0x2E && !seenDot {
+          seenDot = true
+          index += 1
+        } else {
+          break
+        }
+      }
+      guard digits else { index = start; return nil }
+      return Double(String(String.UnicodeScalarView(chars[start..<index])))
+    }
+
+    while index < chars.count {
+      skipSeparators()
+      guard index < chars.count else { break }
+      let sc = chars[index]
+      let cmd: UnicodeScalar
+      if (sc.value >= 0x41 && sc.value <= 0x5A) || (sc.value >= 0x61 && sc.value <= 0x7A) {
+        cmd = sc
+        index += 1
+      } else {
+        cmd = lastCmd == "M" ? "L" : (lastCmd == "m" ? "l" : lastCmd)
+      }
+      switch cmd {
+      case "M", "m":
+        guard let x = nextNumber(), let y = nextNumber() else { index = chars.count; break }
+        curX = cmd == "m" ? curX + x : x
+        curY = cmd == "m" ? curY + y : y
+        startX = curX; startY = curY
+        result.move(to: pt(curX, curY))
+        lastCtrlX = curX; lastCtrlY = curY
+        lastCmd = cmd
+        while hasNumber() {
+          guard let lx = nextNumber(), let ly = nextNumber() else { break }
+          curX = cmd == "m" ? curX + lx : lx
+          curY = cmd == "m" ? curY + ly : ly
+          result.addLine(to: pt(curX, curY))
+          lastCtrlX = curX; lastCtrlY = curY
+          lastCmd = cmd == "m" ? "l" : "L"
+        }
+      case "L", "l":
+        guard let x = nextNumber(), let y = nextNumber() else { index = chars.count; break }
+        curX = cmd == "l" ? curX + x : x
+        curY = cmd == "l" ? curY + y : y
+        result.addLine(to: pt(curX, curY))
+        lastCtrlX = curX; lastCtrlY = curY
+        lastCmd = cmd
+      case "H", "h":
+        guard let x = nextNumber() else { index = chars.count; break }
+        curX = cmd == "h" ? curX + x : x
+        result.addLine(to: pt(curX, curY))
+        lastCtrlX = curX; lastCtrlY = curY
+        lastCmd = cmd
+      case "V", "v":
+        guard let y = nextNumber() else { index = chars.count; break }
+        curY = cmd == "v" ? curY + y : y
+        result.addLine(to: pt(curX, curY))
+        lastCtrlX = curX; lastCtrlY = curY
+        lastCmd = cmd
+      case "C", "c":
+        guard let x1 = nextNumber(), let y1 = nextNumber(),
+              let x2 = nextNumber(), let y2 = nextNumber(),
+              let x = nextNumber(), let y = nextNumber() else { index = chars.count; break }
+        let rel = cmd == "c"
+        let cx1 = rel ? curX + x1 : x1, cy1 = rel ? curY + y1 : y1
+        let cx2 = rel ? curX + x2 : x2, cy2 = rel ? curY + y2 : y2
+        curX = rel ? curX + x : x
+        curY = rel ? curY + y : y
+        result.addCurve(to: pt(curX, curY), control1: pt(cx1, cy1), control2: pt(cx2, cy2))
+        lastCtrlX = cx2; lastCtrlY = cy2
+        lastCmd = cmd
+      case "S", "s":
+        guard let x2 = nextNumber(), let y2 = nextNumber(),
+              let x = nextNumber(), let y = nextNumber() else { index = chars.count; break }
+        let rel = cmd == "s"
+        let cx1 = (lastCmd == "C" || lastCmd == "c" || lastCmd == "S" || lastCmd == "s") ? 2 * curX - lastCtrlX : curX
+        let cy1 = (lastCmd == "C" || lastCmd == "c" || lastCmd == "S" || lastCmd == "s") ? 2 * curY - lastCtrlY : curY
+        let cx2 = rel ? curX + x2 : x2, cy2 = rel ? curY + y2 : y2
+        curX = rel ? curX + x : x
+        curY = rel ? curY + y : y
+        result.addCurve(to: pt(curX, curY), control1: pt(cx1, cy1), control2: pt(cx2, cy2))
+        lastCtrlX = cx2; lastCtrlY = cy2
+        lastCmd = cmd
+      case "Q", "q":
+        guard let qx = nextNumber(), let qy = nextNumber(),
+              let x = nextNumber(), let y = nextNumber() else { index = chars.count; break }
+        let rel = cmd == "q"
+        let cqx = rel ? curX + qx : qx, cqy = rel ? curY + qy : qy
+        curX = rel ? curX + x : x
+        curY = rel ? curY + y : y
+        result.addQuadCurve(to: pt(curX, curY), control: pt(cqx, cqy))
+        lastCtrlX = cqx; lastCtrlY = cqy
+        lastCmd = cmd
+      case "T", "t":
+        guard let x = nextNumber(), let y = nextNumber() else { index = chars.count; break }
+        let rel = cmd == "t"
+        let cqx = (lastCmd == "Q" || lastCmd == "q" || lastCmd == "T" || lastCmd == "t") ? 2 * curX - lastCtrlX : curX
+        let cqy = (lastCmd == "Q" || lastCmd == "q" || lastCmd == "T" || lastCmd == "t") ? 2 * curY - lastCtrlY : curY
+        curX = rel ? curX + x : x
+        curY = rel ? curY + y : y
+        result.addQuadCurve(to: pt(curX, curY), control: pt(cqx, cqy))
+        lastCtrlX = cqx; lastCtrlY = cqy
+        lastCmd = cmd
+      case "A", "a":
+        guard nextNumber() != nil, nextNumber() != nil, nextNumber() != nil,
+              nextNumber() != nil, nextNumber() != nil,
+              let x = nextNumber(), let y = nextNumber() else { index = chars.count; break }
+        curX = cmd == "a" ? curX + x : x
+        curY = cmd == "a" ? curY + y : y
+        result.addLine(to: pt(curX, curY))
+        lastCtrlX = curX; lastCtrlY = curY
+        lastCmd = cmd
+      case "Z", "z":
+        result.closeSubpath()
+        curX = startX; curY = startY
+        lastCtrlX = curX; lastCtrlY = curY
+        lastCmd = cmd
+      default:
+        index += 1
+      }
+    }
+    return result
+  }
+}
+
+struct DengIconView: View {
+  let icon: DengUiIcon
+  var size: CGFloat = 18
+
+  var body: some View {
+    switch icon {
+    case .svg(let d):
+      DengSvgPathShape(pathData: d)
+        .stroke(style: StrokeStyle(lineWidth: max(1.5, size * 0.08), lineCap: .round, lineJoin: .round))
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    case .asset(let src):
+      Image(src)
+        .resizable()
+        .scaledToFit()
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    default:
+      Image(systemName: icon.sfSymbolName)
     }
   }
 }
@@ -2214,7 +2529,7 @@ private struct DengNavigationView: View {
     } label: {
       layout {
         if let icon = item.icon {
-          Image(systemName: icon.sfSymbolName)
+          DengIconView(icon: icon, size: 18 * scale)
             .font(.body)
             .frame(width: 20 * scale, height: 20 * scale)
             .accessibilityHidden(true)
@@ -2317,7 +2632,7 @@ private struct DengSemanticButtonView: View {
     ) {
       let label = HStack(spacing: 6) {
         if let icon = button.icon {
-          Image(systemName: icon.sfSymbolName)
+          DengIconView(icon: icon, size: 16)
         }
         Text(button.label.resolve(resolveText))
           .lineLimit(palette == nil ? 1 : nil)
@@ -2629,7 +2944,7 @@ struct DengSemanticItemRow: View {
       VStack(alignment: .leading, spacing: 12) {
         HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
           if let palette, hero.avatarSeed == nil, let icon = hero.icon {
-            Image(systemName: icon.sfSymbolName).font(.title2)
+            DengIconView(icon: icon, size: 26).font(.title2)
               .foregroundStyle(Color(rgb: palette.highlight)).accessibilityHidden(true)
           } else {
             avatarOrIcon(seed: hero.avatarSeed, icon: hero.icon, size: 52)
@@ -2775,7 +3090,7 @@ struct DengSemanticItemRow: View {
           Text(banner.text.resolve(resolveText))
         } icon: {
           if let icon = banner.icon {
-            Image(systemName: icon.sfSymbolName)
+            DengIconView(icon: icon, size: 15)
           }
         }
         .font(.footnote)
@@ -2833,7 +3148,11 @@ struct DengSemanticItemRow: View {
 
     case .emptyState(_, let title, let bodyText, let icon, let action):
       ContentUnavailableView {
-        Label(title.resolve(resolveText), systemImage: icon?.sfSymbolName ?? "sparkles")
+        Label {
+          Text(title.resolve(resolveText))
+        } icon: {
+          DengIconView(icon: icon ?? .sparkles, size: 32)
+        }
       } description: {
         Text(bodyText.resolve(resolveText))
       } actions: {
@@ -2862,7 +3181,7 @@ struct DengSemanticItemRow: View {
           onTrigger(button.action)
         } label: {
           HStack {
-            if let icon = button.icon { Image(systemName: icon.sfSymbolName) }
+            if let icon = button.icon { DengIconView(icon: icon, size: 16) }
             Text(button.label.resolve(resolveText)).font(.body.weight(.semibold))
           }
           .foregroundStyle(Color(rgb: primary ? palette.hero : palette.on_hero))
@@ -2921,7 +3240,7 @@ struct DengSemanticItemRow: View {
     if let seed, !seed.isEmpty, let custom = avatarView {
       custom(seed, icon)
     } else if let icon {
-      Image(systemName: icon.sfSymbolName)
+      DengIconView(icon: icon, size: size >= 48 ? 24 : 18)
         .font(size >= 48 ? .title2 : .body)
         .foregroundStyle((tone == .default ? DengUiTone.accent : tone).color(in: palette))
         .frame(width: size, height: size)

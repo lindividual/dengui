@@ -279,10 +279,47 @@ test "codec decodes all enum variants and rejects malformed payloads" {
     Trash,
     Calendar,
     Mail,
+    @ui.svg_icon("M3 13h4l3-7 4 14 3-7h4"),
+    @ui.asset_icon("icons/pulse.png"),
   ]
   for icon in icons {
+    assert_true(icon.valid())
     assert_eq(@ui.UiIcon::from_json_value(icon.to_json_value()), Ok(icon))
   }
+  for
+    bad_icon in [
+      "unknown", "svg:", "svg:<script>", "svg:123", "asset:", "asset:../secret.png",
+      "asset:/abs.png", "asset:https://x.com/a.png",
+    ] {
+    assert_true(@ui.UiIcon::from_json_value(Json::string(bad_icon)) is Err(_))
+  }
+  assert_false(@ui.svg_icon("<bad>").valid())
+  assert_false(@ui.asset_icon("../secret.png").valid())
+  assert_false(
+    @ui.audit_safety(
+      @ui.ui_screen("bad-icon", Literal("Bad"), [
+        @ui.ui_section("s", [
+          @ui.ui_row("r", Literal("R"), icon=@ui.svg_icon("123")),
+        ]),
+      ]),
+    ).is_empty(),
+  )
+  assert_false(
+    @ui.audit_safety(
+      @ui.ui_screen("bad-asset", Literal("Bad"), [
+        @ui.ui_section("s", [
+          Button(
+            @ui.ui_button(
+              "b",
+              Literal("B"),
+              @ui.ui_event(1),
+              icon=Some(@ui.asset_icon("/abs.png")),
+            ),
+          ),
+        ]),
+      ]),
+    ).is_empty(),
+  )
   let tones : Array[@ui.UiTone] = [
     Default,
     Secondary,

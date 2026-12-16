@@ -1,0 +1,72 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/demos/pulse"
+
+import {
+  "dengui/core",
+  "dengui/navigation",
+  "dengui/ui",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn layout(Model, @core.Environment) -> @ui.UiLayout
+
+pub fn runtime() -> @core.Core[Model, Event]
+
+// Errors
+
+// Types and methods
+#derive(@json.FromJson, @json.ToJson)
+pub(all) enum Event {
+  SelectTab(Tab)
+  SelectDay(Int32)
+  OpenDay(Int32)
+  OpenReport(Int32)
+  Pop
+  OpenExport
+  DismissExport
+  Restore(Int32, Int32)
+  SetPreset(MotionPreset)
+  ToggleExit
+  RenameWorkspace(String)
+}
+
+#derive(Eq)
+pub struct Model {
+  nav : @navigation.Navigation[Tab, Page, Sheet]
+  selected_day : Int32
+  preset : MotionPreset
+  allow_exit : Bool
+  workspace : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum MotionPreset {
+  Standard
+  Snappy
+  Gentle
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum Page {
+  Home
+  DayDetail(Int32)
+  ReportDetail(Int32)
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum Sheet {
+  ExportSummary
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum Tab {
+  Overview
+  Reports
+  Settings
+}
+
+// Type aliases
+
+// Traits

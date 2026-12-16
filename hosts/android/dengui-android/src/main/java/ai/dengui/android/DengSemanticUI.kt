@@ -113,8 +113,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.IOException
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -178,31 +194,36 @@ enum class DengUiTone(val wire: String) {
   }
 }
 
-enum class DengUiIcon(val wire: String) {
-  Sparkles("sparkles"),
-  Person("person"),
-  Globe("globe"),
-  Buildings("buildings"),
-  Chat("chat"),
-  Wrench("wrench"),
-  SignOut("sign_out"),
-  Search("search"),
-  Check("check"),
-  Refresh("refresh"),
-  Info("info"),
-  Warning("warning"),
-  Shield("shield"),
-  Clock("clock"),
-  Home("home"),
-  Bookmark("bookmark"),
-  Settings("settings"),
-  Heart("heart"),
-  Plus("plus"),
-  Trash("trash"),
-  Calendar("calendar"),
-  Mail("mail");
+@Immutable
+sealed interface DengUiIcon {
+  val wire: String
 
-  fun toImageVector(): ImageVector = when (this) {
+  data object Sparkles : DengUiIcon { override val wire = "sparkles" }
+  data object Person : DengUiIcon { override val wire = "person" }
+  data object Globe : DengUiIcon { override val wire = "globe" }
+  data object Buildings : DengUiIcon { override val wire = "buildings" }
+  data object Chat : DengUiIcon { override val wire = "chat" }
+  data object Wrench : DengUiIcon { override val wire = "wrench" }
+  data object SignOut : DengUiIcon { override val wire = "sign_out" }
+  data object Search : DengUiIcon { override val wire = "search" }
+  data object Check : DengUiIcon { override val wire = "check" }
+  data object Refresh : DengUiIcon { override val wire = "refresh" }
+  data object Info : DengUiIcon { override val wire = "info" }
+  data object Warning : DengUiIcon { override val wire = "warning" }
+  data object Shield : DengUiIcon { override val wire = "shield" }
+  data object Clock : DengUiIcon { override val wire = "clock" }
+  data object Home : DengUiIcon { override val wire = "home" }
+  data object Bookmark : DengUiIcon { override val wire = "bookmark" }
+  data object Settings : DengUiIcon { override val wire = "settings" }
+  data object Heart : DengUiIcon { override val wire = "heart" }
+  data object Plus : DengUiIcon { override val wire = "plus" }
+  data object Trash : DengUiIcon { override val wire = "trash" }
+  data object Calendar : DengUiIcon { override val wire = "calendar" }
+  data object Mail : DengUiIcon { override val wire = "mail" }
+  data class Svg(val pathData: String) : DengUiIcon { override val wire get() = "svg:$pathData" }
+  data class Asset(val path: String) : DengUiIcon { override val wire get() = "asset:$path" }
+
+  fun toImageVector(): ImageVector? = when (this) {
     Sparkles -> Icons.Rounded.AutoAwesome
     Person -> Icons.Rounded.Person
     Globe -> Icons.Rounded.Public
@@ -225,10 +246,112 @@ enum class DengUiIcon(val wire: String) {
     Trash -> Icons.Rounded.DeleteOutline
     Calendar -> Icons.Rounded.CalendarMonth
     Mail -> Icons.Rounded.MailOutline
+    is Svg, is Asset -> null
   }
 
   companion object {
-    fun fromWire(wire: String): DengUiIcon? = entries.firstOrNull { it.wire == wire }
+    fun isValidSvgPath(d: String): Boolean {
+      if (d.isEmpty() || d.length > 2048) return false
+      var hasMove = false
+      for (c in d) {
+        if (c == 'M' || c == 'm') hasMove = true
+        val ok = (c in 'a'..'z') || (c in 'A'..'Z') || (c in '0'..'9') ||
+          c == ' ' || c == '.' || c == ',' || c == '-' || c == '+' || c == '\t' || c == '\n' || c == '\r'
+        if (!ok) return false
+      }
+      return hasMove
+    }
+
+    fun isValidAssetPath(path: String): Boolean {
+      if (path.isEmpty() || path.length > 512 || path.startsWith('/') || path.contains("..") || path.contains("//")) {
+        return false
+      }
+      return path.all { (it in 'a'..'z') || (it in 'A'..'Z') || (it in '0'..'9') || it == '.' || it == '/' || it == '-' || it == '_' }
+    }
+
+    fun fromWire(wire: String): DengUiIcon? = when {
+      wire.startsWith("svg:") -> wire.substring(4).takeIf(::isValidSvgPath)?.let(::Svg)
+      wire.startsWith("asset:") -> wire.substring(6).takeIf(::isValidAssetPath)?.let(::Asset)
+      wire == "sparkles" -> Sparkles
+      wire == "person" -> Person
+      wire == "globe" -> Globe
+      wire == "buildings" -> Buildings
+      wire == "chat" -> Chat
+      wire == "wrench" -> Wrench
+      wire == "sign_out" -> SignOut
+      wire == "search" -> Search
+      wire == "check" -> Check
+      wire == "refresh" -> Refresh
+      wire == "info" -> Info
+      wire == "warning" -> Warning
+      wire == "shield" -> Shield
+      wire == "clock" -> Clock
+      wire == "home" -> Home
+      wire == "bookmark" -> Bookmark
+      wire == "settings" -> Settings
+      wire == "heart" -> Heart
+      wire == "plus" -> Plus
+      wire == "trash" -> Trash
+      wire == "calendar" -> Calendar
+      wire == "mail" -> Mail
+      else -> null
+    }
+  }
+}
+
+@Composable
+internal fun DengIcon(
+  icon: DengUiIcon,
+  size: Dp,
+  tint: Color = LocalContentColor.current,
+  modifier: Modifier = Modifier,
+) {
+  when (icon) {
+    is DengUiIcon.Svg -> {
+      val vector = remember(icon.pathData) {
+        runCatching {
+          val nodes = PathParser().parsePathString(icon.pathData).toNodes()
+          ImageVector.Builder(
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+          ).addPath(
+            pathData = nodes,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.9f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+          ).build()
+        }.getOrNull()
+      }
+      if (vector != null) {
+        Icon(vector, contentDescription = null, tint = tint, modifier = modifier.size(size))
+      }
+    }
+    is DengUiIcon.Asset -> {
+      val assets = LocalContext.current.assets
+      val bitmap by produceState<ImageBitmap?>(null, assets, icon.path) {
+        value = withContext(Dispatchers.IO) {
+          try {
+            assets.open(icon.path).use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+          } catch (_: IOException) {
+            null
+          }
+        }
+      }
+      val current = bitmap
+      if (current != null) {
+        Image(current, contentDescription = null, modifier = modifier.size(size), contentScale = ContentScale.Fit)
+      } else {
+        Spacer(modifier.size(size))
+      }
+    }
+    else -> {
+      icon.toImageVector()?.let { vec ->
+        Icon(vec, contentDescription = null, tint = tint, modifier = modifier.size(size))
+      }
+    }
   }
 }
 
@@ -1687,7 +1810,7 @@ private fun DengSemanticButtonRow(
   val tagged = modifier.testTag(button.id)
   val caption: @Composable () -> Unit = {
     button.icon?.let {
-      Icon(it.toImageVector(), contentDescription = null, modifier = Modifier.size(18.dp))
+      DengIcon(it, size = 18.dp)
       Spacer(Modifier.size(6.dp))
     }
     Text(label, textAlign = TextAlign.Center)
@@ -1835,7 +1958,7 @@ internal fun DengSemanticItemView(
           horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
           if (palette != null && hero.avatarSeed == null && hero.icon != null) {
-            Icon(hero.icon.toImageVector(), contentDescription = null, tint = palette.highlight, modifier = Modifier.size(28.dp))
+            DengIcon(hero.icon, size = 28.dp, tint = palette.highlight)
           } else DengAvatarSlot(hero.avatarSeed, hero.icon, sizeDp = 52, avatarContent = avatarContent)
           Column(modifier = Modifier.weight(1f)) {
             val title = hero.title.resolve(resolveText)
@@ -2013,7 +2136,7 @@ internal fun DengSemanticItemView(
           .padding(horizontal = 16.dp, vertical = 10.dp),
       ) {
         b.icon?.let { ic ->
-          Icon(ic.toImageVector(), contentDescription = null, tint = b.tone.color(), modifier = Modifier.size(16.dp))
+          DengIcon(ic, size = 16.dp, tint = b.tone.color())
         }
         Text(
           text = b.text.resolve(resolveText),
@@ -2084,7 +2207,7 @@ internal fun DengSemanticItemView(
           .padding(24.dp),
       ) {
         item.icon?.let { ic ->
-          Icon(ic.toImageVector(), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+          DengIcon(ic, size = 32.dp, tint = MaterialTheme.colorScheme.primary)
         }
         Text(item.title.resolve(resolveText), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         Text(item.body.resolve(resolveText), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -2116,11 +2239,10 @@ private fun DengAvatarSlot(
         .clip(CircleShape)
         .background(MaterialTheme.colorScheme.surfaceContainerHighest),
     ) {
-      Icon(
-        imageVector = icon.toImageVector(),
-        contentDescription = null,
+      DengIcon(
+        icon = icon,
+        size = (sizeDp / 2).dp,
         tint = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.size((sizeDp / 2).dp),
       )
     }
   }

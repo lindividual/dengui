@@ -3,36 +3,17 @@
 import { clearScreen, createSession, presentScreen, uiCommand, uiRowCommand, uiRowsCommand } from './semantic.js';
 import { reconcile, bindMeasuredRows } from './deng-keyed.js';
 import * as measured from './measured.js';
+import {
+  connectNavigation,
+  isValidRoute,
+  normalizeMotionTheme,
+  routeMovement,
+  routeTransitionSpec,
+} from './deng-navigation.mjs';
+import { symbol, checkmark } from './deng-icons.js';
+import { renderGraphic } from './deng-graphic.js';
+import { renderComposition } from './deng-composition.js';
 
-// Draw the semantic icon set on a 24-unit grid. No font fallback, remote
-// assets or application-supplied SVG markup are needed in offline builds.
-const circle = 'M12 2.5a9.5 9.5 0 1 1 0 19 9.5 9.5 0 1 1 0-19Z';
-const symbols = {
-  sparkles: 'M10 5q.6 7 8 8-7 1-8 8-1-7-8-8 7-1 8-8Z M18 2v6m-3-3h6',
-  person: 'M12 3a4.2 4.2 0 1 1 0 8.4A4.2 4.2 0 0 1 12 3Z M4 21c0-8.4 16-8.4 16 0',
-  globe: circle + ' M2.5 12h19 M12 2.5c-6 4.8-6 14.2 0 19 6-4.8 6-14.2 0-19Z',
-  buildings: 'M3 21V3h11v18m0-13h7v13H3 M7 7h3m-3 4h3m-3 4h3m7-3h.4m-.4 4h.4',
-  chat: 'M6 4h12a3.5 3.5 0 0 1 3.5 3.5v7A3.5 3.5 0 0 1 18 18H10l-6 3v-4a4 4 0 0 1-1.5-3V7.5A3.5 3.5 0 0 1 6 4Z M7 9h10m-10 4h6',
-  wrench: 'M20.8 6.4l-4.2 4.2-3.2-3.2 4.2-4.2a6 6 0 0 0-7.7 7.5l-6.4 6.4a2.4 2.4 0 0 0 3.4 3.4l6.4-6.4a6 6 0 0 0 7.5-7.7Z',
-  sign_out: 'M10 3H4v18h6m-1-9h12m-5-5 5 5-5 5',
-  search: 'M10.5 3a7.5 7.5 0 1 1 0 15 7.5 7.5 0 1 1 0-15Z M16 16l5 5',
-  check: 'M4 12.5 9.4 18 20 6',
-  refresh: 'M20 9a8.6 8.6 0 1 0-.1 6M20 4v5h-5',
-  info: circle + ' M11 11h1v5m-1.5 0h3M12 7.5v.2',
-  warning: 'M10.5 4a1.7 1.7 0 0 1 3 0l8 14a1.6 1.6 0 0 1-1.5 2.5H4A1.6 1.6 0 0 1 2.5 18Z M12 9v4.5m0 3v.1',
-  shield: 'M12 2 4 5v6q0 7.3 8 11 8-3.7 8-11V5Z M8.5 11.6l2.5 2.5 4.8-5',
-  clock: circle + ' M12 6.5V12l4 2.5',
-  home: 'M2 11 12 2.7 22 11m-17.5-2v12H10v-7h4v7h5.5V9',
-  bookmark: 'M5 5q0-2 2-2h10q2 0 2 2v16l-7-4.7L5 21Z',
-  settings: 'M10 2.5h4l.5 2.2 2.3 1.4 2.3-.6 2 3.5-1.8 1.7v2.6l1.8 1.7-2 3.5-2.3-.6-2.3 1.4-.5 2.2h-4l-.5-2.2-2.3-1.4-2.3.6-2-3.5 1.8-1.7v-2.6L2.9 9l2-3.5 2.3.6 2.3-1.4Z M12 8.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 1 1 0-7Z',
-  heart: 'M12 21Q2.5 14 2.5 9A5.3 5.3 0 0 1 12 5.8 5.3 5.3 0 0 1 21.5 9Q21.5 14 12 21Z',
-  plus: 'M12 4v16M4 12h16',
-  trash: 'M3 6h18m-12 0V3h6v3M6 6l1 15h10l1-15m-8 4 .4 7m3.6-7-.4 7',
-  calendar: 'M3.5 5.5h17v15h-17Zm0 5h17M8 3v5m8-5v5',
-  mail: 'M2.5 5h19v14h-19Zm0 .5L12 13l9.5-7.5',
-};
-let chartClipId = 0;
-const symbolTemplates = new Map();
 const fallback = { 'app.cancel': 'Cancel', 'app.done': 'Done', 'app.retry': 'Retry' };
 const defaultText = (key) => fallback[key] ?? key;
 
@@ -50,30 +31,7 @@ function button(label, click, cls = 'du-button') {
   return el;
 }
 
-function symbol(name) {
-  const template = symbolTemplates.get(name);
-  if (template) return template.cloneNode(true);
-  const el = node('span', 'du-icon');
-  el.setAttribute('aria-hidden', 'true');
-  if (!Object.hasOwn(symbols, name)) return el;
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('focusable', 'false');
-  const path = document.createElementNS(svg.namespaceURI, 'path');
-  path.setAttribute('d', symbols[name]);
-  svg.append(path);
-  el.append(svg);
-  symbolTemplates.set(name, el.cloneNode(true));
-  return el;
-}
-
-function checkmark() {
-  const icon = symbol('check');
-  icon.classList.add('du-checkmark');
-  return icon;
-}
-
-export function mountSemantic(root, core, key, { resolveText = defaultText, avatar, renderRow, destinationHref, onError = console.error } = {}) {
+export function mountSemantic(root, core, key, { resolveText = defaultText, avatar, renderRow, destinationHref, historyHost, onRouteRestore, onError = console.error } = {}) {
   const session = createSession();
   const text = (label) => label?.kind === 'key' ? resolveText(label.key, label.args ?? {}) : label?.text ?? '';
   const main = node('div', 'du-screen');
@@ -88,11 +46,13 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
   main.append(pagePane, sheet, confirm);
   root.replaceChildren(main);
   let darkMedia = '(prefers-color-scheme: dark)';
+  let activeScheme = '';
   function setColorScheme(scheme) {
     const media = scheme === 'dark' ? 'all' : scheme === 'light' ? 'not all' : '(prefers-color-scheme: dark)';
     if (media === darkMedia) return;
     darkMedia = media;
-    main.style.colorScheme = scheme === 'light' || scheme === 'dark' ? scheme : '';
+    activeScheme = scheme === 'light' || scheme === 'dark' ? scheme : '';
+    main.style.colorScheme = activeScheme;
     for (const source of main.querySelectorAll('.du-node picture > source')) source.media = media;
   }
   let screen = null;
@@ -101,14 +61,40 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
   let cache = new Map();
   let activeSheet = null;
   let sheetSections;
+  let motionTheme = normalizeMotionTheme(null);
+  let rawMotionTheme = null;
+  let activeRoute = null;
+  let activeAllowsExit = false;
+  let exitLayer = null;
+  let navBridge = null;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const columnMin = n => 'max(' + n + 'px, ' + n / 16 + 'rem)';
 
+  function writeMotionVars() {
+    main.style.setProperty('--du-route-ms', motionTheme.route_ms + 'ms');
+    main.style.setProperty('--du-tab-ms', motionTheme.tab_ms + 'ms');
+    main.style.setProperty('--du-card-ms', motionTheme.card_ms + 'ms');
+    main.style.setProperty('--du-fade-ms', motionTheme.fade_ms + 'ms');
+    main.style.setProperty('--du-press-ms', motionTheme.press_ms + 'ms');
+    main.style.setProperty('--du-release-ms', motionTheme.release_ms + 'ms');
+    main.style.setProperty('--du-press-scale', String(motionTheme.press_percent / 100));
+    main.style.setProperty('--du-parallax', motionTheme.parallax_percent + '%');
+    main.style.setProperty('--du-card-corner', motionTheme.corner + 'px');
+  }
+
+  function applyMotionTheme(raw) {
+    rawMotionTheme = raw ?? null;
+    motionTheme = normalizeMotionTheme(rawMotionTheme);
+    writeMotionVars();
+  }
+
   function applyStyle(style) {
     main.removeAttribute('style');
+    if (activeScheme) main.style.colorScheme = activeScheme;
     main.classList.toggle('du-styled', !!style);
     main.classList.toggle('du-serif', !!style?.serif);
     main.classList.toggle('du-rings', !!style?.rings);
+    writeMotionVars();
     if (!style) return;
     const hex = (rgb) => '#' + rgb.toString(16).padStart(6, '0');
     for (const key of ['page', 'surface', 'ink', 'muted', 'accent', 'hero', 'on_hero', 'highlight']) {
@@ -128,10 +114,98 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       if (animation.id === 'du-reveal') animation.cancel();
     }
   }
+  function clearExitLayer() {
+    if (exitLayer) {
+      exitLayer.remove();
+      exitLayer = null;
+    }
+  }
+  function cancelRouteTransitions(root) {
+    for (const animation of root.getAnimations({ subtree: true })) {
+      if (animation.id === 'du-route') animation.cancel();
+    }
+    clearExitLayer();
+  }
   function stopMotion() {
-    if (reduced.matches) cancelReveals(main);
+    if (reduced.matches) {
+      cancelReveals(main);
+      cancelRouteTransitions(main);
+    }
   }
   reduced.addEventListener('change', stopMotion);
+
+  function cloneInertNode(source) {
+    const copy = source.cloneNode(true);
+    copy.removeAttribute('id');
+    copy.removeAttribute('data-du-id');
+    copy.removeAttribute('data-du-option');
+    if (copy.tabIndex >= 0) copy.tabIndex = -1;
+    for (const el of copy.querySelectorAll('[id],[data-du-id],[data-du-option],[tabindex]')) {
+      el.removeAttribute('id');
+      el.removeAttribute('data-du-id');
+      el.removeAttribute('data-du-option');
+      if (el.tabIndex >= 0) el.tabIndex = -1;
+    }
+    return copy;
+  }
+
+  function startExitTransition(move, spec) {
+    if (!move || !spec?.allowsExit || typeof pagePane.animate !== 'function' || !main.contains(pagePane)) return;
+    clearExitLayer();
+    const ghost = node('div', 'du-route-exit');
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.inert = true;
+    const inner = node('div', 'du-route-exit-inner');
+    inner.style.transform = 'translateY(' + (-pagePane.scrollTop) + 'px)';
+    inner.append(cloneInertNode(title), cloneInertNode(content));
+    ghost.append(inner);
+    if (move.kind === 'pop') pagePane.after(ghost);
+    else pagePane.before(ghost);
+    exitLayer = ghost;
+    const anim = ghost.animate(
+      [
+        { transform: 'translateX(0)', opacity: 1 },
+        { transform: 'translateX(' + spec.exitX + ')', opacity: spec.exitOpacity },
+      ],
+      { id: 'du-route', duration: spec.duration, easing: spec.easing },
+    );
+    const cleanup = () => {
+      if (exitLayer === ghost) clearExitLayer();
+      else ghost.remove();
+    };
+    anim.addEventListener('finish', cleanup, { once: true });
+    anim.addEventListener('cancel', cleanup, { once: true });
+  }
+
+  function syncRoute(next, nextRoute, move, spec) {
+    if (move != null) {
+      pagePane.scrollTop = 0;
+      for (const animation of pagePane.getAnimations({ subtree: false })) {
+        if (animation.id === 'du-route') animation.cancel();
+      }
+      if (spec && typeof pagePane.animate === 'function') {
+        pagePane.animate(
+          [
+            { transform: 'translateX(' + spec.fromX + ')', opacity: spec.fromOpacity },
+            { transform: 'translateX(0)', opacity: 1 },
+          ],
+          { id: 'du-route', duration: spec.duration, easing: spec.easing },
+        );
+      }
+    }
+    activeRoute = nextRoute;
+    activeAllowsExit = next.allows_exit === true;
+    if (onRouteRestore && nextRoute) {
+      const histHost = historyHost ?? (typeof window !== 'undefined' && window.history ? window : null);
+      if (histHost) {
+        if (!navBridge) navBridge = connectNavigation(histHost, nextRoute, onRouteRestore);
+        else navBridge.write(nextRoute);
+      }
+    } else if (!nextRoute && navBridge) {
+      navBridge.dispose();
+      navBridge = null;
+    }
+  }
 
   function reveal(target, motion) {
     if (!motion?.ms || reduced.matches ||
@@ -287,309 +361,9 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     return group;
   }
 
-  // MoonBit computes all geometry. A nested viewBox scales paths, while
-  // non-scaling strokes and markers in the outer SVG keep their thickness.
+  const graphicCtx = { node, button, text, revealChange, interactive, press };
   function graphic(g, previous, motion, now) {
-    const svg = tag => document.createElementNS('http://www.w3.org/2000/svg',tag);
-    const el = previous ?? node('div', 'du-graphic');
-    if (!previous) {
-      const plot = svg('svg');
-      plot.setAttribute('aria-hidden','true');
-      el.setAttribute('role','img');
-      el.append(node('strong'),node('span'),plot);
-    }
-    const [title,summary,plot] = el.children;
-    title.textContent = text(g.title);
-    summary.textContent = text(g.summary);
-    el.setAttribute('aria-label',title.textContent + ', ' + summary.textContent);
-    let paths, pad = 0;
-    const layers = document.createDocumentFragment();
-    const hex = rgb => '#' + rgb.toString(16).padStart(6,'0');
-    const swatch = paint => 'light-dark('+hex(paint.light)+','+hex(paint.dark)+')';
-    const dashed = new Set(g.chart?.dashed);
-    for (const [index,{points,kind,size,paint,square}] of g.shapes.entries()) {
-      const color = swatch(paint);
-      const mark = svg(kind === 'stroke' ? 'polyline' : kind === 'fill' ? 'polygon' : square ? 'rect' : 'circle');
-      mark.setAttribute('opacity', paint.opacity / 100);
-      if (kind === 'dot') {
-        paths = null;
-        const [[x,y]] = points;
-        if (square) {
-          mark.setAttribute('x', x / 10 + '%');
-          mark.setAttribute('y', y / 10 + '%');
-          mark.setAttribute('width', size * 2);
-          mark.setAttribute('height', size * 2);
-          mark.setAttribute('transform', 'translate(' + -size + ' ' + -size + ')');
-        } else {
-          mark.setAttribute('cx', x / 10 + '%');
-          mark.setAttribute('cy', y / 10 + '%');
-          mark.setAttribute('r', size);
-        }
-        mark.style.fill = color;
-        pad = Math.max(pad, size);
-        layers.append(mark);
-      } else {
-        if (!paths) {
-          paths = svg('svg');
-          paths.setAttribute('viewBox','0 0 1000 1000');
-          paths.setAttribute('preserveAspectRatio','none');
-          paths.style.overflow = 'visible';
-          layers.append(paths);
-        }
-        mark.setAttribute('points',points.join(' '));
-        if (kind === 'stroke') {
-          mark.style.fill = 'none';
-          mark.style.stroke = color;
-          mark.setAttribute('stroke-width',size);
-          if (dashed.has(index)) mark.setAttribute('stroke-dasharray','6 6');
-          mark.setAttribute('vector-effect','non-scaling-stroke');
-          mark.setAttribute('stroke-linejoin','round');
-          mark.setAttribute('stroke-linecap','round');
-          pad = Math.max(pad, size / 2);
-        } else mark.style.fill = color;
-        paths.append(mark);
-      }
-    }
-    // Retain the plot node for motion and remove decorations from the previous revision.
-    while (el.children.length > 3) el.lastElementChild.remove();
-    for (const label of g.chart?.labels ?? []) {
-      const mark = svg('text');
-      mark.setAttribute('x',label.x / 10 + '%');
-      mark.setAttribute('y',label.y / 10 + '%');
-      mark.setAttribute('text-anchor', label.end_align ? 'end' : 'middle');
-      mark.setAttribute('dominant-baseline','central');
-      mark.textContent = label.text;
-      layers.append(mark);
-    }
-    if (g.chart && g.chart.legend !== 'hidden') {
-      const legend = node('div','du-chart-legend');
-      if (g.chart.legend === 'top') legend.style.order = '-1';
-      for (const field of g.chart.series) {
-        const entry = node('span',null,field.name || title.textContent);
-        const chip = node('i');
-        chip.style.background = swatch(field.color);
-        chip.style.opacity = field.color.opacity / 100;
-        entry.prepend(chip);
-        legend.append(entry);
-      }
-      el.append(legend);
-    }
-    plot.style.height = g.height+'px';
-    plot.style.padding = Math.min(pad, g.height / 2)+'px';
-    plot.replaceChildren(layers);
-    chartTips(el, plot, pad, g);
-    if (previous) revealChange(plot, motion, now);
-    return el;
-  }
-
-  // Keep gestures local to each plot. Project the original coordinates on every
-  // change so that marker radii and stroke widths never grow with the data.
-  function chartNavigation(el, plot, pad, g, select) {
-    const view = g.viewport;
-    let scale = 1, dx = 0, dy = 0, dragged = false;
-    const x = a => a * scale + dx;
-    const y = b => view.vertical ? b * scale + dy : b;
-    const local = e => {
-      const box = plot.getBoundingClientRect();
-      return [(e.clientX - box.left - pad) * 1000 / Math.max(1,box.width - 2 * pad),
-              (e.clientY - box.top - pad) * 1000 / Math.max(1,box.height - 2 * pad)];
-    };
-    const visible = (a,b,mode) => (!(mode & 1) || a >= view.left && a <= view.right) &&
-      (!(mode & 2) || b >= view.top && b <= view.bottom);
-    const api = {
-      x, local, click: () => !dragged, inside: a => !view || visible(x(a),0,1),
-      key: () => false, point: () => {},
-    };
-    plot.style.touchAction = '';
-    plot.style.cursor = '';
-    plot.onwheel = plot.onpointerup = plot.onlostpointercapture = null;
-    if (!view) { delete el._duCamera; return api; }
-
-    const marks = plot.querySelectorAll('circle,rect,polygon,polyline');
-    const labels = plot.querySelectorAll('text');
-    const { left, right, top, bottom, vertical, pan, limit } = view;
-    const mid = [(left+right)/2,(top+bottom)/2];
-    const clamp = (v,lo,hi) => Math.max(lo,Math.min(v,hi));
-    const camKey = [g.id, left, right, top, bottom, limit, pan, vertical].join(':');
-    if (el._duCamera?.key === camKey) {
-      scale = clamp(el._duCamera.scale, 1, limit);
-      dx = clamp(el._duCamera.dx, right * (1 - scale), left * (1 - scale));
-      dy = clamp(el._duCamera.dy, bottom * (1 - scale), top * (1 - scale));
-    } else {
-      el._duCamera = { key: camKey, scale, dx, dy };
-    }
-    const clip = document.createElementNS(plot.namespaceURI,'clipPath');
-    clip.id = 'du-plot-' + (++chartClipId);
-    const rect = document.createElementNS(plot.namespaceURI,'rect');
-    for (const [k,v] of Object.entries({ x:left, y:top, width:right-left, height:bottom-top })) {
-      rect.setAttribute(k,v);
-    }
-    clip.append(rect);
-    plot.prepend(clip);
-    const controls = node('div','du-chart-zoom');
-    const less = button('−',() => change(1/1.5),'');
-    const more = button('+',() => change(1.5),'');
-    const reset = button('1×',() => change(1/scale),'');
-    less.setAttribute('aria-label','Zoom out');
-    more.setAttribute('aria-label','Zoom in');
-    reset.setAttribute('aria-label','Reset zoom');
-    controls.append(less,reset,more);
-    el.append(controls);
-    plot.style.touchAction = vertical ? 'none' : 'pan-y';
-    function paint() {
-      select(-1);
-      less.disabled = reset.disabled = scale <= 1;
-      more.disabled = scale >= limit;
-      reset.textContent = Number(scale.toFixed(2)) + '×';
-      plot.style.cursor = pan && scale > 1 ? 'grab' : 'crosshair';
-      marks.forEach((mark,i) => {
-        const mode = view.shapes[i];
-        if (!mode) return;
-        const shape = g.shapes[i];
-        const points = shape.points.map(([a,b]) => [(mode & 1) ? x(a) : a,(mode & 2) ? y(b) : b]);
-        const [a,b] = points[0];
-        if (shape.kind === 'dot') {
-          mark.setAttribute(shape.square ? 'x' : 'cx',a/10+'%');
-          mark.setAttribute(shape.square ? 'y' : 'cy',b/10+'%');
-        } else {
-          mark.setAttribute('points',points.join(' '));
-        }
-        if (mode === 3 && shape.kind !== 'dot') {
-          mark.setAttribute('clip-path','url(#'+clip.id+')');
-        } else mark.style.display = visible(a,b,mode) ? '' : 'none';
-      });
-      labels.forEach((mark,i) => {
-        const label = g.chart.labels[i], mode = view.labels[i];
-        const a = mode & 1 ? x(label.x) : label.x, b = mode & 2 ? y(label.y) : label.y;
-        mark.setAttribute('x',a/10+'%');
-        mark.setAttribute('y',b/10+'%');
-        mark.style.display = visible(a,b,mode) ? '' : 'none';
-      });
-    }
-    function change(factor, anchor = mid, shiftX = 0, shiftY = 0) {
-      const next = clamp(scale*factor,1,limit);
-      const ratio = next/scale;
-      dx = clamp(anchor[0] + (dx-anchor[0])*ratio + (pan ? shiftX : 0),right*(1-next),left*(1-next));
-      dy = clamp(anchor[1] + (dy-anchor[1])*ratio + (pan ? shiftY : 0),bottom*(1-next),top*(1-next));
-      scale = next;
-      el._duCamera = { key: camKey, scale, dx, dy };
-      paint();
-    }
-    plot.onwheel = e => {
-      if (e.deltaY > 0 && scale === 1 && !e.ctrlKey) return;
-      e.preventDefault();
-      change(Math.exp(clamp(-e.deltaY * (e.deltaMode ? 0.12 : 0.003),-1,1)),local(e));
-    };
-    const pointers = new Map();
-    function span() {
-      const [a,b=a] = pointers.values();
-      return [(a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2,
-        Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)];
-    }
-    plot.onpointerdown = e => {
-      if (e.button !== 0) return;
-      if (!pointers.size) dragged = false;
-      pointers.set(e.pointerId,e);
-      if (pointers.size > 1) dragged = true;
-      plot.setPointerCapture(e.pointerId);
-      api.point(e);
-    };
-    plot.onpointermove = e => {
-      if (!pointers.has(e.pointerId)) { api.point(e); return; }
-      const [a,b,d] = span();
-      if (!dragged && Math.hypot(e.clientX-a,e.clientY-b) < 4) return;
-      dragged = true;
-      pointers.set(e.pointerId,e);
-      const [u,v,r] = span();
-      const start = local({clientX:a,clientY:b}), end = local({clientX:u,clientY:v});
-      change(d > 0 ? r/d : 1,start,end[0]-start[0],end[1]-start[1]);
-    };
-    plot.onpointerup = plot.onlostpointercapture = e => pointers.delete(e.pointerId);
-    api.key = e => {
-      if (e.key === '+' || e.key === '=') change(1.5);
-      else if (e.key === '-') change(1/1.5);
-      else if (e.key === '0') change(1/scale);
-      else if (pan && (e.shiftKey || !g.chart.tips.length) && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-        change(1,mid,e.key === 'ArrowLeft' ? 100 : -100);
-      } else if (pan && vertical && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-        change(1,mid,0,e.key === 'ArrowUp' ? 100 : -100);
-      } else return false;
-      return true;
-    };
-    paint();
-    return api;
-  }
-
-  function chartTips(el, plot, pad, g) {
-    const tips = g.chart?.tips ?? [];
-    plot.onclick = null;
-    el.removeAttribute('tabindex');
-    plot.onpointermove = plot.onpointerdown = plot.onpointerleave = plot.onpointercancel = null;
-    el.onkeydown = el.onblur = null;
-    el.setAttribute('role',g.viewport || g.actions ? 'group' : 'img');
-    let active = -1;
-    const nav = chartNavigation(el,plot,pad,g,select);
-    if (!tips?.length && !g.viewport) return;
-    const summary = el.getAttribute('aria-label');
-    const tip = node('output','du-chart-tip');
-    const cursor = document.createElementNS(plot.namespaceURI,'line');
-    const hasBottomTicks = (g.chart?.labels ?? []).some(l => l.y > 850);
-    const cursorTop = g.viewport ? g.viewport.top : 0;
-    const cursorBottom = g.viewport ? g.viewport.bottom : (hasBottomTicks ? 820 : 1000);
-    cursor.setAttribute('y1',cursorTop / 10 + '%');
-    cursor.setAttribute('y2',cursorBottom / 10 + '%');
-    cursor.setAttribute('stroke','currentColor');
-    cursor.setAttribute('stroke-dasharray','3 3');
-    plot.append(cursor);
-    tip.hidden = true;
-    cursor.style.display = 'none';
-    el.append(tip);
-    el.tabIndex = 0;
-    function select(index) {
-      if (index === active) return;
-      active = index;
-      tip.hidden = index < 0;
-      cursor.style.display = index < 0 ? 'none' : '';
-      tip.textContent = tips[index]?.text ?? '';
-      el.setAttribute('aria-label',index < 0 ? summary : summary + ', ' + tip.textContent);
-      if (index >= 0) {
-        cursor.setAttribute('x1',nav.x(tips[index].x) / 10 + '%');
-        cursor.setAttribute('x2',nav.x(tips[index].x) / 10 + '%');
-      }
-    }
-    function point(event) {
-      const [x] = nav.local(event);
-      let best = -1, distance = Infinity;
-      for (let i = 0; i < tips.length; i++) {
-        const delta = Math.abs(x-nav.x(tips[i].x));
-        if (nav.inside(tips[i].x) && delta < distance) { best = i; distance = delta; }
-      }
-      select(best);
-    }
-    nav.point = point;
-    if (!g.viewport) plot.onpointermove = plot.onpointerdown = point;
-    function activate() {
-      if (g.actions && active >= 0 && interactive(el)) {
-        press('activate', { id: g.id, option: String(active) });
-      }
-    }
-    if (g.actions) plot.onclick = event => { if (nav.click()) { point(event); activate(); } };
-    plot.onpointerleave = event => { if (event.pointerType !== 'touch') select(-1); };
-    plot.onpointercancel = el.onblur = () => select(-1);
-    el.onkeydown = event => {
-      if (event.target !== el) return;
-      if (nav.key(event)) { event.preventDefault(); return; }
-      if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-        const direction = event.key === 'ArrowRight' ? 1 : -1;
-        for (let i = active < 0 ? 0 : active+direction; i >= 0 && i < tips.length; i += active < 0 ? 1 : direction) {
-          if (nav.inside(tips[i].x)) { select(i); break; }
-        }
-      }
-      else if (event.key === 'Escape') select(-1);
-      else if (event.key === 'Enter' && g.actions) activate();
-      else return;
-      event.preventDefault();
-    };
+    return renderGraphic(g, previous, motion, now, graphicCtx);
   }
 
   function render(item, activateRow) {
@@ -706,146 +480,9 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     return el;
   }
 
-  // Keep each native control in its original keyed row cache. Container
-  // reflow changes only a CSS class, preserving focus, selection and IME.
+  const compositionCtx = { node, text, control, symbol, checkmark, reconcile, getDarkMedia: () => darkMedia };
   function composition(list, tree, items, rows) {
-    const paint = p => {
-      if (!p) return '';
-      const hex = n => '#' + n.toString(16).padStart(6,'0') +
-        Math.round(p.opacity * 2.55).toString(16).padStart(2,'0');
-      return 'light-dark(' + hex(p.light) + ',' + hex(p.dark) + ')';
-    };
-    // Each label is passive. Bind one real button to each original target
-    // and read live state on every render, including during confirmation.
-    function paintControl(el, n) {
-      const item = items[n.slot];
-      const picker = item.kind === 'picker', toggle = item.kind === 'toggle';
-      const source = item.button ?? item;
-      const id = source.id;
-      const route = rows[n.slot].el;
-      const options = picker ? item.options : [source];
-      const previous = new Map([...el.children].filter(c => c.dataset.duId === id &&
-        c.dataset.kind === item.kind).map(c => [c.dataset.duOption,c]));
-      if (picker) {
-        el.setAttribute('role','radiogroup');
-        el.setAttribute('aria-label',text(item.title));
-        el.setAttribute('aria-orientation',n.control.vertical ? 'vertical' : 'horizontal');
-      }
-      const controls = options.map((option,i) => {
-        const value = picker ? option.value : undefined;
-        const title = text(option.label ?? option.title);
-        const selected = picker ? value === item.selected : toggle ? item.checked : !!route?.hasAttribute('aria-current');
-        const btn = route ?? previous.get(value) ?? control(id,'',value,'du-custom-control');
-        btn.dataset.kind = item.kind;
-        btn.dataset.appearance = n.control.style;
-        btn.classList.add('du-custom-control');
-        btn.classList.toggle('du-selected',selected);
-        btn.classList.toggle('du-danger-control',source.role === 'destructive' || source.tone === 'destructive');
-        btn.setAttribute('aria-label',title);
-        if (btn.localName === 'button') btn.disabled = !!source.disabled;
-        if (toggle || picker) {
-          btn.setAttribute('role',toggle ? 'switch' : 'radio');
-          btn.setAttribute('aria-checked',String(selected));
-        }
-        if (picker) {
-          btn.tabIndex = selected ? 0 : -1;
-          btn.onkeydown = optionKey;
-        }
-        if (n.children[i]) {
-          const label = visit(n.children[i],btn.firstElementChild);
-          label.setAttribute('aria-hidden','true');
-          reconcile(btn,[label]);
-        } else {
-          const parts = [];
-          if (source.icon) parts.push(symbol(source.icon));
-          if (selected) parts.push(checkmark());
-          parts.push(node('span','',title));
-          reconcile(btn,parts);
-        }
-        return btn;
-      });
-      reconcile(el,controls);
-    }
-
-    function optionKey(e) {
-      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
-      const group = e.currentTarget.parentElement;
-      const buttons = [...group.children];
-      const rtl = getComputedStyle(group).direction === 'rtl';
-      const delta = {ArrowLeft:rtl ? 1 : -1, ArrowRight:rtl ? -1 : 1, ArrowUp:-1, ArrowDown:1}[e.key];
-      const i = buttons.indexOf(e.currentTarget);
-      const target = e.key === 'Home' ? buttons[0] : e.key === 'End' ? buttons.at(-1)
-        : delta && buttons[(i+delta+buttons.length)%buttons.length];
-      if (!target) return;
-      e.preventDefault();
-      target.focus();
-      target.click();
-    }
-
-    function visit(n, old) {
-      const t = n.typography;
-      const tag = t?.heading ? 'h'+t.heading : n.kind === 'text' ? 'p' : 'div';
-      const kind = n.control ? items[n.slot].kind : n.kind;
-      const reuse = old?.dataset.duNode === kind && old.localName === tag;
-      const el = reuse ? old : node(tag,'du-node');
-      el.dataset.duNode = kind;
-      el.classList.toggle('du-grow',n.grow);
-      const px = v => v ? v+'px' : '';
-      Object.assign(el.style,{
-        width:px(n.width),height:px(n.height),padding:n.pad_y+'px '+n.pad_x+'px',
-        borderRadius:px(n.radius),overflow:n.radius ? 'hidden' : '',
-        backgroundColor:paint(n.background),border:n.border ? '1px solid '+paint(n.border) : '',
-        gap:px(n.gap),alignItems:n.align,justifyItems:n.kind === 'overlay' ? n.align : '',
-      });
-      if (n.kind === 'row' && n.below) {
-        if (+el.dataset.below !== n.below) {
-          el.dataset.below = n.below;
-          el.duResize?.disconnect();
-          el.duResize = new ResizeObserver(([entry]) => {
-            const scale = Math.max(1,parseFloat(getComputedStyle(document.documentElement).fontSize)/16);
-            el.classList.toggle('du-vertical',entry.contentRect.width < n.below * scale);
-          });
-          el.duResize.observe(el);
-        }
-      } else if (el.duResize) {
-        el.duResize.disconnect();
-        delete el.duResize;
-        delete el.dataset.below;
-        el.classList.remove('du-vertical');
-      }
-      if (n.control) {
-        el.classList.toggle('du-options-vertical',n.control.vertical);
-        paintControl(el,n);
-      } else if (n.kind === 'item') {
-        reconcile(el,[rows[n.slot].el]);
-      } else if (t) {
-        const value = text(n.caption ?? items[n.slot].title);
-        if (el.textContent !== value) el.textContent = value;
-        Object.assign(el.style,{
-          fontSize:t.size/16+'rem',fontWeight:t.weight,lineHeight:t.line_height,
-          letterSpacing:t.tracking/16+'rem',color:paint(t.color),
-        });
-      } else if (n.image) {
-        const image = n.image;
-        el.style.aspectRatio = image.ratio;
-        if (!reuse) {
-          const picture = node('picture'), dark = node('source'), img = node('img');
-          dark.media = darkMedia;
-          img.loading = 'lazy';
-          picture.append(dark,img);
-          el.append(picture);
-        }
-        const [dark,img] = el.firstElementChild.children;
-        if (dark.srcset !== image.dark) dark.srcset = image.dark;
-        if (img.getAttribute('src') !== image.src) img.src = image.src;
-        img.alt = text(n.caption ?? items[n.slot].title);
-        img.style.objectFit = image.fit;
-      } else {
-        reconcile(el,n.children.map((child,i) => visit(child,el.children[i])));
-      }
-      return el;
-    }
-    reconcile(list,[visit(tree,list.firstElementChild)]);
+    return renderComposition(list, tree, items, rows, compositionCtx);
   }
 
   function paintSections(container, sections, scope, motion, routes) {
@@ -1417,6 +1054,12 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
 
   function clear() {
     clearNavigation();
+    cancelRouteTransitions(main);
+    activeRoute = null;
+    activeAllowsExit = false;
+    navBridge?.dispose();
+    navBridge = null;
+    applyMotionTheme(null);
     detachRows(sheet);
     detachRows(main);
     clearScreen(session);
@@ -1454,11 +1097,21 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       return;
     }
     const initial = screen?.id !== next.id;
+    if (JSON.stringify(screen?.style) !== JSON.stringify(next.style)) applyStyle(next.style);
+    if (JSON.stringify(rawMotionTheme) !== JSON.stringify(next.motion_theme)) applyMotionTheme(next.motion_theme);
+    const nextRoute = isValidRoute(next.route) ? next.route : null;
+    const pendingMove = routeMovement(activeRoute, nextRoute);
+    const pendingSpec = routeTransitionSpec(
+      pendingMove,
+      motionTheme,
+      reduced.matches,
+      activeAllowsExit && next.allows_exit === true,
+    );
+    startExitTransition(pendingMove, pendingSpec);
     if (screen?.navigation?.selected !== next.navigation?.selected) pagePane.scrollTop = 0;
     const selectionChanged = screen?.selected_row !== next.selected_row;
     if (screen?.style?.motion_ms && !next.style?.motion_ms) cancelReveals(main);
     if (initial) cache.clear();
-    if (JSON.stringify(screen?.style) !== JSON.stringify(next.style)) applyStyle(next.style);
     screen = next;
     state = response;
     if (main.hidden) main.hidden = false;
@@ -1466,6 +1119,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     if (title.textContent !== label) title.textContent = label;
     if (title.dataset.mode !== next.title_mode) title.dataset.mode = next.title_mode;
     paintRoot(initial);
+    syncRoute(next, nextRoute, pendingMove, pendingSpec);
     if (initial) detachRows(main);
     attachRows(main, screen.row_source, meta?.slices);
     if (selectionChanged && !initial) sources.get(main)?.port.querySelectorAll('.du-row').forEach(markCurrent);

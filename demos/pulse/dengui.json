@@ -1,0 +1,6 @@
+{
+  "name": "Pulse",
+  "id": "org.dengui.pulse",
+  "entry": "app",
+  "slice": "main"
+}

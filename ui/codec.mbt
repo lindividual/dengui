@@ -223,6 +223,41 @@ pub fn UiTone::from_json_value(json : Json) -> Result[UiTone, String] {
 }
 
 ///|
+fn valid_svg_path(d : String) -> Bool {
+  guard d.length() > 0 && d.length() <= 2048 else { return false }
+  let mut has_move = false
+  for c in d {
+    if c == 'M' || c == 'm' {
+      has_move = true
+    }
+    guard c
+      is ('a'..<='z'
+      | 'A'..<='Z'
+      | '0'..<='9'
+      | ' '
+      | '.'
+      | ','
+      | '-'
+      | '+'
+      | '\t'
+      | '\n'
+      | '\r') else {
+      return false
+    }
+  }
+  has_move
+}
+
+///|
+pub fn UiIcon::valid(self : UiIcon) -> Bool {
+  match self {
+    Svg(d) => valid_svg_path(d)
+    Asset(src) => local_asset(src)
+    _ => true
+  }
+}
+
+///|
 pub fn UiIcon::to_wire(self : UiIcon) -> String {
   match self {
     Sparkles => "sparkles"
@@ -247,11 +282,21 @@ pub fn UiIcon::to_wire(self : UiIcon) -> String {
     Trash => "trash"
     Calendar => "calendar"
     Mail => "mail"
+    Svg(d) => "svg:" + d
+    Asset(src) => "asset:" + src
   }
 }
 
 ///|
 pub fn UiIcon::from_wire(s : String) -> UiIcon? {
+  if s.has_prefix("svg:") {
+    let d = s.unsafe_substring(start=4, end=s.length())
+    return if valid_svg_path(d) { Some(Svg(d)) } else { None }
+  }
+  if s.has_prefix("asset:") {
+    let src = s.unsafe_substring(start=6, end=s.length())
+    return if local_asset(src) { Some(Asset(src)) } else { None }
+  }
   match s {
     "sparkles" => Some(Sparkles)
     "person" => Some(Person)

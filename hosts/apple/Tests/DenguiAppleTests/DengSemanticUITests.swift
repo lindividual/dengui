@@ -628,4 +628,28 @@ final class DengSemanticUITests: XCTestCase {
       XCTFail("Expected destructive sign_out button")
     }
   }
+
+  func testUnifiedSvgAndAssetIconsDecodeValidateAndBuildPath() throws {
+    let svgIcon = try JSONDecoder().decode(
+      DengUiIcon.self,
+      from: Data("\"svg:M3 13h4l3-7 4 14 3-7h4\"".utf8)
+    )
+    XCTAssertEqual(svgIcon, .svg("M3 13h4l3-7 4 14 3-7h4"))
+    let encodedSvg = try JSONEncoder().encode(svgIcon)
+    XCTAssertEqual(String(data: encodedSvg, encoding: .utf8), "\"svg:M3 13h4l3-7 4 14 3-7h4\"")
+
+    let builtPath = DengSvgPathShape(pathData: "M3 13h4l3-7 4 14 3-7h4")
+      .path(in: CGRect(x: 0, y: 0, width: 24, height: 24))
+    XCTAssertFalse(builtPath.isEmpty)
+
+    let assetIcon = try JSONDecoder().decode(
+      DengUiIcon.self,
+      from: Data("\"asset:icons/pulse.png\"".utf8)
+    )
+    XCTAssertEqual(assetIcon, .asset("icons/pulse.png"))
+
+    for bad in ["\"unknown\"", "\"svg:\"", "\"svg:<script>\"", "\"svg:123\"", "\"asset:../bad.png\"", "\"asset:/abs.png\""] {
+      XCTAssertThrowsError(try JSONDecoder().decode(DengUiIcon.self, from: Data(bad.utf8)))
+    }
+  }
 }

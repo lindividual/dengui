@@ -241,7 +241,7 @@ private fun Destination(
     .padding(horizontal = if (rail) 14.dp else 6.dp, vertical = if (rail) 8.dp else 6.dp)
   val tint = if (button.disabled) foreground.copy(alpha = 0.45f) else foreground
   val content = @Composable {
-    button.icon?.let { Icon(it.toImageVector(), contentDescription = null, tint = tint, modifier = Modifier.size(20.dp)) }
+    button.icon?.let { DengIcon(it, size = 20.dp, tint = tint) }
     Text(
       button.label.resolve(resolveText), color = tint,
       fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,

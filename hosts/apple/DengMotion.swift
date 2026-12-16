@@ -576,17 +576,69 @@ extension View {
   public func dengSharedElement(_ id: String) -> some View { self }
 }
 
-/// Keep one live semantic tree. On macOS, falls back to a standard ScrollView.
+/// Keep one live semantic tree. On macOS, animate route transitions natively inside SwiftUI.
 public struct DengRouteScrollView<Content: View>: View {
+  private let frame: DengRouteFrame
   private let content: Content
+  @Environment(\.dengMotionTheme) private var theme
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var previous: DengRouteFrame?
+  @State private var offsetX: CGFloat = 0
+  @State private var opacity: Double = 1
 
   public init(_ frame: DengRouteFrame, background: Color,
               @ViewBuilder content: () -> Content) {
+    self.frame = frame
     self.content = content()
   }
 
   public var body: some View {
-    ScrollView { content }
+    GeometryReader { proxy in
+      ScrollView {
+        content
+          .offset(x: offsetX)
+          .opacity(opacity)
+      }
+      .onAppear {
+        previous = frame
+      }
+      .onChange(of: frame) { _, next in
+        let prior = previous
+        previous = next
+        guard !reduceMotion, let prior, let move = next.movement(from: prior) else { return }
+        let width = max(proxy.size.width, 320)
+        let startX: CGFloat
+        let startOpacity: Double
+        let duration: Double
+        switch move {
+        case .push:
+          startX = min(width * 0.14, 96)
+          startOpacity = 0.88
+          duration = theme.route
+        case .pop:
+          startX = -min(width * theme.parallax, 110)
+          startOpacity = 0.90
+          duration = theme.route
+        case .tab(let dir):
+          startX = CGFloat(dir) * min(width * 0.05, 36)
+          startOpacity = 0.0
+          duration = theme.tab
+        }
+        offsetX = startX
+        opacity = startOpacity
+        withAnimation(.timingCurve(0.22, 0.78, 0.2, 1, duration: duration)) {
+          offsetX = 0
+          opacity = 1
+        }
+      }
+      .onChange(of: reduceMotion) { _, reduced in
+        if reduced {
+          offsetX = 0
+          opacity = 1
+        }
+      }
+    }
+    .clipped()
   }
 }
 #endif

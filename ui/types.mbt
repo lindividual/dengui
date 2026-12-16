@@ -59,6 +59,20 @@ pub(all) enum UiIcon {
   Trash
   Calendar
   Mail
+  Svg(String)
+  Asset(String)
+}
+
+///|
+/// Render a unified monochrome SVG vector icon (`0 0 24 24` stroke path) across all hosts.
+pub fn svg_icon(path : String) -> UiIcon {
+  Svg(path)
+}
+
+///|
+/// Render a unified bundled local image asset icon across all hosts.
+pub fn asset_icon(path : String) -> UiIcon {
+  Asset(path)
 }
 
 ///|
