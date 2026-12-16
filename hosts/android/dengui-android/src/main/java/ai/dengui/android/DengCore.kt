@@ -384,24 +384,48 @@ class DengCore<VM>(
     val keys = stepSlices.keys()
     while (keys.hasNext()) {
       val k = keys.next()
-      val value = if (stepSlices.isNull(k)) null else stepSlices.get(k)
-      if (value == null) {
+      val rawValue = if (stepSlices.isNull(k)) null else stepSlices.get(k)
+      val rawObj = rawValue as? JSONObject
+      val storedValue = if (rawValue == null) {
         updated.remove(k)
+        null
+      } else if (rawObj != null && isValuesPatchJson(rawObj) && updated[k] is JSONObject) {
+        val merged = applyValuesPatchJson(updated[k] as JSONObject, rawObj.getJSONObject("\$values"))
+        updated[k] = merged
+        merged
       } else {
-        updated[k] = value
+        updated[k] = rawValue
+        rawValue
       }
-      sliceFlows[k]?.get()?.value = value
-      if (value == null || value is JSONObject) {
+      sliceFlows[k]?.get()?.value = storedValue
+      rawSliceListeners[k]?.toList()?.forEach { listener ->
+        listener(rawObj)
+      }
+      if (storedValue == null || storedValue is JSONObject) {
         typedSliceUpdaters[k]?.let { list ->
           var hasDead = false
           for (observer in list) {
-            if (!observer.onSlice(value as? JSONObject)) hasDead = true
+            if (!observer.onSlice(storedValue as? JSONObject)) hasDead = true
           }
           if (hasDead) pruneDeadObservers(list)
         }
       }
     }
     _slices.value = updated
+  }
+
+  private val rawSliceListeners = LinkedHashMap<String, MutableList<(JSONObject?) -> Unit>>()
+
+  internal fun observeRawSlice(key: String, listener: (JSONObject?) -> Unit): () -> Unit {
+    val list = rawSliceListeners.getOrPut(key) { mutableListOf() }
+    list.add(listener)
+    (slices.value[key] as? JSONObject)?.let(listener)
+    return {
+      rawSliceListeners[key]?.remove(listener)
+      if (rawSliceListeners[key]?.isEmpty() == true) {
+        rawSliceListeners.remove(key)
+      }
+    }
   }
 
   private fun applyStep(step: JSONObject) {
@@ -485,4 +509,82 @@ class DengCore<VM>(
       job.invokeOnCompletion { effectJobs.remove(id, job) }
     }
   }
+}
+
+internal fun isValuesPatchJson(obj: JSONObject): Boolean =
+  obj.length() == 1 && obj.optJSONObject("\$values") != null
+
+private fun compactTextToJsonValue(raw: Any?): Any? = when (raw) {
+  is String -> JSONObject().put("kind", "literal").put("text", raw)
+  else -> raw
+}
+
+private fun compactOptTextToJsonValue(raw: Any?): Any =
+  if (raw == null || raw === JSONObject.NULL) JSONObject.NULL else compactTextToJsonValue(raw)!!
+
+private fun cloneJsonObject(obj: JSONObject): JSONObject = JSONObject(obj.toString())
+
+private fun patchJsonSectionArray(sections: org.json.JSONArray?, values: JSONObject): org.json.JSONArray? {
+  if (sections == null) return null
+  val nextSections = org.json.JSONArray()
+  for (sIdx in 0 until sections.length()) {
+    val sec = cloneJsonObject(sections.getJSONObject(sIdx))
+    val items = sec.optJSONArray("items")
+    if (items != null) {
+      val nextItems = org.json.JSONArray()
+      for (iIdx in 0 until items.length()) {
+        val item = cloneJsonObject(items.getJSONObject(iIdx))
+        val id = item.optString("id", "")
+        if (id.isNotEmpty()) {
+          when (item.optString("kind", "")) {
+            "row" -> {
+              if (values.has(id)) item.put("title", compactTextToJsonValue(values.get(id)))
+              if (values.has("$id.\$subtitle")) item.put("subtitle", compactOptTextToJsonValue(values.get("$id.\$subtitle")))
+              if (values.has("$id.\$value")) item.put("value", compactOptTextToJsonValue(values.get("$id.\$value")))
+            }
+            "slider" -> {
+              if (values.has(id)) item.put("value", values.get(id))
+              if (values.has("$id.\$label")) item.put("label", compactOptTextToJsonValue(values.get("$id.\$label")))
+            }
+            "text_field", "text_area", "date_picker" -> {
+              if (values.has(id)) item.put("value", values.get(id))
+            }
+            "toggle" -> {
+              if (values.has(id)) item.put("checked", values.get(id))
+            }
+            "progress" -> {
+              val p = values.optJSONObject(id)
+              if (p != null) {
+                if (p.has("completed")) item.put("completed", p.get("completed"))
+                if (p.has("label")) item.put("label", compactTextToJsonValue(p.get("label")))
+              }
+            }
+          }
+        }
+        nextItems.put(item)
+      }
+      sec.put("items", nextItems)
+    }
+    nextSections.put(sec)
+  }
+  return nextSections
+}
+
+internal fun applyValuesPatchJson(prev: JSONObject, values: JSONObject): JSONObject {
+  val next = cloneJsonObject(prev)
+  if (values.has("\$title")) {
+    next.put("title", compactTextToJsonValue(values.get("\$title")))
+  }
+  patchJsonSectionArray(next.optJSONArray("sections"), values)?.let { next.put("sections", it) }
+  val sheets = next.optJSONArray("sheets")
+  if (sheets != null) {
+    val nextSheets = org.json.JSONArray()
+    for (i in 0 until sheets.length()) {
+      val sheet = cloneJsonObject(sheets.getJSONObject(i))
+      patchJsonSectionArray(sheet.optJSONArray("sections"), values)?.let { sheet.put("sections", it) }
+      nextSheets.put(sheet)
+    }
+    next.put("sheets", nextSheets)
+  }
+  return next
 }

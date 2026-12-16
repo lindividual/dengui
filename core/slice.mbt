@@ -1,9 +1,18 @@
 ///|
+pub(all) enum SlicePatch {
+  Unchanged
+  Patch(Json, String)
+  Full(Json, String)
+}
+
+///|
 /// A pure, named projection. Its dependency type stays inside the closure,
 /// so projections with different keys can share one map.
 pub struct Slice[Model] {
   priv evaluate : (Model, Environment) -> (Slice[Model], Json)?
   priv evaluate_wire : ((Model, Environment) -> (Slice[Model], String)?)?
+  priv evaluate_patch : ((Model, Environment, Bool) -> (Slice[Model], SlicePatch)?)?
+  priv materialize_wire : (() -> String)?
   priv source : RowSource?
 }
 
@@ -38,6 +47,86 @@ pub fn[Model, Key : Eq] Slice::select_with_wire(
 }
 
 ///|
+/// Like `Slice::select_with_wire`, plus structural diffing that emits an
+/// incremental patch when only leaf values changed.
+pub fn[Model, Key : Eq, Value] Slice::select_with_patch(
+  select : (Model, Environment) -> Key,
+  project : (Key) -> Value,
+  render : (Value) -> Json,
+  render_wire : (Value) -> String,
+  diff_patch : (Value, Value, Bool) -> SlicePatch,
+) -> Slice[Model] {
+  slice_for_key_patch(select, project, render, render_wire, diff_patch, None)
+}
+
+///|
+fn[Model, Key : Eq, Value] slice_for_key_patch(
+  select : (Model, Environment) -> Key,
+  project : (Key) -> Value,
+  render : (Value) -> Json,
+  render_wire : (Value) -> String,
+  diff_patch : (Value, Value, Bool) -> SlicePatch,
+  previous : (Key, Value)?,
+) -> Slice[Model] {
+  let make_next = fn(key : Key, value : Value) {
+    slice_for_key_patch(
+      select,
+      project,
+      render,
+      render_wire,
+      diff_patch,
+      Some((key, value)),
+    )
+  }
+  let materialize_wire = match previous {
+    Some((_, old_val)) => Some(fn() { render_wire(old_val) })
+    None => None
+  }
+  let eval_impl = fn(model : Model, env : Environment, wire_only : Bool) -> (
+    Slice[Model],
+    SlicePatch,
+  )? {
+    let key = select(model, env)
+    if previous is Some((old_key, _)) && old_key == key {
+      return None
+    }
+    let val = project(key)
+    match previous {
+      None => {
+        let j = if wire_only { Json::null() } else { render(val) }
+        let w = render_wire(val)
+        Some((make_next(key, val), Full(j, w)))
+      }
+      Some((_, old_val)) =>
+        match diff_patch(old_val, val, wire_only) {
+          Unchanged => Some((make_next(key, old_val), Unchanged))
+          Patch(j, w) => Some((make_next(key, val), Patch(j, w)))
+          Full(j, w) => Some((make_next(key, val), Full(j, w)))
+        }
+    }
+  }
+  {
+    source: None,
+    evaluate: fn(model, env) {
+      match eval_impl(model, env, false) {
+        None => None
+        Some((next, Unchanged)) => Some((next, Json::null()))
+        Some((next, Patch(j, _))) | Some((next, Full(j, _))) => Some((next, j))
+      }
+    },
+    evaluate_wire: Some(fn(model, env) {
+      match eval_impl(model, env, true) {
+        None => None
+        Some((next, Unchanged)) => Some((next, ""))
+        Some((next, Patch(_, w))) | Some((next, Full(_, w))) => Some((next, w))
+      }
+    }),
+    evaluate_patch: Some(eval_impl),
+    materialize_wire,
+  }
+}
+
+///|
 // Return a new continuation on a miss. No mutable cache escapes into a
 // second Core or crosses a checkpoint boundary during trace replay.
 fn[Model, Key : Eq] slice_for_key(
@@ -48,6 +137,8 @@ fn[Model, Key : Eq] slice_for_key(
   {
     source: None,
     evaluate_wire: None,
+    evaluate_patch: None,
+    materialize_wire: None,
     evaluate: fn(model, env) {
       let key = select(model, env)
       if previous is Some(old) && old == key {
@@ -68,6 +159,8 @@ fn[Model, Key : Eq] slice_for_key_wire(
 ) -> Slice[Model] {
   {
     source: None,
+    evaluate_patch: None,
+    materialize_wire: None,
     evaluate: fn(model, env) {
       let key = select(model, env)
       if previous is Some(old) && old == key {
@@ -148,9 +241,21 @@ pub fn[Child, Parent] Slice::contramap(
         }
       })
   }
+  let evaluate_patch = match self.evaluate_patch {
+    None => None
+    Some(eval_patch) =>
+      Some(fn(model, env, wire_only) {
+        match eval_patch(read(model), env, wire_only) {
+          None => None
+          Some((next, patch)) => Some((next.contramap(read), patch))
+        }
+      })
+  }
   {
     source: self.source,
     evaluate_wire,
+    evaluate_patch,
+    materialize_wire: self.materialize_wire,
     evaluate: (model, env) => {
       match (self.evaluate)(read(model), env) {
         None => None

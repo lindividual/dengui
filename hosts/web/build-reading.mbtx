@@ -54,6 +54,7 @@ async fn offline(out : String) -> Unit {
       .replace(old="'./deng-graphic.js'", new="'dengui/deng-graphic.js'")
       .replace(old="'./deng-composition.js'", new="'dengui/deng-composition.js'")
       .replace(old="'./deng-navigation.mjs'", new="'dengui/deng-navigation.mjs'")
+      .replace(old="'./deng-core.js'", new="'dengui/deng-core.js'")
     let key = if name == "semantic.js" {
       "dengui/semantic"
     } else if name == "measured.js" {
@@ -62,6 +63,7 @@ async fn offline(out : String) -> Unit {
       "dengui/keyed"
     } else if [
         "deng-icons.js", "deng-graphic.js", "deng-composition.js", "deng-navigation.mjs",
+        "deng-core.js",
       ].contains(name) {
       "dengui/" + name
     } else {
@@ -73,6 +75,7 @@ async fn offline(out : String) -> Unit {
   }
   let map = Json::object({ "imports": Json::object(imports) }).stringify()
   let entry = @fs.read_text(out + "reading.js")
+    .replace(old="'./deng-core.js'", new="'dengui/deng-core.js'")
   let css = data_url("text/css", @fs.read_binary(out + "deng-semantic.css"))
   let html = @fs.read_text(out + "index.html")
     .replace(old="./deng-semantic.css", new=css)

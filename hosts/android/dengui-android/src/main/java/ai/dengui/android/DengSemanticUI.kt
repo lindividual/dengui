@@ -136,8 +136,14 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import androidx.compose.ui.platform.testTag
@@ -1196,6 +1202,248 @@ data class DengUiScreen(
       refresh = obj.optJSONObject("refresh")?.let { DengUiRefresh.fromJson(it) },
     )
   }
+
+  internal fun applyValuesPatch(values: JSONObject): DengUiScreen {
+    val nextTitle = if (values.has("\$title")) {
+      decodeCompactUiText(values.get("\$title")) ?: title
+    } else title
+
+    fun patchItems(items: List<DengUiItem>): List<DengUiItem> = items.map { item ->
+      when (item) {
+        is DengUiItem.Row -> {
+          val id = item.id
+          val t = if (values.has(id)) decodeCompactUiText(values.get(id)) ?: item.title else item.title
+          val sub = if (values.has("$id.\$subtitle")) decodeCompactOptUiText(values.get("$id.\$subtitle"), item.subtitle) else item.subtitle
+          val valTxt = if (values.has("$id.\$value")) decodeCompactOptUiText(values.get("$id.\$value"), item.value) else item.value
+          if (t == item.title && sub == item.subtitle && valTxt == item.value) item
+          else item.copy(title = t, subtitle = sub, value = valTxt)
+        }
+        is DengUiItem.Slider -> {
+          val id = item.id
+          val v = if (values.has(id) && values.get(id) is Number) (values.get(id) as Number).toDouble() else item.value
+          val lbl = if (values.has("$id.\$label")) decodeCompactOptUiText(values.get("$id.\$label"), item.label) else item.label
+          if (v == item.value && lbl == item.label) item else item.copy(value = v, label = lbl)
+        }
+        is DengUiItem.TextField -> {
+          val v = if (values.has(item.id) && values.get(item.id) is String) values.getString(item.id) else item.value
+          if (v == item.value) item else item.copy(value = v)
+        }
+        is DengUiItem.DatePicker -> {
+          val v = if (values.has(item.id) && values.get(item.id) is String) values.getString(item.id) else item.value
+          if (v == item.value) item else item.copy(value = v)
+        }
+        is DengUiItem.Toggle -> {
+          val c = if (values.has(item.id) && values.get(item.id) is Boolean) values.getBoolean(item.id) else item.checked
+          if (c == item.checked) item else item.copy(checked = c)
+        }
+        is DengUiItem.Progress -> {
+          val p = values.optJSONObject(item.id) ?: return@map item
+          val completed = if (p.has("completed")) {
+            if (p.isNull("completed")) null else (p.opt("completed") as? Number)?.toInt() ?: item.completed
+          } else item.completed
+          val label = if (p.has("label")) decodeCompactUiText(p.get("label")) ?: item.label else item.label
+          if (completed == item.completed && label == item.label) item else item.copy(completed = completed, label = label)
+        }
+        else -> item
+      }
+    }
+
+    val nextSections = sections.map { sec -> sec.copy(items = patchItems(sec.items)) }
+    val nextSheets = sheets.map { sheet ->
+      sheet.copy(sections = sheet.sections.map { sec -> sec.copy(items = patchItems(sec.items)) })
+    }
+    return copy(title = nextTitle, sections = nextSections, sheets = nextSheets)
+  }
+}
+
+internal fun decodeCompactUiText(raw: Any?): DengUiText? = when (raw) {
+  is String -> DengUiText.Literal(raw)
+  is JSONObject -> runCatching { DengUiText.fromJson(raw) }.getOrNull()
+  else -> null
+}
+
+internal fun decodeCompactOptUiText(raw: Any?, fallback: DengUiText?): DengUiText? {
+  if (raw == null || raw === JSONObject.NULL) return null
+  return decodeCompactUiText(raw) ?: fallback
+}
+
+@Stable
+class DengSlotCell {
+  var title by mutableStateOf<DengUiText?>(null)
+  var subtitle by mutableStateOf<DengUiText?>(null)
+  var valueText by mutableStateOf<DengUiText?>(null)
+  var numberValue by mutableStateOf<Double?>(null)
+  var labelText by mutableStateOf<DengUiText?>(null)
+  var stringValue by mutableStateOf<String?>(null)
+  var boolValue by mutableStateOf<Boolean?>(null)
+  var progressCompleted by mutableStateOf<Int?>(null)
+  var progressLabel by mutableStateOf<DengUiText?>(null)
+
+  internal fun reset() {
+    title = null
+    subtitle = null
+    valueText = null
+    numberValue = null
+    labelText = null
+    stringValue = null
+    boolValue = null
+    progressCompleted = null
+    progressLabel = null
+  }
+}
+
+@Stable
+class DengSlotStore {
+  val titleCell = DengSlotCell()
+  private val cells = mutableMapOf<String, DengSlotCell>()
+
+  fun cell(id: String): DengSlotCell = cells.getOrPut(id) { DengSlotCell() }
+
+  fun reset() {
+    titleCell.reset()
+    cells.values.forEach { it.reset() }
+  }
+
+  fun syncFrom(screen: DengUiScreen) {
+    titleCell.title = screen.title
+    fun syncSections(sections: List<DengUiSection>) {
+      for (section in sections) {
+        for (item in section.items) {
+          when (item) {
+            is DengUiItem.Row -> {
+              val c = cell(item.id)
+              c.title = item.title
+              c.subtitle = item.subtitle
+              c.valueText = item.value
+            }
+            is DengUiItem.Slider -> {
+              val c = cell(item.id)
+              c.numberValue = item.value
+              c.labelText = item.label
+            }
+            is DengUiItem.TextField -> cell(item.id).stringValue = item.value
+            is DengUiItem.DatePicker -> cell(item.id).stringValue = item.value
+            is DengUiItem.Toggle -> cell(item.id).boolValue = item.checked
+            is DengUiItem.Progress -> {
+              val c = cell(item.id)
+              c.progressCompleted = item.completed
+              c.progressLabel = item.label
+            }
+            else -> Unit
+          }
+        }
+      }
+    }
+    syncSections(screen.sections)
+    for (sheet in screen.sheets) {
+      syncSections(sheet.sections)
+    }
+  }
+
+  fun applyPatch(values: JSONObject) {
+    val keys = values.keys()
+    while (keys.hasNext()) {
+      val key = keys.next()
+      val raw = values.get(key)
+      when {
+        key == "\$title" -> decodeCompactUiText(raw)?.let { titleCell.title = it }
+        key.endsWith(".\$subtitle") -> {
+          val id = key.removeSuffix(".\$subtitle")
+          val c = cell(id)
+          c.subtitle = decodeCompactOptUiText(raw, c.subtitle)
+        }
+        key.endsWith(".\$value") -> {
+          val id = key.removeSuffix(".\$value")
+          val c = cell(id)
+          c.valueText = decodeCompactOptUiText(raw, c.valueText)
+        }
+        key.endsWith(".\$label") -> {
+          val id = key.removeSuffix(".\$label")
+          val c = cell(id)
+          c.labelText = decodeCompactOptUiText(raw, c.labelText)
+        }
+        else -> {
+          val c = cell(key)
+          when (raw) {
+            is Boolean -> c.boolValue = raw
+            is Number -> c.numberValue = raw.toDouble()
+            is String -> {
+              c.stringValue = raw
+              c.title = DengUiText.Literal(raw)
+            }
+            is JSONObject -> {
+              if (raw.has("completed") || raw.has("label")) {
+                if (raw.has("completed")) {
+                  c.progressCompleted = if (raw.isNull("completed")) null else (raw.opt("completed") as? Number)?.toInt()
+                }
+                if (raw.has("label")) {
+                  decodeCompactUiText(raw.get("label"))?.let { c.progressLabel = it }
+                }
+              } else if (raw.has("kind")) {
+                decodeCompactUiText(raw)?.let { c.title = it }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+internal val LocalDengSlots = staticCompositionLocalOf<DengSlotStore?> { null }
+
+internal class DengSliderThrottle(
+  private val intervalNanos: Long = 32_000_000L,
+  private val clock: () -> Long = System::nanoTime,
+  private val scope: CoroutineScope? = null,
+  private val onSend: (Double) -> Unit,
+) {
+  private var hasSent = false
+  private var sentValue = 0.0
+  private var latestValue = 0.0
+  private var lastSentAt = 0L
+  private var pendingJob: Job? = null
+
+  fun onInput(value: Double) {
+    latestValue = value
+    val elapsed = clock() - lastSentAt
+    if (!hasSent || elapsed >= intervalNanos) {
+      pendingJob?.cancel()
+      pendingJob = null
+      if (!hasSent || value != sentValue) deliver(value)
+    } else if (pendingJob == null && scope != null) {
+      val waitMs = ((intervalNanos - elapsed) / 1_000_000L).coerceAtLeast(1L)
+      pendingJob = scope.launch {
+        delay(waitMs)
+        pendingJob = null
+        if (!hasSent || latestValue != sentValue) deliver(latestValue)
+      }
+    }
+  }
+
+  fun flush(value: Double? = null) {
+    pendingJob?.cancel()
+    pendingJob = null
+    val next = value ?: latestValue
+    latestValue = next
+    if (!hasSent || next != sentValue) deliver(next)
+  }
+
+  fun syncExternal(value: Double) {
+    pendingJob?.cancel()
+    pendingJob = null
+    latestValue = value
+    sentValue = value
+    hasSent = false
+  }
+
+  private fun deliver(value: Double) {
+    sentValue = value
+    latestValue = value
+    hasSent = true
+    lastSentAt = clock()
+    onSend(value)
+  }
 }
 
 // JSONObject.getInt/optInt accept strings, truncate fractions and wrap
@@ -1496,26 +1744,9 @@ private fun DengRowContent(
       }
     }
     Column(modifier = Modifier.weight(1f)) {
-      Text(
-        text = item.title.resolve(resolveText),
-        style = MaterialTheme.typography.bodyLarge,
-        color = item.tone.color(),
-      )
-      item.subtitle?.let { sub ->
-        Text(
-          text = sub.resolve(resolveText),
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
+      DengSlotRowTexts(item.id, item.title, item.subtitle, item.tone.color(), resolveText)
     }
-    item.value?.let { valText ->
-      Text(
-        text = valText.resolve(resolveText),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-    }
+    DengSlotRowValueText(item.id, item.value, resolveText)
     when (val acc = item.accessory) {
       DengUiAccessory.Empty -> Unit
       DengUiAccessory.Chevron -> Icon(
@@ -1595,7 +1826,7 @@ private fun DengStyledPane(
     ) {
       item {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-          Text(screen.title.resolve(resolveText), modifier = Modifier.weight(1f),
+          DengSlotScreenTitleText(screen.title, resolveText, modifier = Modifier.weight(1f),
             fontSize = if (screen.titleMode == DengUiTitleMode.Large) 34.sp else 22.sp,
             lineHeight = 41.sp, color = MaterialTheme.colorScheme.onBackground,
             fontFamily = if (style.serif) FontFamily.Serif else FontFamily.Default,
@@ -1730,7 +1961,7 @@ private fun DengScreenContent(
   } else Column(modifier = modifier.then(controlIDs).fillMaxSize()) {
     if (screen.titleMode == DengUiTitleMode.Inline) {
       TopAppBar(
-        title = { Text(screen.title.resolve(resolveText)) },
+        title = { DengSlotScreenTitleText(screen.title, resolveText) },
         colors = TopAppBarDefaults.topAppBarColors(
           containerColor = MaterialTheme.colorScheme.background,
           titleContentColor = MaterialTheme.colorScheme.onBackground,
@@ -1738,7 +1969,7 @@ private fun DengScreenContent(
       )
     } else {
       CenterAlignedTopAppBar(
-        title = { Text(screen.title.resolve(resolveText)) },
+        title = { DengSlotScreenTitleText(screen.title, resolveText) },
         colors = TopAppBarDefaults.topAppBarColors(
           containerColor = MaterialTheme.colorScheme.background,
           titleContentColor = MaterialTheme.colorScheme.onBackground,
@@ -2012,10 +2243,82 @@ private fun DengSemanticButtonRow(
 }
 
 @Composable
+private fun DengSlotScreenTitleText(
+  fallback: DengUiText,
+  resolveText: (String, Map<String, String>) -> String,
+  modifier: Modifier = Modifier,
+  fontSize: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+  lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+  color: Color = Color.Unspecified,
+  fontFamily: FontFamily? = null,
+  fontWeight: FontWeight? = null,
+) {
+  val slots = LocalDengSlots.current
+  val active = slots?.titleCell?.title ?: fallback
+  Text(
+    text = active.resolve(resolveText),
+    modifier = modifier,
+    fontSize = fontSize,
+    lineHeight = lineHeight,
+    color = color,
+    fontFamily = fontFamily,
+    fontWeight = fontWeight,
+  )
+}
+
+@Composable
+private fun DengSlotRowTexts(
+  id: String,
+  fallbackTitle: DengUiText,
+  fallbackSubtitle: DengUiText?,
+  titleColor: Color,
+  resolveText: (String, Map<String, String>) -> String,
+) {
+  val slots = LocalDengSlots.current
+  val cell = remember(slots, id) { slots?.cell(id) }
+  val activeTitle = cell?.title ?: fallbackTitle
+  val activeSub = if (slots != null) cell?.subtitle else fallbackSubtitle
+  Text(
+    text = activeTitle.resolve(resolveText),
+    style = MaterialTheme.typography.bodyLarge,
+    color = titleColor,
+  )
+  activeSub?.let { sub ->
+    Text(
+      text = sub.resolve(resolveText),
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+  }
+}
+
+@Composable
+private fun DengSlotRowValueText(
+  id: String,
+  fallbackValue: DengUiText?,
+  resolveText: (String, Map<String, String>) -> String,
+) {
+  val slots = LocalDengSlots.current
+  val cell = remember(slots, id) { slots?.cell(id) }
+  val activeValue = if (slots != null) cell?.valueText else fallbackValue
+  activeValue?.let { valText ->
+    Text(
+      text = valText.resolve(resolveText),
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+  }
+}
+
+@Composable
 private fun DengProgress(item: DengUiItem.Progress, resolveText: (String, Map<String, String>) -> String) {
+  val slots = LocalDengSlots.current
+  val cell = remember(slots, item.id) { slots?.cell(item.id) }
+  val activeCompleted = if (slots != null) cell?.progressCompleted else item.completed
+  val activeLabel = cell?.progressLabel ?: item.label
   val name = item.title.resolve(resolveText)
-  val status = item.label.resolve(resolveText)
-  val fraction = item.fraction
+  val status = activeLabel.resolve(resolveText)
+  val fraction = activeCompleted?.let { it.toFloat() / item.total }
   val motion = LocalMotion.current
   val scale = dengMotionScale()
   val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2077,47 +2380,9 @@ internal fun DengSemanticItemView(
       onClick = item.action?.let { act -> { onTrigger(act) } },
     )
 
-    is DengUiItem.TextField -> {
-      OutlinedTextField(
-        value = item.value,
-        onValueChange = { text -> item.edit(text)?.let(onTrigger) },
-        enabled = !item.disabled,
-        singleLine = item.maxLines == 1,
-        minLines = item.minLines,
-        maxLines = item.maxLines,
-        label = { Text(item.title.resolve(resolveText)) },
-        placeholder = item.placeholder?.let { hint -> { Text(hint.resolve(resolveText)) } },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(item.id),
-      )
-    }
+    is DengUiItem.TextField -> DengSlotTextFieldLeaf(item, resolveText, onTrigger)
 
-    is DengUiItem.Toggle -> {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier
-          .fillMaxWidth()
-          .defaultMinSize(minHeight = 52.dp)
-          .testTag(item.id)
-          .toggleable(value = item.checked, role = Role.Switch) { onTrigger(item.action) }
-          .padding(horizontal = 16.dp, vertical = 8.dp),
-      ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = item.title.resolve(resolveText),
-            style = MaterialTheme.typography.bodyLarge,
-          )
-          item.subtitle?.let { sub ->
-            Text(
-              text = sub.resolve(resolveText),
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-        }
-        Switch(checked = item.checked, onCheckedChange = null)
-      }
-    }
+    is DengUiItem.Toggle -> DengSlotToggleLeaf(item, resolveText, onTrigger)
 
     is DengUiItem.Picker -> {
       val vertical = LocalDensity.current.fontScale >= 1.3f
@@ -2237,26 +2502,7 @@ internal fun DengSemanticItemView(
       DengGraphicView(item.graphic, resolveText, transform, onTrigger)
     }
 
-    is DengUiItem.Slider -> {
-      val displayValue = item.label?.resolve(resolveText) ?: formatSliderNumber(item.value)
-      val stepsCount = if (item.step > 0.0) {
-        ((item.max - item.min) / item.step).toInt().let { if (it > 1) it - 1 else 0 }
-      } else 0
-      Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-          Text(item.title.resolve(resolveText), style = MaterialTheme.typography.bodyLarge)
-          Text(displayValue, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Slider(
-          value = item.value.toFloat(),
-          onValueChange = { next -> item.edit(next.toDouble())?.let(onTrigger) },
-          valueRange = item.min.toFloat()..item.max.toFloat(),
-          steps = stepsCount,
-          enabled = !item.disabled,
-          modifier = Modifier.fillMaxWidth().testTag(item.id),
-        )
-      }
-    }
+    is DengUiItem.Slider -> DengSlotSliderLeaf(item, resolveText, onTrigger)
 
     is DengUiItem.DatePicker -> DengSemanticDatePickerRow(item, resolveText, onTrigger)
 
@@ -2313,6 +2559,122 @@ internal fun DengSemanticItemView(
 private fun formatSliderNumber(value: Double): String =
   if (value % 1.0 == 0.0) value.toLong().toString() else String.format(Locale.US, "%g", value)
 
+@Composable
+private fun DengSlotTextFieldLeaf(
+  item: DengUiItem.TextField,
+  resolveText: (String, Map<String, String>) -> String,
+  onTrigger: (DengUiAction) -> Unit,
+) {
+  val slots = LocalDengSlots.current
+  val cell = remember(slots, item.id) { slots?.cell(item.id) }
+  val activeValue = cell?.stringValue ?: item.value
+  OutlinedTextField(
+    value = activeValue,
+    onValueChange = { text -> item.edit(text)?.let(onTrigger) },
+    enabled = !item.disabled,
+    singleLine = item.maxLines == 1,
+    minLines = item.minLines,
+    maxLines = item.maxLines,
+    label = { Text(item.title.resolve(resolveText)) },
+    placeholder = item.placeholder?.let { hint -> { Text(hint.resolve(resolveText)) } },
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(item.id),
+  )
+}
+
+@Composable
+private fun DengSlotToggleLeaf(
+  item: DengUiItem.Toggle,
+  resolveText: (String, Map<String, String>) -> String,
+  onTrigger: (DengUiAction) -> Unit,
+) {
+  val slots = LocalDengSlots.current
+  val cell = remember(slots, item.id) { slots?.cell(item.id) }
+  val checked = cell?.boolValue ?: item.checked
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    modifier = Modifier
+      .fillMaxWidth()
+      .defaultMinSize(minHeight = 52.dp)
+      .testTag(item.id)
+      .toggleable(value = checked, role = Role.Switch) { onTrigger(item.action) }
+      .padding(horizontal = 16.dp, vertical = 8.dp),
+  ) {
+    Column(modifier = Modifier.weight(1f)) {
+      Text(
+        text = item.title.resolve(resolveText),
+        style = MaterialTheme.typography.bodyLarge,
+      )
+      item.subtitle?.let { sub ->
+        Text(
+          text = sub.resolve(resolveText),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+    Switch(checked = checked, onCheckedChange = null)
+  }
+}
+
+@Composable
+private fun DengSlotSliderLeaf(
+  item: DengUiItem.Slider,
+  resolveText: (String, Map<String, String>) -> String,
+  onTrigger: (DengUiAction) -> Unit,
+) {
+  val slots = LocalDengSlots.current
+  val cell = remember(slots, item.id) { slots?.cell(item.id) }
+  var dragging by remember(item.id) { mutableStateOf(false) }
+  var localValue by remember(item.id) { mutableStateOf<Double?>(null) }
+  val currentItem by rememberUpdatedState(item)
+  val currentOnTrigger by rememberUpdatedState(onTrigger)
+  val scope = rememberCoroutineScope()
+  val throttle = remember(item.id) {
+    DengSliderThrottle(scope = scope) { next ->
+      currentItem.edit(next)?.let(currentOnTrigger)
+    }
+  }
+  val modelValue = cell?.numberValue ?: item.value
+  LaunchedEffect(modelValue, dragging) {
+    if (!dragging) {
+      localValue = null
+      throttle.syncExternal(modelValue)
+    }
+  }
+  val activeValue = if (dragging) (localValue ?: modelValue) else modelValue
+  val activeLabel = if (slots != null) cell?.labelText else item.label
+  val displayValue = activeLabel?.resolve(resolveText) ?: formatSliderNumber(activeValue)
+  val stepsCount = if (item.step > 0.0) {
+    ((item.max - item.min) / item.step).toInt().let { if (it > 1) it - 1 else 0 }
+  } else 0
+  Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+      Text(item.title.resolve(resolveText), style = MaterialTheme.typography.bodyLarge)
+      Text(displayValue, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Slider(
+      value = activeValue.toFloat(),
+      onValueChange = { next ->
+        val d = next.toDouble()
+        dragging = true
+        localValue = d
+        throttle.onInput(d)
+      },
+      onValueChangeFinished = {
+        val v = localValue
+        dragging = false
+        localValue = null
+        if (v != null) throttle.flush(v) else throttle.flush()
+      },
+      valueRange = item.min.toFloat()..item.max.toFloat(),
+      steps = stepsCount,
+      enabled = !item.disabled,
+      modifier = Modifier.fillMaxWidth().testTag(item.id),
+    )
+  }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DengSemanticDatePickerRow(
@@ -2320,22 +2682,25 @@ private fun DengSemanticDatePickerRow(
   resolveText: (String, Map<String, String>) -> String,
   onTrigger: (DengUiAction) -> Unit,
 ) {
+  val slots = LocalDengSlots.current
+  val cell = remember(slots, item.id) { slots?.cell(item.id) }
+  val activeValue = cell?.stringValue ?: item.value
   var showDateDialog by remember(item.id) { mutableStateOf(false) }
   var showTimeDialog by remember(item.id) { mutableStateOf(false) }
   var pendingDatePart by remember(item.id) { mutableStateOf<String?>(null) }
 
-  val initialDate = remember(item.value, item.mode) {
+  val initialDate = remember(activeValue, item.mode) {
     val dateStr = when (item.mode) {
-      DengUiDateMode.Date -> item.value
-      DengUiDateMode.DateTime -> item.value.substringBefore('T')
+      DengUiDateMode.Date -> activeValue
+      DengUiDateMode.DateTime -> activeValue.substringBefore('T')
       DengUiDateMode.Time -> ""
     }
     runCatching { LocalDate.parse(dateStr, DateTimeFormatter.ISO_LOCAL_DATE) }.getOrNull()
   }
-  val initialTime = remember(item.value, item.mode) {
+  val initialTime = remember(activeValue, item.mode) {
     val timeStr = when (item.mode) {
-      DengUiDateMode.Time -> item.value
-      DengUiDateMode.DateTime -> item.value.substringAfter('T', "")
+      DengUiDateMode.Time -> activeValue
+      DengUiDateMode.DateTime -> activeValue.substringAfter('T', "")
       DengUiDateMode.Date -> ""
     }
     runCatching { LocalTime.parse(timeStr) }.getOrNull() ?: LocalTime.NOON
@@ -2354,7 +2719,7 @@ private fun DengSemanticDatePickerRow(
       .padding(horizontal = 16.dp, vertical = 12.dp),
   ) {
     Text(item.title.resolve(resolveText), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-    Text(item.value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(activeValue, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 
   if (showDateDialog) {

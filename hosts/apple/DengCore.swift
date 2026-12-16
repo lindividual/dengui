@@ -86,6 +86,7 @@ private struct SliceObserver {
   weak var owner: AnyObject?
   typealias Publish = @MainActor () -> Void
   let prepare: (KeyedDecodingContainer<SliceKey>, SliceKey, JSONValue) -> Publish
+  let applyMerged: @MainActor (JSONValue) -> Void
 }
 
 // Keep the decoder local and publish only after the whole envelope is valid.
@@ -135,8 +136,14 @@ private struct PreparedStep<VM: Decodable>: DecodableWithConfiguration {
 }
 
 @MainActor
-final class SliceBox<S: Decodable & Equatable & Sendable>: ObservableObject {
-  @Published private(set) var value: S
+private struct WeakScreenObserver {
+  weak var owner: AnyObject?
+  var apply: ((JSONValue) -> Void)?
+}
+
+@MainActor
+public final class SliceBox<S: Decodable & Equatable & Sendable>: ObservableObject {
+  @Published public private(set) var value: S
 
   init(initial: S) {
     self.value = initial
@@ -242,7 +249,7 @@ extension View {
 }
 
 @MainActor
-final class DengCore<VM: Decodable & Sendable>: ObservableObject {
+public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   @Published private(set) var viewModel: VM
   @Published private(set) var rev: Int32 = 0
   @Published private(set) var pendingEffects: Int32 = 0
@@ -261,6 +268,95 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   private var isDraining = false
   private var effectTasks: [Int32: Task<Void, Never>] = [:]
   private var sliceObservers: [String: [SliceObserver]] = [:]
+  private var screenObservers: [String: [WeakScreenObserver]] = [:]
+
+  func observeScreen(key: String, owner: AnyObject, apply: @escaping (JSONValue) -> Void) {
+    screenObservers[key, default: []].append(WeakScreenObserver(owner: owner, apply: apply))
+    if let current = slices[key] {
+      apply(current)
+    }
+  }
+
+  private static func extractValuesPatch(_ value: JSONValue) -> [String: JSONValue]? {
+    guard case .object(let obj) = value,
+          obj.count == 1,
+          case .object(let values)? = obj["$values"] else {
+      return nil
+    }
+    return values
+  }
+
+  private static func compactTextJSON(_ raw: JSONValue) -> JSONValue {
+    if case .string(let s) = raw {
+      return .object(["kind": .string("literal"), "text": .string(s)])
+    }
+    return raw
+  }
+
+  private static func compactOptTextJSON(_ raw: JSONValue) -> JSONValue {
+    raw == .null ? .null : compactTextJSON(raw)
+  }
+
+  private static func patchJSONItems(_ items: [JSONValue], values: [String: JSONValue]) -> [JSONValue] {
+    items.map { item in
+      guard case .object(var obj) = item,
+            case .string(let id)? = obj["id"],
+            case .string(let kind)? = obj["kind"] else {
+        return item
+      }
+      var changed = false
+      switch kind {
+      case "row":
+        if let v = values[id] { obj["title"] = compactTextJSON(v); changed = true }
+        if let v = values["\(id).$subtitle"] { obj["subtitle"] = compactOptTextJSON(v); changed = true }
+        if let v = values["\(id).$value"] { obj["value"] = compactOptTextJSON(v); changed = true }
+      case "slider":
+        if let v = values[id] { obj["value"] = v; changed = true }
+        if let v = values["\(id).$label"] { obj["label"] = compactOptTextJSON(v); changed = true }
+      case "text_field", "text_area", "date_picker":
+        if let v = values[id] { obj["value"] = v; changed = true }
+      case "toggle":
+        if let v = values[id] { obj["checked"] = v; changed = true }
+      case "progress":
+        if case .object(let p)? = values[id] {
+          if let completed = p["completed"] { obj["completed"] = completed; changed = true }
+          if let label = p["label"] { obj["label"] = compactTextJSON(label); changed = true }
+        }
+      default:
+        break
+      }
+      return changed ? .object(obj) : item
+    }
+  }
+
+  static func applyingValuesPatchJSON(_ values: [String: JSONValue], to prev: JSONValue) -> JSONValue {
+    guard case .object(var screen) = prev else { return prev }
+    if let title = values["$title"] {
+      screen["title"] = compactTextJSON(title)
+    }
+    if case .array(let sections)? = screen["sections"] {
+      screen["sections"] = .array(sections.map { sec in
+        guard case .object(var secObj) = sec,
+              case .array(let items)? = secObj["items"] else { return sec }
+        secObj["items"] = .array(patchJSONItems(items, values: values))
+        return .object(secObj)
+      })
+    }
+    if case .array(let sheets)? = screen["sheets"] {
+      screen["sheets"] = .array(sheets.map { sheet in
+        guard case .object(var sheetObj) = sheet,
+              case .array(let sections)? = sheetObj["sections"] else { return sheet }
+        sheetObj["sections"] = .array(sections.map { sec in
+          guard case .object(var secObj) = sec,
+                case .array(let items)? = secObj["items"] else { return sec }
+          secObj["items"] = .array(patchJSONItems(items, values: values))
+          return .object(secObj)
+        })
+        return .object(sheetObj)
+      })
+    }
+    return .object(screen)
+  }
   private var publishingSlices: [String: JSONValue]?
   private let decoder = JSONDecoder()
   private let encoder = JSONEncoder()
@@ -363,7 +459,7 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     dispatchJSON(json)
   }
 
-  func dispatchJSON(_ json: String) {
+  public func dispatchJSON(_ json: String) {
     enqueueOp {
       guard let ptr = makeMoonbitString(json) else { return }
       let raw = takeMoonbitString(deng_dispatch(ptr))
@@ -530,7 +626,7 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     }
   }
 
-  func slice<S: Decodable & Equatable & Sendable>(
+  public func slice<S: Decodable & Equatable & Sendable>(
     _ key: String,
     initial: S
   ) -> SliceBox<S> {
@@ -541,24 +637,35 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
        let current = decodeSliceValue(value, key: key, as: S.self) {
       box.update(current)
     }
-    sliceObservers[key, default: []].append(SliceObserver(owner: box) { [weak box, weak self] slices, name, value in
-      if value == .null {
-        return { [weak box] in box?.update(initial) }
-      }
-      do {
-        let decoded = try slices.decode(S.self, forKey: name)
-        return { [weak box] in box?.update(decoded) }
-      } catch {
-        return { [weak box, weak self] in
-          guard box != nil else { return }
-          self?.recordDecodeError(
-            context: "slice observer '\(key)' as \(S.self)",
-            payloadValue: value,
-            error: error
-          )
+    sliceObservers[key, default: []].append(SliceObserver(
+      owner: box,
+      prepare: { [weak box, weak self] slices, name, value in
+        if value == .null {
+          return { [weak box] in box?.update(initial) }
+        }
+        do {
+          let decoded = try slices.decode(S.self, forKey: name)
+          return { [weak box] in box?.update(decoded) }
+        } catch {
+          return { [weak box, weak self] in
+            guard box != nil else { return }
+            self?.recordDecodeError(
+              context: "slice observer '\(key)' as \(S.self)",
+              payloadValue: value,
+              error: error
+            )
+          }
+        }
+      },
+      applyMerged: { [weak box, weak self] merged in
+        guard let box else { return }
+        if merged == .null {
+          box.update(initial)
+        } else if let decoded = self?.decodeSliceValue(merged, key: key, as: S.self) {
+          box.update(decoded)
         }
       }
-    })
+    ))
     return box
   }
 
@@ -584,15 +691,31 @@ final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     }
     if let stepSlices = prepared.snapshot {
       for (key, value) in stepSlices {
+        let patchValues = Self.extractValuesPatch(value)
         if value == .null {
           slices.removeValue(forKey: key)
+        } else if let patchValues, let prev = slices[key] {
+          slices[key] = Self.applyingValuesPatchJSON(patchValues, to: prev)
         } else {
           slices[key] = value
         }
-        if let updates = prepared.updates[key] {
+        if patchValues != nil, let merged = slices[key] {
+          if let observers = sliceObservers[key] {
+            for entry in observers where entry.owner != nil {
+              entry.applyMerged(merged)
+            }
+          }
+        } else if let updates = prepared.updates[key] {
           for publish in updates { publish() }
-          sliceObservers[key]?.removeAll { $0.owner == nil }
-          if sliceObservers[key]?.isEmpty == true { sliceObservers[key] = nil }
+        }
+        sliceObservers[key]?.removeAll { $0.owner == nil }
+        if sliceObservers[key]?.isEmpty == true { sliceObservers[key] = nil }
+        if let boxes = screenObservers[key] {
+          for entry in boxes {
+            entry.apply?(value)
+          }
+          screenObservers[key]?.removeAll { $0.owner == nil }
+          if screenObservers[key]?.isEmpty == true { screenObservers[key] = nil }
         }
       }
     }

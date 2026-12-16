@@ -219,9 +219,14 @@ private fun NodeScope.Node(n: DengNode, modifier: Modifier = Modifier) {
     "text" -> {
       val t = requireNotNull(n.typography)
       if (t.heading > 0) box = box.semantics { heading() }
-      Text(label(n), box, color = t.color?.color(night) ?: Color.Unspecified,
-        fontSize = t.size.sp, fontWeight = FontWeight(t.weight),
-        lineHeight = (t.size * t.line).sp, letterSpacing = t.tracking.sp)
+      val rowItem = items.getOrNull(n.slot) as? DengUiItem.Row
+      if (n.caption == null && rowItem != null) {
+        NodeSlotText(rowItem.id, rowItem.title, resolve, t, night, box)
+      } else {
+        Text(label(n), box, color = t.color?.color(night) ?: Color.Unspecified,
+          fontSize = t.size.sp, fontWeight = FontWeight(t.weight),
+          lineHeight = (t.size * t.line).sp, letterSpacing = t.tracking.sp)
+      }
     }
     "image" -> LocalImage(requireNotNull(n.image), night, label(n), box)
     "item" -> if (n.control == null) Box(box) { render(n.slot) }
@@ -275,6 +280,28 @@ private fun NodeScope.Node(n: DengNode, modifier: Modifier = Modifier) {
       }
     }
   }
+}
+
+@Composable
+private fun NodeSlotText(
+  slotId: String,
+  fallback: DengUiText,
+  resolve: (String, Map<String, String>) -> String,
+  t: DengNode.Typography,
+  night: Boolean,
+  modifier: Modifier,
+) {
+  val slots = LocalDengSlots.current
+  val active = slots?.cell(slotId)?.title ?: fallback
+  Text(
+    active.resolve(resolve),
+    modifier,
+    color = t.color?.color(night) ?: Color.Unspecified,
+    fontSize = t.size.sp,
+    fontWeight = FontWeight(t.weight),
+    lineHeight = (t.size * t.line).sp,
+    letterSpacing = t.tracking.sp,
+  )
 }
 
 @Composable

@@ -323,4 +323,50 @@ class DengCoreSliceFlowTest {
     assertEquals(0, core.activeTypedSliceObserverCount("me"))
     assertEquals("a", kept.value)
   }
+
+  @Test
+  fun valuesPatchMergesStoredMainSliceAndKeepsTelemetrySliceIndependent() {
+    val core = newCore()
+    val rawEvents = mutableListOf<JSONObject?>()
+    val unsub = core.observeRawSlice("main") { rawEvents.add(it) }
+    val telemetry = core.sliceFlow("telemetry", 0) { obj -> obj.optInt("fps", 0) }
+    val mainFlow = core.sliceFlow("main")
+
+    core.applyStepJson("""
+      {
+        "rev": 1,
+        "changed_slices": ["main", "telemetry"],
+        "slices": {
+          "main": {
+            "id": "home",
+            "title": {"kind":"literal","text":"Home"},
+            "title_mode": "large",
+            "sections": [],
+            "sheets": []
+          },
+          "telemetry": {"fps": 60}
+        }
+      }
+    """.trimIndent())
+    assertEquals(1, rawEvents.size)
+    assertEquals(60, telemetry.value)
+
+    // Telemetry-only update does not touch "main" raw listeners
+    core.applyStepJson("""{"rev":2,"changed_slices":["telemetry"],"slices":{"telemetry":{"fps":120}}}""")
+    assertEquals(1, rawEvents.size)
+    assertEquals(120, telemetry.value)
+
+    // $values step emits raw patch to observeRawSlice while keeping sliceFlow("main") & late subscribers merged
+    core.applyStepJson("""{"rev":3,"changed_slices":["main"],"slices":{"main":{"${'$'}values":{"${'$'}title":"Home *"}}}}""")
+    assertEquals(2, rawEvents.size)
+    assertTrue(isValuesPatchJson(rawEvents[1]!!))
+    val storedMain = mainFlow.value as JSONObject
+    assertEquals("Home *", storedMain.getJSONObject("title").getString("text"))
+
+    val lateMain = core.sliceFlow("main", DengUiScreen.Empty, DengUiScreen::fromJson)
+    assertEquals(DengUiText.Literal("Home *"), lateMain.value.title)
+
+    unsub()
+    core.close()
+  }
 }

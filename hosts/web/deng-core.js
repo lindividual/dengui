@@ -213,6 +213,102 @@ function defaultEffects(subs) {
   };
 }
 
+export function isValuesPatch(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const keys = Object.keys(value);
+  return keys.length === 1 && keys[0] === '$values' &&
+    value.$values != null && typeof value.$values === 'object' && !Array.isArray(value.$values);
+}
+
+export function decodeCompactUiText(raw) {
+  if (raw == null) return null;
+  if (typeof raw === 'string') return { kind: 'literal', text: raw };
+  return raw;
+}
+
+function patchUiItems(items, values) {
+  if (!Array.isArray(items)) return items;
+  let mutated = false;
+  const nextItems = items.map((item) => {
+    if (!item || typeof item !== 'object') return item;
+    const id = item.id;
+    if (!id) return item;
+    let next = null;
+    if (item.kind === 'row') {
+      if (Object.hasOwn(values, id)) {
+        next ??= { ...item };
+        next.title = decodeCompactUiText(values[id]);
+      }
+      if (Object.hasOwn(values, id + '.$subtitle')) {
+        next ??= { ...item };
+        next.subtitle = decodeCompactUiText(values[id + '.$subtitle']);
+      }
+      if (Object.hasOwn(values, id + '.$value')) {
+        next ??= { ...item };
+        next.value = decodeCompactUiText(values[id + '.$value']);
+      }
+    } else if (item.kind === 'slider') {
+      if (Object.hasOwn(values, id)) {
+        next ??= { ...item };
+        next.value = values[id];
+      }
+      if (Object.hasOwn(values, id + '.$label')) {
+        next ??= { ...item };
+        next.label = decodeCompactUiText(values[id + '.$label']);
+      }
+    } else if (item.kind === 'text_field' || item.kind === 'text_area' || item.kind === 'date_picker') {
+      if (Object.hasOwn(values, id)) {
+        next ??= { ...item };
+        next.value = values[id];
+      }
+    } else if (item.kind === 'toggle') {
+      if (Object.hasOwn(values, id)) {
+        next ??= { ...item };
+        next.checked = Boolean(values[id]);
+      }
+    } else if (item.kind === 'progress') {
+      if (Object.hasOwn(values, id) && values[id] && typeof values[id] === 'object') {
+        next ??= { ...item };
+        next.completed = values[id].completed ?? null;
+        next.label = decodeCompactUiText(values[id].label);
+      }
+    }
+    if (next) {
+      mutated = true;
+      return next;
+    }
+    return item;
+  });
+  return mutated ? nextItems : items;
+}
+
+export function applyValuesPatchToScreen(prev, values) {
+  if (!prev || typeof prev !== 'object' || !values || typeof values !== 'object') return prev;
+  const next = { ...prev };
+  if (Object.hasOwn(values, '$title')) {
+    next.title = decodeCompactUiText(values.$title);
+  }
+  if (Array.isArray(prev.sections)) {
+    next.sections = prev.sections.map((sec) => {
+      const nextItems = patchUiItems(sec.items, values);
+      return nextItems === sec.items ? sec : { ...sec, items: nextItems };
+    });
+  }
+  if (Array.isArray(prev.sheets)) {
+    next.sheets = prev.sheets.map((sheet) => {
+      if (!Array.isArray(sheet.sections)) return sheet;
+      let changed = false;
+      const nextSections = sheet.sections.map((sec) => {
+        const nextItems = patchUiItems(sec.items, values);
+        if (nextItems !== sec.items) changed = true;
+        return nextItems === sec.items ? sec : { ...sec, items: nextItems };
+      });
+      return changed ? { ...sheet, sections: nextSections } : sheet;
+    });
+  }
+  return next;
+}
+
 export function createDengCore(bundle, options = {}) {
   const directRows = bundle.deng_web_host?.().readRows;
   let viewModel = null;
@@ -305,6 +401,8 @@ export function createDengCore(bundle, options = {}) {
         for (const [key, value] of entries) {
           if (value === null) {
             delete slices[key];
+          } else if (isValuesPatch(value) && slices[key] && typeof slices[key] === 'object') {
+            slices[key] = applyValuesPatchToScreen(slices[key], value.$values);
           } else {
             slices[key] = value;
           }

@@ -13,6 +13,60 @@ import {
 import { symbol, checkmark } from './deng-icons.js';
 import { renderGraphic } from './deng-graphic.js';
 import { renderComposition } from './deng-composition.js';
+import { applyValuesPatchToScreen, decodeCompactUiText, isValuesPatch } from './deng-core.js';
+
+export const SLIDER_THROTTLE_MS = 32;
+
+export function createSliderThrottle(intervalMs, onSend, now = () => performance.now()) {
+  let latest;
+  let sent;
+  let hasSent = false;
+  let lastSentAt = 0;
+  let timer = null;
+  function clearTimer() {
+    if (timer != null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  }
+  function deliver(value) {
+    sent = value;
+    latest = value;
+    hasSent = true;
+    lastSentAt = now();
+    onSend(value);
+  }
+  return {
+    onInput(value) {
+      latest = value;
+      const t = now();
+      const elapsed = t - lastSentAt;
+      if (!hasSent || elapsed >= intervalMs) {
+        clearTimer();
+        if (!hasSent || value !== sent) deliver(value);
+      } else if (timer == null) {
+        timer = setTimeout(() => {
+          timer = null;
+          if (!hasSent || latest !== sent) deliver(latest);
+        }, Math.max(0, intervalMs - elapsed));
+      }
+    },
+    flush(value) {
+      clearTimer();
+      const next = arguments.length > 0 ? value : latest;
+      if (next === undefined) return;
+      latest = next;
+      if (!hasSent || next !== sent) deliver(next);
+    },
+    syncExternal(value) {
+      clearTimer();
+      latest = value;
+      sent = value;
+      hasSent = false;
+    },
+    dispose: clearTimer,
+  };
+}
 
 const fallback = { 'app.cancel': 'Cancel', 'app.done': 'Done', 'app.retry': 'Retry' };
 const defaultText = (key) => fallback[key] ?? key;
@@ -77,6 +131,35 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
   let navBridge = null;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const columnMin = n => 'max(' + n + 'px, ' + n / 16 + 'rem)';
+  const elementSlots = new WeakMap();
+  const slotScopes = new Map();
+
+  function setElementSlotBindings(el, bindings) {
+    elementSlots.set(el, bindings);
+    return el;
+  }
+
+  function registerScopeSlot(scope, key, fn) {
+    let map = slotScopes.get(scope);
+    if (!map) {
+      map = new Map();
+      slotScopes.set(scope, map);
+    }
+    let list = map.get(key);
+    if (!list) {
+      list = [];
+      map.set(key, list);
+    }
+    list.push(fn);
+  }
+
+  function bindScopeItemSlots(scope, el, item, motion) {
+    const bindings = elementSlots.get(el);
+    if (!bindings) return;
+    for (const entry of bindings) {
+      registerScopeSlot(scope, entry.key, (rawVal, now) => entry.apply(item, rawVal, motion, now));
+    }
+  }
 
   function writeMotionVars() {
     main.style.setProperty('--du-route-ms', motionTheme.route_ms + 'ms');
@@ -317,6 +400,18 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       input.addEventListener('compositionend', () => { state.composing = false; commit(); });
       input.addEventListener('input', event => { if (!event.isComposing) commit(); });
       row.append(node('span'), input);
+      setElementSlotBindings(row, [{
+        key: item.id,
+        apply(cur, rawVal) {
+          const nextVal = String(rawVal ?? '');
+          cur.value = nextVal;
+          if (!state.composing) {
+            state.value = nextVal;
+            if (input.value !== nextVal) input.value = nextVal;
+          }
+          return true;
+        },
+      }]);
     }
     const [label, input] = row.children;
     const edit = edits.get(input);
@@ -379,28 +474,82 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       top.append(node('strong'), node('span', 'du-slider-val'));
       const range = bind(node('input'), item.id);
       range.type = 'range';
-      const state = { dragging: false, value: item.value };
+      const state = {
+        dragging: false,
+        value: item.value,
+        hasLabel: !!item.label,
+        item,
+        throttle: null,
+      };
+      state.throttle = createSliderThrottle(SLIDER_THROTTLE_MS, (next) => {
+        if (!interactive(range) || range.disabled) return;
+        press('edit', { id: state.item.id, value: next });
+      });
       sliders.set(range, state);
-      const commit = () => {
+      const onInput = () => {
         if (!interactive(range) || range.disabled) return;
         const next = Number(range.value);
-        if (!Number.isFinite(next) || next === state.value) return;
+        if (!Number.isFinite(next)) return;
         state.value = next;
-        if (!state.hasLabel) wrap.firstElementChild.lastElementChild.textContent = String(next);
-        press('edit', { id: item.id, value: next });
+        if (!state.hasLabel) top.lastElementChild.textContent = String(next);
+        if (state.dragging) state.throttle.onInput(next);
+        else state.throttle.flush(next);
+      };
+      const endDrag = () => {
+        state.dragging = false;
+        if (!interactive(range) || range.disabled) return;
+        const next = Number(range.value);
+        if (Number.isFinite(next)) {
+          state.value = next;
+          if (!state.hasLabel) top.lastElementChild.textContent = String(next);
+          state.throttle.flush(next);
+        }
       };
       range.addEventListener('pointerdown', () => { state.dragging = true; });
-      range.addEventListener('pointerup', () => { state.dragging = false; });
-      range.addEventListener('pointercancel', () => { state.dragging = false; });
-      range.addEventListener('input', commit);
-      range.addEventListener('change', () => { state.dragging = false; commit(); });
+      range.addEventListener('pointerup', endDrag);
+      range.addEventListener('pointercancel', endDrag);
+      range.addEventListener('blur', () => { if (state.dragging) endDrag(); });
+      range.addEventListener('input', onInput);
+      range.addEventListener('change', endDrag);
       wrap.append(top, range);
+      setElementSlotBindings(wrap, [
+        {
+          key: item.id,
+          apply(cur, rawVal) {
+            const nextVal = Number(rawVal);
+            if (!Number.isFinite(nextVal)) return false;
+            cur.value = nextVal;
+            if (!state.dragging) {
+              state.value = nextVal;
+              state.throttle.syncExternal(nextVal);
+              if (Number(range.value) !== nextVal) range.value = String(nextVal);
+              if (!state.hasLabel) top.lastElementChild.textContent = String(nextVal);
+            }
+            return true;
+          },
+        },
+        {
+          key: item.id + '.$label',
+          apply(cur, rawVal) {
+            const nextLabel = decodeCompactUiText(rawVal);
+            cur.label = nextLabel;
+            state.hasLabel = !!nextLabel;
+            top.lastElementChild.textContent = nextLabel
+              ? text(nextLabel)
+              : String(state.dragging ? state.value : cur.value);
+            return true;
+          },
+        },
+      ]);
     }
     const [top, range] = wrap.children;
     const state = sliders.get(range);
+    state.item = item;
     state.hasLabel = !!item.label;
     top.firstElementChild.textContent = text(item.title);
-    top.lastElementChild.textContent = item.label ? text(item.label) : String(item.value);
+    top.lastElementChild.textContent = item.label
+      ? text(item.label)
+      : String(state.dragging ? state.value : item.value);
     range.min = String(item.min);
     range.max = String(item.max);
     range.step = item.step > 0 ? String(item.step) : 'any';
@@ -408,6 +557,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     if (item.disabled) state.dragging = false;
     if (!state.dragging) {
       state.value = item.value;
+      state.throttle.syncExternal(item.value);
       if (Number(range.value) !== item.value) range.value = String(item.value);
     }
     return wrap;
@@ -425,6 +575,16 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
         }
       });
       row.append(node('strong', 'du-copy'), input);
+      setElementSlotBindings(row, [{
+        key: item.id,
+        apply(cur, rawVal) {
+          const nextVal = String(rawVal ?? '');
+          cur.value = nextVal;
+          input.dataset.duLast = nextVal;
+          if (input.value !== nextVal) input.value = nextVal;
+          return true;
+        },
+      }]);
     }
     const [label, input] = row.children;
     label.textContent = text(item.title);
@@ -485,14 +645,59 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
         if (a?.kind === 'badge') row.append(node('span', 'du-badge', text(a.text)));
         if (a?.kind === 'chevron') row.append(node('span', 'du-chevron', '›'));
         if (a?.kind === 'checkmark') row.append(checkmark());
-        if (!hasActions) return row;
-        const wrap = node('div', 'du-row-wrap');
-        const bar = node('div', 'du-row-actions');
-        for (const btn of item.actions) {
-          bar.append(action({ ...btn, disabled: !!item.disabled || !!btn.disabled }));
+        const rowEl = row;
+        const outEl = !hasActions ? row : (() => {
+          const wrap = node('div', 'du-row-wrap');
+          const bar = node('div', 'du-row-actions');
+          for (const btn of item.actions) {
+            bar.append(action({ ...btn, disabled: !!item.disabled || !!btn.disabled }));
+          }
+          wrap.append(row, bar);
+          return wrap;
+        })();
+        const copyEl = rowEl.querySelector('.du-copy');
+        if (item.id && copyEl) {
+          setElementSlotBindings(outEl, [
+            {
+              key: item.id,
+              apply(cur, rawVal, motion, now) {
+                const nextTitle = decodeCompactUiText(rawVal);
+                cur.title = nextTitle;
+                if (copyEl.firstElementChild) {
+                  updateValue(copyEl.firstElementChild, text(nextTitle), motion, now);
+                }
+                return true;
+              },
+            },
+            {
+              key: item.id + '.$subtitle',
+              apply(cur, rawVal, motion, now) {
+                cur.subtitle = decodeCompactUiText(rawVal);
+                updateHeading(copyEl, cur, motion, now);
+                return true;
+              },
+            },
+            {
+              key: item.id + '.$value',
+              apply(cur, rawVal, motion, now) {
+                const nextVal = decodeCompactUiText(rawVal);
+                cur.value = nextVal;
+                const valEl = rowEl.querySelector(':scope > .du-value');
+                if (!nextVal) {
+                  valEl?.remove();
+                } else if (valEl) {
+                  updateValue(valEl, text(nextVal), motion, now);
+                } else {
+                  const created = node('span', 'du-value', text(nextVal));
+                  copyEl.after(created);
+                  revealChange(created, motion, now);
+                }
+                return true;
+              },
+            },
+          ]);
         }
-        wrap.append(row, bar);
-        return wrap;
+        return outEl;
       }
       case 'picker': return picker(item);
       case 'menu': return menuItem(item);
@@ -501,6 +706,14 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
         row.setAttribute('role', 'switch');
         row.setAttribute('aria-checked', String(item.checked));
         row.append(heading(item), node('span', 'du-switch'));
+        setElementSlotBindings(row, [{
+          key: item.id,
+          apply(cur, rawVal) {
+            cur.checked = Boolean(rawVal);
+            row.setAttribute('aria-checked', String(cur.checked));
+            return true;
+          },
+        }]);
         return row;
       }
       case 'banner': {
@@ -533,6 +746,16 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       const track = node('div', 'du-progress-track');
       track.append(node('div', 'du-progress-fill'));
       el.append(caption, track);
+      setElementSlotBindings(el, [{
+        key: item.id,
+        apply(cur, rawVal, curMotion) {
+          if (!rawVal || typeof rawVal !== 'object') return false;
+          cur.completed = rawVal.completed ?? null;
+          cur.label = decodeCompactUiText(rawVal.label);
+          progress(cur, el, curMotion);
+          return true;
+        },
+      }]);
     }
     const [title, label] = el.firstElementChild.children;
     const fill = el.lastElementChild.firstElementChild;
@@ -558,12 +781,24 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     return el;
   }
 
-  const compositionCtx = { node, text, control, symbol, checkmark, reconcile, getDarkMedia: () => darkMedia, revealChange };
-  function composition(list, tree, items, rows, motion, now) {
-    return renderComposition(list, tree, items, rows, compositionCtx, motion, now);
-  }
-
   function paintSections(container, sections, scope, motion, routes) {
+    slotScopes.set(scope, new Map());
+    const compositionCtx = {
+      node,
+      text,
+      control,
+      symbol,
+      checkmark,
+      reconcile,
+      getDarkMedia: () => darkMedia,
+      revealChange,
+      registerSlot(slotKey, applyFn) {
+        registerScopeSlot(scope, slotKey, (rawVal, now) => {
+          applyFn(rawVal, decodeCompactUiText, motion, now);
+          return true;
+        });
+      },
+    };
     const now = performance.now();
     const old = cache.get(scope) ?? new Map();
     const next = new Map();
@@ -611,6 +846,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
         const liveInput = field || item.kind === 'slider' || item.kind === 'date_picker';
         if (prior?.signature === signature && !liveInput &&
             (item.kind !== 'progress' || (prior.ms === motion?.ms && prior.curve === motion?.curve))) {
+          bindScopeItemSlots(scope, prior.el, { ...item }, motion);
           rows.set(id, prior);
           continue;
         }
@@ -637,10 +873,11 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
           entry.ms = motion?.ms;
           entry.curve = motion?.curve;
         }
+        bindScopeItemSlots(scope, el, { ...item }, motion);
         rows.set(id, entry);
       }
       list.classList.toggle('du-composition',!!tree);
-      if (tree) composition(list,tree,section.items,[...rows.values()],motion,now);
+      if (tree) renderComposition(list, tree, section.items, [...rows.values()], compositionCtx, motion, now);
       else reconcile(list, Array.from(rows.values(), (r) => r.el));
       // The clock follows structural changes, including removals and reorders.
       // Settle retained rows without interrupting independent text effects.
@@ -824,6 +1061,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       content.replaceChildren();
       content.classList.toggle('du-layout', !!layout);
       cache.clear();
+      slotScopes.clear();
     }
     paintNavigation(nav, sections[0]);
     if (!layout) {
@@ -849,7 +1087,9 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       offset += group.count;
     }
     while (content.childElementCount > layout.length) {
-      cache.delete(content.childElementCount - 1);
+      const dropScope = content.childElementCount - 1;
+      cache.delete(dropScope);
+      slotScopes.delete(dropScope);
       content.lastElementChild.remove();
     }
   }
@@ -1030,6 +1270,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       sheet.replaceChildren();
       sheet.scrollTop = 0;
       cache.delete('sheet');
+      slotScopes.delete('sheet');
     }
     if (next && (next !== activeSheet || moved)) {
       const name = text(next.title);
@@ -1118,6 +1359,35 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     return reply;
   }
 
+  function applyValuesSlots(values) {
+    const now = performance.now();
+    const titleMotion = {
+      ms: screen?.style?.motion_ms,
+      curve: 'EaseOut',
+      fade: false,
+      rise: 0,
+      scale: 100,
+    };
+    let allApplied = true;
+    for (const [slotKey, rawVal] of Object.entries(values)) {
+      if (slotKey === '$title') {
+        const nextTitle = text(decodeCompactUiText(rawVal));
+        updateValue(title, nextTitle, titleMotion, now);
+        continue;
+      }
+      let matched = false;
+      for (const map of slotScopes.values()) {
+        const updaters = map.get(slotKey);
+        if (!updaters) continue;
+        for (const applyFn of updaters) {
+          if (applyFn(rawVal, now)) matched = true;
+        }
+      }
+      if (!matched) allApplied = false;
+    }
+    return allApplied;
+  }
+
   function clear() {
     clearNavigation();
     cancelRouteTransitions(main);
@@ -1135,6 +1405,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     screen = state = activeSheet = null;
     main.classList.remove('du-split');
     cache.clear();
+    slotScopes.clear();
     content.replaceChildren();
     sheet.replaceChildren();
     confirm.replaceChildren();
@@ -1156,6 +1427,28 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
   const unsubscribe = core.subscribeSlice(key, (next, meta) => {
     if (disposed) return;
     if (next == null) return clear();
+    if (isValuesPatch(next) && screen) {
+      const response = JSON.parse(presentScreen(session, JSON.stringify(next)));
+      if (!response.ok) {
+        clear();
+        onError(new Error(response.error));
+        return;
+      }
+      screen = meta?.slices?.[key] ?? applyValuesPatchToScreen(screen, next.$values);
+      state = response;
+      if (main.hidden) main.hidden = false;
+      if (!applyValuesSlots(next.$values)) {
+        paintRoot(false);
+        paintDialogs(meta?.slices);
+      }
+      if (meta?.slices && sources.size > 0) {
+        attachRows(main, screen.row_source, meta.slices);
+        if (activeSheet) {
+          attachRows(sheet, Object.hasOwn(screen.sheet_rows ?? {}, activeSheet.id) ? screen.sheet_rows[activeSheet.id] : null, meta.slices);
+        }
+      }
+      return;
+    }
     const response = JSON.parse(presentScreen(session, JSON.stringify(next)));
     if (!response.ok) {
       clear();

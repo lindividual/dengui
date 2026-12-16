@@ -148,7 +148,11 @@ fn[Model, Event] Core::append_slices(
     write_json_string(buf, key)
     buf.write_char(':')
     // Removed keys are absent from the cache and encoded as JSON null.
-    buf.write_string(self.last_slices.get(key).unwrap_or("null"))
+    let encoded = match self.step_wire.get(key) {
+      Some(wire) => wire
+      None => self.materialize_slice(key).unwrap_or("null")
+    }
+    buf.write_string(encoded)
     comma = true
   }
   buf.write_char('}')

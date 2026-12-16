@@ -37,7 +37,7 @@ The [host serializer](../core/wire.mbt) and `StepResult::to_json_value` share th
 - `pending_effects`: count of in-flight effects
 - `sub_ops`: subscription lifecycle ops (`start` / `stop`)
 - `active_subscriptions`: count of active subscriptions
-- `changed_slices` & `slices`: incremental delta map (removed slice keys emit `null`)
+- `changed_slices` & `slices`: incremental delta map (removed slice keys emit `null`; unchanged-structure semantic screen updates may emit `{"$values": {...}}` while `Core::slice_raw` / `debug_command` always materialize full JSON)
 - `cancelled_effects`: correlation IDs cancelled or superseded by debounce/with_key replacements
 - Atomic batches: `[ev1, ev2, ...]` to `deng_dispatch` decode completely before mutating `Model` or `rev`
 
@@ -160,3 +160,4 @@ The [host serializer](../core/wire.mbt) and `StepResult::to_json_value` share th
 - Added `UiLayout` route/motion projection fields (`route`, `allows_exit`, `motion_theme`), mirrored across Apple, Android, and Web hosts (`deng-navigation.mjs`).
 - Added streaming wire encoders `@core.Slice::select_with_wire`, `UiScreen::to_json_string`, and `UiLayout::to_json_string`.
 - Added SwiftUI-aligned composition primitives (`wrap`, `scroll`, proportional `weight` `0..12`, 4-edge logical `padding_edges`, `elevation` `0..3`, `https://` images in `NodeSpec`, `composed_section` in sheets), semantic controls (`slider`, `date_picker` with `UiDateMode`, `menu`), and interaction modifiers (`Row.actions` and page `refresh` / `refreshing`).
+- Added patch-aware slice evaluation (`SlicePatch`, `@core.Slice::select_with_patch`), `UiLayout::diff_values_patch`, `UiScreen::apply_values_patch` / `UiLayout::apply_values_patch`, `{"$values": {...}}` support in `UiSession::present_json` and all 3 hosts (Web DOM slot patching, Apple `@Observable` `DengSlotCell`s + `DengScreenBox`, Android `DengSlotStore` + `LocalDengSlots`), 32 ms throttled local-first `Slider` sync, and public host `view_slices` helpers (`DenguiApplication.slice(_:initial:)`, `DenguiApplication.dispatchJSON(_:)`, `rememberDengSlice`).

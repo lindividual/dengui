@@ -2,12 +2,19 @@ package ai.dengui.android
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.AbstractApplier
+import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Composition
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -808,5 +815,199 @@ class DengSemanticUITest {
     assertEquals("horizontal", node.children[0].axis)
     assertEquals(2, node.children[0].children[0].elevation)
     assertEquals(2, node.children[0].children[0].weight)
+  }
+
+  @Composable
+  private fun SlotCounterParent(
+    store: DengSlotStore,
+    onParent: () -> Unit,
+    onStatus: (String?) -> Unit,
+    onVol: (Double?) -> Unit,
+  ) {
+    onParent()
+    CompositionLocalProvider(LocalDengSlots provides store) {
+      SlotCounterStatusLeaf(onStatus)
+      SlotCounterVolLeaf(onVol)
+    }
+  }
+
+  @Composable
+  private fun SlotCounterStatusLeaf(onStatus: (String?) -> Unit) {
+    val sub = LocalDengSlots.current?.cell("status")?.subtitle
+    onStatus(sub?.let { (it as? DengUiText.Literal)?.text })
+  }
+
+  @Composable
+  private fun SlotCounterVolLeaf(onVol: (Double?) -> Unit) {
+    val vol = LocalDengSlots.current?.cell("vol")?.numberValue
+    onVol(vol)
+  }
+
+  @Test fun valuesPatchRecomposesOnlyTargetedSlotLeaf() {
+    val clock = BroadcastFrameClock()
+    val scope = CoroutineScope(Dispatchers.Unconfined + clock)
+    val recomposer = Recomposer(scope.coroutineContext)
+    val composition = headlessComposition(recomposer)
+    val recomposeJob = scope.launch { recomposer.runRecomposeAndApplyChanges() }
+
+    val store = DengSlotStore()
+    val screen = DengUiScreen.fromJson(JSONObject("""
+      {
+        "id": "home",
+        "title": {"kind":"literal","text":"Home"},
+        "title_mode": "large",
+        "sections": [
+          {
+            "id": "main",
+            "header": null,
+            "footer": null,
+            "items": [
+              {"kind":"row","id":"status","title":{"kind":"literal","text":"Idle"},"subtitle":{"kind":"literal","text":"Wait"},"value":null,"icon":null,"tone":"default","accessory":{"kind":"none"},"disabled":false,"action":null,"actions":[]},
+              {"kind":"slider","id":"vol","title":{"kind":"literal","text":"Vol"},"value":0.25,"min":0,"max":1,"step":0.05,"label":null,"disabled":false}
+            ]
+          }
+        ],
+        "sheets": []
+      }
+    """))
+    store.syncFrom(screen)
+
+    var parentCount = 0
+    var statusCount = 0
+    var volCount = 0
+    var lastStatusSub: String? = null
+    var lastVol: Double? = null
+
+    try {
+      composition.setContent {
+        SlotCounterParent(
+          store = store,
+          onParent = { parentCount += 1 },
+          onStatus = { statusCount += 1; lastStatusSub = it },
+          onVol = { volCount += 1; lastVol = it },
+        )
+      }
+      clock.sendFrame(1L)
+      assertEquals(1, parentCount)
+      assertEquals(1, statusCount)
+      assertEquals(1, volCount)
+      assertEquals("Wait", lastStatusSub)
+      assertEquals(0.25, lastVol!!, 0.0001)
+
+      // Patch ONLY "vol": parent and sibling "status" leaf must stay at 1 recomposition
+      store.applyPatch(JSONObject().put("vol", 0.75))
+      Snapshot.sendApplyNotifications()
+      clock.sendFrame(2L)
+      assertEquals(1, parentCount)
+      assertEquals(1, statusCount)
+      assertEquals(2, volCount)
+      assertEquals(0.75, lastVol!!, 0.0001)
+
+      // Patch ONLY "status.$subtitle": parent and "vol" leaf must stay untouched
+      store.applyPatch(JSONObject().put("status.\$subtitle", JSONObject.NULL))
+      Snapshot.sendApplyNotifications()
+      clock.sendFrame(3L)
+      assertEquals(1, parentCount)
+      assertEquals(2, statusCount)
+      assertEquals(2, volCount)
+      assertEquals(null, lastStatusSub)
+    } finally {
+      recomposeJob.cancel()
+      composition.dispose()
+      recomposer.cancel()
+    }
+  }
+
+  @Test fun applyValuesPatchUpdatesAllScreenSlotTypes() {
+    val rawScreen = JSONObject("""
+      {
+        "id": "home",
+        "title": {"kind":"literal","text":"Home"},
+        "title_mode": "large",
+        "sections": [
+          {
+            "id": "main",
+            "header": null,
+            "footer": null,
+            "items": [
+              {"kind":"row","id":"status","title":{"kind":"literal","text":"Idle"},"subtitle":{"kind":"literal","text":"Wait"},"value":{"kind":"literal","text":"0"},"icon":null,"tone":"default","accessory":{"kind":"none"},"disabled":false,"action":null,"actions":[]},
+              {"kind":"slider","id":"vol","title":{"kind":"literal","text":"Vol"},"value":0.25,"min":0,"max":1,"step":0.05,"label":{"kind":"literal","text":"25%"},"disabled":false},
+              {"kind":"text_field","id":"query","title":{"kind":"literal","text":"Search"},"value":"ab","placeholder":{"kind":"literal","text":""},"disabled":false},
+              {"kind":"date_picker","id":"due","title":{"kind":"literal","text":"Due"},"value":"2026-12-16","mode":"date","min":null,"max":null,"disabled":false},
+              {"kind":"toggle","id":"alerts","title":{"kind":"literal","text":"Alerts"},"subtitle":null,"checked":false,"action":{"event_json":{"event":"toggle"},"open_sheet":null,"dismiss_sheet":false,"confirm":null}},
+              {"kind":"progress","id":"sync","title":{"kind":"literal","text":"Sync"},"completed":2,"total":10,"label":{"kind":"literal","text":"20%"}}
+            ]
+          }
+        ],
+        "sheets": []
+      }
+    """)
+    val values = JSONObject("""
+      {
+        "${'$'}title": "Home *",
+        "status": "Done",
+        "status.${'$'}subtitle": null,
+        "status.${'$'}value": "2",
+        "vol": 0.8,
+        "vol.${'$'}label": null,
+        "query": "xyz",
+        "due": "2026-12-20",
+        "alerts": true,
+        "sync": {"completed": 5, "label": "50%"}
+      }
+    """)
+    val envelope = JSONObject().put("\$values", values)
+    assertTrue(isValuesPatchJson(envelope))
+
+    val mergedJson = applyValuesPatchJson(rawScreen, values)
+    val fromMerged = DengUiScreen.fromJson(mergedJson)
+    val fromApply = DengUiScreen.fromJson(rawScreen).applyValuesPatch(values)
+    assertEquals(fromApply, fromMerged)
+
+    assertEquals(DengUiText.Literal("Home *"), fromApply.title)
+    val items = fromApply.sections[0].items
+    val row = items[0] as DengUiItem.Row
+    assertEquals(DengUiText.Literal("Done"), row.title)
+    assertEquals(null, row.subtitle)
+    assertEquals(DengUiText.Literal("2"), row.value)
+    val slider = items[1] as DengUiItem.Slider
+    assertEquals(0.8, slider.value, 0.0001)
+    assertEquals(null, slider.label)
+    assertEquals("xyz", (items[2] as DengUiItem.TextField).value)
+    assertEquals("2026-12-20", (items[3] as DengUiItem.DatePicker).value)
+    assertEquals(true, (items[4] as DengUiItem.Toggle).checked)
+    val prog = items[5] as DengUiItem.Progress
+    assertEquals(5, prog.completed)
+    assertEquals(DengUiText.Literal("50%"), prog.label)
+  }
+
+  @Test fun sliderThrottleCoalesces120HzAndFlushesFinalValue() = runBlocking {
+    var clockNanos = 0L
+    val sent = mutableListOf<Double>()
+    val throttle = DengSliderThrottle(
+      intervalNanos = 32_000_000L,
+      clock = { clockNanos },
+      scope = this,
+      onSend = { sent.add(it) },
+    )
+    throttle.onInput(0.1)
+    assertEquals(listOf(0.1), sent)
+
+    clockNanos = 8_000_000L
+    throttle.onInput(0.2)
+    clockNanos = 16_000_000L
+    throttle.onInput(0.3)
+    clockNanos = 24_000_000L
+    throttle.onInput(0.4)
+    assertEquals(1, sent.size)
+
+    clockNanos = 40_000_000L
+    delay(45)
+    assertEquals(2, sent.size)
+    assertEquals(0.4, sent[1], 0.0001)
+
+    throttle.onInput(0.5)
+    throttle.flush(0.95)
+    assertEquals(0.95, sent.last(), 0.0001)
   }
 }

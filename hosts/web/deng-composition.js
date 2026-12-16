@@ -2,7 +2,7 @@
 // Keep each native control in its original keyed row cache. Container
 // reflow changes only a CSS class, preserving focus, selection and IME.
 export function renderComposition(list, tree, items, rows, ctx, motion, now) {
-  const { node, text, control, symbol, checkmark, reconcile, getDarkMedia, revealChange } = ctx;
+  const { node, text, control, symbol, checkmark, reconcile, getDarkMedia, revealChange, registerSlot } = ctx;
   const collapsible = [];
   function applyCollapse(el, below, width) {
     const scale = Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16);
@@ -61,6 +61,21 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
       if (toggle || picker) {
         btn.setAttribute('role', toggle ? 'switch' : 'radio');
         btn.setAttribute('aria-checked', String(selected));
+      }
+      if (toggle && registerSlot) {
+        registerSlot(id, (rawVal) => {
+          const checked = Boolean(rawVal);
+          item.checked = checked;
+          btn.classList.toggle('du-selected', checked);
+          btn.setAttribute('aria-checked', String(checked));
+          if (!n.children[i]) {
+            const parts = [];
+            if (source.icon) parts.push(symbol(source.icon));
+            if (checked) parts.push(checkmark());
+            parts.push(node('span', '', text(source.title)));
+            reconcile(btn, parts);
+          }
+        });
       }
       if (picker) {
         btn.tabIndex = selected ? 0 : -1;
@@ -135,6 +150,18 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
       if (el.textContent !== value) {
         el.textContent = value;
         if (reuse && revealChange) revealChange(el, motion, now);
+      }
+      if (n.kind === 'text' && !n.caption && items[n.slot]?.id && registerSlot) {
+        const slotItem = items[n.slot];
+        registerSlot(slotItem.id, (rawVal, decodeText, patchMotion, patchNow) => {
+          const nextTitle = decodeText(rawVal);
+          slotItem.title = nextTitle;
+          const nextStr = text(nextTitle);
+          if (el.textContent !== nextStr) {
+            el.textContent = nextStr;
+            if (revealChange) revealChange(el, patchMotion ?? motion, patchNow);
+          }
+        });
       }
       Object.assign(el.style, {
         fontSize: t.size / 16 + 'rem', fontWeight: t.weight, lineHeight: t.line_height,

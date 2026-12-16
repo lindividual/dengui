@@ -1010,7 +1010,7 @@ Use `@ui.decode_input_event(raw, on_input)` (or `on_input` on `@ui.app`) in the 
 
 ### Sliders, date pickers, menus, row actions & pull-to-refresh
 
-- **Continuous or stepped values**: `@ui.slider(id, title, value, min~, max~, step~, label~, disabled~)` dispatches `UiInput::Number(Double)`.
+- **Continuous or stepped values**: `@ui.slider(id, title, value, min~, max~, step~, label~, disabled~)` dispatches `UiInput::Number(Double)`. Web, Apple SwiftUI, and Android Jetpack Compose keep local drag state updated at display refresh rate while throttling `$dengui_input` dispatch to 32 ms intervals and flushing the final value on drag end.
 - **Calendar & time values**: `@ui.date_picker(id, title, value, mode=Date|Time|DateTime, min~, max~, disabled~)` dispatches `UiInput::Date(String)` using canonical ISO civil formats (`YYYY-MM-DD`, `HH:MM`, `YYYY-MM-DDTHH:MM`).
 - **Context/dropdown menus**: `@ui.menu(id, title, icon~, disabled~, actions~)` presents platform menu actions (`Array[UiButton]`) without cluttering the form.
 - **Row secondary actions**: `@ui.ui_row(..., actions=[...])` attaches swipe/context actions on Apple, long-press + overflow menu on Android, and inline action buttons on Web (`row_action` targets in `UiSession`).
@@ -1171,3 +1171,20 @@ The [dashboard](../hosts/web/dashboard.js) bundles the JS module and exports the
 ## Escape-Hatch Rule
 
 Do **not** cram custom visual canvases, complex timelines, or bespoke gestures into `dengui/ui`. Use native views alongside `view_slices` for bespoke surfaces (e.g., animated parallax onboarding, bubble chat streams, custom `FaceView` rendering via `avatarContent` slots), and use `dengui/ui` for form, account, settings, hub, and directory screens.
+
+### Incremental `$values` Slot Patching & Native `view_slices`
+
+When screen structure, layout, styles, actions, and IDs are unchanged and only leaf control or text values update, `@ui.app_with_selector` and `@ui.stored_app_with_selector` automatically emit a compact `{"$values": { ... }}` patch via `@core.Slice::select_with_patch`:
+
+- `"$title"`: compact text (`"literal"` string or `{"kind":"key",...}`)
+- `Row`: `<id>` (title), `<id>.$subtitle`, `<id>.$value`
+- `Slider`: `<id>` (`Double`), `<id>.$label`
+- `TextField` / `TextArea` / `DatePicker`: `<id>` (`String`)
+- `Toggle`: `<id>` (`Bool`)
+- `Progress`: `<id>` (`{"completed": Int32?, "label": ...}`)
+
+Structural or action changes transparently fall back to full `UiLayout` wire emission, while `Core::slice_raw`, `debug_command` (`"slice"`, `"slices"`), and trace checkpoints always materialize full screen JSON. All hosts keep their stored slice map merged while updating only narrow leaf slot states without re-evaluating parent layouts:
+
+- **Web**: [`deng-semantic.js`](../hosts/web/deng-semantic.js) patches registered DOM slot elements in place and subscribes to auxiliary slices via `core.subscribeSlice(key, cb)`.
+- **Apple SwiftUI**: [`DengSemanticUI.swift`](../hosts/apple/DengSemanticUI.swift) routes `$values` through `DengScreenBox` into `@Observable` `DengSlotCell` instances without firing `DengScreenBox.objectWillChange`. Auxiliary slices use `DenguiApplication.slice(_:initial:)` and `DenguiApplication.dispatchJSON(_:)`.
+- **Android Jetpack Compose**: [`DengSemanticUI.kt`](../hosts/android/dengui-android/src/main/java/ai/dengui/android/DengSemanticUI.kt) routes `$values` through `DengSlotStore` (`LocalDengSlots` via `staticCompositionLocalOf`) using narrow `mutableStateOf` leaf cells so untouched parent/sibling composables do not recompose. Auxiliary slices use `rememberDengSlice(core, key, initial, decode)`.

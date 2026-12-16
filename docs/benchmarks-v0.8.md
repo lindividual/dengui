@@ -19,6 +19,15 @@ Release measurements on 2026-12-16 (`Darwin 27.0.0 arm64`, `moon 0.1.20261207` /
 | `visible_32_host` | `7.35 µs ± 44.85 ns` | `7.28 µs … 7.41 µs` | `10 × 13456` |
 | `visible_32_detached` | `45.55 µs ± 84.97 ns` | `45.43 µs … 45.69 µs` | `10 × 2198` |
 
+### Incremental `$values` slot patching (`ui/bench_app_test.mbt`)
+
+Comparing full `UiLayout` wire emission (`Slice::select_with_wire`) against automatic `{"$values": {...}}` slot patching (`Slice::select_with_patch` + `diff_layout_patch`) on a composed slider screen (`hero`, `metric_strip`, `slider`, `text_field`) during slider updates (`moon bench --target native --release ui/bench_app_test.mbt --no-parallelize`):
+
+| Workload | Mean ± σ | Range (min … max) | Runs | Speedup |
+| --- | :--- | :--- | :--- | ---: |
+| `slider_composed_full_host` | `17.85 µs ± 50.94 ns` | `17.80 µs … 17.94 µs` | `10 × 5603` | `1.00×` |
+| `slider_composed_patch_host` | `3.08 µs ± 5.24 ns` | `3.07 µs … 3.09 µs` | `10 × 32444` | `5.80×` |
+
 ### Measured rows, charts, session audit & Reader live steps
 
 | Fixture / Benchmark | Mean ± σ | Range (min … max) | Runs |

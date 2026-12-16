@@ -431,6 +431,8 @@ pub struct UiLayout {
   style : UiStyle
   // private fields
 }
+pub fn UiLayout::apply_values_patch(Self, Map[String, @json.Json]) -> Result[Self, String]
+pub fn UiLayout::diff_values_patch(Self, Self) -> (@json.Json, String)?
 pub fn UiLayout::measure(Self, @core.Environment) -> Result[UiLayoutMetrics, String]
 pub fn[Event : @json.ToJson] UiLayout::present_detail(Self, UiSheet, env~ : @core.Environment, on_dismiss~ : Event, rows? : String, min_column? : Int32) -> Self
 pub fn[Event : @json.ToJson] UiLayout::present_sheet(Self, UiSheet, on_dismiss~ : Event, rows? : String) -> Self
@@ -559,6 +561,7 @@ pub(all) struct UiScreen {
   sections : Array[UiSection]
   sheets : Array[UiSheet]
 }
+pub fn UiScreen::apply_values_patch(Self, Map[String, @json.Json]) -> Result[Self, String]
 pub fn UiScreen::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiScreen::inline_content(Self, sections? : Map[String, String], items? : Map[String, String], wrap? : Array[String]) -> Result[@json.Json, String]
 pub fn UiScreen::styled(Self, UiStyle) -> @json.Json

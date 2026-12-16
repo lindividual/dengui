@@ -159,6 +159,7 @@ pub struct Core[Model, Event] {
   priv mut last_vm : Json
   priv mut last_vm_str : String
   priv mut last_slices : Map[String, String]
+  priv step_wire : Map[String, String]
   priv selectors : Map[String, Slice[Model]]
   priv slice_state : Map[String, Slice[Model]]
   priv mirror : Bool
@@ -225,6 +226,7 @@ fn[Model, Event] Core::create(
       vm.stringify()
     },
     last_slices: Map([]),
+    step_wire: Map([]),
     next_effect_id: 1,
     pending: Map([]),
     pending_key_to_id: Map([]),
@@ -328,6 +330,7 @@ fn[Model, Event] Core::from_checkpoint(
     last_vm: cp.last_vm,
     last_vm_str: cp.last_vm_str,
     last_slices,
+    step_wire: Map([]),
     next_effect_id: cp.next_effect_id,
     pending,
     pending_key_to_id,
@@ -641,6 +644,7 @@ fn[Model, Event] Core::sync_subscriptions(
 fn[Model, Event] Core::recompute_slices(
   self : Core[Model, Event],
 ) -> (Array[String], Map[String, Json]) {
+  self.step_wire.clear()
   let slices = (self.spec.view_slices)(self.model, self.env)
   // A fixed set of selectors can keep its encoded values in place. A
   // dynamic slice can disappear, including when its last key is removed.
@@ -652,7 +656,41 @@ fn[Model, Event] Core::recompute_slices(
   let delta : Map[String, Json] = Map([])
   // Only replace values. The selector keys never change during iteration.
   for name, state in self.slice_state {
-    if self.wire_only && state.evaluate_wire is Some(eval_wire) {
+    if state.evaluate_patch is Some(eval_patch) {
+      match eval_patch(self.model, self.env, self.wire_only) {
+        None => {
+          self.slice_hits += 1
+          if !fixed {
+            next_slices[name] = self.last_slices[name]
+          }
+        }
+        Some((next, Unchanged)) => {
+          self.slice_misses += 1
+          self.slice_state[name] = next
+          if !fixed {
+            next_slices[name] = self.last_slices[name]
+          }
+        }
+        Some((next, Patch(patch_json, patch_wire))) => {
+          self.slice_misses += 1
+          self.slice_state[name] = next
+          changed.push(name)
+          self.step_wire[name] = patch_wire
+          delta[name] = if self.wire_only { Json::null() } else { patch_json }
+          next_slices[name] = ""
+        }
+        Some((next, Full(full_json, full_wire))) => {
+          self.slice_misses += 1
+          self.slice_state[name] = next
+          if self.last_slices.get(name) != Some(full_wire) {
+            changed.push(name)
+            self.step_wire[name] = full_wire
+            delta[name] = if self.wire_only { Json::null() } else { full_json }
+          }
+          next_slices[name] = full_wire
+        }
+      }
+    } else if self.wire_only && state.evaluate_wire is Some(eval_wire) {
       match eval_wire(self.model, self.env) {
         None => {
           self.slice_hits += 1
@@ -721,7 +759,13 @@ fn[Model, Event] Core::recompute_slices(
     }
     for name, value in delta {
       if next_slices.contains(name) {
-        vm[name] = value
+        if self.last_slices.get(name) == Some("") &&
+          self.materialize_slice(name) is Some(full_wire) {
+          let parsed = @json.parse(full_wire) catch { _ => value }
+          vm[name] = parsed
+        } else {
+          vm[name] = value
+        }
       } else {
         vm.remove(name)
       }
@@ -1295,10 +1339,29 @@ pub fn[Model, Event] Core::request_parent_id(
 }
 
 ///|
+fn[Model, Event] Core::materialize_slice(
+  self : Core[Model, Event],
+  key : String,
+) -> String? {
+  match self.last_slices.get(key) {
+    Some("") =>
+      match self.slice_state.get(key) {
+        Some({ materialize_wire: Some(render_wire), .. }) => {
+          let encoded = render_wire()
+          self.last_slices[key] = encoded
+          Some(encoded)
+        }
+        _ => None
+      }
+    other => other
+  }
+}
+
+///|
 /// Read the cached raw encoded JSON for a slice key without advancing diffs.
 pub fn[Model, Event] Core::slice_raw(
   self : Core[Model, Event],
   key : String,
 ) -> String? {
-  self.last_slices.get(key)
+  self.materialize_slice(key)
 }

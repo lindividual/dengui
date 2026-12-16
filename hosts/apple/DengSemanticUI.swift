@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import Combine
+import Observation
 
 #if (DENGUI_IOS_CAPTURE && targetEnvironment(simulator)) || (DENGUI_SEMANTIC_PROBE && os(macOS))
 // Read the active host state too. A local sheet can be opened or
@@ -1365,7 +1366,18 @@ private struct DengNodeView: View {
 
 
   @ViewBuilder private var content: some View {
-    if let t = node.typography {
+    if let t = node.typography, !node.children.indices.contains(0), node.kind == "text", node.caption == nil,
+       items.indices.contains(node.slot),
+       case .row(let slotId, _, _, _, _, _, _, _, _, _) = items[node.slot] {
+      DengNodeTextLeaf(
+        slotId: slotId,
+        fallback: node.caption ?? items[node.slot].rowTitleFallback,
+        resolve: resolve,
+        typography: t,
+        color: t.color.map { paint($0) },
+        scale: scale
+      )
+    } else if let t = node.typography {
       let size = CGFloat(t.size) * scale
       let weights: [Font.Weight] = [.ultraLight, .thin, .light, .regular, .medium, .semibold, .bold, .heavy, .black]
       Text(verbatim: label).font(.system(size: size, weight: weights[(t.weight + 50) / 100 - 1]))
@@ -1687,10 +1699,324 @@ private struct DengLabelsKey: EnvironmentKey {
   static let defaultValue: DengUiLabels? = nil
 }
 
+private struct DengSlotsKey: EnvironmentKey {
+  static let defaultValue: DengSlotStore? = nil
+}
+
+@MainActor
+private final class DengResolveBox {
+  let resolve: (String, [String: String]) -> String
+  init(_ resolve: @escaping (String, [String: String]) -> String) { self.resolve = resolve }
+}
+
+private struct DengResolveTextKey: EnvironmentKey {
+  static let defaultValue: DengResolveBox? = nil
+}
+
 private extension EnvironmentValues {
   var dengLabels: DengUiLabels? {
     get { self[DengLabelsKey.self] }
     set { self[DengLabelsKey.self] = newValue }
+  }
+
+  var dengSlots: DengSlotStore? {
+    get { self[DengSlotsKey.self] }
+    set { self[DengSlotsKey.self] = newValue }
+  }
+
+  var dengResolveText: DengResolveBox? {
+    get { self[DengResolveTextKey.self] }
+    set { self[DengResolveTextKey.self] = newValue }
+  }
+}
+
+@MainActor
+@Observable
+final class DengSlotCell {
+  var title: DengUiText?
+  var subtitle: DengUiText?
+  var valueText: DengUiText?
+  var numberValue: Double?
+  var labelText: DengUiText?
+  var stringValue: String?
+  var boolValue: Bool?
+  var progressCompleted: Int32?
+  var progressLabel: DengUiText?
+
+  func setTitle(_ v: DengUiText?) { if title != v { title = v } }
+  func setSubtitle(_ v: DengUiText?) { if subtitle != v { subtitle = v } }
+  func setValueText(_ v: DengUiText?) { if valueText != v { valueText = v } }
+  func setNumberValue(_ v: Double?) { if numberValue != v { numberValue = v } }
+  func setLabelText(_ v: DengUiText?) { if labelText != v { labelText = v } }
+  func setStringValue(_ v: String?) { if stringValue != v { stringValue = v } }
+  func setBoolValue(_ v: Bool?) { if boolValue != v { boolValue = v } }
+  func setProgressCompleted(_ v: Int32?) { if progressCompleted != v { progressCompleted = v } }
+  func setProgressLabel(_ v: DengUiText?) { if progressLabel != v { progressLabel = v } }
+
+  func reset() {
+    setTitle(nil)
+    setSubtitle(nil)
+    setValueText(nil)
+    setNumberValue(nil)
+    setLabelText(nil)
+    setStringValue(nil)
+    setBoolValue(nil)
+    setProgressCompleted(nil)
+    setProgressLabel(nil)
+  }
+}
+
+@MainActor
+final class DengSlotStore {
+  let titleCell = DengSlotCell()
+  private var cells: [String: DengSlotCell] = [:]
+
+  func cell(for id: String) -> DengSlotCell {
+    if let existing = cells[id] { return existing }
+    let created = DengSlotCell()
+    cells[id] = created
+    return created
+  }
+
+  func reset() {
+    titleCell.reset()
+    for cell in cells.values { cell.reset() }
+  }
+
+  func sync(from screen: DengUiScreen) {
+    titleCell.setTitle(screen.title)
+    func syncSections(_ sections: [DengUiSection]) {
+      for section in sections {
+        for item in section.items {
+          switch item {
+          case .row(let id, let title, let subtitle, let value, _, _, _, _, _, _):
+            let c = cell(for: id)
+            c.setTitle(title)
+            c.setSubtitle(subtitle)
+            c.setValueText(value)
+          case .slider(let id, _, let value, _, _, _, let label, _):
+            let c = cell(for: id)
+            c.setNumberValue(value)
+            c.setLabelText(label)
+          case .textField(let id, _, let value, _, _, _, _):
+            cell(for: id).setStringValue(value)
+          case .datePicker(let id, _, let value, _, _, _, _):
+            cell(for: id).setStringValue(value)
+          case .toggle(let id, _, _, let checked, _):
+            cell(for: id).setBoolValue(checked)
+          case .progress(let id, _, let label, let completed, _):
+            let c = cell(for: id)
+            c.setProgressCompleted(completed)
+            c.setProgressLabel(label)
+          default:
+            break
+          }
+        }
+      }
+    }
+    syncSections(screen.sections)
+    for sheet in screen.sheets {
+      syncSections(sheet.sections)
+    }
+  }
+
+  func applyPatch(_ values: [String: JSONValue]) {
+    for (key, raw) in values {
+      if key == "$title" {
+        if let t = DengUiScreen.decodeCompactText(raw) { titleCell.setTitle(t) }
+        continue
+      }
+      if key.hasSuffix(".$subtitle") {
+        let id = String(key.dropLast(".$subtitle".count))
+        if let opt = DengUiScreen.decodeCompactOptText(raw) { cell(for: id).setSubtitle(opt) }
+        continue
+      }
+      if key.hasSuffix(".$value") {
+        let id = String(key.dropLast(".$value".count))
+        if let opt = DengUiScreen.decodeCompactOptText(raw) { cell(for: id).setValueText(opt) }
+        continue
+      }
+      if key.hasSuffix(".$label") {
+        let id = String(key.dropLast(".$label".count))
+        if let opt = DengUiScreen.decodeCompactOptText(raw) { cell(for: id).setLabelText(opt) }
+        continue
+      }
+      let c = cell(for: key)
+      switch raw {
+      case .bool(let b):
+        c.setBoolValue(b)
+      case .number(let n):
+        c.setNumberValue(n)
+      case .string(let s):
+        c.setStringValue(s)
+        c.setTitle(.literal(s))
+      case .object(let obj):
+        if obj["completed"] != nil || obj["label"] != nil {
+          if let completedRaw = obj["completed"] {
+            if case .number(let n) = completedRaw {
+              c.setProgressCompleted(Int32(n))
+            } else if completedRaw == .null {
+              c.setProgressCompleted(nil)
+            }
+          }
+          if let labelRaw = obj["label"], let lbl = DengUiScreen.decodeCompactText(labelRaw) {
+            c.setProgressLabel(lbl)
+          }
+        } else if let text = DengUiScreen.decodeCompactText(raw) {
+          c.setTitle(text)
+        }
+      default:
+        break
+      }
+    }
+  }
+}
+
+@MainActor
+final class DengScreenBox: ObservableObject {
+  @Published private(set) var screen: DengUiScreen
+  private(set) var currentScreen: DengUiScreen
+  let slots = DengSlotStore()
+  private let decoder = JSONDecoder()
+  private let encoder = JSONEncoder()
+
+  init(initial: DengUiScreen = .empty) {
+    self.screen = initial
+    self.currentScreen = initial
+    if !initial.id.isEmpty {
+      slots.sync(from: initial)
+    }
+  }
+
+  func apply(rawSlice: JSONValue) {
+    if rawSlice == .null {
+      slots.reset()
+      currentScreen = .empty
+      if screen != .empty { screen = .empty }
+      return
+    }
+    if case .object(let obj) = rawSlice,
+       obj.count == 1,
+       case .object(let values)? = obj["$values"],
+       !currentScreen.id.isEmpty {
+      currentScreen = currentScreen.applyingValuesPatch(values)
+      slots.applyPatch(values)
+      return
+    }
+    guard let data = try? encoder.encode(rawSlice),
+          let decoded = try? decoder.decode(DengUiScreen.self, from: data) else {
+      return
+    }
+    slots.sync(from: decoded)
+    currentScreen = decoded
+    if screen != decoded {
+      screen = decoded
+    }
+  }
+}
+
+@MainActor
+final class DengSliderThrottle {
+  private let intervalSeconds: TimeInterval
+  private let now: () -> TimeInterval
+  private let onSend: (Double) -> Void
+  private var hasSent = false
+  private var sentValue: Double = 0
+  private var latestValue: Double = 0
+  private var lastSentAt: TimeInterval = 0
+  private var pendingTask: Task<Void, Never>?
+
+  init(
+    intervalSeconds: TimeInterval = 0.032,
+    now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+    onSend: @escaping (Double) -> Void
+  ) {
+    self.intervalSeconds = intervalSeconds
+    self.now = now
+    self.onSend = onSend
+  }
+
+  deinit {
+    pendingTask?.cancel()
+  }
+
+  func onInput(_ value: Double) {
+    latestValue = value
+    let elapsed = now() - lastSentAt
+    if !hasSent || elapsed >= intervalSeconds {
+      pendingTask?.cancel()
+      pendingTask = nil
+      if !hasSent || value != sentValue {
+        deliver(value)
+      }
+    } else if pendingTask == nil {
+      let delayNs = UInt64(max(0, intervalSeconds - elapsed) * 1_000_000_000)
+      pendingTask = Task { @MainActor [weak self] in
+        try? await Task.sleep(nanoseconds: delayNs)
+        guard let self, !Task.isCancelled else { return }
+        self.pendingTask = nil
+        if !self.hasSent || self.latestValue != self.sentValue {
+          self.deliver(self.latestValue)
+        }
+      }
+    }
+  }
+
+  func flush(_ value: Double? = nil) {
+    pendingTask?.cancel()
+    pendingTask = nil
+    let next = value ?? latestValue
+    latestValue = next
+    if !hasSent || next != sentValue {
+      deliver(next)
+    }
+  }
+
+  func syncExternal(_ value: Double) {
+    pendingTask?.cancel()
+    pendingTask = nil
+    latestValue = value
+    sentValue = value
+    hasSent = false
+  }
+
+  private func deliver(_ value: Double) {
+    sentValue = value
+    latestValue = value
+    hasSent = true
+    lastSentAt = now()
+    onSend(value)
+  }
+}
+
+private struct DengNodeTextLeaf: View {
+  let slotId: String
+  let fallback: DengUiText
+  let resolve: (String, [String: String]) -> String
+  let typography: DengNode.Typography
+  let color: Color?
+  let scale: CGFloat
+  @Environment(\.dengSlots) private var slots
+  @Environment(\.dengResolveText) private var envResolve
+
+  var body: some View {
+    let active = slots?.cell(for: slotId).title ?? fallback
+    let resolver = envResolve?.resolve ?? resolve
+    let size = CGFloat(typography.size) * scale
+    let weights: [Font.Weight] = [.ultraLight, .thin, .light, .regular, .medium, .semibold, .bold, .heavy, .black]
+    Text(verbatim: active.resolve(resolver))
+      .font(.system(size: size, weight: weights[(typography.weight + 50) / 100 - 1]))
+      .tracking(typography.tracking * scale)
+      .lineSpacing(max(0, size * (typography.line_height - 1.2)))
+      .foregroundColor(color)
+      .accessibilityAddTraits(typography.heading == 0 ? [] : .isHeader)
+  }
+}
+
+private extension DengUiItem {
+  var rowTitleFallback: DengUiText {
+    if case .row(_, let title, _, _, _, _, _, _, _, _) = self { return title }
+    return .literal("")
   }
 }
 
@@ -1730,6 +2056,94 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
     sections: [],
     sheets: []
   )
+
+  static func decodeCompactText(_ raw: JSONValue) -> DengUiText? {
+    if case .string(let s) = raw {
+      return .literal(s)
+    }
+    guard let data = try? JSONEncoder().encode(raw) else { return nil }
+    return try? JSONDecoder().decode(DengUiText.self, from: data)
+  }
+
+  static func decodeCompactOptText(_ raw: JSONValue) -> DengUiText?? {
+    if raw == .null { return .some(nil) }
+    guard let decoded = decodeCompactText(raw) else { return nil }
+    return .some(decoded)
+  }
+
+  func applyingValuesPatch(_ values: [String: JSONValue]) -> DengUiScreen {
+    let nextTitle: DengUiText = if let rawTitle = values["$title"],
+                                   let decoded = Self.decodeCompactText(rawTitle) {
+      decoded
+    } else {
+      title
+    }
+    func patchItems(_ items: [DengUiItem]) -> [DengUiItem] {
+      items.map { item in
+        switch item {
+        case .row(let id, let rowTitle, let subtitle, let value, let icon, let tone, let accessory, let disabled, let action, let actions):
+          let patchedTitle = values[id].flatMap { Self.decodeCompactText($0) } ?? rowTitle
+          let patchedSubtitle: DengUiText? = values["\(id).$subtitle"].flatMap { Self.decodeCompactOptText($0) } ?? subtitle
+          let patchedValue: DengUiText? = values["\(id).$value"].flatMap { Self.decodeCompactOptText($0) } ?? value
+          return .row(
+            id: id, title: patchedTitle, subtitle: patchedSubtitle, value: patchedValue,
+            icon: icon, tone: tone, accessory: accessory, disabled: disabled, action: action, actions: actions
+          )
+        case .slider(let id, let sliderTitle, let value, let minVal, let maxVal, let step, let label, let disabled):
+          let patchedValue: Double = if case .number(let n)? = values[id] { n } else { value }
+          let patchedLabel: DengUiText? = values["\(id).$label"].flatMap { Self.decodeCompactOptText($0) } ?? label
+          return .slider(
+            id: id, title: sliderTitle, value: patchedValue, min: minVal, max: maxVal, step: step,
+            label: patchedLabel, disabled: disabled
+          )
+        case .textField(let id, let fieldTitle, let value, let placeholder, let disabled, let minLines, let maxLines):
+          let patchedValue: String = if case .string(let s)? = values[id] { s } else { value }
+          return .textField(
+            id: id, title: fieldTitle, value: patchedValue, placeholder: placeholder,
+            disabled: disabled, minLines: minLines, maxLines: maxLines
+          )
+        case .datePicker(let id, let pickerTitle, let value, let mode, let minVal, let maxVal, let disabled):
+          let patchedValue: String = if case .string(let s)? = values[id] { s } else { value }
+          return .datePicker(
+            id: id, title: pickerTitle, value: patchedValue, mode: mode,
+            min: minVal, max: maxVal, disabled: disabled
+          )
+        case .toggle(let id, let toggleTitle, let subtitle, let checked, let action):
+          let patchedChecked: Bool = if case .bool(let b)? = values[id] { b } else { checked }
+          return .toggle(id: id, title: toggleTitle, subtitle: subtitle, checked: patchedChecked, action: action)
+        case .progress(let id, let progTitle, let label, let completed, let total):
+          guard case .object(let obj)? = values[id] else { return item }
+          let patchedCompleted: Int32? = if let c = obj["completed"] {
+            if case .number(let n) = c { Int32(n) } else if c == .null { nil } else { completed }
+          } else {
+            completed
+          }
+          let patchedLabel: DengUiText = obj["label"].flatMap { Self.decodeCompactText($0) } ?? label
+          return .progress(id: id, title: progTitle, label: patchedLabel, completed: patchedCompleted, total: total)
+        default:
+          return item
+        }
+      }
+    }
+    let nextSections = sections.map {
+      DengUiSection(id: $0.id, header: $0.header, footer: $0.footer, items: patchItems($0.items), composition: $0.composition)
+    }
+    let nextSheets = sheets.map { sheet in
+      DengUiSheet(
+        id: sheet.id,
+        title: sheet.title,
+        sections: sheet.sections.map {
+          DengUiSection(id: $0.id, header: $0.header, footer: $0.footer, items: patchItems($0.items), composition: $0.composition)
+        }
+      )
+    }
+    return DengUiScreen(
+      id: id, title: nextTitle, titleMode: titleMode, sections: nextSections, sheets: nextSheets,
+      style: style, layout: layout, sheetRows: sheetRows, rowSource: rowSource, selectedRow: selectedRow,
+      presentation: presentation, navigation: navigation, route: route, allowsExit: allowsExit,
+      motionTheme: motionTheme, labels: labels, refresh: refresh
+    )
+  }
 
   var requestedSheet: String? {
     guard let p = presentation, !p.id.isEmpty, sheets.contains(where: { $0.id == p.id }),
@@ -2055,17 +2469,32 @@ private struct DengDeferredRow: View {
 @MainActor
 public final class DenguiApplication {
   let core: DengCore<JSONValue>
-  let screen: SliceBox<DengUiScreen>
+  let screenBox: DengScreenBox
 
   public init(slice: String = "main") {
     let runtime = DengCore<JSONValue>(initial: .null)
+    let box = DengScreenBox()
     core = runtime
-    screen = runtime.slice(slice, initial: DengUiScreen.empty)
+    screenBox = box
+    runtime.observeScreen(key: slice, owner: box) { [weak box] raw in
+      box?.apply(rawSlice: raw)
+    }
   }
 
   /// Optional at app launch. Populate the first page before SwiftUI creates
   /// the window. Calling this again or mounting the root is idempotent.
   public func start() { core.start() }
+
+  /// Subscribe to an auxiliary `view_slices` entry (e.g. a small telemetry or canvas slice)
+  /// independently from the structural semantic screen slice.
+  public func slice<T: Decodable & Equatable & Sendable>(_ key: String, initial: T) -> SliceBox<T> {
+    core.slice(key, initial: initial)
+  }
+
+  /// Dispatch a JSON-encoded domain event directly to MoonBit Core.
+  public func dispatchJSON(_ json: String) {
+    core.dispatchJSON(json)
+  }
 }
 
 /// A SwiftUI root for a semantic application. Native text input, sheets,
@@ -2073,7 +2502,7 @@ public final class DenguiApplication {
 @MainActor
 public struct DenguiView: View {
   private let core: DengCore<JSONValue>
-  @ObservedObject private var screen: SliceBox<DengUiScreen>
+  @ObservedObject private var screenBox: DengScreenBox
   private let resolveText: (String, [String: String]) -> String
   private let initialSheetID: String?
 
@@ -2090,7 +2519,7 @@ public struct DenguiView: View {
     initialSheetID: String?
   ) {
     core = app.core
-    _screen = ObservedObject(wrappedValue: app.screen)
+    _screenBox = ObservedObject(wrappedValue: app.screenBox)
     self.initialSheetID = initialSheetID
     self.resolveText = resolveText ?? { key, _ in
       switch key {
@@ -2104,12 +2533,13 @@ public struct DenguiView: View {
 
   public var body: some View {
     DengSemanticScreenView(
-      screen: screen.value,
+      screen: screenBox.screen,
       resolveText: resolveText,
       dispatchJSON: core.dispatchJSON,
       rowProvider: core,
       initialSheetID: initialSheetID
     )
+    .environment(\.dengSlots, screenBox.slots)
     .dengHost(core)
   }
 }
@@ -2146,6 +2576,7 @@ struct DengSemanticScreenView: View {
       activeSheetId: screen.requestedSheet ?? initialSheetID
     )
     .environment(\.dengLabels, screen.labels)
+    .environment(\.dengResolveText, DengResolveBox(resolveText))
     .transformEnvironment(\.dengMotionTheme) { if let theme = screen.motionTheme { $0 = theme } }
   }
 }
@@ -2247,7 +2678,7 @@ struct DengSemanticListView: View {
           #endif
       } else {
         listBody
-          .navigationTitle(screen.title.resolve(resolveText))
+          .modifier(DengSlotNavigationTitleModifier(fallback: screen.title, resolveText: resolveText))
           #if os(iOS)
           .navigationBarTitleDisplayMode(screen.titleMode == .large ? .large : .inline)
           .listStyle(.insetGrouped)
@@ -2412,7 +2843,7 @@ struct DengSemanticListView: View {
         let header = VStack(alignment: .leading, spacing: gap) {
           if !isModalSheet {
             HStack {
-              Text(screen.title.resolve(resolveText))
+              DengSlotTitleTextView(fallback: screen.title, resolveText: resolveText)
                 .font(.system(screen.titleMode == .large ? .largeTitle : .title2,
                               design: style.serif ? .serif : .default, weight: .medium))
                 .accessibilityAddTraits(.isHeader)
@@ -2983,16 +3414,48 @@ private extension DengUiItem {
   }
 }
 
+private struct DengSlotNavigationTitleModifier: ViewModifier {
+  let fallback: DengUiText
+  let resolveText: (String, [String: String]) -> String
+  @Environment(\.dengSlots) private var slots
+
+  func body(content: Content) -> some View {
+    let active = slots?.titleCell.title ?? fallback
+    content.navigationTitle(active.resolve(resolveText))
+  }
+}
+
+private struct DengSlotTitleTextView: View {
+  let fallback: DengUiText
+  let resolveText: (String, [String: String]) -> String
+  @Environment(\.dengSlots) private var slots
+
+  var body: some View {
+    let active = slots?.titleCell.title ?? fallback
+    Text(active.resolve(resolveText))
+  }
+}
+
 private struct DengProgress: View {
   let id: String
   let title: String
-  let label: String
-  let fraction: Double?
+  let fallbackLabel: DengUiText
+  let fallbackCompleted: Int32?
+  let total: Int32
+  let resolveText: (String, [String: String]) -> String
   let motion: DengUiMotion?
   let palette: DengUiPalette?
   @Environment(\.dengReduceMotion) private var reduceMotion
+  @Environment(\.dengSlots) private var slots
+  @Environment(\.dengResolveText) private var envResolve
 
   var body: some View {
+    let cell = slots?.cell(for: id)
+    let activeCompleted: Int32? = slots != nil ? cell?.progressCompleted : fallbackCompleted
+    let activeLabel = (cell?.progressLabel ?? fallbackLabel)
+    let resolver = envResolve?.resolve ?? resolveText
+    let label = activeLabel.resolve(resolver)
+    let fraction = activeCompleted.map { Double($0) / Double(total) }
     let name = Text(title)
     let status = Text(label).monospacedDigit()
       .foregroundStyle(palette.map { Color(rgb: $0.muted) } ?? .secondary)
@@ -3164,13 +3627,13 @@ struct DengSemanticItemRow: View {
             disabled: disabled,
             onTrigger: onTrigger
           ) {
-            rowLabel(title, subtitle, value, icon, tone, accessory)
+            rowLabel(id: id, title, subtitle, value, icon, tone, accessory)
               .contentShape(Rectangle())
           }
           .buttonStyle(.plain)
           .dengControlID(id, disabled: disabled)
         } else {
-          rowLabel(title, subtitle, value, icon, tone, accessory == .empty ? nil : accessory)
+          rowLabel(id: id, title, subtitle, value, icon, tone, accessory == .empty ? nil : accessory)
         }
       }
       if !actions.isEmpty && !disabled {
@@ -3182,51 +3645,27 @@ struct DengSemanticItemRow: View {
       }
 
     case .textField(let id, let title, let value, let placeholder, let disabled, let minLines, let maxLines):
-      let label = title.resolve(resolveText)
-      VStack(alignment: .leading, spacing: 6) {
-        Text(label).font(.subheadline).accessibilityHidden(true)
-        DengEditor(label: label, placeholder: placeholder?.resolve(resolveText),
-                   minLines: minLines, maxLines: maxLines,
-                   accent: palette.map { Color(rgb: $0.accent) } ?? .accentColor, value: Binding(
-          get: { value },
-          set: { if let action = item.edit($0) { onTrigger(action) } }
-        ))
-          .disabled(disabled)
-          .dengControlID(id, disabled: disabled, takesTap: false)
-      }
-    case .toggle(let id, let title, let subtitle, let checked, let action):
-      let binding = Binding(
-        get: { checked },
-        set: { next in if next != checked { onTrigger(action) } }
+      DengSlotTextFieldLeaf(
+        id: id,
+        title: title,
+        fallbackValue: value,
+        placeholder: placeholder,
+        disabled: disabled,
+        minLines: minLines,
+        maxLines: maxLines,
+        accent: palette.map { Color(rgb: $0.accent) } ?? .accentColor,
+        resolveText: resolveText,
+        onCommit: { next in if let action = item.edit(next) { onTrigger(action) } }
       )
-      let label = VStack(alignment: .leading, spacing: 2) {
-        Text(title.resolve(resolveText))
-        if let sub = subtitle {
-          Text(sub.resolve(resolveText))
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        }
-      }
-      #if os(iOS)
-      // A labeled Toggle exposes the entire row to accessibility but
-      // UISwitch only handles hits in its own bounds. Give the label a
-      // separate hit area and keep one named native switch for VoiceOver.
-      HStack(spacing: 12) {
-        label
-          .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-          .contentShape(Rectangle())
-          .onTapGesture { onTrigger(action) }
-          .accessibilityHidden(true)
-        Toggle(isOn: binding) { label }
-          .labelsHidden()
-          .fixedSize()
-          .frame(minHeight: 44)
-          .dengControlID(id)
-      }
-      #else
-      Toggle(isOn: binding) { label }
-        .dengControlID(id)
-      #endif
+    case .toggle(let id, let title, let subtitle, let checked, let action):
+      DengSlotToggleLeaf(
+        id: id,
+        title: title,
+        subtitle: subtitle,
+        fallbackChecked: checked,
+        resolveText: resolveText,
+        onToggle: { onTrigger(action) }
+      )
 
     case .picker(let id, let title, let style, let selected, let options):
       let selectionBinding = Binding<String>(
@@ -3298,9 +3737,9 @@ struct DengSemanticItemRow: View {
       }
 
     case .progress(let id, let title, let label, let completed, let total):
-      DengProgress(id: id, title: title.resolve(resolveText), label: label.resolve(resolveText),
-                   fraction: completed.map { Double($0) / Double(total) },
-                   motion: motion, palette: palette)
+      DengProgress(id: id, title: title.resolve(resolveText), fallbackLabel: label,
+                   fallbackCompleted: completed, total: total,
+                   resolveText: resolveText, motion: motion, palette: palette)
 
     case .graphic(let g):
       DengGraphic(graphic: g, title: g.title.resolve(resolveText), summary: g.summary.resolve(resolveText),
@@ -3308,52 +3747,32 @@ struct DengSemanticItemRow: View {
                   onTrigger: onTrigger)
 
     case .slider(let id, let title, let value, let minVal, let maxVal, let step, let label, let disabled):
-      let binding = Binding<Double>(
-        get: { value },
-        set: { next in
-          if next != value, let action = item.sliderEdit(next) { onTrigger(action) }
-        }
+      DengSliderControl(
+        id: id,
+        title: title,
+        fallbackValue: value,
+        minVal: minVal,
+        maxVal: maxVal,
+        step: step,
+        fallbackLabel: label,
+        disabled: disabled,
+        palette: palette,
+        resolveText: resolveText,
+        onCommit: { next in if let action = item.sliderEdit(next) { onTrigger(action) } }
       )
-      let displayValue = label?.resolve(resolveText) ?? Self.formatNumber(value)
-      VStack(alignment: .leading, spacing: 6) {
-        HStack {
-          Text(title.resolve(resolveText))
-          Spacer(minLength: 8)
-          Text(displayValue)
-            .font(.subheadline.monospacedDigit())
-            .foregroundStyle(palette.map { Color(rgb: $0.muted) } ?? .secondary)
-        }
-        if step > 0 && step <= (maxVal - minVal) {
-          Slider(value: binding, in: minVal...maxVal, step: step)
-            .disabled(disabled)
-            .dengControlID(id, disabled: disabled, takesTap: false)
-        } else {
-          Slider(value: binding, in: minVal...maxVal)
-            .disabled(disabled)
-            .dengControlID(id, disabled: disabled, takesTap: false)
-        }
-      }
 
     case .datePicker(let id, let title, let value, let mode, let minStr, let maxStr, let disabled):
-      let fallback = Date()
-      let selection = Binding<Date>(
-        get: { Self.parseDate(value, mode: mode) ?? fallback },
-        set: { next in
-          let formatted = Self.formatDate(next, mode: mode)
-          if formatted != value, let action = item.dateEdit(formatted) { onTrigger(action) }
-        }
+      DengSlotDatePickerLeaf(
+        id: id,
+        title: title,
+        fallbackValue: value,
+        mode: mode,
+        minStr: minStr,
+        maxStr: maxStr,
+        disabled: disabled,
+        resolveText: resolveText,
+        onCommit: { formatted in if let action = item.dateEdit(formatted) { onTrigger(action) } }
       )
-      let components: DatePickerComponents = switch mode {
-      case .date: .date
-      case .time: .hourAndMinute
-      case .dateTime: [.date, .hourAndMinute]
-      }
-      let minDate = minStr.flatMap { Self.parseDate($0, mode: mode) }
-      let maxDate = maxStr.flatMap { Self.parseDate($0, mode: mode) }
-      datePickerControl(title.resolve(resolveText), selection: selection, minDate: minDate, maxDate: maxDate,
-                        components: components)
-        .disabled(disabled)
-        .dengControlID(id, disabled: disabled, takesTap: false)
 
     case .menu(let id, let title, let icon, let disabled, let actions):
       Menu {
@@ -3405,30 +3824,7 @@ struct DengSemanticItemRow: View {
     }
   }
 
-  @ViewBuilder
-  private func datePickerControl(
-    _ title: String,
-    selection: Binding<Date>,
-    minDate: Date?,
-    maxDate: Date?,
-    components: DatePickerComponents
-  ) -> some View {
-    if let minDate, let maxDate, minDate <= maxDate {
-      DatePicker(title, selection: selection, in: minDate...maxDate, displayedComponents: components)
-    } else if let minDate {
-      DatePicker(title, selection: selection, in: minDate..., displayedComponents: components)
-    } else if let maxDate {
-      DatePicker(title, selection: selection, in: ...maxDate, displayedComponents: components)
-    } else {
-      DatePicker(title, selection: selection, displayedComponents: components)
-    }
-  }
-
-  private static func formatNumber(_ value: Double) -> String {
-    value.rounded(.towardZero) == value ? String(Int(value)) : String(format: "%g", value)
-  }
-
-  private static func parseDate(_ raw: String, mode: DengUiDateMode) -> Date? {
+  fileprivate static func parseDate(_ raw: String, mode: DengUiDateMode) -> Date? {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.calendar = Calendar(identifier: .gregorian)
@@ -3440,7 +3836,7 @@ struct DengSemanticItemRow: View {
     return formatter.date(from: raw)
   }
 
-  private static func formatDate(_ date: Date, mode: DengUiDateMode) -> String {
+  fileprivate static func formatDate(_ date: Date, mode: DengUiDateMode) -> String {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.calendar = Calendar(identifier: .gregorian)
@@ -3454,7 +3850,7 @@ struct DengSemanticItemRow: View {
 
   // Keep all the insets inside the button label. The same card has the
   // same hit target whether it lives in a grid or a paged list.
-  private func rowLabel(_ title: DengUiText, _ subtitle: DengUiText?, _ value: DengUiText?,
+  private func rowLabel(id: String, _ title: DengUiText, _ subtitle: DengUiText?, _ value: DengUiText?,
                         _ icon: DengUiIcon?, _ tone: DengUiTone,
                         _ accessory: DengUiAccessory?) -> some View {
     let muted = palette.map { Color(rgb: $0.muted) } ?? Color.secondary
@@ -3466,18 +3862,21 @@ struct DengSemanticItemRow: View {
           .frame(width: 36, height: 36)
           .background(Color.secondary.opacity(0.12), in: Circle())
       }
-      VStack(alignment: .leading, spacing: 2) {
-        Text(title.resolve(resolveText))
-          .foregroundStyle(tone.color(in: palette))
-        if let subtitle {
-          Text(subtitle.resolve(resolveText)).font(.subheadline).foregroundStyle(muted)
-        }
-      }
+      DengSlotRowHeadingLeaf(
+        id: id,
+        fallbackTitle: title,
+        fallbackSubtitle: subtitle,
+        titleColor: tone.color(in: palette),
+        mutedColor: muted,
+        resolveText: resolveText
+      )
       Spacer(minLength: 8)
-      if let value {
-        Text(value.resolve(resolveText))
-          .font(.subheadline).foregroundStyle(muted).multilineTextAlignment(.trailing)
-      }
+      DengSlotRowValueLeaf(
+        id: id,
+        fallbackValue: value,
+        mutedColor: muted,
+        resolveText: resolveText
+      )
       if let accessory { accessoryView(accessory) }
     }
     .padding(.horizontal, isCard ? 16 : 0)
@@ -3501,6 +3900,289 @@ struct DengSemanticItemRow: View {
       Text(t.resolve(resolveText))
         .font(.footnote.weight(.semibold))
         .foregroundStyle(palette.map { Color(rgb: $0.muted) } ?? .secondary)
+    }
+  }
+}
+
+private struct DengSlotRowHeadingLeaf: View {
+  let id: String
+  let fallbackTitle: DengUiText
+  let fallbackSubtitle: DengUiText?
+  let titleColor: Color
+  let mutedColor: Color
+  let resolveText: (String, [String: String]) -> String
+  @Environment(\.dengSlots) private var slots
+  @Environment(\.dengResolveText) private var envResolve
+
+  var body: some View {
+    let cell = slots?.cell(for: id)
+    let resolver = envResolve?.resolve ?? resolveText
+    let activeTitle = cell?.title ?? fallbackTitle
+    let activeSub: DengUiText? = slots != nil ? cell?.subtitle : fallbackSubtitle
+    VStack(alignment: .leading, spacing: 2) {
+      Text(activeTitle.resolve(resolver))
+        .foregroundStyle(titleColor)
+      if let activeSub {
+        Text(activeSub.resolve(resolver))
+          .font(.subheadline)
+          .foregroundStyle(mutedColor)
+      }
+    }
+  }
+}
+
+private struct DengSlotRowValueLeaf: View {
+  let id: String
+  let fallbackValue: DengUiText?
+  let mutedColor: Color
+  let resolveText: (String, [String: String]) -> String
+  @Environment(\.dengSlots) private var slots
+  @Environment(\.dengResolveText) private var envResolve
+
+  var body: some View {
+    let cell = slots?.cell(for: id)
+    let resolver = envResolve?.resolve ?? resolveText
+    let activeValue: DengUiText? = slots != nil ? cell?.valueText : fallbackValue
+    if let activeValue {
+      Text(activeValue.resolve(resolver))
+        .font(.subheadline)
+        .foregroundStyle(mutedColor)
+        .multilineTextAlignment(.trailing)
+    }
+  }
+}
+
+private struct DengSlotTextFieldLeaf: View {
+  let id: String
+  let title: DengUiText
+  let fallbackValue: String
+  let placeholder: DengUiText?
+  let disabled: Bool
+  let minLines: Int
+  let maxLines: Int
+  let accent: Color
+  let resolveText: (String, [String: String]) -> String
+  let onCommit: @MainActor (String) -> Void
+  @Environment(\.dengSlots) private var slots
+
+  var body: some View {
+    let activeValue = slots?.cell(for: id).stringValue ?? fallbackValue
+    let label = title.resolve(resolveText)
+    VStack(alignment: .leading, spacing: 6) {
+      Text(label).font(.subheadline).accessibilityHidden(true)
+      DengEditor(
+        label: label,
+        placeholder: placeholder?.resolve(resolveText),
+        minLines: minLines,
+        maxLines: maxLines,
+        accent: accent,
+        value: Binding(get: { activeValue }, set: { next in onCommit(next) })
+      )
+      .disabled(disabled)
+      .dengControlID(id, disabled: disabled, takesTap: false)
+    }
+  }
+}
+
+private struct DengSlotToggleLeaf: View {
+  let id: String
+  let title: DengUiText
+  let subtitle: DengUiText?
+  let fallbackChecked: Bool
+  let resolveText: (String, [String: String]) -> String
+  let onToggle: () -> Void
+  @Environment(\.dengSlots) private var slots
+
+  var body: some View {
+    let activeChecked = slots?.cell(for: id).boolValue ?? fallbackChecked
+    let binding = Binding(
+      get: { activeChecked },
+      set: { next in if next != activeChecked { onToggle() } }
+    )
+    let label = VStack(alignment: .leading, spacing: 2) {
+      Text(title.resolve(resolveText))
+      if let sub = subtitle {
+        Text(sub.resolve(resolveText))
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      }
+    }
+    #if os(iOS)
+    HStack(spacing: 12) {
+      label
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture { onToggle() }
+        .accessibilityHidden(true)
+      Toggle(isOn: binding) { label }
+        .labelsHidden()
+        .fixedSize()
+        .frame(minHeight: 44)
+        .dengControlID(id)
+    }
+    #else
+    Toggle(isOn: binding) { label }
+      .dengControlID(id)
+    #endif
+  }
+}
+
+@MainActor
+private final class DengSliderThrottleBox {
+  var onSend: ((Double) -> Void)?
+  var lastSynced: Double?
+  lazy var throttle = DengSliderThrottle(intervalSeconds: 0.032) { [weak self] value in
+    self?.onSend?(value)
+  }
+}
+
+private struct DengSliderControl: View {
+  let id: String
+  let title: DengUiText
+  let fallbackValue: Double
+  let minVal: Double
+  let maxVal: Double
+  let step: Double
+  let fallbackLabel: DengUiText?
+  let disabled: Bool
+  let palette: DengUiPalette?
+  let resolveText: (String, [String: String]) -> String
+  let onCommit: (Double) -> Void
+
+  @Environment(\.dengSlots) private var slots
+  @Environment(\.dengResolveText) private var envResolve
+  @State private var dragging = false
+  @State private var localValue: Double?
+  @State private var throttleBox = DengSliderThrottleBox()
+
+  var body: some View {
+    let cell = slots?.cell(for: id)
+    let resolver = envResolve?.resolve ?? resolveText
+    let modelValue = cell?.numberValue ?? fallbackValue
+    let activeLabel: DengUiText? = slots != nil ? cell?.labelText : fallbackLabel
+    let activeValue = dragging ? (localValue ?? modelValue) : modelValue
+    let displayValue = activeLabel?.resolve(resolver) ?? Self.formatNumber(activeValue)
+
+    throttleBox.onSend = onCommit
+    if !dragging, throttleBox.lastSynced != modelValue {
+      throttleBox.lastSynced = modelValue
+      throttleBox.throttle.syncExternal(modelValue)
+    }
+
+    let binding = Binding<Double>(
+      get: { activeValue },
+      set: { next in
+        localValue = next
+        throttleBox.onSend = onCommit
+        if dragging {
+          throttleBox.throttle.onInput(next)
+        } else {
+          throttleBox.throttle.flush(next)
+        }
+      }
+    )
+
+    return VStack(alignment: .leading, spacing: 6) {
+      HStack {
+        Text(title.resolve(resolver))
+        Spacer(minLength: 8)
+        Text(displayValue)
+          .font(.subheadline.monospacedDigit())
+          .foregroundStyle(palette.map { Color(rgb: $0.muted) } ?? .secondary)
+      }
+      if step > 0 && step <= (maxVal - minVal) {
+        Slider(value: binding, in: minVal...maxVal, step: step) { editing in
+          dragging = editing
+          if !editing {
+            if let v = localValue {
+              throttleBox.onSend = onCommit
+              throttleBox.throttle.flush(v)
+            }
+            localValue = nil
+          }
+        }
+        .disabled(disabled)
+        .dengControlID(id, disabled: disabled, takesTap: false)
+      } else {
+        Slider(value: binding, in: minVal...maxVal) { editing in
+          dragging = editing
+          if !editing {
+            if let v = localValue {
+              throttleBox.onSend = onCommit
+              throttleBox.throttle.flush(v)
+            }
+            localValue = nil
+          }
+        }
+        .disabled(disabled)
+        .dengControlID(id, disabled: disabled, takesTap: false)
+      }
+    }
+  }
+
+  private static func formatNumber(_ value: Double) -> String {
+    value.rounded(.towardZero) == value ? String(Int(value)) : String(format: "%g", value)
+  }
+}
+
+private struct DengSlotDatePickerLeaf: View {
+  let id: String
+  let title: DengUiText
+  let fallbackValue: String
+  let mode: DengUiDateMode
+  let minStr: String?
+  let maxStr: String?
+  let disabled: Bool
+  let resolveText: (String, [String: String]) -> String
+  let onCommit: (String) -> Void
+  @Environment(\.dengSlots) private var slots
+
+  var body: some View {
+    let activeValue = slots?.cell(for: id).stringValue ?? fallbackValue
+    let fallback = Date()
+    let selection = Binding<Date>(
+      get: { DengSemanticItemRow.parseDate(activeValue, mode: mode) ?? fallback },
+      set: { next in
+        let formatted = DengSemanticItemRow.formatDate(next, mode: mode)
+        if formatted != activeValue {
+          onCommit(formatted)
+        }
+      }
+    )
+    let components: DatePickerComponents = switch mode {
+    case .date: .date
+    case .time: .hourAndMinute
+    case .dateTime: [.date, .hourAndMinute]
+    }
+    let minDate = minStr.flatMap { DengSemanticItemRow.parseDate($0, mode: mode) }
+    let maxDate = maxStr.flatMap { DengSemanticItemRow.parseDate($0, mode: mode) }
+    datePickerControl(
+      title.resolve(resolveText),
+      selection: selection,
+      minDate: minDate,
+      maxDate: maxDate,
+      components: components
+    )
+    .disabled(disabled)
+    .dengControlID(id, disabled: disabled, takesTap: false)
+  }
+
+  @ViewBuilder
+  private func datePickerControl(
+    _ title: String,
+    selection: Binding<Date>,
+    minDate: Date?,
+    maxDate: Date?,
+    components: DatePickerComponents
+  ) -> some View {
+    if let minDate, let maxDate, minDate <= maxDate {
+      DatePicker(title, selection: selection, in: minDate...maxDate, displayedComponents: components)
+    } else if let minDate {
+      DatePicker(title, selection: selection, in: minDate..., displayedComponents: components)
+    } else if let maxDate {
+      DatePicker(title, selection: selection, in: ...maxDate, displayedComponents: components)
+    } else {
+      DatePicker(title, selection: selection, displayedComponents: components)
     }
   }
 }

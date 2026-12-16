@@ -11,7 +11,7 @@ pub struct UiNavigation {
 }
 
 ///|
-#derive(FromJson, ToJson)
+#derive(Eq, FromJson, ToJson)
 priv struct NavigationSpec {
   section : String
   selected : String

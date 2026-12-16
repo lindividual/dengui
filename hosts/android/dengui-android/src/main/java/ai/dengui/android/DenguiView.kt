@@ -7,14 +7,17 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -58,14 +61,46 @@ fun DenguiView(
   val bounds = remember { mutableStateOf(IntSize.Zero) }
   BindEnvironment(core, bounds)
   key(core, slice) {
-    val page = remember { core.sliceFlow(slice, DengUiScreen.Empty, DengUiScreen::fromJson) }
-    val screen = page.collectAsState().value
+    val slotStore = remember { DengSlotStore() }
+    var screen by remember { mutableStateOf(DengUiScreen.Empty) }
+    DisposableEffect(core, slice) {
+      val unsub = core.observeRawSlice(slice) { raw ->
+        if (raw == null) {
+          slotStore.reset()
+          screen = DengUiScreen.Empty
+        } else if (isValuesPatchJson(raw) && screen.id.isNotEmpty()) {
+          slotStore.applyPatch(raw.getJSONObject("\$values"))
+        } else {
+          val next = DengUiScreen.fromJson(raw)
+          slotStore.syncFrom(next)
+          screen = next
+        }
+      }
+      onDispose { unsub() }
+    }
     if (onScreenCommitted != null) SideEffect { onScreenCommitted(screen) }
-    DengSemanticScreen(
-      screen = screen, resolveText = resolveText, dispatch = core::dispatch,
-      rowProvider = core, modifier = modifier.onSizeChanged { bounds.value = it },
-    )
+    CompositionLocalProvider(LocalDengSlots provides slotStore) {
+      DengSemanticScreen(
+        screen = screen, resolveText = resolveText, dispatch = core::dispatch,
+        rowProvider = core, modifier = modifier.onSizeChanged { bounds.value = it },
+      )
+    }
   }
+}
+
+/**
+ * Subscribe to an auxiliary `view_slices` entry (such as a compact telemetry or custom canvas slice)
+ * independently from the structural semantic screen slice.
+ */
+@Composable
+fun <T> rememberDengSlice(
+  core: DengCore<*>,
+  key: String,
+  initial: T,
+  decode: (JSONObject) -> T,
+): State<T> {
+  val flow = remember(core, key) { core.sliceFlow(key, initial, decode) }
+  return flow.collectAsState()
 }
 
 // Keep layout and preference reads out of the subtree that observes the page.

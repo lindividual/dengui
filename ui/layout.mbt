@@ -79,7 +79,7 @@ pub fn stack(sections : Array[UiSection], motion? : UiMotion) -> UiGroup {
 }
 
 ///|
-#derive(FromJson, ToJson)
+#derive(Eq, FromJson, ToJson)
 priv struct GroupSpec {
   count : Int32
   columns : Int32
@@ -97,6 +97,7 @@ pub(all) struct UiLabels {
   retry : String
 }
 
+#derive(Eq)
 priv struct RefreshSpec {
   action : UiAction
   refreshing : Bool
@@ -215,6 +216,7 @@ pub fn ui_page(
 }
 
 ///|
+#derive(Eq)
 priv struct SheetPresentation {
   id : String
   on_dismiss : Json
@@ -404,6 +406,42 @@ pub fn UiSession::present_json(
   self : UiSession,
   value : Json,
 ) -> Result[Unit, String] {
+  if value is Object(obj) &&
+    obj.length() == 1 &&
+    obj.get("$values") is Some(raw_values) {
+    guard raw_values is Object(values) else {
+      return Err("invalid $values patch")
+    }
+    return match self.layout {
+      Some(layout) =>
+        match layout.apply_values_patch(values) {
+          Ok(next_layout) => {
+            self.screen = Some(next_layout.screen)
+            self.layout = Some(next_layout)
+            self.pending = None
+            self.revision += 1L
+            self.index()
+            Ok(())
+          }
+          Err(msg) => Err(msg)
+        }
+      None =>
+        match self.screen {
+          Some(screen) =>
+            match screen.apply_values_patch(values) {
+              Ok(next_screen) => {
+                self.screen = Some(next_screen)
+                self.pending = None
+                self.revision += 1L
+                self.index()
+                Ok(())
+              }
+              Err(msg) => Err(msg)
+            }
+          None => Err("cannot apply $values patch without an active screen")
+        }
+    }
+  }
   let screen = match UiScreen::from_json_value(value) {
     Err(msg) => return Err(msg)
     Ok(screen) => screen

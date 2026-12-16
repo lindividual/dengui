@@ -1,0 +1,676 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  applyValuesPatchToScreen,
+  createDengCore,
+  isValuesPatch,
+} from "./deng-core.js";
+import {
+  createSliderThrottle,
+  mountSemantic,
+} from "../../dist/web/reading/deng-semantic.js";
+
+function installFakeDom() {
+  const prevDoc = globalThis.document;
+  const prevMatchMedia = globalThis.matchMedia;
+  const prevWindow = globalThis.window;
+
+  function matchesSimple(el, selector) {
+    if (selector.startsWith(":scope > ")) selector = selector.slice(":scope > ".length);
+    if (selector.startsWith(".")) return el.classList.contains(selector.slice(1));
+    if (selector === "[data-du-id]") return el.dataset.duId !== undefined;
+    return el.localName === selector;
+  }
+
+  function makeStyle() {
+    const props = new Map();
+    return {
+      setProperty(k, v) { props.set(k, String(v)); },
+      getPropertyValue(k) { return props.get(k) ?? ""; },
+      removeProperty(k) { props.delete(k); },
+    };
+  }
+
+  function makeNode(tag) {
+    const attrs = new Map();
+    const classes = new Set();
+    const listeners = new Map();
+    const dataset = {};
+    const children = [];
+    const el = {
+      tagName: tag.toUpperCase(),
+      localName: tag,
+      ownerDocument: null,
+      parentElement: null,
+      get parentNode() { return this.parentElement; },
+      children,
+      attrs,
+      dataset,
+      style: makeStyle(),
+      hidden: false,
+      disabled: false,
+      open: false,
+      value: "",
+      type: "",
+      min: "",
+      max: "",
+      step: "",
+      placeholder: "",
+      rows: 1,
+      scrollTop: 0,
+      classList: {
+        add(...names) { for (const n of names) if (n) classes.add(n); },
+        remove(...names) { for (const n of names) classes.delete(n); },
+        toggle(name, force) {
+          if (force === undefined) {
+            if (classes.has(name)) { classes.delete(name); return false; }
+            classes.add(name);
+            return true;
+          }
+          if (force) classes.add(name);
+          else classes.delete(name);
+          return Boolean(force);
+        },
+        contains(name) { return classes.has(name); },
+      },
+      get className() { return Array.from(classes).join(" "); },
+      set className(v) {
+        classes.clear();
+        for (const n of String(v || "").split(/\s+/)) if (n) classes.add(n);
+      },
+      get isConnected() {
+        let cur = this;
+        while (cur) {
+          if (cur === doc.body) return true;
+          cur = cur.parentElement;
+        }
+        return false;
+      },
+      get firstElementChild() { return children[0] ?? null; },
+      get lastElementChild() { return children[children.length - 1] ?? null; },
+      get childElementCount() { return children.length; },
+      _text: "",
+      get textContent() { return this._text; },
+      set textContent(v) {
+        this._text = String(v ?? "");
+        children.length = 0;
+      },
+      append(...nodes) {
+        for (const n of nodes) {
+          if (!n) continue;
+          if (n._isFragment) {
+            const items = n.children.slice();
+            n.children.length = 0;
+            this.append(...items);
+            continue;
+          }
+          if (n.parentElement) {
+            const idx = n.parentElement.children.indexOf(n);
+            if (idx >= 0) n.parentElement.children.splice(idx, 1);
+          }
+          n.parentElement = this;
+          children.push(n);
+        }
+      },
+      insertBefore(node, anchor) {
+        if (!node) return node;
+        if (node._isFragment) {
+          const items = node.children.slice();
+          node.children.length = 0;
+          for (const item of items) this.insertBefore(item, anchor);
+          return node;
+        }
+        if (node.parentElement) {
+          const oldIdx = node.parentElement.children.indexOf(node);
+          if (oldIdx >= 0) node.parentElement.children.splice(oldIdx, 1);
+        }
+        node.parentElement = this;
+        const idx = anchor ? children.indexOf(anchor) : -1;
+        if (idx >= 0) children.splice(idx, 0, node);
+        else children.push(node);
+        return node;
+      },
+      prepend(...nodes) {
+        for (let i = nodes.length - 1; i >= 0; i -= 1) {
+          const n = nodes[i];
+          if (!n) continue;
+          n.parentElement = this;
+          children.unshift(n);
+        }
+      },
+      after(...nodes) {
+        if (!this.parentElement) return;
+        const siblings = this.parentElement.children;
+        const idx = siblings.indexOf(this);
+        for (let i = 0; i < nodes.length; i += 1) {
+          const n = nodes[i];
+          n.parentElement = this.parentElement;
+          siblings.splice(idx + 1 + i, 0, n);
+        }
+      },
+      replaceChildren(...nodes) {
+        for (const c of children) c.parentElement = null;
+        children.length = 0;
+        this.append(...nodes);
+      },
+      remove() {
+        if (!this.parentElement) return;
+        const siblings = this.parentElement.children;
+        const idx = siblings.indexOf(this);
+        if (idx >= 0) siblings.splice(idx, 1);
+        this.parentElement = null;
+      },
+      setAttribute(name, val) {
+        if (name === "class") { this.className = val; return; }
+        attrs.set(name, String(val));
+      },
+      getAttribute(name) { return attrs.get(name) ?? null; },
+      hasAttribute(name) { return attrs.has(name); },
+      removeAttribute(name) {
+        if (name === "style") this.style = makeStyle();
+        else attrs.delete(name);
+      },
+      contains(target) {
+        if (target === this) return true;
+        return children.some((c) => c.contains(target));
+      },
+      querySelector(sel) {
+        if (sel.startsWith(":scope > ")) {
+          return children.find((c) => matchesSimple(c, sel)) ?? null;
+        }
+        for (const c of children) {
+          if (matchesSimple(c, sel)) return c;
+          const nested = c.querySelector(sel);
+          if (nested) return nested;
+        }
+        return null;
+      },
+      querySelectorAll(sel) {
+        const out = [];
+        for (const c of children) {
+          if (matchesSimple(c, sel)) out.push(c);
+          out.push(...c.querySelectorAll(sel));
+        }
+        return out;
+      },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      removeEventListener(type, fn) {
+        const list = listeners.get(type);
+        if (!list) return;
+        const idx = list.indexOf(fn);
+        if (idx >= 0) list.splice(idx, 1);
+      },
+      dispatchEvent(ev) {
+        const list = listeners.get(ev.type) ?? [];
+        for (const fn of list) fn({ ...ev, target: this, currentTarget: this });
+        return true;
+      },
+      show() { this.open = true; },
+      showModal() { this.open = true; },
+      close() { this.open = false; },
+      matches() { return false; },
+      getAnimations() { return []; },
+      focus() { doc.activeElement = this; },
+      cloneNode(deep = false) {
+        const copy = makeNode(tag);
+        copy.className = this.className;
+        for (const [k, v] of attrs.entries()) copy.attrs.set(k, v);
+        Object.assign(copy.dataset, dataset);
+        if (this._text) copy._text = this._text;
+        if (deep) {
+          for (const c of children) copy.append(c.cloneNode(true));
+        }
+        return copy;
+      },
+    };
+    el.ownerDocument = doc;
+    return el;
+  }
+
+  const doc = {
+    body: null,
+    activeElement: null,
+    documentElement: null,
+    createElement(tag) { return makeNode(tag); },
+    createElementNS(_ns, tag) { return makeNode(tag); },
+    createDocumentFragment() {
+      const frag = makeNode("#fragment");
+      frag._isFragment = true;
+      return frag;
+    },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  doc.documentElement = makeNode("html");
+  doc.body = makeNode("body");
+  globalThis.document = doc;
+  globalThis.matchMedia = () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  });
+  return () => {
+    globalThis.document = prevDoc;
+    globalThis.matchMedia = prevMatchMedia;
+    globalThis.window = prevWindow;
+  };
+}
+
+function sampleScreen({
+  title = "Home",
+  statusTitle = "Idle",
+  statusSub = "Waiting",
+  statusVal = "0",
+  vol = 0.25,
+  volLabel = "25%",
+  query = "ab",
+  note = "first",
+  due = "2026-12-16",
+  alerts = false,
+  completed = 2,
+  progressLabel = "20%",
+  statTitle = "10 ms",
+  extra = false,
+} = {}) {
+  const lit = (s) => ({ kind: "literal", text: s });
+  const statsItems = [
+    {
+      kind: "row",
+      id: "stat",
+      title: lit(statTitle),
+      subtitle: null,
+      value: null,
+      icon: null,
+      tone: "default",
+      accessory: { kind: "none" },
+      disabled: false,
+      action: null,
+      actions: [],
+    },
+  ];
+  const mainItems = [
+    {
+      kind: "row",
+      id: "status",
+      title: lit(statusTitle),
+      subtitle: statusSub == null ? null : lit(statusSub),
+      value: statusVal == null ? null : lit(statusVal),
+      icon: null,
+      tone: "default",
+      accessory: { kind: "none" },
+      disabled: false,
+      action: null,
+      actions: [],
+    },
+    {
+      kind: "slider",
+      id: "vol",
+      title: lit("Volume"),
+      value: vol,
+      min: 0,
+      max: 1,
+      step: 0.05,
+      label: volLabel == null ? null : lit(volLabel),
+      disabled: false,
+    },
+    {
+      kind: "text_field",
+      id: "query",
+      title: lit("Search"),
+      value: query,
+      placeholder: lit("Type"),
+      disabled: false,
+    },
+    {
+      kind: "text_area",
+      id: "note",
+      title: lit("Notes"),
+      value: note,
+      placeholder: lit(""),
+      disabled: false,
+      min_lines: 2,
+      max_lines: 5,
+    },
+    {
+      kind: "date_picker",
+      id: "due",
+      title: lit("Due"),
+      value: due,
+      mode: "date",
+      min: null,
+      max: null,
+      disabled: false,
+    },
+    {
+      kind: "toggle",
+      id: "alerts",
+      title: lit("Alerts"),
+      subtitle: null,
+      checked: alerts,
+      action: { event_json: { type: "toggle_alerts" }, open_sheet: null, dismiss_sheet: false, confirm: null },
+    },
+    {
+      kind: "progress",
+      id: "sync",
+      title: lit("Sync"),
+      completed,
+      total: 10,
+      label: lit(progressLabel),
+    },
+  ];
+  if (extra) {
+    mainItems.push({
+      kind: "row",
+      id: "extra",
+      title: lit("Extra Row"),
+      subtitle: null,
+      value: null,
+      icon: null,
+      tone: "default",
+      accessory: { kind: "none" },
+      disabled: false,
+      action: null,
+      actions: [],
+    });
+  }
+  return {
+    id: "home",
+    title: lit(title),
+    title_mode: "large",
+    sections: [
+      { id: "controls", header: lit("Controls"), footer: null, items: mainItems },
+      {
+        id: "stats",
+        header: lit("Stats"),
+        footer: null,
+        items: statsItems,
+        composition: {
+          kind: "column",
+          slot: -1,
+          children: [
+            {
+              kind: "text",
+              slot: 0,
+              children: [],
+              gap: 0,
+              run_gap: 0,
+              align: "stretch",
+              axis: "",
+              below: 0,
+              weight: 0,
+              width: 0,
+              height: 0,
+              pad_top: 0,
+              pad_trailing: 0,
+              pad_bottom: 0,
+              pad_leading: 0,
+              radius: 0,
+              elevation: 0,
+              typography: { size: 16, weight: 600, line_height: 1.5, tracking: 0, heading: 0 },
+            },
+          ],
+          gap: 12,
+          run_gap: 0,
+          align: "stretch",
+          axis: "",
+          below: 0,
+          weight: 0,
+          width: 0,
+          height: 0,
+          pad_top: 0,
+          pad_trailing: 0,
+          pad_bottom: 0,
+          pad_leading: 0,
+          radius: 0,
+          elevation: 0,
+        },
+      },
+    ],
+    sheets: [],
+  };
+}
+
+test("applyValuesPatchToScreen and createDengCore merge slices and isolate custom telemetry slice", () => {
+  const full = sampleScreen();
+  let rev = 1;
+  const bundle = {
+    deng_snapshot() {
+      return JSON.stringify({
+        rev,
+        view_model: {},
+        changed: true,
+        pending_effects: 0,
+        active_subscriptions: 0,
+        changed_slices: ["main", "telemetry"],
+        slices: { main: full, telemetry: { fps: 60 } },
+        effects: [],
+      });
+    },
+    deng_dispatch(raw) {
+      rev += 1;
+      const ev = JSON.parse(raw);
+      if (ev.type === "telemetry") {
+        return JSON.stringify({
+          rev,
+          changed: false,
+          pending_effects: 0,
+          changed_slices: ["telemetry"],
+          slices: { telemetry: { fps: 120 } },
+          effects: [],
+        });
+      }
+      return JSON.stringify({
+        rev,
+        changed: false,
+        pending_effects: 0,
+        changed_slices: ["main"],
+        slices: {
+          main: {
+            $values: {
+              $title: "Home *",
+              vol: 0.75,
+              "vol.$label": null,
+            },
+          },
+        },
+        effects: [],
+      });
+    },
+  };
+  const core = createDengCore(bundle);
+  const mainEvents = [];
+  const telemetryEvents = [];
+  core.subscribeSlice("main", (val) => mainEvents.push(val));
+  core.subscribeSlice("telemetry", (val) => telemetryEvents.push(val));
+  core.start();
+
+  assert.equal(mainEvents.length, 1);
+  assert.equal(telemetryEvents.length, 1);
+
+  core.dispatch({ type: "telemetry" });
+  assert.equal(mainEvents.length, 1);
+  assert.equal(telemetryEvents.length, 2);
+  assert.deepEqual(telemetryEvents[1], { fps: 120 });
+
+  core.dispatch({ type: "slide" });
+  assert.equal(mainEvents.length, 2);
+  assert.equal(isValuesPatch(mainEvents[1]), true);
+
+  // Stored slice & late subscriber receive complete merged screen
+  const late = [];
+  core.subscribeSlice("main", (val) => late.push(val));
+  assert.equal(late.length, 1);
+  assert.equal(late[0].title.text, "Home *");
+  const volItem = late[0].sections[0].items.find((x) => x.id === "vol");
+  assert.equal(volItem.value, 0.75);
+  assert.equal(volItem.label, null);
+
+  assert.deepEqual(
+    applyValuesPatchToScreen(full, { "$title": "Direct" }).title,
+    { kind: "literal", text: "Direct" },
+  );
+});
+
+test("mountSemantic applies $values patches in-place preserving DOM nodes and falls back on structural changes", () => {
+  const restore = installFakeDom();
+  try {
+    const root = document.createElement("div");
+    document.body.append(root);
+
+    let rev = 1;
+    const dispatched = [];
+    const bundle = {
+      deng_snapshot() {
+        return JSON.stringify({
+          rev,
+          view_model: {},
+          changed: true,
+          pending_effects: 0,
+          active_subscriptions: 0,
+          changed_slices: ["main"],
+          slices: { main: sampleScreen() },
+          effects: [],
+        });
+      },
+      deng_dispatch(raw) {
+        rev += 1;
+        const ev = JSON.parse(raw);
+        dispatched.push(ev);
+        if (ev.kind === "add_extra") {
+          return JSON.stringify({
+            rev,
+            changed: true,
+            pending_effects: 0,
+            changed_slices: ["main"],
+            slices: { main: sampleScreen({ extra: true, statTitle: "20 ms" }) },
+            effects: [],
+          });
+        }
+        return JSON.stringify({
+          rev,
+          changed: false,
+          pending_effects: 0,
+          changed_slices: ["main"],
+          slices: {
+            main: {
+              $values: {
+                $title: "Home *",
+                status: "Done",
+                "status.$subtitle": null,
+                "status.$value": "2",
+                vol: 0.75,
+                "vol.$label": null,
+                query: "xyz",
+                note: "line1\nline2",
+                due: "2026-12-20",
+                alerts: true,
+                sync: { completed: 5, label: "50%" },
+                stat: "15 ms",
+              },
+            },
+          },
+          effects: [],
+        });
+      },
+    };
+    const core = createDengCore(bundle);
+    const errors = [];
+    const view = mountSemantic(root, core, "main", {
+      onError: (e) => errors.push(e),
+    });
+    core.start();
+    assert.deepEqual(errors, []);
+
+    const h1 = root.querySelector("h1");
+    const sectionControls = root.querySelectorAll("section")[0];
+    const sliderRange = root.querySelectorAll("[data-du-id]").find((e) => e.dataset.duId === "vol");
+    const queryInput = root.querySelectorAll("[data-du-id]").find((e) => e.dataset.duId === "query");
+    const alertsSwitch = root.querySelectorAll("[data-du-id]").find((e) => e.dataset.duId === "alerts");
+    const statNode = root.querySelectorAll("[data-du-id]").find((e) => e.dataset.duId === "stat");
+    const progressEl = root.querySelector(".du-progress");
+
+    assert.equal(h1.textContent, "Home");
+    assert.equal(statNode.textContent, "10 ms");
+
+    core.dispatch({ kind: "patch_values" });
+    assert.deepEqual(errors, []);
+
+    // Exact same DOM node references preserved
+    assert.equal(root.querySelector("h1"), h1);
+    assert.equal(root.querySelectorAll("section")[0], sectionControls);
+    assert.equal(root.querySelectorAll("[data-du-id]").find((e) => e.dataset.duId === "vol"), sliderRange);
+    assert.equal(root.querySelectorAll("[data-du-id]").find((e) => e.dataset.duId === "query"), queryInput);
+    assert.equal(root.querySelectorAll("[data-du-id]").find((e) => e.dataset.duId === "alerts"), alertsSwitch);
+    assert.equal(root.querySelectorAll("[data-du-id]").find((e) => e.dataset.duId === "stat"), statNode);
+    assert.equal(root.querySelector(".du-progress"), progressEl);
+
+    // Slot values updated in place
+    assert.equal(h1.textContent, "Home *");
+    assert.equal(sliderRange.value, "0.75");
+    assert.equal(sliderRange.parentElement.querySelector(".du-slider-val").textContent, "0.75");
+    assert.equal(queryInput.value, "xyz");
+    assert.equal(alertsSwitch.getAttribute("aria-checked"), "true");
+    assert.equal(statNode.textContent, "15 ms");
+    assert.equal(progressEl.getAttribute("aria-valuenow"), "5");
+    assert.equal(progressEl.getAttribute("aria-valuetext"), "50%");
+
+    // Slider local drag throttle + flush on change
+    sliderRange.dispatchEvent({ type: "pointerdown" });
+    sliderRange.value = "0.85";
+    sliderRange.dispatchEvent({ type: "input" });
+    // First drag tick sends right away and updates label locally
+    assert.equal(sliderRange.parentElement.querySelector(".du-slider-val").textContent, "0.85");
+    const countAfterFirst = dispatched.length;
+    sliderRange.value = "0.9";
+    sliderRange.dispatchEvent({ type: "input" });
+    // Coalesced within 32ms window
+    assert.equal(dispatched.length, countAfterFirst);
+    sliderRange.value = "0.95";
+    sliderRange.dispatchEvent({ type: "change" });
+    // Guaranteed flush on change
+    assert.equal(dispatched.length, countAfterFirst + 1);
+    assert.deepEqual(dispatched[dispatched.length - 1], { $dengui_input: { id: "vol", kind: "slider", value: 0.95 } });
+
+    // Structural change falls back smoothly to full paintRoot
+    core.dispatch({ kind: "add_extra" });
+    assert.deepEqual(errors, []);
+    const allTexts = root.querySelectorAll("strong").map((el) => el.textContent);
+    assert.equal(allTexts.includes("Extra Row"), true);
+    assert.equal(root.querySelectorAll("[data-du-id]").find((e) => e.dataset.duId === "stat").textContent, "20 ms");
+
+    view.destroy();
+  } finally {
+    restore();
+  }
+});
+
+test("createSliderThrottle coalesces 120Hz bursts to 32ms intervals and flushes final value", async () => {
+  let clock = 0;
+  const sent = [];
+  const throttle = createSliderThrottle(32, (v) => sent.push({ t: clock, v }), () => clock);
+
+  clock = 0;
+  throttle.onInput(0.1);
+  assert.deepEqual(sent, [{ t: 0, v: 0.1 }]);
+
+  clock = 8;
+  throttle.onInput(0.2);
+  clock = 16;
+  throttle.onInput(0.3);
+  clock = 24;
+  throttle.onInput(0.4);
+  assert.equal(sent.length, 1);
+
+  clock = 40;
+  await new Promise((r) => setTimeout(r, 45));
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].v, 0.4);
+
+  throttle.onInput(0.45);
+  throttle.flush(0.99);
+  assert.equal(sent[sent.length - 1].v, 0.99);
+  throttle.dispose();
+});

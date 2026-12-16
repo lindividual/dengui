@@ -135,6 +135,8 @@ fn[Model, Key : Eq] row_slice(
   {
     source,
     evaluate_wire: None,
+    evaluate_patch: None,
+    materialize_wire: None,
     evaluate: fn(m, env) {
       let key = select(m, env)
       if previous is Some(old) && old == key {

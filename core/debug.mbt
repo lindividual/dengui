@@ -197,8 +197,10 @@ fn[Model, Event] Core::observable_state(
   self : Core[Model, Event],
 ) -> Map[String, Json] {
   let slices : Map[String, Json] = Map([])
-  for key, encoded in self.last_slices {
-    slices[key] = Json::string(encoded)
+  for key in self.last_slices.keys().to_array() {
+    if self.materialize_slice(key) is Some(encoded) {
+      slices[key] = Json::string(encoded)
+    }
   }
   {
     "rev": Json::number(self.rev.to_double()),
@@ -386,7 +388,7 @@ pub fn[Model, Event] Core::debug_command(
               "key": Json::string(key),
               "tracked": Json::boolean(self.selectors.contains(key)),
               "utf16_units": Json::number(
-                self.last_slices[key].length().to_double(),
+                self.materialize_slice(key).unwrap_or("").length().to_double(),
               ),
             })
           }),
@@ -435,7 +437,7 @@ pub fn[Model, Event] Core::debug_command(
         path == field {
         Some(Json::array(array))
       } else {
-        match self.last_slices.get(key) {
+        match self.materialize_slice(key) {
           None => None
           Some(encoded) => {
             let root = @json.parse(encoded) catch {

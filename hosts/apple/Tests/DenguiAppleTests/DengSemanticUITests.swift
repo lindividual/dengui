@@ -697,4 +697,272 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertEqual(node.children[0].children[0].elevation, 2)
     XCTAssertEqual(node.children[0].children[0].weight, 2)
   }
+
+  private func makePatchTestScreenJSON(extra: Bool = false) -> JSONValue {
+    var mainItems: [JSONValue] = [
+      .object([
+        "kind": .string("row"),
+        "id": .string("status"),
+        "title": .object(["kind": .string("literal"), "text": .string("Idle")]),
+        "subtitle": .object(["kind": .string("literal"), "text": .string("Waiting")]),
+        "value": .object(["kind": .string("literal"), "text": .string("0")]),
+        "icon": .null,
+        "tone": .string("default"),
+        "accessory": .object(["kind": .string("none")]),
+        "disabled": .bool(false),
+        "action": .null,
+        "actions": .array([]),
+      ]),
+      .object([
+        "kind": .string("slider"),
+        "id": .string("vol"),
+        "title": .object(["kind": .string("literal"), "text": .string("Volume")]),
+        "value": .number(0.25),
+        "min": .number(0),
+        "max": .number(1),
+        "step": .number(0.05),
+        "label": .object(["kind": .string("literal"), "text": .string("25%")]),
+        "disabled": .bool(false),
+      ]),
+      .object([
+        "kind": .string("text_field"),
+        "id": .string("query"),
+        "title": .object(["kind": .string("literal"), "text": .string("Search")]),
+        "value": .string("ab"),
+        "placeholder": .object(["kind": .string("literal"), "text": .string("")]),
+        "disabled": .bool(false),
+      ]),
+      .object([
+        "kind": .string("date_picker"),
+        "id": .string("due"),
+        "title": .object(["kind": .string("literal"), "text": .string("Due")]),
+        "value": .string("2026-12-16"),
+        "mode": .string("date"),
+        "min": .null,
+        "max": .null,
+        "disabled": .bool(false),
+      ]),
+      .object([
+        "kind": .string("toggle"),
+        "id": .string("alerts"),
+        "title": .object(["kind": .string("literal"), "text": .string("Alerts")]),
+        "subtitle": .null,
+        "checked": .bool(false),
+        "action": .object([
+          "event_json": .object(["event": .string("toggle")]),
+          "open_sheet": .null,
+          "dismiss_sheet": .bool(false),
+          "confirm": .null,
+        ]),
+      ]),
+      .object([
+        "kind": .string("progress"),
+        "id": .string("sync"),
+        "title": .object(["kind": .string("literal"), "text": .string("Sync")]),
+        "completed": .number(2),
+        "total": .number(10),
+        "label": .object(["kind": .string("literal"), "text": .string("20%")]),
+      ]),
+    ]
+    if extra {
+      mainItems.append(.object([
+        "kind": .string("row"),
+        "id": .string("extra"),
+        "title": .object(["kind": .string("literal"), "text": .string("Extra")]),
+        "subtitle": .null,
+        "value": .null,
+        "icon": .null,
+        "tone": .string("default"),
+        "accessory": .object(["kind": .string("none")]),
+        "disabled": .bool(false),
+        "action": .null,
+        "actions": .array([]),
+      ]))
+    }
+    return .object([
+      "id": .string("home"),
+      "title": .object(["kind": .string("literal"), "text": .string("Home")]),
+      "title_mode": .string("large"),
+      "sections": .array([
+        .object([
+          "id": .string("main"),
+          "header": .null,
+          "footer": .null,
+          "items": .array(mainItems),
+        ]),
+      ]),
+      "sheets": .array([]),
+    ])
+  }
+
+  @MainActor
+  func testScreenBoxValuesPatchDoesNotFireObjectWillChangeAndUpdatesSlots() {
+    let box = DengScreenBox()
+    var screenChanges = 0
+    let cancellable = box.objectWillChange.sink { _ in
+      screenChanges += 1
+    }
+    defer { cancellable.cancel() }
+
+    box.apply(rawSlice: makePatchTestScreenJSON())
+    XCTAssertEqual(screenChanges, 1)
+    XCTAssertEqual(box.slots.titleCell.title, .literal("Home"))
+    XCTAssertEqual(box.slots.cell(for: "vol").numberValue, 0.25)
+
+    // Value-only patch updates leaf Observable cells without firing DengScreenBox.objectWillChange
+    let patch: JSONValue = .object([
+      "$values": .object([
+        "$title": .string("Home *"),
+        "status": .string("Done"),
+        "status.$subtitle": .null,
+        "status.$value": .string("2"),
+        "vol": .number(0.75),
+        "vol.$label": .null,
+        "query": .string("xyz"),
+        "due": .string("2026-12-20"),
+        "alerts": .bool(true),
+        "sync": .object(["completed": .number(5), "label": .string("50%")]),
+      ]),
+    ])
+    box.apply(rawSlice: patch)
+
+    XCTAssertEqual(screenChanges, 1)
+    XCTAssertEqual(box.slots.titleCell.title, .literal("Home *"))
+    XCTAssertEqual(box.slots.cell(for: "status").title, .literal("Done"))
+    XCTAssertNil(box.slots.cell(for: "status").subtitle)
+    XCTAssertEqual(box.slots.cell(for: "status").valueText, .literal("2"))
+    XCTAssertEqual(box.slots.cell(for: "vol").numberValue, 0.75)
+    XCTAssertNil(box.slots.cell(for: "vol").labelText)
+    XCTAssertEqual(box.slots.cell(for: "query").stringValue, "xyz")
+    XCTAssertEqual(box.slots.cell(for: "due").stringValue, "2026-12-20")
+    XCTAssertEqual(box.slots.cell(for: "alerts").boolValue, true)
+    XCTAssertEqual(box.slots.cell(for: "sync").progressCompleted, 5)
+    XCTAssertEqual(box.slots.cell(for: "sync").progressLabel, .literal("50%"))
+    XCTAssertEqual(box.currentScreen.title, .literal("Home *"))
+
+    // Structural change fires objectWillChange and updates screen
+    box.apply(rawSlice: makePatchTestScreenJSON(extra: true))
+    XCTAssertEqual(screenChanges, 2)
+    XCTAssertEqual(box.screen.sections[0].items.count, 7)
+  }
+
+  func testApplyingValuesPatchUpdatesAllSlotTypes() throws {
+    let data = try JSONEncoder().encode(makePatchTestScreenJSON())
+    let base = try JSONDecoder().decode(DengUiScreen.self, from: data)
+    let patched = base.applyingValuesPatch([
+      "$title": .object(["kind": .string("key"), "key": .string("nav.home"), "args": .object([:])]),
+      "status": .string("Running"),
+      "status.$subtitle": .string("Step 2"),
+      "status.$value": .null,
+      "vol": .number(0.9),
+      "vol.$label": .string("90%"),
+      "query": .string("abc"),
+      "due": .string("2026-12-31"),
+      "alerts": .bool(true),
+      "sync": .object(["completed": .number(8), "label": .string("80%")]),
+    ])
+    XCTAssertEqual(patched.title, .key("nav.home", [:]))
+    XCTAssertEqual(
+      patched.sections[0].items[0],
+      .row(id: "status", title: .literal("Running"), subtitle: .literal("Step 2"), value: nil, icon: nil, tone: .default)
+    )
+    if case .slider(_, _, let val, _, _, _, let lbl, _) = patched.sections[0].items[1] {
+      XCTAssertEqual(val, 0.9)
+      XCTAssertEqual(lbl, .literal("90%"))
+    } else {
+      XCTFail("expected slider")
+    }
+    if case .textField(_, _, let val, _, _, _, _) = patched.sections[0].items[2] {
+      XCTAssertEqual(val, "abc")
+    } else {
+      XCTFail("expected textField")
+    }
+    if case .datePicker(_, _, let val, _, _, _, _) = patched.sections[0].items[3] {
+      XCTAssertEqual(val, "2026-12-31")
+    } else {
+      XCTFail("expected datePicker")
+    }
+    if case .toggle(_, _, _, let checked, _) = patched.sections[0].items[4] {
+      XCTAssertTrue(checked)
+    } else {
+      XCTFail("expected toggle")
+    }
+    if case .progress(_, _, let lbl, let completed, _) = patched.sections[0].items[5] {
+      XCTAssertEqual(completed, 8)
+      XCTAssertEqual(lbl, .literal("80%"))
+    } else {
+      XCTFail("expected progress")
+    }
+  }
+
+  @MainActor
+  func testSliderThrottleCoalesces120HzAndFlushesFinalValue() async {
+    var clock: TimeInterval = 0
+    var sent: [(TimeInterval, Double)] = []
+    let throttle = DengSliderThrottle(intervalSeconds: 0.032, now: { clock }) { value in
+      sent.append((clock, value))
+    }
+
+    throttle.onInput(0.1)
+    XCTAssertEqual(sent.map(\.1), [0.1])
+
+    clock = 0.008
+    throttle.onInput(0.2)
+    clock = 0.016
+    throttle.onInput(0.3)
+    clock = 0.024
+    throttle.onInput(0.4)
+    XCTAssertEqual(sent.count, 1)
+
+    clock = 0.040
+    try? await Task.sleep(nanoseconds: 50_000_000)
+    XCTAssertEqual(sent.count, 2)
+    XCTAssertEqual(sent[1].1, 0.4)
+
+    throttle.onInput(0.5)
+    throttle.flush(0.95)
+    XCTAssertEqual(sent.last?.1, 0.95)
+  }
+
+  private struct TelemetrySlice: Decodable, Equatable, Sendable {
+    let fps: Int
+  }
+
+  @MainActor
+  func testDengCoreCustomViewSliceSubscribesIndependently() throws {
+    let core = DengCore<JSONValue>(initial: .null)
+    let box = DengScreenBox()
+    core.observeScreen(key: "main", owner: box) { [weak box] raw in
+      box?.apply(rawSlice: raw)
+    }
+    let telemetry = core.slice("telemetry", initial: TelemetrySlice(fps: 0))
+
+    var screenChanges = 0
+    let cancellable = box.objectWillChange.sink { _ in screenChanges += 1 }
+    defer { cancellable.cancel() }
+
+    let fullData = try JSONEncoder().encode(makePatchTestScreenJSON())
+    let fullStr = String(data: fullData, encoding: .utf8)!
+    core.applyStepJSON("""
+    {"rev":1,"view_model":{},"changed":true,"pending_effects":0,"changed_slices":["main","telemetry"],"slices":{"main":\(fullStr),"telemetry":{"fps":60}},"effects":[]}
+    """)
+    XCTAssertEqual(screenChanges, 1)
+    XCTAssertEqual(telemetry.value, TelemetrySlice(fps: 60))
+
+    // Telemetry-only step does not touch main screen box
+    core.applyStepJSON("""
+    {"rev":2,"changed":false,"pending_effects":0,"changed_slices":["telemetry"],"slices":{"telemetry":{"fps":120}},"effects":[]}
+    """)
+    XCTAssertEqual(screenChanges, 1)
+    XCTAssertEqual(telemetry.value, TelemetrySlice(fps: 120))
+
+    // $values step on main merges into core.slices["main"] for late observers while keeping screenChanges == 1
+    core.applyStepJSON("""
+    {"rev":3,"changed":false,"pending_effects":0,"changed_slices":["main"],"slices":{"main":{"$values":{"$title":"Home *","vol":0.8}}},"effects":[]}
+    """)
+    XCTAssertEqual(screenChanges, 1)
+    XCTAssertEqual(box.slots.titleCell.title, .literal("Home *"))
+    let lateMain = core.slice("main", initial: DengUiScreen.empty)
+    XCTAssertEqual(lateMain.value.title, .literal("Home *"))
+  }
 }
