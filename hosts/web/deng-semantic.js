@@ -93,7 +93,6 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     if (activeScheme) main.style.colorScheme = activeScheme;
     main.classList.toggle('du-styled', !!style);
     main.classList.toggle('du-serif', !!style?.serif);
-    main.classList.toggle('du-rings', !!style?.rings);
     writeMotionVars();
     if (!style) return;
     const hex = (rgb) => '#' + rgb.toString(16).padStart(6, '0');

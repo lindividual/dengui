@@ -27,7 +27,6 @@ pub(all) struct UiStyle {
   max_width : Int32
   motion_ms : Int32
   serif : Bool
-  rings : Bool
 }
 
 ///|
@@ -62,7 +61,6 @@ pub fn UiStyle::default() -> UiStyle {
     max_width: 1040,
     motion_ms: 200,
     serif: false,
-    rings: false,
   }
 }
 

@@ -68,12 +68,6 @@ pub fn contrast_pairs(style : @ui.UiStyle) -> Array[ContrastPair] {
     }
     let hero = rgb(p.hero)
     hero_checks("hero", hero)
-    if style.rings {
-      hero_checks(
-        "hero_ring",
-        @tokens.composite_over(rgb(p.highlight, alpha=41), hero),
-      )
-    }
   }
   pairs
 }

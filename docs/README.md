@@ -16,7 +16,7 @@ Dengui splits every application into three layers:
 | --- | --- | --- | --- | --- | --- |
 | Semantic pages, forms, charts & `@ui.compose` | Yes | Yes | Yes | Yes | Yes |
 | Local reveal (`UiMotion::sample`) | Yes | Yes | Yes | Yes | Yes |
-| Native paired route / card / shared artwork (`DengRouteScrollView`/`Viewport`) | Fallback | ScrollView fallback | Yes | Yes | Route state via `navigation` |
+| Paired route transitions (`DengRouteScrollView`/`Viewport` & Web motion) | Page & tab transitions | Fallback (`ScrollView` transition) | Yes (+ card/artwork) | Yes (+ card/artwork) | Route state via `navigation` |
 
 ## Build an application
 
@@ -50,7 +50,7 @@ Dengui splits every application into three layers:
 
 - [Architecture](./architecture-v2.md) describes the reducer, host boundary and wire format.
 - [Incremental slices](../core/README.mbt.md) explains how to skip unaffected views and keep row sources stable.
-- [API and ABI compatibility](./api-freeze-v0.8.md) lists the interfaces covered by the release candidate.
+- [API and ABI compatibility (v1.0)](./api-freeze-v1.md) lists the frozen v1.0 interfaces and v0.8 migration notes (see also [v0.8 RC](./api-freeze-v0.8.md)).
 - [Development checks](./development.md) covers tests, generated files, host builds and native memory checks.
 - [Core measurements](./benchmarks-v0.8.md) and [GUI workloads](./gui-bench.md) separate pure MoonBit costs from rendered results. The external comparisons use [Web](./gui-bench.md#web-orders), [Android](./gui-bench.md#android-orders) and [iOS](./gui-bench.md#ios-orders) orders.
 - [Road to 1.0](./roadmap-v1.md) tracks remaining validation and release work.

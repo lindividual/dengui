@@ -354,8 +354,6 @@ test "codec decodes all enum variants and rejects malformed payloads" {
     is Err(_),
   )
   assert_true(@ui.UiIcon::from_json_value(Json::string("unknown")) is Err(_))
-  let st : @ui.UiStatus = { label: @ui.UiText::literal("OK"), tone: Positive, }
-  assert_eq(@ui.UiStatus::from_json_value(st.to_json_value()), Ok(st))
 
   let full = sample_full_screen()
   assert_true(@ui.find_action(full, "explore_roam_next") is Some(_))

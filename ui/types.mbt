@@ -225,14 +225,6 @@ pub(all) struct UiBanner {
 }
 
 ///|
-/// Inline status label + tone pair.
-#derive(Eq, Debug)
-pub(all) struct UiStatus {
-  label : UiText
-  tone : UiTone
-}
-
-///|
 /// Selectable option within a `Picker`.
 #derive(Eq, Debug)
 pub(all) struct UiOption {

@@ -1290,7 +1290,7 @@ struct DengUiPalette: Codable, Equatable, Sendable {
 struct DengUiStyle: Codable, Equatable, Sendable {
   let light, dark: DengUiPalette
   let inset, gap, radius, min_column, max_width, motion_ms: Int
-  let serif, rings: Bool
+  let serif: Bool
 
   func columns(width: CGFloat, scale: CGFloat, group: DengUiGroup? = nil) -> Int {
     let available = min(width, CGFloat(max_width)) - 2 * CGFloat(inset)
@@ -2303,15 +2303,6 @@ struct DengSemanticListView: View {
               .background {
                 if case .hero = item {
                   Color(rgb: palette.hero)
-                  if style.rings {
-                    Canvas { context, size in
-                      for i in 1...11 {
-                        let r = CGFloat(i * 11)
-                        let rect = CGRect(x: size.width - 44 - r, y: 32 - r, width: 2*r, height: 2*r)
-                        context.stroke(Path(ellipseIn: rect), with: .color(Color(rgb: palette.highlight).opacity(0.16)), lineWidth: 1)
-                      }
-                    }.allowsHitTesting(false).accessibilityHidden(true)
-                  }
                 }
               }
               .clipped()

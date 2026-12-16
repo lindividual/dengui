@@ -703,39 +703,6 @@ pub fn UiBanner::from_json_value(json : Json) -> Result[UiBanner, String] {
 }
 
 ///|
-pub fn UiStatus::to_json_value(self : UiStatus) -> Json {
-  Json::object({
-    "label": self.label.to_json_value(),
-    "tone": self.tone.to_json_value(),
-  })
-}
-
-///|
-pub fn UiStatus::from_json_value(json : Json) -> Result[UiStatus, String] {
-  let obj = match req_obj(json, "UiStatus") {
-    Ok(m) => m
-    Err(e) => return Err(e)
-  }
-  let label = match obj.get("label") {
-    Some(raw) =>
-      match UiText::from_json_value(raw) {
-        Ok(t) => t
-        Err(e) => return Err("UiStatus.label: " + e)
-      }
-    None => return Err("missing UiStatus.label")
-  }
-  let tone = match obj.get("tone") {
-    Some(raw) =>
-      match UiTone::from_json_value(raw) {
-        Ok(t) => t
-        Err(e) => return Err("UiStatus.tone: " + e)
-      }
-    None => return Err("missing UiStatus.tone")
-  }
-  Ok({ label, tone, })
-}
-
-///|
 pub fn UiOption::to_json_value(self : UiOption) -> Json {
   Json::object({
     "value": Json::string(self.value),

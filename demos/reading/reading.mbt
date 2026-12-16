@@ -400,7 +400,6 @@ pub fn screen(m : Model) -> @ui.UiScreen {
 pub let style : @ui.UiStyle = {
   ..@ui.UiStyle::default(),
   serif: true,
-  rings: true,
   motion_ms: 220,
 }
 

@@ -2,15 +2,14 @@
 
 The current release candidate is [0.8.0-rc.1](../moon.mod). It supports
 one MoonBit application across Web, iOS, Android and macOS. The
-[compatibility contract](./api-freeze-v0.8.md) covers the shared ABI, wire
-format and named package interfaces. The semantic UI and project tooling
-continue to evolve.
+[v1.0 compatibility contract](./api-freeze-v1.md) (extending [v0.8 RC](./api-freeze-v0.8.md))
+covers the shared ABI, wire format, core/UI/navigation/motion/driver packages, and `dengui` CLI.
 
 ## What works now
 
 | Area | Evidence |
 | --- | --- |
-| Shared pages | [Reading Journal](./semantic-ui.md#run-one-screen-on-four-platforms), [adaptive navigation](./semantic-ui.md#adaptive-navigation), [sheet and split layouts](./semantic-ui.md#open-details-from-any-row) |
+| Shared pages | [Reading Journal](./semantic-ui.md#run-one-screen-on-four-platforms), [Pulse showcase](../demos/pulse/pulse.mbt) (verified on Web, macOS, iOS Simulator & Android Emulator), [adaptive navigation](./semantic-ui.md#adaptive-navigation), [sheet and split layouts](./semantic-ui.md#open-details-from-any-row) |
 | Native interaction | [Forms and multiline editing](./semantic-ui.md#controlled-text-fields), [large text and motion preferences](./projects.md#text-size-motion-and-safe-areas), [translations](./i18n.md#typed-messages-in-one-shared-view) |
 | Application state | [Incremental slices](../core/README.mbt.md), [typed local storage](../core/README.mbt.md#store-part-of-a-model), [reconnect logic](../realtime/), [checkpoint replay](./agent-native-v2.md#commands) |
 | Agent workflows | [Discover actions](./projects.md#discover-available-actions), [advance virtual time](./agent-native-v2.md#virtual-time), [test a restart](./agent-native-v2.md#cold-restart) |
@@ -18,9 +17,9 @@ continue to evolve.
 
 ## Remaining release checks
 
-- Review the public UI, driver and CLI interfaces against real application
-  upgrades. Document incompatible changes and a migration path before a
-  stable release.
+- Keep the audited v1.0 public UI, driver, motion, navigation and CLI
+  contracts ([v1.0 freeze & v0.8 migration](./api-freeze-v1.md)) aligned as
+  real application upgrades exercise them.
 - Exercise input methods, hardware keyboards, screen readers, rotation,
   backgrounding and process termination on physical devices. Emulator and
   simulator results apply to their own environments.

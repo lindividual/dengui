@@ -380,7 +380,6 @@ let style = {
   light: { ..base.light, hero: 0x133d38, highlight: 0xe6f3ba },
   dark: { ..base.dark, hero: 0x133d38, highlight: 0xe6f3ba },
   serif: true,
-  rings: true,
   motion_ms: 220,
 }
 let journal = screen(model).styled(style)

@@ -339,12 +339,6 @@ body > main:only-of-type > .du-styled:not(.du-split,[data-du-navigation]) > .du-
   background: var(--du-hero); color: var(--du-on_hero); position: relative;
   overflow: hidden; padding: 18px 16px;
 }
-.du-styled.du-rings .du-hero::before {
-  content: ""; position: absolute; right: -77px; top: -89px;
-  width: 242px; aspect-ratio: 1; border-radius: 50%; pointer-events: none;
-  background: repeating-radial-gradient(circle, transparent 0 10px, var(--du-highlight) 10px 11px);
-  opacity: .16;
-}
 .du-styled .du-hero :is(.du-row,.du-actions) { position: relative; }
 .du-styled .du-hero .du-icon { font-size: 1.55rem; color: var(--du-highlight); }
 .du-styled .du-hero strong { font-size: 1.75rem; line-height: 1.18; display: block; }

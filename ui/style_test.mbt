@@ -2,7 +2,7 @@
 test "presentation is optional and leaves semantic identity untouched" {
   let screen = sample_full_screen()
   let defaults = @ui.UiStyle::default()
-  let style = { ..defaults, motion_ms: 0, min_column: 320, rings: true, }
+  let style = { ..defaults, motion_ms: 0, min_column: 320, serif: true, }
   assert_eq(@ui.UiStyle::read(screen.to_json_value()), Ok(None))
   assert_eq(@ui.UiStyle::read(screen.styled(style)), Ok(Some(style)))
   assert_eq(@ui.UiScreen::from_json_value(screen.styled(style)), Ok(screen))

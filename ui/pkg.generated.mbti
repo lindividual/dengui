@@ -593,14 +593,6 @@ pub(all) struct UiSheet {
 pub fn UiSheet::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiSheet::to_json_value(Self) -> @json.Json
 
-#derive(Eq, @debug.Debug)
-pub(all) struct UiStatus {
-  label : UiText
-  tone : UiTone
-}
-pub fn UiStatus::from_json_value(@json.Json) -> Result[Self, String]
-pub fn UiStatus::to_json_value(Self) -> @json.Json
-
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct UiStyle {
   light : UiPalette
@@ -612,7 +604,6 @@ pub(all) struct UiStyle {
   max_width : Int32
   motion_ms : Int32
   serif : Bool
-  rings : Bool
 }
 pub fn UiStyle::columns(Self, @core.Environment, limit? : Int32, min_column? : Int32) -> Int32
 pub fn UiStyle::default() -> Self

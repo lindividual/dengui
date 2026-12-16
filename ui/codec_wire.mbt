@@ -510,8 +510,6 @@ fn write_ui_style(buf : StringBuilder, style : UiStyle) -> Unit {
   write_int32(buf, style.motion_ms)
   buf.write_string(",\"serif\":")
   write_bool(buf, style.serif)
-  buf.write_string(",\"rings\":")
-  write_bool(buf, style.rings)
   buf.write_char('}')
 }
 

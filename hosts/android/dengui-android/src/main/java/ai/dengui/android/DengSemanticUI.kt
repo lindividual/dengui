@@ -21,9 +21,6 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
@@ -809,7 +806,7 @@ data class DengUiPalette(
 data class DengUiStyle(
   val light: DengUiPalette, val dark: DengUiPalette,
   val inset: Int, val gap: Int, val radius: Int, val minColumn: Int,
-  val maxWidth: Int, val motionMs: Int, val serif: Boolean, val rings: Boolean,
+  val maxWidth: Int, val motionMs: Int, val serif: Boolean,
 ) {
   fun columns(width: Float, scale: Float, group: DengUiGroup? = null): Int {
     val available = minOf(width, maxWidth.toFloat()) - 2f * inset
@@ -822,7 +819,7 @@ data class DengUiStyle(
     fun fromJson(obj: JSONObject) = DengUiStyle(
       DengUiPalette.fromJson(obj.getJSONObject("light")), DengUiPalette.fromJson(obj.getJSONObject("dark")),
       obj.getInt("inset"), obj.getInt("gap"), obj.getInt("radius"), obj.getInt("min_column"),
-      obj.getInt("max_width"), obj.getInt("motion_ms"), obj.getBoolean("serif"), obj.getBoolean("rings"),
+      obj.getInt("max_width"), obj.getInt("motion_ms"), obj.getBoolean("serif"),
     )
   }
 }
@@ -1937,15 +1934,8 @@ internal fun DengSemanticItemView(
     is DengUiItem.Hero -> {
       val hero = item.hero
       val palette = LocalPalette.current
-      val style = LocalStyle.current
       val background = if (palette == null) Modifier else Modifier.clip(RoundedCornerShape(0.dp))
-        .background(palette.hero).drawBehind {
-          if (style?.rings == true) {
-            val center = Offset(size.width - 44.dp.toPx(), 32.dp.toPx())
-            for (i in 1..11) drawCircle(palette.highlight.copy(alpha = .16f),
-              radius = (i * 11).dp.toPx(), center = center, style = Stroke(1.dp.toPx()))
-          }
-        }
+        .background(palette.hero)
       Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier

@@ -1,16 +1,9 @@
 ///|
-test "contrast includes tinted roles, full precision thresholds and rings" {
+test "contrast includes tinted roles and full precision thresholds" {
   let style = @ui.UiStyle::default()
   let pairs = @driver.contrast_pairs(style)
   assert_eq(pairs.length(), 26)
-  let rings = @driver.contrast_pairs({ ..style, rings: true, })
-  assert_eq(rings.length(), 32)
-  assert_true(rings.all(pair => pair.ratio >= 4.5 && pair.ratio <= 21.0))
-  assert_true(
-    rings.any(pair => {
-      pair.mode == "dark" && pair.background == "hero_ring_secondary"
-    }),
-  )
+  assert_true(pairs.all(pair => pair.ratio >= 4.5 && pair.ratio <= 21.0))
   let p = { ..style.light, ink: 0x777777, surface: 0xffffff, }
   let gray = @driver.contrast_pairs({ ..style, light: p, })
   assert_true(

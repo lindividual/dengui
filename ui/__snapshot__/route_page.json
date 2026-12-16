@@ -110,8 +110,7 @@
     "min_column": 360,
     "max_width": 1040,
     "motion_ms": 200,
-    "serif": false,
-    "rings": false
+    "serif": false
   },
   "layout": [
     {

@@ -98,7 +98,7 @@ layout assertions and interaction checks on real hosts.
 
 ## Project status
 
-**0.8.0-rc.1** · [Compatibility contract](./docs/api-freeze-v0.8.md) ·
+**0.8.0-rc.1** · [Compatibility contract (v1.0)](./docs/api-freeze-v1.md) ·
 [Remaining release checks](./docs/roadmap-v1.md) · [MIT license](./LICENSE)
 
 The [performance report](./docs/gui-bench.md) compares matching workloads
