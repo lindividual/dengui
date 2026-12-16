@@ -40,6 +40,8 @@ pub struct Model {
   selected_day : Int32
   motion_preset : MotionPreset
   refresh_count : Int32
+  toast_seq : Int32
+  toast_msg : (String, @ui.UiTone, Bool)?
 }
 
 ///|
@@ -58,6 +60,7 @@ pub(all) enum Event {
   OpenStageDetail(Int32)
   OpenSummary
   DismissSummary
+  DismissToast
   Pop
   Refresh
 }
@@ -154,6 +157,8 @@ pub fn initial_model() -> Model {
     selected_day: 4,
     motion_preset: Snappy,
     refresh_count: 0,
+    toast_seq: 0,
+    toast_msg: None,
   }
 }
 
@@ -164,21 +169,51 @@ pub fn reduce(ev : Event, m : Model) -> Model {
     SetGain(val) => { ..m, gain: val.clamp(min=0.0, max=100.0) }
     SetWorkers(val) => { ..m, workers: val.round().to_int().clamp(min=1, max=32) }
     ToggleBoost => { ..m, boost: !m.boost }
-    ApplyProfile(name, gain, workers, boost) =>
-      { ..m, preset: name, gain, workers, boost }
+    ApplyProfile(name, gain, workers, boost) => {
+      let seq = m.toast_seq + 1
+      {
+        ..m,
+        preset: name,
+        gain,
+        workers,
+        boost,
+        toast_seq: seq,
+        toast_msg: Some(
+          ("Preset: \{name} (\{gain.round().to_int()}%)", Positive, true),
+        ),
+      }
+    }
     SetPresetName(name) => { ..m, preset: name }
     SetSchedule(date) => { ..m, schedule: date }
     SetNotes(text) => { ..m, notes: text }
     SelectDay(day) => { ..m, selected_day: day.clamp(min=1, max=7) }
-    SetMotionPreset(p) => { ..m, motion_preset: p }
+    SetMotionPreset(p) => {
+      let seq = m.toast_seq + 1
+      {
+        ..m,
+        motion_preset: p,
+        toast_seq: seq,
+        toast_msg: Some(("Motion: \{preset_wire(p)}", Accent, false)),
+      }
+    }
     OpenStageDetail(idx) => {
       let c = idx.clamp(min=1, max=16)
       { ..m, nav: m.nav.select(Live).push(StageDetail(c)) }
     }
     OpenSummary => { ..m, nav: m.nav.present(Summary) }
     DismissSummary => { ..m, nav: m.nav.dismiss() }
+    DismissToast => { ..m, toast_msg: None }
     Pop => { ..m, nav: m.nav.pop() }
-    Refresh => { ..m, refresh_count: m.refresh_count + 1 }
+    Refresh => {
+      let next_count = m.refresh_count + 1
+      let seq = m.toast_seq + 1
+      {
+        ..m,
+        refresh_count: next_count,
+        toast_seq: seq,
+        toast_msg: Some(("Refreshed telemetry (#\{next_count})", Positive, false)),
+      }
+    }
   }
 }
 
@@ -531,6 +566,30 @@ pub fn layout(m : Model, env : @core.Environment) -> @ui.UiLayout {
     (Charts, _) => ("charts", Literal("Charts & Flow"), charts_sections(m))
     (Motion, _) => ("motion", Literal("Motion"), motion_sections(m))
   }
+  let toast : @ui.UiToast? = match m.toast_msg {
+    Some((msg, tone, with_reset)) =>
+      Some(
+        @ui.ui_toast(
+          "toast-\{m.toast_seq}",
+          Literal(msg),
+          tone~,
+          duration_ms=3200,
+          action?=if with_reset {
+            Some(
+              @ui.ui_button(
+                "toast-reset",
+                Literal("Reset 50%"),
+                @ui.ui_event(SetGain(50.0)),
+              ),
+            )
+          } else {
+            None
+          },
+          on_dismiss=@ui.ui_event(DismissToast),
+        ),
+      )
+    None => None
+  }
   let page = @ui.ui_page(
     page_id,
     title,
@@ -540,6 +599,7 @@ pub fn layout(m : Model, env : @core.Environment) -> @ui.UiLayout {
     allows_exit=true,
     motion_theme=motion_theme_for(m.motion_preset),
     on_refresh=@ui.ui_event(Refresh),
+    toast?,
   )
   match m.nav.sheet {
     Some(Summary) =>

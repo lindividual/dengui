@@ -408,6 +408,38 @@ pub(all) struct UiSheet {
 }
 
 ///|
+/// Transient feedback banner/toast overlay anchored above the bottom bar.
+#derive(Eq, Debug)
+pub struct UiToast {
+  id : String
+  message : UiText
+  tone : UiTone
+  duration_ms : Int32
+  action : UiButton?
+  on_dismiss : UiAction?
+}
+
+///|
+/// Construct a `UiToast`. Set `duration_ms=0` for a persistent toast until dismissed.
+pub fn ui_toast(
+  id : String,
+  message : UiText,
+  tone~ : UiTone = Default,
+  duration_ms~ : Int32 = 3000,
+  action? : UiButton,
+  on_dismiss? : UiAction,
+) -> UiToast {
+  {
+    id,
+    message,
+    tone,
+    duration_ms: duration_ms.clamp(min=0, max=15000),
+    action,
+    on_dismiss,
+  }
+}
+
+///|
 /// Top-level semantic screen definition serialized inside `view_slices`.
 #derive(Eq, Debug)
 pub(all) struct UiScreen {

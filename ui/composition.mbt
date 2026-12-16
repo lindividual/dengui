@@ -159,8 +159,17 @@ priv struct NodeSpec {
   border : UiPaint?
   typography : TypeSpec?
   image : ImageSpec?
+  custom : CustomSlotSpec?
   control : ControlSpec?
   caption : Json?
+}
+
+///|
+#derive(Eq, Debug, FromJson, ToJson)
+priv struct CustomSlotSpec {
+  id : String
+  slice : String
+  ratio : Double
 }
 
 ///|
@@ -196,6 +205,7 @@ fn node(
   below~ : Int32 = 0,
   typography? : TypeSpec,
   image? : ImageSpec,
+  custom? : CustomSlotSpec,
 ) -> UiNode {
   let spec : NodeSpec = {
     kind,
@@ -226,6 +236,7 @@ fn node(
     border: None,
     typography,
     image,
+    custom,
     control: None,
     caption: None,
   }
@@ -343,6 +354,27 @@ pub fn image(
       "contain"
     },
     ratio: ratio.clamp(min=0.05, max=20.0),
+  })
+}
+
+///|
+/// Embed a host-rendered native view subscribed to a `view_slices` slice inside
+/// a composition tree. Hosts render an accessible `fallback` placeholder when no
+/// custom renderer is registered for `(id, slice)`.
+pub fn custom_slot(
+  id : String,
+  slice : String,
+  fallback : UiText,
+  ratio~ : Double = 0.0,
+) -> UiNode {
+  node("custom", leaf=ui_row(id, fallback), custom={
+    id,
+    slice,
+    ratio: if ratio <= 0.0 {
+      0.0
+    } else {
+      ratio.clamp(min=0.05, max=20.0)
+    },
   })
 }
 
@@ -618,6 +650,20 @@ fn valid_image_src(path : String) -> Bool {
 }
 
 ///|
+fn valid_slot_ident(s : String) -> Bool {
+  guard !s.is_empty() && s.length() <= 128 else { return false }
+  for c in s {
+    guard (c >= 'a' && c <= 'z') ||
+      (c >= 'A' && c <= 'Z') ||
+      (c >= '0' && c <= '9') ||
+      c is ('.' | '_' | ':' | '-') else {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
   let mut count = 0
   let mut next = 0
@@ -696,6 +742,16 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
           next += 1
         }
       }
+      "custom" => {
+        guard !passive &&
+          n.children.is_empty() &&
+          n.slot == next &&
+          next < items.length() &&
+          items[next] is Row(action=None, actions=[], ..) else {
+          return false
+        }
+        next += 1
+      }
       "item" => {
         guard !passive && n.slot == next && next < items.length() else {
           return false
@@ -717,7 +773,8 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
       _ => return false
     }
     guard (n.kind == "text") == (n.typography is Some(_)) &&
-      (n.kind == "image") == (n.image is Some(_)) else {
+      (n.kind == "image") == (n.image is Some(_)) &&
+      (n.kind == "custom") == (n.custom is Some(_)) else {
       return false
     }
     if n.typography is Some(t) {
@@ -742,6 +799,13 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
         img.fit is ("cover" | "contain") &&
         img.ratio >= 0.05 &&
         img.ratio <= 20.0 else {
+        return false
+      }
+    }
+    if n.custom is Some(c) {
+      guard valid_slot_ident(c.id) &&
+        valid_slot_ident(c.slice) &&
+        (c.ratio == 0.0 || (c.ratio >= 0.05 && c.ratio <= 20.0)) else {
         return false
       }
     }

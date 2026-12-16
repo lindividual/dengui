@@ -119,6 +119,7 @@ pub struct UiLayout {
   priv selected_row : String?
   priv sheet_rows : Map[String, String]
   priv refresh : RefreshSpec?
+  priv toast : UiToast?
   priv groups : Array[GroupSpec]
 }
 
@@ -156,6 +157,7 @@ pub fn ui_page(
   sheet_rows~ : Map[String, String] = {},
   on_refresh? : UiAction,
   refreshing~ : Bool = false,
+  toast? : UiToast,
 ) -> UiLayout {
   let sections : Array[UiSection] = []
   let specs : Array[GroupSpec] = []
@@ -212,6 +214,7 @@ pub fn ui_page(
     selected_row,
     sheet_rows: sheet_rows.copy(),
     refresh: on_refresh.map(action => { action, refreshing }),
+    toast,
   }
 }
 
@@ -341,6 +344,9 @@ pub fn UiLayout::to_json_value(self : UiLayout) -> Json {
         "action": r.action.to_json_value(),
         "refreshing": Json(r.refreshing),
       })
+    }
+    if self.toast is Some(t) {
+      obj["toast"] = t.to_json_value()
     }
   }
   json
@@ -552,6 +558,15 @@ pub fn UiSession::present_json(
     { "refresh": _, .. } => return Err("invalid page refresh")
     _ => None
   }
+  let toast : UiToast? = match value {
+    { "toast": Null, .. } => None
+    { "toast": raw_toast, .. } =>
+      match UiToast::from_json_value(raw_toast) {
+        Ok(t) => Some(t)
+        Err(msg) => return Err("invalid page toast: " + msg)
+      }
+    _ => None
+  }
   self.install_layout(
     {
       screen,
@@ -565,6 +580,7 @@ pub fn UiSession::present_json(
       selected_row,
       sheet_rows,
       refresh,
+      toast,
       style: style.unwrap_or(UiStyle::default()),
       groups,
     },

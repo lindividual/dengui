@@ -1103,4 +1103,61 @@ class DengSemanticUITest {
     }
     assertTrue(failedStops)
   }
+
+  @Test fun customSlotAndToastDecodeValidateAndSurviveValuesPatch() {
+    val customItems = listOf(
+      DengUiItem.Row("waveform", DengUiText.Literal("Waveform fallback"), null, null, null, DengUiTone.Default),
+    )
+    val customNode = DengNode.fromJson(
+      JSONObject("""{"kind":"custom","slot":0,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":12,"elevation":0,"custom":{"id":"waveform","slice":"telemetry","ratio":1.8}}"""),
+      customItems,
+    )
+    assertEquals("waveform", customNode.custom?.id)
+    assertEquals("telemetry", customNode.custom?.slice)
+    assertEquals(1.8f, customNode.custom?.ratio ?: 0f, 0.001f)
+
+    var rejectedCustom = false
+    try {
+      DengNode.fromJson(
+        JSONObject("""{"kind":"custom","slot":0,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":12,"elevation":0,"custom":{"id":"bad/id","slice":"telemetry","ratio":1.8}}"""),
+        customItems,
+      )
+    } catch (_: IllegalArgumentException) {
+      rejectedCustom = true
+    }
+    assertTrue(rejectedCustom)
+
+    val screen = DengUiScreen.fromJson(JSONObject("""
+      {
+        "id": "home",
+        "title": {"kind": "literal", "text": "Home"},
+        "title_mode": "large",
+        "sections": [],
+        "sheets": [],
+        "toast": {
+          "id": "t-1",
+          "message": {"kind": "literal", "text": "Saved preset"},
+          "tone": "positive",
+          "duration_ms": 2500,
+          "action": {
+            "id": "undo",
+            "label": {"kind": "literal", "text": "Undo"},
+            "icon": null,
+            "role": "secondary",
+            "disabled": false,
+            "action": {"event_json": {"event": "Undo"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
+          },
+          "on_dismiss": {"event_json": {"event": "DismissToast"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
+        }
+      }
+    """.trimIndent()))
+    assertEquals("t-1", screen.toast?.id)
+    assertEquals(DengUiTone.Positive, screen.toast?.tone)
+    assertEquals(2500, screen.toast?.durationMs)
+    assertEquals("undo", screen.toast?.action?.id)
+
+    val patched = screen.applyValuesPatch(JSONObject("""{"${'$'}title":"Home *"}"""))
+    assertEquals("t-1", patched.toast?.id)
+    assertEquals(DengUiText.Literal("Home *"), patched.title)
+  }
 }

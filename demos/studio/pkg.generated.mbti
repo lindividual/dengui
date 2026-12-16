@@ -36,6 +36,7 @@ pub(all) enum Event {
   OpenStageDetail(Int32)
   OpenSummary
   DismissSummary
+  DismissToast
   Pop
   Refresh
 }
@@ -52,6 +53,8 @@ pub struct Model {
   selected_day : Int32
   motion_preset : MotionPreset
   refresh_count : Int32
+  toast_seq : Int32
+  toast_msg : (String, @ui.UiTone, Bool)?
 }
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)

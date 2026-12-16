@@ -823,3 +823,161 @@ test("renderComposition applies gradient CSS, data-material, text gradients, and
     restore();
   }
 });
+
+test("mountSemantic manages renderCustomSlot lifecycle, fallback, and interactive auto-dismiss toast", async () => {
+  const restore = installFakeDom();
+  try {
+    const customSection = (includeSlot) => ({
+      id: "sec",
+      header: null,
+      footer: null,
+      items: includeSlot
+        ? [{
+            kind: "row",
+            id: "wave",
+            title: { kind: "literal", text: "Waveform fallback" },
+            subtitle: null,
+            value: null,
+            icon: null,
+            tone: "default",
+            accessory: { kind: "none" },
+            disabled: false,
+            action: null,
+            actions: [],
+          }]
+        : [{ kind: "divider" }],
+      composition: includeSlot
+        ? {
+            kind: "custom",
+            slot: 0,
+            children: [],
+            gap: 0,
+            run_gap: 0,
+            align: "stretch",
+            axis: "",
+            below: 0,
+            weight: 0,
+            width: 0,
+            height: 0,
+            pad_top: 0,
+            pad_trailing: 0,
+            pad_bottom: 0,
+            pad_leading: 0,
+            radius: 12,
+            elevation: 0,
+            custom: { id: "wave", slice: "telemetry", ratio: 2.0 },
+          }
+        : undefined,
+    });
+    const screen1 = {
+      id: "home",
+      title: { kind: "literal", text: "Home" },
+      title_mode: "large",
+      sections: [customSection(true)],
+      sheets: [],
+      toast: {
+        id: "t1",
+        message: { kind: "literal", text: "Preset applied" },
+        tone: "positive",
+        duration_ms: 25,
+        action: {
+          id: "undo",
+          label: { kind: "literal", text: "Undo" },
+          icon: null,
+          role: "secondary",
+          disabled: false,
+          action: { event_json: { kind: "undo" }, open_sheet: null, dismiss_sheet: false, confirm: null },
+        },
+        on_dismiss: { event_json: { kind: "dismiss_toast" }, open_sheet: null, dismiss_sheet: false, confirm: null },
+      },
+    };
+    let phase = 1;
+    const dispatched = [];
+    const bundle = {
+      deng_snapshot() {
+        return JSON.stringify({
+          rev: 1,
+          view_model: {},
+          changed: true,
+          pending_effects: 0,
+          active_subscriptions: 0,
+          changed_slices: ["main"],
+          slices: { main: screen1 },
+          effects: [],
+        });
+      },
+      deng_dispatch(raw) {
+        const ev = JSON.parse(raw);
+        dispatched.push(ev);
+        if (ev.kind === "hide_slot") {
+          phase = 2;
+          return JSON.stringify({
+            rev: 2,
+            changed: true,
+            pending_effects: 0,
+            active_subscriptions: 0,
+            changed_slices: ["main"],
+            slices: {
+              main: { ...screen1, sections: [customSection(false)], toast: { ...screen1.toast, id: "t2", duration_ms: 20 } },
+            },
+            effects: [],
+          });
+        }
+        return JSON.stringify({ rev: 3, changed: false, pending_effects: 0, active_subscriptions: 0, changed_slices: [], slices: {}, effects: [] });
+      },
+    };
+
+    const core = createDengCore(bundle);
+    const root = document.createElement("div");
+    document.body.append(root);
+    let mounts = 0;
+    let destroys = 0;
+    const canvas = document.createElement("canvas");
+    const view = mountSemantic(root, core, "main", {
+      renderCustomSlot(info) {
+        if (info.id !== "wave") return null;
+        mounts += 1;
+        return { element: canvas, destroy() { destroys += 1; } };
+      },
+    });
+    core.start();
+
+    assert.equal(mounts, 1);
+    assert.equal(destroys, 0);
+    assert.equal(root.querySelector(".du-node")?.firstElementChild, canvas);
+
+    const toastEl = root.querySelector(".du-toast");
+    assert.equal(toastEl.hidden, false);
+    assert.equal(toastEl.dataset.tone, "positive");
+    assert.equal(toastEl.querySelector(".du-toast-msg").textContent, "Preset applied");
+
+    // Click toast action -> dispatches undo and hides toast
+    toastEl.querySelector(".du-toast-action").dispatchEvent({ type: "click" });
+    assert.equal(toastEl.hidden, true);
+    assert.deepEqual(dispatched, [{ kind: "undo" }]);
+
+    // Remove custom slot via structural update -> calls destroy() and shows t2
+    core.dispatch({ kind: "hide_slot" });
+    assert.equal(phase, 2);
+    assert.equal(destroys, 1);
+    assert.equal(toastEl.hidden, false);
+
+    // Wait for t2 auto-dismiss -> dispatches dismiss_toast and hides toast
+    await new Promise((r) => setTimeout(r, 45));
+    assert.equal(toastEl.hidden, true);
+    assert.deepEqual(dispatched.at(-1), { kind: "dismiss_toast" });
+
+    // Without renderCustomSlot registered, renders accessible fallback
+    const root2 = document.createElement("div");
+    document.body.append(root2);
+    const core2 = createDengCore(bundle);
+    const viewFallback = mountSemantic(root2, core2, "main");
+    core2.start();
+    assert.equal(root2.querySelector(".du-custom-fallback").textContent, "Waveform fallback");
+
+    view.destroy();
+    viewFallback.destroy();
+  } finally {
+    restore();
+  }
+});

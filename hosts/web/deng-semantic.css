@@ -491,3 +491,47 @@ body > main:only-of-type > .du-styled:not(.du-split,[data-du-navigation]) > .du-
 @media (forced-colors: active) {
   .du-node > .du-custom-control.du-selected { border: 2px solid Highlight; }
 }
+
+.du-node[data-du-node=custom] { width: 100%; overflow: hidden; }
+.du-custom-fallback {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 48px; padding: 12px; border-radius: 12px;
+  color: var(--du-muted, #6b7280);
+  background: light-dark(#f3f4f6, #1f2937);
+  font-size: .9rem; text-align: center;
+}
+
+.du-toast {
+  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);
+  transform: translateX(-50%); z-index: 40;
+  display: flex; align-items: center; gap: 10px;
+  max-width: min(460px, calc(100vw - 32px)); padding: 10px 14px;
+  border-radius: 14px;
+  background: light-dark(#ffffffeb, #1f242deb);
+  color: var(--du-ink, light-dark(#111827, #f9fafb));
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+  border: 1px solid light-dark(#00000018, #ffffff24);
+  box-shadow: 0 12px 28px #00000028;
+}
+.du-toast[hidden] { display: none; }
+.du-toast-msg { flex: 1 1 auto; font-size: .92rem; line-height: 1.35; }
+.du-toast[data-tone=positive] { border-inline-start: 4px solid light-dark(#16a34a, #4ade80); }
+.du-toast[data-tone=warning] { border-inline-start: 4px solid light-dark(#d97706, #fbbf24); }
+.du-toast[data-tone=destructive] { border-inline-start: 4px solid light-dark(#dc2626, #f87171); }
+.du-toast-action {
+  background: var(--du-accent, #0f766e); color: #fff; border: 0;
+  border-radius: 8px; padding: 5px 10px; font: inherit; font-weight: 600; cursor: pointer;
+}
+.du-toast-close {
+  background: transparent; color: inherit; border: 0; opacity: .7;
+  width: 28px; height: 28px; font-size: 1.1rem; line-height: 1; cursor: pointer;
+}
+.du-toast-close:hover { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .du-toast:not([hidden]) { animation: du-toast-in .18s ease-out; }
+  @keyframes du-toast-in {
+    from { opacity: 0; transform: translate(-50%, 10px); }
+    to { opacity: 1; transform: translate(-50%, 0); }
+  }
+}

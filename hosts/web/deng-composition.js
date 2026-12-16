@@ -222,6 +222,16 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
       else img.removeAttribute('referrerpolicy');
       img.alt = text(n.caption ?? items[n.slot].title);
       img.style.objectFit = image.fit;
+    } else if (n.custom) {
+      const fallbackText = text(n.caption ?? items[n.slot].title);
+      el.dataset.duSlotId = n.custom.id;
+      el.dataset.duSlice = n.custom.slice;
+      el.style.aspectRatio = n.custom.ratio > 0 ? String(n.custom.ratio) : '';
+      const handled = ctx.mountCustomSlot?.(el, n.custom, fallbackText);
+      if (!handled) {
+        const fb = node('span', 'du-custom-fallback', fallbackText);
+        reconcile(el, [fb]);
+      }
     } else {
       reconcile(el, n.children.map((child, i) => visit(child, el.children[i])));
     }

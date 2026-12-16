@@ -646,6 +646,40 @@ struct DengUiRefresh: Codable, Equatable, Sendable {
   let refreshing: Bool
 }
 
+struct DengUiToast: Codable, Equatable, Sendable {
+  let id: String
+  let message: DengUiText
+  let tone: DengUiTone
+  let durationMs: Int
+  let action: DengUiButton?
+  let onDismiss: DengUiAction?
+
+  private enum CodingKeys: String, CodingKey {
+    case id, message, tone, action
+    case durationMs = "duration_ms"
+    case onDismiss = "on_dismiss"
+  }
+}
+
+public struct DengCustomSlot: Equatable, Sendable {
+  public let id: String
+  public let slice: String
+  public let ratio: CGFloat
+  public let fallback: String
+}
+
+@MainActor
+private final class DengCustomSlotBox {
+  let render: @MainActor (DengCustomSlot) -> AnyView?
+  init(_ render: @escaping @MainActor (DengCustomSlot) -> AnyView?) {
+    self.render = render
+  }
+}
+
+private struct DengCustomSlotKey: EnvironmentKey {
+  static let defaultValue: DengCustomSlotBox? = nil
+}
+
 struct DengUiOption: Codable, Equatable, Sendable, Hashable {
   let value: String
   let label: DengUiText
@@ -1054,6 +1088,19 @@ struct DengNode: Codable, Equatable, Sendable {
     let style: String
     let vertical: Bool
   }
+  struct CustomSlot: Codable, Equatable, Sendable {
+    let id, slice: String
+    let ratio: CGFloat
+
+    var valid: Bool {
+      func validIdent(_ s: String) -> Bool {
+        !s.isEmpty && s.utf8.count <= 128 &&
+          s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._:-".contains($0)) }
+      }
+      return validIdent(id) && validIdent(slice) && (ratio == 0 || (0.05...20).contains(ratio))
+    }
+  }
+  let custom: CustomSlot?
   let control: Control?
   let caption: DengUiText?
 
@@ -1076,7 +1123,8 @@ struct DengNode: Codable, Equatable, Sendable {
             node.material == nil || ["thin", "regular", "thick"].contains(node.material!),
             node.border?.valid != false,
             (node.kind == "text") == (node.typography != nil),
-            (node.kind == "image") == (node.image != nil), node.image?.valid != false
+            (node.kind == "image") == (node.image != nil), node.image?.valid != false,
+            (node.kind == "custom") == (node.custom != nil), node.custom?.valid != false
       else { return false }
       if let t = node.typography {
         guard (8...256).contains(t.size), (100...900).contains(t.weight),
@@ -1095,6 +1143,11 @@ struct DengNode: Codable, Equatable, Sendable {
         guard node.children.isEmpty else { return false }
         if passive { return node.slot == -1 }
         guard node.slot == next, items.indices.contains(next), case .row = items[next] else { return false }
+        next += 1
+        return true
+      case "custom":
+        guard !passive, node.children.isEmpty,
+              node.slot == next, items.indices.contains(next), case .row = items[next] else { return false }
         next += 1
         return true
       case "item":
@@ -1268,6 +1321,7 @@ private struct DengNodeView: View {
   let activate: (DengUiAction) -> Void
   let selectedRoute: String?
   @Environment(\.colorScheme) private var scheme
+  @Environment(\.dengCustomSlot) private var customSlotBox
   @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
   init(node: DengNode, items: [DengUiItem],
@@ -1467,6 +1521,25 @@ private struct DengNodeView: View {
           }
         }
         .clipped().accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: label))
+    } else if let spec = node.custom {
+      let info = DengCustomSlot(id: spec.id, slice: spec.slice, ratio: spec.ratio, fallback: label)
+      let rendered: AnyView = customSlotBox?.render(info) ?? AnyView(
+        Text(verbatim: label)
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+          .padding(12)
+          .frame(maxWidth: .infinity, minHeight: 48)
+          .background(Color.secondary.opacity(0.08))
+          .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+      )
+      if spec.ratio > 0 {
+        Color.clear
+          .aspectRatio(spec.ratio, contentMode: .fit)
+          .overlay { rendered }
+          .clipped()
+      } else {
+        rendered
+      }
     } else if let control = node.control {
       styledControl(control)
     } else if node.kind == "item" {
@@ -1819,6 +1892,11 @@ extension EnvironmentValues {
     get { self[DengSlotsKey.self] }
     set { self[DengSlotsKey.self] = newValue }
   }
+
+  fileprivate var dengCustomSlot: DengCustomSlotBox? {
+    get { self[DengCustomSlotKey.self] }
+    set { self[DengCustomSlotKey.self] = newValue }
+  }
 }
 
 @MainActor
@@ -2134,9 +2212,10 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
   var motionTheme: DengMotionTheme? = nil
   var labels: DengUiLabels? = nil
   var refresh: DengUiRefresh? = nil
+  var toast: DengUiToast? = nil
 
   private enum CodingKeys: String, CodingKey {
-    case id, title, sections, sheets, style, layout, presentation, navigation, route, labels, refresh
+    case id, title, sections, sheets, style, layout, presentation, navigation, route, labels, refresh, toast
     case allowsExit = "allows_exit"
     case motionTheme = "motion_theme"
     case sheetRows = "sheet_rows"
@@ -2237,7 +2316,7 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
       id: id, title: nextTitle, titleMode: titleMode, sections: nextSections, sheets: nextSheets,
       style: style, layout: layout, sheetRows: sheetRows, rowSource: rowSource, selectedRow: selectedRow,
       presentation: presentation, navigation: navigation, route: route, allowsExit: allowsExit,
-      motionTheme: motionTheme, labels: labels, refresh: refresh
+      motionTheme: motionTheme, labels: labels, refresh: refresh, toast: toast
     )
   }
 
@@ -2601,22 +2680,26 @@ public struct DenguiView: View {
   @ObservedObject private var screenBox: DengScreenBox
   private let resolveText: (String, [String: String]) -> String
   private let initialSheetID: String?
+  private let customSlot: (@MainActor (DengCustomSlot) -> AnyView?)?
 
   public init(
     _ app: DenguiApplication,
-    resolveText: ((String, [String: String]) -> String)? = nil
+    resolveText: ((String, [String: String]) -> String)? = nil,
+    customSlot: (@MainActor (DengCustomSlot) -> AnyView?)? = nil
   ) {
-    self.init(app, resolveText: resolveText, initialSheetID: nil)
+    self.init(app, resolveText: resolveText, initialSheetID: nil, customSlot: customSlot)
   }
 
   init(
     _ app: DenguiApplication,
     resolveText: ((String, [String: String]) -> String)? = nil,
-    initialSheetID: String?
+    initialSheetID: String?,
+    customSlot: (@MainActor (DengCustomSlot) -> AnyView?)? = nil
   ) {
     core = app.core
     _screenBox = ObservedObject(wrappedValue: app.screenBox)
     self.initialSheetID = initialSheetID
+    self.customSlot = customSlot
     self.resolveText = resolveText ?? { key, _ in
       switch key {
       case "app.done": "Done"
@@ -2636,6 +2719,7 @@ public struct DenguiView: View {
       initialSheetID: initialSheetID
     )
     .environment(\.dengSlots, screenBox.slots)
+    .environment(\.dengCustomSlot, customSlot.map(DengCustomSlotBox.init))
     .dengHost(core)
   }
 }
@@ -2698,6 +2782,7 @@ struct DengSemanticListView: View {
   @State private var rowActions = DengRowActions()
   @State private var gate = DengActionGate()
   @State private var showingConfirmation = false
+  @State private var dismissedToastId: String? = nil
   @Environment(\.dengLabels) private var labels
   #if (DENGUI_IOS_CAPTURE && targetEnvironment(simulator)) || (DENGUI_SEMANTIC_PROBE && os(macOS))
   @Environment(\.locale) private var captureLocale
@@ -2875,6 +2960,79 @@ struct DengSemanticListView: View {
         #endif
         .tint(palette.map { Color(rgb: $0.accent) })
       }
+      .overlay(alignment: .bottom) {
+        if !isModalSheet, let toast = screen.toast, dismissedToastId != toast.id {
+          toastOverlay(toast)
+            .padding(.horizontal, 16)
+            .padding(.bottom, max(16, bottomContentInset + 12))
+            .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
+        }
+      }
+      .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: screen.toast?.id)
+      .task(id: screen.toast?.id) {
+        guard !isModalSheet, let toast = screen.toast else { return }
+        if dismissedToastId != toast.id { dismissedToastId = nil }
+        guard toast.durationMs > 0 else { return }
+        try? await Task.sleep(for: .milliseconds(toast.durationMs))
+        guard !Task.isCancelled, screen.toast?.id == toast.id, dismissedToastId != toast.id else { return }
+        dismissedToastId = toast.id
+        if let onDismiss = toast.onDismiss { handleAction(onDismiss) }
+      }
+  }
+
+  @ViewBuilder
+  private func toastOverlay(_ toast: DengUiToast) -> some View {
+    let iconName: String = switch toast.tone {
+    case .positive: "checkmark.circle.fill"
+    case .warning: "exclamationmark.triangle.fill"
+    case .destructive: "exclamationmark.circle.fill"
+    case .default, .secondary, .accent: "info.circle.fill"
+    }
+    let palette = screen.style.map { scheme == .dark ? $0.dark : $0.light }
+    let tint: Color = switch toast.tone {
+    case .positive: .green
+    case .warning: .orange
+    case .destructive: .red
+    case .default, .secondary, .accent: palette.map { Color(rgb: $0.accent) } ?? .accentColor
+    }
+    HStack(spacing: 10) {
+      Image(systemName: iconName)
+        .foregroundStyle(tint)
+        .font(.body.weight(.semibold))
+      Text(verbatim: toast.message.resolve(resolveText))
+        .font(.subheadline.weight(.medium))
+        .lineLimit(3)
+      Spacer(minLength: 8)
+      if let btn = toast.action {
+        Button(btn.label.resolve(resolveText)) {
+          dismissedToastId = toast.id
+          handleAction(btn.action)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.small)
+        .disabled(btn.disabled)
+      }
+      Button {
+        dismissedToastId = toast.id
+        if let onDismiss = toast.onDismiss { handleAction(onDismiss) }
+      } label: {
+        Image(systemName: "xmark")
+          .font(.caption.weight(.bold))
+          .foregroundStyle(.secondary)
+          .padding(4)
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(labels?.done ?? resolveText("app.done", [:]))
+    }
+    .padding(.horizontal, 14)
+    .padding(.vertical, 10)
+    .frame(maxWidth: 480)
+    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    .overlay {
+      RoundedRectangle(cornerRadius: 14, style: .continuous)
+        .strokeBorder(Color.primary.opacity(scheme == .dark ? 0.16 : 0.08), lineWidth: 1)
+    }
+    .shadow(color: Color.black.opacity(scheme == .dark ? 0.36 : 0.14), radius: 12, x: 0, y: 4)
   }
 
   @ViewBuilder

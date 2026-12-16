@@ -991,4 +991,57 @@ final class DengSemanticUITests: XCTestCase {
     let singleStop = try JSONDecoder().decode(DengNode.self, from: Data(singleStopJSON.utf8))
     XCTAssertFalse(singleStop.valid(for: []))
   }
+
+  func testCustomSlotAndToastDecodeValidateAndSurviveValuesPatch() throws {
+    let customJSON = """
+    {"kind":"custom","slot":0,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":12,"elevation":0,"custom":{"id":"waveform","slice":"telemetry","ratio":1.8}}
+    """
+    let customNode = try JSONDecoder().decode(DengNode.self, from: Data(customJSON.utf8))
+    let items: [DengUiItem] = [
+      .row(id: "waveform", title: .literal("Waveform fallback"), subtitle: nil, value: nil, icon: nil, tone: .default),
+    ]
+    XCTAssertTrue(customNode.valid(for: items))
+    XCTAssertEqual(customNode.custom?.id, "waveform")
+    XCTAssertEqual(customNode.custom?.slice, "telemetry")
+    XCTAssertEqual(customNode.custom?.ratio, 1.8)
+
+    let badCustom = try JSONDecoder().decode(
+      DengNode.self,
+      from: Data(customJSON.replacingOccurrences(of: "\"waveform\"", with: "\"bad/id\"").utf8)
+    )
+    XCTAssertFalse(badCustom.valid(for: items))
+
+    let screenJSON = """
+    {
+      "id": "home",
+      "title": {"kind": "literal", "text": "Home"},
+      "title_mode": "large",
+      "sections": [],
+      "sheets": [],
+      "toast": {
+        "id": "t-1",
+        "message": {"kind": "literal", "text": "Saved preset"},
+        "tone": "positive",
+        "duration_ms": 2500,
+        "action": {
+          "id": "undo",
+          "label": {"kind": "literal", "text": "Undo"},
+          "icon": null,
+          "role": "secondary",
+          "disabled": false,
+          "action": {"event_json": {"event": "Undo"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
+        },
+        "on_dismiss": {"event_json": {"event": "DismissToast"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
+      }
+    }
+    """
+    let screen = try JSONDecoder().decode(DengUiScreen.self, from: Data(screenJSON.utf8))
+    XCTAssertEqual(screen.toast?.id, "t-1")
+    XCTAssertEqual(screen.toast?.tone, .positive)
+    XCTAssertEqual(screen.toast?.durationMs, 2500)
+    XCTAssertEqual(screen.toast?.action?.id, "undo")
+    let patched = screen.applyingValuesPatch(["$title": .string("Home *")])
+    XCTAssertEqual(patched.toast?.id, "t-1")
+    XCTAssertEqual(patched.title, .literal("Home *"))
+  }
 }

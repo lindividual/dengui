@@ -85,6 +85,7 @@ fn collect_values_diff(
     prev.selected_row != next.selected_row ||
     prev.sheet_rows != next.sheet_rows ||
     prev.refresh != next.refresh ||
+    prev.toast != next.toast ||
     prev.groups != next.groups ||
     prev.screen.sections.length() != next.screen.sections.length() ||
     prev.screen.sheets.length() != next.screen.sheets.length() {

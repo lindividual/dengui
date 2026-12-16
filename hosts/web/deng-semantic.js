@@ -86,7 +86,7 @@ function button(label, click, cls = 'du-button') {
   return el;
 }
 
-export function mountSemantic(root, core, key, { resolveText = defaultText, avatar, renderRow, destinationHref, historyHost, onRouteRestore, onError = console.error } = {}) {
+export function mountSemantic(root, core, key, { resolveText = defaultText, avatar, renderRow, renderCustomSlot, destinationHref, historyHost, onRouteRestore, onError = console.error } = {}) {
   const session = createSession();
   const text = (label) => label?.kind === 'key' ? resolveText(label.key, label.args ?? {}) : label?.text ?? '';
   const main = node('div', 'du-screen');
@@ -105,8 +105,12 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
   const content = node('div', 'du-sections');
   const sheet = node('dialog', 'du-sheet');
   const confirm = node('dialog', 'du-confirm');
+  const toastEl = node('div', 'du-toast');
+  toastEl.setAttribute('role', 'status');
+  toastEl.setAttribute('aria-live', 'polite');
+  toastEl.hidden = true;
   pagePane.append(pageHeader, content);
-  main.append(pagePane, sheet, confirm);
+  main.append(pagePane, sheet, confirm, toastEl);
   root.replaceChildren(main);
   let darkMedia = '(prefers-color-scheme: dark)';
   let activeScheme = '';
@@ -135,6 +139,103 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
   const columnMin = n => 'max(' + n + 'px, ' + n / 16 + 'rem)';
   const elementSlots = new WeakMap();
   const slotScopes = new Map();
+  const customSlots = new Map();
+  let seenCustomSlots = null;
+  let activeToastId = null;
+  let dismissedToastId = null;
+  let toastTimer = null;
+
+  function clearToastTimer() {
+    if (toastTimer != null) {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+  }
+
+  function paintToast(toast) {
+    if (!toast) {
+      clearToastTimer();
+      activeToastId = null;
+      dismissedToastId = null;
+      toastEl.hidden = true;
+      toastEl.replaceChildren();
+      delete toastEl.dataset.tone;
+      return;
+    }
+    if (toast.id !== activeToastId) {
+      clearToastTimer();
+      activeToastId = toast.id;
+      dismissedToastId = null;
+      if (toast.duration_ms > 0) {
+        toastTimer = setTimeout(() => {
+          toastTimer = null;
+          if (disposed || activeToastId !== toast.id || dismissedToastId === toast.id) return;
+          dismissedToastId = toast.id;
+          toastEl.hidden = true;
+          if (toast.on_dismiss) press('activate', { id: '$toast_dismiss' });
+        }, toast.duration_ms);
+      }
+    }
+    if (dismissedToastId === toast.id) {
+      toastEl.hidden = true;
+      return;
+    }
+    toastEl.dataset.tone = toast.tone ?? 'default';
+    const msg = node('span', 'du-toast-msg', text(toast.message));
+    const parts = [msg];
+    if (toast.action) {
+      const actBtn = button(text(toast.action.label), () => {
+        dismissedToastId = toast.id;
+        clearToastTimer();
+        toastEl.hidden = true;
+        press('activate', { id: toast.action.id });
+      }, 'du-toast-action');
+      actBtn.disabled = !!toast.action.disabled;
+      parts.push(actBtn);
+    }
+    const closeBtn = button('\u00d7', () => {
+      dismissedToastId = toast.id;
+      clearToastTimer();
+      toastEl.hidden = true;
+      if (toast.on_dismiss) press('activate', { id: '$toast_dismiss' });
+    }, 'du-toast-close');
+    closeBtn.setAttribute('aria-label', screen?.labels?.done || resolveText('app.done', {}) || 'Done');
+    parts.push(closeBtn);
+    toastEl.replaceChildren(...parts);
+    toastEl.hidden = false;
+  }
+
+  function mountCustomSlot(container, spec, fallbackText) {
+    if (!renderCustomSlot) return false;
+    const slotKey = spec.id + '\0' + spec.slice;
+    seenCustomSlots?.add(slotKey);
+    const existing = customSlots.get(slotKey);
+    if (existing) {
+      if (existing.el.parentElement !== container) container.replaceChildren(existing.el);
+      return true;
+    }
+    const mounted = renderCustomSlot({
+      id: spec.id,
+      slice: spec.slice,
+      ratio: spec.ratio,
+      fallback: fallbackText,
+      container,
+      core,
+    });
+    if (!mounted) return false;
+    const el = mounted.element ?? mounted;
+    const destroy = typeof mounted.destroy === 'function' ? mounted.destroy : null;
+    if (el.parentElement !== container) container.replaceChildren(el);
+    customSlots.set(slotKey, { el, destroy });
+    return true;
+  }
+
+  function pruneCustomSlots(activeSet) {
+    for (const [slotKey, entry] of customSlots.entries()) {
+      if (activeSet && activeSet.has(slotKey)) continue;
+      try { entry.destroy?.(); } finally { customSlots.delete(slotKey); }
+    }
+  }
 
   function setElementSlotBindings(el, bindings) {
     elementSlots.set(el, bindings);
@@ -798,6 +899,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       reconcile,
       getDarkMedia: () => darkMedia,
       revealChange,
+      mountCustomSlot,
       registerSlot(slotKey, applyFn) {
         registerScopeSlot(scope, slotKey, (rawVal, now) => {
           applyFn(rawVal, decodeCompactUiText, motion, now);
@@ -1060,43 +1162,49 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
   }
 
   function paintRoot(initial) {
-    const { sections, style, navigation:nav } = screen;
-    const layout = nav ? screen.layout.slice(1) : screen.layout;
-    const grouped = content.classList.contains('du-layout');
-    if (grouped !== !!layout) {
-      content.replaceChildren();
-      content.classList.toggle('du-layout', !!layout);
-      cache.clear();
-      slotScopes.clear();
-    }
-    paintNavigation(nav, sections[0]);
-    if (!layout) {
-      paintSections(content, sections, 'root', {
-        ms: style?.motion_ms, curve: 'EaseOut', fade: true, rise: 0, scale: 100,
-      });
-      return;
-    }
-    let offset = nav ? 1 : 0;
-    for (const [i, group] of layout.entries()) {
-      let grid = content.children[i];
-      const added = !grid;
-      if (added) {
-        grid = node('div', 'du-grid');
-        content.append(grid);
+    seenCustomSlots = new Set();
+    try {
+      const { sections, style, navigation:nav } = screen;
+      const layout = nav ? screen.layout.slice(1) : screen.layout;
+      const grouped = content.classList.contains('du-layout');
+      if (grouped !== !!layout) {
+        content.replaceChildren();
+        content.classList.toggle('du-layout', !!layout);
+        cache.clear();
+        slotScopes.clear();
       }
-      grid.style.setProperty('--du-count', Math.min(group.columns, group.count));
-      grid.style.setProperty('--du-min', columnMin(group.min_column));
-      if (!group.motion.ms && grid.style.getPropertyValue('--du-motion') !== '0ms') cancelReveals(grid);
-      grid.style.setProperty('--du-motion', group.motion.ms + 'ms');
-      paintSections(grid, sections.slice(offset, offset + group.count), i, group.motion);
-      if (added && !initial) reveal(grid, group.motion);
-      offset += group.count;
-    }
-    while (content.childElementCount > layout.length) {
-      const dropScope = content.childElementCount - 1;
-      cache.delete(dropScope);
-      slotScopes.delete(dropScope);
-      content.lastElementChild.remove();
+      paintNavigation(nav, sections[0]);
+      if (!layout) {
+        paintSections(content, sections, 'root', {
+          ms: style?.motion_ms, curve: 'EaseOut', fade: true, rise: 0, scale: 100,
+        });
+        return;
+      }
+      let offset = nav ? 1 : 0;
+      for (const [i, group] of layout.entries()) {
+        let grid = content.children[i];
+        const added = !grid;
+        if (added) {
+          grid = node('div', 'du-grid');
+          content.append(grid);
+        }
+        grid.style.setProperty('--du-count', Math.min(group.columns, group.count));
+        grid.style.setProperty('--du-min', columnMin(group.min_column));
+        if (!group.motion.ms && grid.style.getPropertyValue('--du-motion') !== '0ms') cancelReveals(grid);
+        grid.style.setProperty('--du-motion', group.motion.ms + 'ms');
+        paintSections(grid, sections.slice(offset, offset + group.count), i, group.motion);
+        if (added && !initial) reveal(grid, group.motion);
+        offset += group.count;
+      }
+      while (content.childElementCount > layout.length) {
+        const dropScope = content.childElementCount - 1;
+        cache.delete(dropScope);
+        slotScopes.delete(dropScope);
+        content.lastElementChild.remove();
+      }
+    } finally {
+      pruneCustomSlots(seenCustomSlots);
+      seenCustomSlots = null;
     }
   }
 
@@ -1413,6 +1521,8 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     main.classList.remove('du-split');
     cache.clear();
     slotScopes.clear();
+    pruneCustomSlots(null);
+    paintToast(null);
     content.replaceChildren();
     sheet.replaceChildren();
     confirm.replaceChildren();
@@ -1501,6 +1611,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     attachRows(main, screen.row_source, meta?.slices);
     if (selectionChanged && !initial) sources.get(main)?.port.querySelectorAll('.du-row').forEach(markCurrent);
     paintDialogs(meta?.slices);
+    paintToast(screen.toast);
   });
   return {
     command,

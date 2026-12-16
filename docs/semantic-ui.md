@@ -1188,6 +1188,8 @@ The [dashboard](../hosts/web/dashboard.js) bundles the JS module and exports the
 | `UiSection` (+ `composition`) | `Section(header:footer:)` or `DengNodeView` (page & sheet) | Grouped `Surface` or `DengComposition` (page & sheet) |
 | `NodeSpec` (`wrap` / `scroll` / `weight` / `elevation`) | `DengFlowLayout` / `ScrollView` / proportional `Layout` / `.shadow` + dark hairline highlight | `FlowRow` / `horizontalScroll`–`verticalScroll` / `Modifier.weight` / `Modifier.shadow` + dark hairline highlight |
 | `UiGradient` & `UiMaterial` (`Thin` / `Regular` / `Thick`) | `LinearGradient` / `EllipticalGradient` + `.thinMaterial`/`.regularMaterial`/`.thickMaterial` | Adaptive `ShaderBrush` + M3 tonal `surfaceColorAtElevation` surfaces (CSS gradients + `backdrop-filter` on Web) |
+| `@ui.custom_slot(id, slice, fallback, ratio~=)` | Embedded `DenguiView(..., customSlot:)` view with neutral fallback | Embedded `DengSemanticScreen(..., customSlot =)` composable with fallback (Web `renderCustomSlot`) |
+| `UiToast` (`@ui.ui_toast` / `ui_page(..., toast?=)`) | Bottom `.regularMaterial` floating toast overlay + `.task` auto-dismiss | Bottom M3 floating `Surface` toast + `LaunchedEffect` auto-dismiss (Web `.du-toast`) |
 | `@ui.hero`, `@ui.metric_strip`, `@ui.empty_state` | Pure MoonBit helpers expanding to `NodeSpec` compositions | Pure MoonBit helpers expanding to `NodeSpec` compositions |
 | `UiItem::Row` (+ `action`, `actions`) | Display / `Button` row + `.swipeActions` & `.contextMenu` | M3 list row + `combinedClickable` long-press & overflow `DropdownMenu` |
 | `UiItem::Picker` | `Picker` (`.segmented` / `.menu`) | `SingleChoiceSegmentedButtonRow` (collapses vertically >= 1.3x font scale) |
@@ -1222,3 +1224,21 @@ Structural or action changes transparently fall back to full `UiLayout` wire emi
 - **Web**: [`deng-semantic.js`](../hosts/web/deng-semantic.js) patches registered DOM slot elements in place and subscribes to auxiliary slices via `core.subscribeSlice(key, cb)`.
 - **Apple SwiftUI**: [`DengSemanticUI.swift`](../hosts/apple/DengSemanticUI.swift) routes `$values` through `DengScreenBox` into `@Observable` `DengSlotCell` instances without firing `DengScreenBox.objectWillChange`. Auxiliary slices use `DenguiApplication.slice(_:initial:)` and `DenguiApplication.dispatchJSON(_:)`.
 - **Android Jetpack Compose**: [`DengSemanticUI.kt`](../hosts/android/dengui-android/src/main/java/ai/dengui/android/DengSemanticUI.kt) routes `$values` through `DengSlotStore` (`LocalDengSlots` via `staticCompositionLocalOf`) using narrow `mutableStateOf` leaf cells so untouched parent/sibling composables do not recompose. Auxiliary slices use `rememberDengSlice(core, key, initial, decode)`.
+
+#### Embedding native custom views (`@ui.custom_slot`)
+
+To place a bespoke native canvas, map, waveform, or gesture surface inside a shared composition tree while reading its data from an auxiliary `view_slices` entry, emit `@ui.custom_slot(id, slice, fallback, ratio~=1.8)` inside `@ui.composed_section`:
+
+- **Apple**: Pass `customSlot: { slot in ... }` to `DenguiView(app, customSlot:)`, returning an `AnyView?` subscribed to `app.slice(slot.slice, initial: ...)`.
+- **Android**: Pass `customSlot = { slot -> { ... } }` to `DengSemanticScreen(..., customSlot = ...)`, reading `rememberDengSlice(...)`.
+- **Web**: Pass `renderCustomSlot(slot)` to `mountSemantic(..., { renderCustomSlot })` (return a DOM `Element` or `{ element, destroy }`); unmounted slots automatically run `destroy()`.
+
+When a host omits `customSlot` / `renderCustomSlot` or returns `nil` / `null`, every host renders the accessible `fallback` label cleanly.
+
+#### Transient feedback (`@ui.ui_toast`)
+
+Pass `toast=@ui.ui_toast(id, message, tone~=Default, duration_ms~=3000, action?=..., on_dismiss?=...)` to `@ui.ui_page(...)` to show a non-blocking bottom toast overlay:
+
+- Key auto-dismiss by `toast.id` (`duration_ms=0` keeps the toast visible until dismissed by the user or cleared by state).
+- Optional `action` (`UiButton`) and `on_dismiss` (`UiAction`) are indexed by `UiSession` under roles `"toast_action"` (`btn.id`) and `"toast_dismiss"` (`"$toast_dismiss"`).
+- Any change to `toast` bails out of `$values` slot patching cleanly so overlays appear immediately, while unrelated `$values` slider/text updates leave an active toast intact.

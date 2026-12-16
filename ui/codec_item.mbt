@@ -650,3 +650,76 @@ pub fn UiScreen::from_json_value(json : Json) -> Result[UiScreen, String] {
   }
   Ok({ id, title, title_mode, sections, sheets, })
 }
+
+///|
+pub fn UiToast::to_json_value(self : UiToast) -> Json {
+  Json::object({
+    "id": Json::string(self.id),
+    "message": self.message.to_json_value(),
+    "tone": self.tone.to_json_value(),
+    "duration_ms": Json::number(self.duration_ms.to_double()),
+    "action": match self.action {
+      Some(btn) => btn.to_json_value()
+      None => Json::null()
+    },
+    "on_dismiss": match self.on_dismiss {
+      Some(act) => act.to_json_value()
+      None => Json::null()
+    },
+  })
+}
+
+///|
+pub fn UiToast::from_json_value(json : Json) -> Result[UiToast, String] {
+  let obj = match req_obj(json, "UiToast") {
+    Ok(m) => m
+    Err(e) => return Err(e)
+  }
+  let id = match req_str(obj, "id", "UiToast") {
+    Ok(s) => {
+      guard !s.is_empty() else { return Err("UiToast.id cannot be empty") }
+      s
+    }
+    Err(e) => return Err(e)
+  }
+  let message = match obj.get("message") {
+    Some(raw) =>
+      match UiText::from_json_value(raw) {
+        Ok(t) => t
+        Err(e) => return Err("UiToast.message: " + e)
+      }
+    None => return Err("missing UiToast.message")
+  }
+  let tone = match obj.get("tone") {
+    None | Some(Null) => UiTone::Default
+    Some(raw) =>
+      match UiTone::from_json_value(raw) {
+        Ok(t) => t
+        Err(e) => return Err("UiToast.tone: " + e)
+      }
+  }
+  let duration_ms : Int32 = match obj.get("duration_ms") {
+    None | Some(Null) => 3000
+    Some(Number(n, ..)) if n >= 0.0 &&
+      n <= 15000.0 &&
+      n.to_int().to_double() == n => n.to_int()
+    Some(_) => return Err("invalid UiToast.duration_ms")
+  }
+  let action = match obj.get("action") {
+    None | Some(Null) => None
+    Some(raw) =>
+      match UiButton::from_json_value(raw) {
+        Ok(btn) => Some(btn)
+        Err(e) => return Err("UiToast.action: " + e)
+      }
+  }
+  let on_dismiss = match obj.get("on_dismiss") {
+    None | Some(Null) => None
+    Some(raw) =>
+      match UiAction::from_json_value(raw) {
+        Ok(act) => Some(act)
+        Err(e) => return Err("UiToast.on_dismiss: " + e)
+      }
+  }
+  Ok({ id, message, tone, duration_ms, action, on_dismiss, })
+}

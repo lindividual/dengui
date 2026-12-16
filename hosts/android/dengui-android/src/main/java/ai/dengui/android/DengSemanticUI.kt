@@ -74,6 +74,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MailOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -569,6 +570,41 @@ data class DengUiRefresh(
       action = DengUiAction.fromJson(obj.getJSONObject("action")),
       refreshing = obj.getBoolean("refreshing"),
     )
+  }
+}
+
+@Immutable
+data class DengCustomSlot(
+  val id: String,
+  val slice: String,
+  val ratio: Float,
+  val fallback: String,
+)
+
+@Immutable
+data class DengUiToast(
+  val id: String,
+  val message: DengUiText,
+  val tone: DengUiTone,
+  val durationMs: Int,
+  val action: DengUiButton?,
+  val onDismiss: DengUiAction?,
+) {
+  companion object {
+    fun fromJson(obj: JSONObject): DengUiToast? {
+      val id = (obj.opt("id") as? String)?.takeIf { it.isNotEmpty() } ?: return null
+      val message = obj.optJSONObject("message")?.let { DengUiText.fromJson(it) } ?: return null
+      val duration = obj.exactInt("duration_ms") ?: 3000
+      if (duration !in 0..15000) return null
+      return DengUiToast(
+        id = id,
+        message = message,
+        tone = DengUiTone.fromWire(obj.optString("tone", "default")),
+        durationMs = duration,
+        action = obj.optJSONObject("action")?.let { DengUiButton.fromJson(it) },
+        onDismiss = obj.optJSONObject("on_dismiss")?.let { DengUiAction.fromJson(it) },
+      )
+    }
   }
 }
 
@@ -1130,6 +1166,7 @@ data class DengUiScreen(
   val motionTheme: DengMotionTheme? = null,
   val labels: DengUiLabels? = null,
   val refresh: DengUiRefresh? = null,
+  val toast: DengUiToast? = null,
 ) {
   internal val requestedSheet: String?
     get() = presentation?.id?.takeIf { id -> sheets.any { it.id == id } }
@@ -1202,6 +1239,7 @@ data class DengUiScreen(
       allowsExit = obj.optBoolean("allows_exit", false),
       motionTheme = obj.optJSONObject("motion_theme")?.let(::DengMotionTheme),
       refresh = obj.optJSONObject("refresh")?.let { DengUiRefresh.fromJson(it) },
+      toast = obj.optJSONObject("toast")?.let { DengUiToast.fromJson(it) },
     )
   }
 
@@ -1393,6 +1431,7 @@ class DengSlotStore {
 }
 
 internal val LocalDengSlots = staticCompositionLocalOf<DengSlotStore?> { null }
+internal val LocalDengCustomSlot = staticCompositionLocalOf<((DengCustomSlot) -> (@Composable () -> Unit)?)?> { null }
 
 internal class DengSliderThrottle(
   private val intervalNanos: Long = 32_000_000L,
@@ -1573,7 +1612,7 @@ fun DengSemanticScreen(
   modifier: Modifier = Modifier,
   bottomContentPadding: androidx.compose.ui.unit.Dp = 72.dp,
   avatarContent: (@Composable (String, DengUiIcon?) -> Unit)? = null,
-) = DengSemanticScreen(screen, resolveText, dispatch, modifier, bottomContentPadding, null, avatarContent)
+) = DengSemanticScreen(screen, resolveText, dispatch, modifier, bottomContentPadding, null, avatarContent, null)
 
 @Composable
 fun DengSemanticScreen(
@@ -1584,11 +1623,16 @@ fun DengSemanticScreen(
   bottomContentPadding: androidx.compose.ui.unit.Dp = 72.dp,
   rowProvider: DengRowProvider?,
   avatarContent: (@Composable (String, DengUiIcon?) -> Unit)? = null,
+  customSlot: ((DengCustomSlot) -> (@Composable () -> Unit)?)? = null,
 ) {
   val style = screen.style
   val activeTheme = screen.motionTheme ?: LocalDengMotionTheme.current
   if (style == null) {
-    CompositionLocalProvider(LocalLabels provides screen.labels, LocalDengMotionTheme provides activeTheme) {
+    CompositionLocalProvider(
+      LocalLabels provides screen.labels,
+      LocalDengMotionTheme provides activeTheme,
+      LocalDengCustomSlot provides customSlot,
+    ) {
       DengScreenContent(screen, resolveText, dispatch, modifier, bottomContentPadding, avatarContent, rowProvider)
     }
     return
@@ -1609,6 +1653,7 @@ fun DengSemanticScreen(
       LocalPalette provides p,
       LocalLabels provides screen.labels,
       LocalDengMotionTheme provides activeTheme,
+      LocalDengCustomSlot provides customSlot,
     ) {
       DengScreenContent(screen, resolveText, dispatch, modifier, bottomContentPadding, avatarContent, rowProvider)
     }
@@ -1921,14 +1966,28 @@ private fun DengScreenContent(
   }
 
   val executeOrConfirm = rememberActionHandler { request(it) }
+  var dismissedToastId by remember { mutableStateOf<String?>(null) }
+  val activeToast = screen.toast
+  LaunchedEffect(activeToast?.id) {
+    val toast = activeToast ?: return@LaunchedEffect
+    if (dismissedToastId != toast.id) dismissedToastId = null
+    if (toast.durationMs > 0) {
+      delay(toast.durationMs.toLong())
+      if (dismissedToastId != toast.id) {
+        dismissedToastId = toast.id
+        toast.onDismiss?.let(executeOrConfirm)
+      }
+    }
+  }
 
   val style = screen.style
   val detail = if (sheet != null && style != null) remember(sheet, style) {
     DengUiScreen(sheet.id, sheet.title, DengUiTitleMode.Inline, sheet.sections, emptyList(), style)
   } else null
+  Box(modifier.then(controlIDs).fillMaxSize()) {
   if (style != null) {
     DengStyledWindow(
-      modifier = modifier.then(controlIDs).fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding(),
+      modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding(),
       style = style, destinations = remember(screen) { screen.destinations() },
       resolveText = resolveText, activate = executeOrConfirm,
       accessory = { item ->
@@ -1966,7 +2025,7 @@ private fun DengScreenContent(
         }
       }
     }
-  } else Column(modifier = modifier.then(controlIDs).fillMaxSize()) {
+  } else Column(modifier = Modifier.fillMaxSize()) {
     if (screen.titleMode == DengUiTitleMode.Inline) {
       TopAppBar(
         title = { DengSlotScreenTitleText(screen.title, resolveText) },
@@ -2015,6 +2074,67 @@ private fun DengScreenContent(
         }
       }
     }
+  }
+  if (activeToast != null && dismissedToastId != activeToast.id) {
+    Surface(
+      shape = RoundedCornerShape(14.dp),
+      shadowElevation = 6.dp,
+      color = MaterialTheme.colorScheme.surfaceContainerLow,
+      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+      modifier = Modifier
+        .align(Alignment.BottomCenter)
+        .padding(start = 16.dp, end = 16.dp, bottom = bottomContentPadding + 8.dp)
+        .widthIn(max = 460.dp),
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+      ) {
+        Icon(
+          imageVector = when (activeToast.tone) {
+            DengUiTone.Positive -> Icons.Rounded.CheckCircle
+            DengUiTone.Warning -> Icons.Rounded.WarningAmber
+            DengUiTone.Destructive -> Icons.Rounded.WarningAmber
+            else -> Icons.Rounded.Info
+          },
+          contentDescription = null,
+          tint = activeToast.tone.color(),
+          modifier = Modifier.size(18.dp),
+        )
+        Text(
+          text = activeToast.message.resolve(resolveText),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurface,
+          modifier = Modifier.weight(1f),
+        )
+        activeToast.action?.let { btn ->
+          TextButton(
+            enabled = !btn.disabled,
+            onClick = {
+              dismissedToastId = activeToast.id
+              executeOrConfirm(btn.action)
+            },
+          ) {
+            Text(btn.label.resolve(resolveText))
+          }
+        }
+        IconButton(
+          onClick = {
+            dismissedToastId = activeToast.id
+            activeToast.onDismiss?.let(executeOrConfirm)
+          },
+          modifier = Modifier.size(32.dp),
+        ) {
+          Icon(
+            Icons.Rounded.Close,
+            contentDescription = LocalLabels.current?.done ?: resolveText("app.done", emptyMap()),
+            modifier = Modifier.size(16.dp),
+          )
+        }
+      }
+    }
+  }
   }
 
   if (sheet != null && !split) {

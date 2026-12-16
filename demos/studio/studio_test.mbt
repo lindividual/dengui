@@ -24,4 +24,19 @@ test "studio tabs, sheet, and slider edit work through headless driver" {
   assert_true(edit is { "ok": true, .. })
   let content = driver.command({ "cmd": "content" })
   assert_true(content is { "title": { "text": "Studio · 80%", .. }, .. })
+
+  // Applying a preset triggers a toast without breaking subsequent slider $values patches.
+  let rt = @studio.runtime()
+  ignore(rt.host_step(Snapshot))
+  let preset_step = rt.host_step(
+    Dispatch("{\"event\":[\"ApplyProfile\",\"Turbo\",92.0,24,true]}"),
+  )
+  assert_true(preset_step.contains("\"toast\":"))
+  let drag_after = rt.host_step(
+    Dispatch(
+      "{\"$dengui_input\":{\"id\":\"gain\",\"kind\":\"slider\",\"value\":64.0}}",
+    ),
+  )
+  assert_true(drag_after.contains("\"$values\":"))
+  assert_true(drag_after.contains("\"gain\":64"))
 }

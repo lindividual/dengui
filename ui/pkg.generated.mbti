@@ -28,6 +28,8 @@ pub fn compose(String, UiNode, header? : UiText?, footer? : UiText?) -> UiGroup
 
 pub fn composed_section(String, UiNode, header? : UiText?, footer? : UiText?) -> UiSection
 
+pub fn custom_slot(String, String, UiText, ratio? : Double) -> UiNode
+
 pub fn date_picker(String, UiText, String, mode? : UiDateMode, min? : String, max? : String, disabled? : Bool) -> UiItem
 
 pub fn[Event : @json.FromJson] decode_event(@json.Json) -> Result[Event, String]
@@ -114,13 +116,15 @@ pub fn[Event : @json.ToJson] ui_event(Event, confirm? : UiConfirm, dismiss_sheet
 
 pub fn ui_open_sheet(String) -> UiAction
 
-pub fn ui_page(String, UiText, Array[UiGroup], style? : UiStyle, labels? : UiLabels, title_mode? : UiTitleMode, sheets? : Array[UiSheet], navigation? : UiNavigation, route? : @navigation.Projection, allows_exit? : Bool, motion_theme? : @motion.MotionTheme, rows? : String, selected_row? : String, sheet_rows? : Map[String, String], on_refresh? : UiAction, refreshing? : Bool) -> UiLayout
+pub fn ui_page(String, UiText, Array[UiGroup], style? : UiStyle, labels? : UiLabels, title_mode? : UiTitleMode, sheets? : Array[UiSheet], navigation? : UiNavigation, route? : @navigation.Projection, allows_exit? : Bool, motion_theme? : @motion.MotionTheme, rows? : String, selected_row? : String, sheet_rows? : Map[String, String], on_refresh? : UiAction, refreshing? : Bool, toast? : UiToast) -> UiLayout
 
 pub fn ui_row(String, UiText, subtitle? : UiText, value? : UiText, icon? : UiIcon, tone? : UiTone, accessory? : UiAccessory, disabled? : Bool, action? : UiAction, actions? : Array[UiButton]) -> UiItem
 
 pub fn ui_screen(String, UiText, Array[UiSection], title_mode? : UiTitleMode, sheets? : Array[UiSheet]) -> UiScreen
 
 pub fn ui_section(String, Array[UiItem], header? : UiText?, footer? : UiText?) -> UiSection
+
+pub fn ui_toast(String, UiText, tone? : UiTone, duration_ms? : Int32, action? : UiButton, on_dismiss? : UiAction) -> UiToast
 
 pub fn wrap(Array[UiNode], gap? : Int32, run_gap? : Int32, align? : UiAlign) -> UiNode
 
@@ -683,6 +687,18 @@ pub fn UiTitleMode::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiTitleMode::from_wire(String) -> Self?
 pub fn UiTitleMode::to_json_value(Self) -> @json.Json
 pub fn UiTitleMode::to_wire(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct UiToast {
+  id : String
+  message : UiText
+  tone : UiTone
+  duration_ms : Int32
+  action : UiButton?
+  on_dismiss : UiAction?
+}
+pub fn UiToast::from_json_value(@json.Json) -> Result[Self, String]
+pub fn UiToast::to_json_value(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug)
 pub(all) enum UiTone {

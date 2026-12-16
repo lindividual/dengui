@@ -13,6 +13,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -73,8 +74,10 @@ data class DengNode internal constructor(
   val background: Paint?, val border: Paint?, val typography: Typography?, val image: Asset?,
   val control: Control?, val caption: DengUiText?,
   val gradient: Gradient? = null, val material: String? = null,
+  val custom: CustomSlot? = null,
 ) {
   data class Control(val style: String, val vertical: Boolean)
+  data class CustomSlot(val id: String, val slice: String, val ratio: Float)
   data class Paint(val light: Int, val dark: Int, val opacity: Int) {
     fun color(night: Boolean) =
       Color((if (night) dark else light) or 0xff000000.toInt()).copy(alpha = opacity / 100f)
@@ -166,6 +169,8 @@ data class DengNode internal constructor(
         require(it.matches(Regex("[a-zA-Z0-9._/-]{1,512}")) && !it.startsWith('/') && ".." !in it && "//" !in it)
       }
     }
+    private fun String.isValidSlotIdent(): Boolean =
+      length in 1..128 && all { it.code in 33..126 && (it.isLetterOrDigit() || it in "._:-") }
 
     internal fun fromJson(json: JSONObject, items: List<DengUiItem>): DengNode {
       var next = 0
@@ -197,6 +202,10 @@ data class DengNode internal constructor(
               next++
             }
           }
+          "custom" -> {
+            require(!passive && nodes.length() == 0 && slot == next && items.getOrNull(slot) is DengUiItem.Row)
+            next++
+          }
           "item" -> {
             require(!passive && slot == next && slot < items.size)
             if (control == null) require(nodes.length() == 0)
@@ -223,7 +232,14 @@ data class DengNode internal constructor(
           Asset(asset("src"), asset("dark"), getString("fit").also { require(it == "contain" || it == "cover") },
             getDouble("ratio").also { require(it in 0.05..20.0) }.toFloat())
         }
-        require((kind == "text") == (type != null) && (kind == "image") == (image != null))
+        val custom = optJSONObject("custom")?.run {
+          val cid = getString("id").also { require(it.isValidSlotIdent()) }
+          val slice = getString("slice").also { require(it.isValidSlotIdent()) }
+          val ratio = getDouble("ratio").toFloat()
+          require(ratio == 0f || ratio in 0.05f..20f)
+          CustomSlot(cid, slice, ratio)
+        }
+        require((kind == "text") == (type != null) && (kind == "image") == (image != null) && (kind == "custom") == (custom != null))
         val alignment = getString("align")
         require(alignment in setOf("start", "center", "end", "stretch"))
         val material = if (has("material") && !isNull("material")) {
@@ -238,7 +254,7 @@ data class DengNode internal constructor(
           number("pad_bottom", 0, 512), number("pad_leading", 0, 512),
           number("radius", 0, 512), number("elevation", 0, 3),
           paint("background"), paint("border"), type, image, control, caption,
-          gradient("gradient"), material,
+          gradient("gradient"), material, custom,
         )
       }
       return read(json, 1).also { require(next == items.size) }
@@ -369,6 +385,26 @@ private fun NodeScope.Node(n: DengNode, modifier: Modifier = Modifier) {
       }
     }
     "image" -> LocalImage(requireNotNull(n.image), night, label(n), box)
+    "custom" -> {
+      val spec = requireNotNull(n.custom)
+      val fallback = label(n)
+      val info = DengCustomSlot(spec.id, spec.slice, spec.ratio, fallback)
+      val customContent = LocalDengCustomSlot.current?.invoke(info)
+      val slotModifier = if (spec.ratio > 0f) box.fillMaxWidth().aspectRatio(spec.ratio) else box.fillMaxWidth()
+      if (customContent != null) {
+        Box(slotModifier) { customContent() }
+      } else {
+        Box(
+          slotModifier
+            .defaultMinSize(minHeight = 48.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .padding(12.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(fallback, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+      }
+    }
     "item" -> if (n.control == null) Box(box) { render(n.slot) }
               else StyledItem(n, box, n.control)
     "spacer" -> Spacer(box)

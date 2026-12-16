@@ -266,6 +266,26 @@ fn UiSession::index(self : UiSession) -> Unit {
       binding: Trigger(r.action),
     })
   }
+  if self.sheet is None && self.layout is Some({ toast: Some(t), .. }) {
+    if t.action is Some(btn) {
+      self.put_target(btn.id, None, {
+        role: "toast_action",
+        label: btn.label,
+        disabled: btn.disabled,
+        selected: None,
+        binding: Trigger(btn.action),
+      })
+    }
+    if t.on_dismiss is Some(dismiss_act) {
+      self.put_target("$toast_dismiss", None, {
+        role: "toast_dismiss",
+        label: UiText::key("app.done"),
+        disabled: false,
+        selected: None,
+        binding: Trigger(dismiss_act),
+      })
+    }
+  }
 }
 
 ///|

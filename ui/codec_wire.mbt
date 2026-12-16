@@ -176,6 +176,26 @@ fn write_ui_banner(buf : StringBuilder, banner : UiBanner) -> Unit {
 }
 
 ///|
+fn write_ui_toast(buf : StringBuilder, toast : UiToast) -> Unit {
+  buf.write_string("{\"id\":")
+  write_json_string(buf, toast.id)
+  buf.write_string(",\"message\":")
+  write_ui_text(buf, toast.message)
+  buf.write_string(",\"tone\":")
+  write_json_string(buf, toast.tone.to_wire())
+  buf.write_string(",\"duration_ms\":")
+  write_int32(buf, toast.duration_ms)
+  buf.write_string(",\"action\":")
+  match toast.action {
+    Some(btn) => write_ui_button(buf, btn)
+    None => buf.write_string("null")
+  }
+  buf.write_string(",\"on_dismiss\":")
+  write_opt_action(buf, toast.on_dismiss)
+  buf.write_char('}')
+}
+
+///|
 fn write_double(buf : StringBuilder, value : Double) -> Unit {
   buf.write_string(Json::number(value).stringify())
 }
@@ -583,6 +603,10 @@ pub fn UiLayout::to_json_string(self : UiLayout) -> String {
     buf.write_string(",\"refreshing\":")
     write_bool(buf, r.refreshing)
     buf.write_char('}')
+  }
+  if self.toast is Some(t) {
+    buf.write_string(",\"toast\":")
+    write_ui_toast(buf, t)
   }
   buf.write_char('}')
   buf.to_string()

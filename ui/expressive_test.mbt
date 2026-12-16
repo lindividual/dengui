@@ -481,3 +481,128 @@ test "gradients and materials encode, validate, and reject malformed wire specs"
   }
   assert_true(@ui.UiScreen::from_json_value(bad_angle) is Err(_))
 }
+
+///|
+test "custom_slot and ui_toast encode, validate, and integrate with UiSession and patch diffing" {
+  let slot_node = @ui.column([
+    @ui.custom_slot("waveform", "telemetry", Literal("Native waveform canvas"), ratio=1.8),
+  ])
+  let undo_btn = @ui.ui_button("undo-pin", Literal("Undo"), @ui.ui_event(Pin))
+  let toast1 = @ui.ui_toast(
+    "t1",
+    Literal("Saved preset"),
+    tone=Positive,
+    duration_ms=2500,
+    action=undo_btn,
+    on_dismiss=@ui.ui_event(Refresh),
+  )
+  let page1 = @ui.ui_page(
+    "slot-toast",
+    Literal("Slot & Toast"),
+    [@ui.stack([@ui.composed_section("slot-sec", slot_node)])],
+    toast=toast1,
+  )
+  assert_eq(page1.to_json_string(), page1.to_json_value().stringify())
+
+  let session = @ui.UiSession::new()
+  assert_eq(session.present_layout(page1), Ok(()))
+  assert_eq(session.present_json(page1.to_json_value()), Ok(()))
+  let inspected = session.inspect_ui()
+  assert_true(
+    inspected
+    is {
+      "controls": [
+        { "id": "undo-pin", "role": "toast_action", .. },
+        { "id": "$toast_dismiss", "role": "toast_dismiss", .. },
+      ],
+      ..
+    },
+    msg=inspected.stringify(),
+  )
+  assert_true(
+    session.command({ "cmd": "activate", "rev": 2, "id": "undo-pin" })
+    is { "event_json": { "event": "Pin", .. }, "rev": 3, .. },
+  )
+  assert_true(
+    session.command({ "cmd": "activate", "rev": 3, "id": "$toast_dismiss" })
+    is { "event_json": { "event": "Refresh", .. }, "rev": 4, .. },
+  )
+
+  // Toast changes must bail out of $values diff and emit full UiLayout.
+  let page2 = @ui.ui_page(
+    "slot-toast",
+    Literal("Slot & Toast"),
+    [@ui.stack([@ui.composed_section("slot-sec", slot_node)])],
+    toast=@ui.ui_toast("t2", Literal("Updated"), tone=Warning),
+  )
+  assert_true(page1.diff_values_patch(page2) is None)
+
+  // Reject malformed custom slot identifier & invalid toast duration.
+  let bad_custom : Json = {
+    "id": "bad",
+    "title": { "kind": "literal", "text": "Bad" },
+    "title_mode": "large",
+    "sections": [
+      {
+        "id": "s",
+        "header": null,
+        "footer": null,
+        "items": [
+          {
+            "kind": "row",
+            "id": "bad-id",
+            "title": { "kind": "literal", "text": "Fallback" },
+            "subtitle": null,
+            "value": null,
+            "icon": null,
+            "tone": "default",
+            "accessory": { "kind": "none" },
+            "disabled": false,
+            "action": null,
+            "actions": [],
+          },
+        ],
+        "composition": {
+          "kind": "custom",
+          "slot": 0,
+          "children": [],
+          "gap": 0,
+          "run_gap": 0,
+          "align": "stretch",
+          "axis": "",
+          "below": 0,
+          "weight": 0,
+          "width": 0,
+          "height": 0,
+          "pad_top": 0,
+          "pad_trailing": 0,
+          "pad_bottom": 0,
+          "pad_leading": 0,
+          "radius": 0,
+          "elevation": 0,
+          "custom": { "id": "bad/slash", "slice": "telemetry", "ratio": 1.0 },
+        },
+      },
+    ],
+    "sheets": [],
+  }
+  assert_true(@ui.UiScreen::from_json_value(bad_custom) is Err(_))
+
+  let bad_toast : Json = {
+    "id": "bad-t",
+    "title": { "kind": "literal", "text": "Bad" },
+    "title_mode": "large",
+    "sections": [],
+    "sheets": [],
+    "toast": {
+      "id": "t",
+      "message": { "kind": "literal", "text": "Oops" },
+      "tone": "default",
+      "duration_ms": 99999,
+      "action": null,
+      "on_dismiss": null,
+    },
+  }
+  let bad_session = @ui.UiSession::new()
+  assert_true(bad_session.present_json(bad_toast) is Err(_))
+}
