@@ -9,6 +9,8 @@ import {
   createSliderThrottle,
   mountSemantic,
 } from "../../dist/web/reading/deng-semantic.js";
+import { renderComposition } from "./deng-composition.js";
+import { reconcile } from "./deng-keyed.js";
 
 function installFakeDom() {
   const prevDoc = globalThis.document;
@@ -58,6 +60,10 @@ function installFakeDom() {
       placeholder: "",
       rows: 1,
       scrollTop: 0,
+      complete: false,
+      naturalWidth: 0,
+      get src() { return attrs.get("src") ?? ""; },
+      set src(v) { attrs.set("src", String(v)); },
       classList: {
         add(...names) { for (const n of names) if (n) classes.add(n); },
         remove(...names) { for (const n of names) classes.delete(n); },
@@ -673,4 +679,147 @@ test("createSliderThrottle coalesces 120Hz bursts to 32ms intervals and flushes 
   throttle.flush(0.99);
   assert.equal(sent[sent.length - 1].v, 0.99);
   throttle.dispose();
+});
+
+test("renderComposition applies gradient CSS, data-material, text gradients, and image states", () => {
+  const restore = installFakeDom();
+  try {
+    const host = document.createElement("div");
+    const tree = {
+      kind: "column",
+      slot: -1,
+      gap: 8,
+      run_gap: 0,
+      align: "stretch",
+      axis: "",
+      below: 0,
+      weight: 0,
+      width: 0,
+      height: 0,
+      pad_top: 12,
+      pad_trailing: 16,
+      pad_bottom: 12,
+      pad_leading: 16,
+      radius: 16,
+      elevation: 2,
+      material: "regular",
+      gradient: {
+        kind: "linear",
+        angle: 135,
+        cx: 50,
+        cy: 50,
+        stops: [
+          { position: 0, paint: { light: 0x0f766e, dark: 0x134e4a, opacity: 92 } },
+          { position: 100, paint: { light: 0x1d4ed8, dark: 0x1e3a8a, opacity: 88 } },
+        ],
+      },
+      children: [
+        {
+          kind: "text",
+          slot: 0,
+          children: [],
+          gap: 0,
+          run_gap: 0,
+          align: "stretch",
+          axis: "",
+          below: 0,
+          weight: 0,
+          width: 0,
+          height: 0,
+          pad_top: 0,
+          pad_trailing: 0,
+          pad_bottom: 0,
+          pad_leading: 0,
+          radius: 0,
+          elevation: 0,
+          typography: {
+            size: 24,
+            weight: 700,
+            line_height: 1.3,
+            tracking: 0,
+            color: null,
+            heading: 2,
+            gradient: {
+              kind: "radial",
+              angle: 0,
+              cx: 30,
+              cy: 40,
+              stops: [
+                { position: 0, paint: { light: 0xffffff, dark: 0xf0f9ff, opacity: 100 } },
+                { position: 100, paint: { light: 0x7dd3fc, dark: 0x38bdf8, opacity: 100 } },
+              ],
+            },
+          },
+        },
+        {
+          kind: "image",
+          slot: 1,
+          children: [],
+          gap: 0,
+          run_gap: 0,
+          align: "stretch",
+          axis: "",
+          below: 0,
+          weight: 0,
+          width: 0,
+          height: 0,
+          pad_top: 0,
+          pad_trailing: 0,
+          pad_bottom: 0,
+          pad_leading: 0,
+          radius: 12,
+          elevation: 0,
+          image: {
+            src: "https://example.com/pic.jpg",
+            dark: "https://example.com/pic.jpg",
+            fit: "cover",
+            ratio: 1.5,
+          },
+        },
+      ],
+    };
+    const items = [
+      { kind: "row", id: "hero", title: { kind: "literal", text: "Studio" } },
+      { kind: "row", id: "pic", title: { kind: "literal", text: "Cover" } },
+    ];
+    renderComposition(
+      host,
+      tree,
+      items,
+      [{ el: document.createElement("div") }, { el: document.createElement("div") }],
+      {
+        node: (tag, cls) => {
+          const el = document.createElement(tag);
+          if (cls) el.className = cls;
+          return el;
+        },
+        text: (lbl) => lbl?.text ?? "",
+        reconcile,
+        getDarkMedia: () => "(prefers-color-scheme: dark)",
+      },
+      null,
+      0,
+    );
+    const rootNode = host.firstElementChild;
+    assert.equal(rootNode.dataset.material, "regular");
+    assert.equal(rootNode.dataset.elevation, "2");
+    assert.equal(rootNode.style.backgroundImage.startsWith("linear-gradient(135deg,"), true);
+    assert.equal(rootNode.style.backgroundColor, "");
+
+    const textNode = rootNode.children[0];
+    assert.equal(textNode.classList.contains("du-text-gradient"), true);
+    assert.equal(textNode.style.backgroundImage.startsWith("radial-gradient(circle at 30% 40%,"), true);
+    assert.equal(textNode.style.color, "");
+
+    const imgNode = rootNode.children[1];
+    const imgEl = imgNode.firstElementChild.children[1];
+    assert.equal(imgNode.classList.contains("du-img-loading"), true);
+    imgEl.dispatchEvent({ type: "load" });
+    assert.equal(imgNode.classList.contains("du-img-loading"), false);
+    assert.equal(imgNode.classList.contains("du-img-error"), false);
+    imgEl.dispatchEvent({ type: "error" });
+    assert.equal(imgNode.classList.contains("du-img-error"), true);
+  } finally {
+    restore();
+  }
 });

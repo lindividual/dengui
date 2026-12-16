@@ -188,8 +188,30 @@ fn live_sections(m : Model) -> Array[@ui.UiSection] {
   let mult = if m.boost { 2 } else { 1 }
   let throughput = gain_pct * m.workers * mult
   let load_pct = ((gain_pct * 3 + m.workers * 4) / 4).clamp(min=0, max=100)
+  let hero_grad = @ui.linear_gradient(
+    [
+      @ui.gradient_stop(0, @ui.paint(0xe0f2fe, dark=0x0f293a, opacity=96)),
+      @ui.gradient_stop(100, @ui.paint(0xeff6ff, dark=0x1e1b4b, opacity=94)),
+    ],
+    angle=135,
+  )
+  let accent_text_grad = @ui.linear_gradient(
+    [
+      @ui.gradient_stop(0, @ui.paint(0x0f766e, dark=0x5eead4)),
+      @ui.gradient_stop(100, @ui.paint(0x1d4ed8, dark=0x93c5fd)),
+    ],
+    angle=90,
+  )
   let header_node = @ui.column(
     [
+      @ui.text(
+        "studio-badge",
+        Literal("SHADER GRADIENT · \{m.preset}"),
+        size=12,
+        weight=700,
+        tracking=1.0,
+        gradient=accent_text_grad,
+      ),
       @ui.hero(
         "studio-hero",
         Literal("120Hz Slot Bench · \{m.preset}"),
@@ -203,6 +225,11 @@ fn live_sections(m : Model) -> Array[@ui.UiSection] {
     ],
     gap=12,
   )
+  .padding(x=16, y=14)
+  .radius(16)
+  .elevation(2)
+  .material(Regular)
+  .background_gradient(hero_grad)
   let telemetry_rows : Array[@ui.UiItem] = []
   for i in 0..<16 {
     let ch = i + 1
@@ -352,13 +379,14 @@ fn charts_sections(m : Model) -> Array[@ui.UiSection] {
     Err(_) => Divider
   }
   let pill_nodes : Array[@ui.UiNode] = []
-  let pills = ["120Hz", "$values", "32ms throttle", "view_slices", "MoonBit", "Native UI"]
+  let pills = ["120Hz", "$values", "32ms throttle", "view_slices", "Gradient", "Material"]
   for i, label in pills {
     pill_nodes.push(
       @ui.text("pill-\{i}", Literal(label), size=13, weight=600)
       .padding(x=10, y=6)
-      .background(@ui.paint(0xeaecef, dark=0x22262b))
-      .radius(10),
+      .material(Regular)
+      .radius(10)
+      .elevation(1),
     )
   }
   [

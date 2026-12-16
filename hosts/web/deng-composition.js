@@ -14,6 +14,17 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
       Math.round(p.opacity * 2.55).toString(16).padStart(2, '0');
     return 'light-dark(' + hex(p.light) + ',' + hex(p.dark) + ')';
   };
+  const gradientCss = g => {
+    if (!g || !Array.isArray(g.stops) || g.stops.length < 2) return '';
+    const stops = [...g.stops]
+      .sort((a, b) => a.position - b.position)
+      .map(s => paint(s.paint) + ' ' + s.position + '%')
+      .join(', ');
+    if (g.kind === 'radial') {
+      return 'radial-gradient(circle at ' + g.cx + '% ' + g.cy + '%, ' + stops + ')';
+    }
+    return 'linear-gradient(' + g.angle + 'deg, ' + stops + ')';
+  };
 
   function optionKey(e) {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
@@ -111,8 +122,11 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
     }
     if (n.elevation) el.dataset.elevation = String(n.elevation);
     else delete el.dataset.elevation;
+    if (n.material) el.dataset.material = n.material;
+    else delete el.dataset.material;
     if (n.kind === 'scroll') el.dataset.axis = n.axis || 'horizontal';
     else delete el.dataset.axis;
+    el.classList.remove('du-text-gradient');
     const px = v => v ? v + 'px' : '';
     Object.assign(el.style, {
       flex: n.weight ? n.weight + ' 1 0%' : '',
@@ -120,7 +134,9 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
       paddingTop: px(n.pad_top), paddingBottom: px(n.pad_bottom),
       paddingInlineStart: px(n.pad_leading), paddingInlineEnd: px(n.pad_trailing),
       borderRadius: px(n.radius), overflow: n.radius && n.kind !== 'scroll' ? 'hidden' : '',
-      backgroundColor: paint(n.background), border: n.border ? '1px solid ' + paint(n.border) : '',
+      backgroundImage: n.gradient ? gradientCss(n.gradient) : '',
+      backgroundColor: n.gradient ? '' : paint(n.background),
+      border: n.border ? '1px solid ' + paint(n.border) : '',
       gap: n.kind === 'wrap' ? '' : px(n.gap),
       columnGap: n.kind === 'wrap' ? px(n.gap) : '',
       rowGap: n.kind === 'wrap' ? px(n.run_gap) : '',
@@ -163,9 +179,13 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
           }
         });
       }
+      const textGrad = t.gradient ? gradientCss(t.gradient) : '';
+      el.classList.toggle('du-text-gradient', Boolean(textGrad));
       Object.assign(el.style, {
         fontSize: t.size / 16 + 'rem', fontWeight: t.weight, lineHeight: t.line_height,
-        letterSpacing: t.tracking / 16 + 'rem', color: paint(t.color),
+        letterSpacing: t.tracking / 16 + 'rem',
+        color: textGrad ? '' : paint(t.color),
+        backgroundImage: textGrad || (n.gradient ? gradientCss(n.gradient) : ''),
       });
     } else if (n.image) {
       const image = n.image;
@@ -174,12 +194,30 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
         const picture = node('picture'), dark = node('source'), img = node('img');
         dark.media = getDarkMedia();
         img.loading = 'lazy';
+        img.addEventListener('load', () => {
+          el.classList.remove('du-img-loading', 'du-img-error');
+        });
+        img.addEventListener('error', () => {
+          el.classList.remove('du-img-loading');
+          el.classList.add('du-img-error');
+        });
         picture.append(dark, img);
         el.append(picture);
       }
       const [dark, img] = el.firstElementChild.children;
       if (dark.srcset !== image.dark) dark.srcset = image.dark;
-      if (img.getAttribute('src') !== image.src) img.src = image.src;
+      if (img.getAttribute('src') !== image.src) {
+        el.classList.remove('du-img-error');
+        el.classList.add('du-img-loading');
+        img.src = image.src;
+      } else if (!img.complete) {
+        el.classList.add('du-img-loading');
+      } else if (img.naturalWidth === 0) {
+        el.classList.remove('du-img-loading');
+        el.classList.add('du-img-error');
+      } else {
+        el.classList.remove('du-img-loading', 'du-img-error');
+      }
       if (image.src.startsWith('https://')) img.referrerPolicy = 'no-referrer';
       else img.removeAttribute('referrerpolicy');
       img.alt = text(n.caption ?? items[n.slot].title);

@@ -316,3 +316,168 @@ test "audit_safety rejects invalid slider, date_picker, empty menu, and unconfir
   ])
   assert_eq(@ui.audit_safety(bad).length(), 4)
 }
+
+///|
+test "gradients and materials encode, validate, and reject malformed wire specs" {
+  let grad_bg = @ui.linear_gradient(
+    [
+      @ui.gradient_stop(0, @ui.paint(0x0f766e, dark=0x134e4a, opacity=92)),
+      @ui.gradient_stop(100, @ui.paint(0x1d4ed8, dark=0x1e3a8a, opacity=88)),
+    ],
+    angle=135,
+  )
+  let grad_text = @ui.radial_gradient(
+    [
+      @ui.gradient_stop(0, @ui.paint(0xffffff, dark=0xf0f9ff)),
+      @ui.gradient_stop(100, @ui.paint(0xcffafe, dark=0x7dd3fc)),
+    ],
+    cx=30,
+    cy=40,
+  )
+  let node = @ui.column([
+      @ui.text("hero-title", Literal("Gradient Hero"), size=24, gradient=grad_text),
+      @ui.text("thin", Literal("Thin")).material(Thin),
+      @ui.text("regular", Literal("Regular")).material(Regular),
+      @ui.text("thick", Literal("Thick")).material(Thick),
+    ])
+    .padding(x=16, y=14)
+    .radius(16)
+    .elevation(2)
+    .background_gradient(grad_bg)
+    .material(Regular)
+  let page = @ui.ui_page("grad", Literal("Gradients"), [
+    @ui.stack([@ui.composed_section("g-sec", node)]),
+  ])
+  assert_eq(page.to_json_string(), page.to_json_value().stringify())
+  let session = @ui.UiSession::new()
+  assert_eq(session.present_layout(page), Ok(()))
+  assert_eq(
+    @ui.UiScreen::from_json_value(page.screen.to_json_value()),
+    Ok(page.screen),
+  )
+
+  // Reject < 2 stops
+  let bad_stops : Json = {
+    "id": "bad",
+    "title": { "kind": "literal", "text": "Bad" },
+    "title_mode": "large",
+    "sections": [
+      {
+        "id": "s",
+        "header": null,
+        "footer": null,
+        "items": [],
+        "composition": {
+          "kind": "column",
+          "slot": -1,
+          "children": [],
+          "gap": 0,
+          "run_gap": 0,
+          "align": "stretch",
+          "axis": "",
+          "below": 0,
+          "weight": 0,
+          "width": 0,
+          "height": 0,
+          "pad_top": 0,
+          "pad_trailing": 0,
+          "pad_bottom": 0,
+          "pad_leading": 0,
+          "radius": 0,
+          "elevation": 0,
+          "gradient": {
+            "kind": "linear",
+            "angle": 135,
+            "cx": 50,
+            "cy": 50,
+            "stops": [{ "position": 0, "paint": { "light": 0, "dark": 0, "opacity": 100 } }],
+          },
+        },
+      },
+    ],
+    "sheets": [],
+  }
+  assert_true(@ui.UiScreen::from_json_value(bad_stops) is Err(_))
+
+  // Reject out-of-range angle and unknown material
+  let bad_material : Json = {
+    "id": "bad",
+    "title": { "kind": "literal", "text": "Bad" },
+    "title_mode": "large",
+    "sections": [
+      {
+        "id": "s",
+        "header": null,
+        "footer": null,
+        "items": [],
+        "composition": {
+          "kind": "column",
+          "slot": -1,
+          "children": [],
+          "gap": 0,
+          "run_gap": 0,
+          "align": "stretch",
+          "axis": "",
+          "below": 0,
+          "weight": 0,
+          "width": 0,
+          "height": 0,
+          "pad_top": 0,
+          "pad_trailing": 0,
+          "pad_bottom": 0,
+          "pad_leading": 0,
+          "radius": 0,
+          "elevation": 0,
+          "material": "frosted",
+        },
+      },
+    ],
+    "sheets": [],
+  }
+  assert_true(@ui.UiScreen::from_json_value(bad_material) is Err(_))
+
+  let bad_angle : Json = {
+    "id": "bad",
+    "title": { "kind": "literal", "text": "Bad" },
+    "title_mode": "large",
+    "sections": [
+      {
+        "id": "s",
+        "header": null,
+        "footer": null,
+        "items": [],
+        "composition": {
+          "kind": "column",
+          "slot": -1,
+          "children": [],
+          "gap": 0,
+          "run_gap": 0,
+          "align": "stretch",
+          "axis": "",
+          "below": 0,
+          "weight": 0,
+          "width": 0,
+          "height": 0,
+          "pad_top": 0,
+          "pad_trailing": 0,
+          "pad_bottom": 0,
+          "pad_leading": 0,
+          "radius": 0,
+          "elevation": 0,
+          "gradient": {
+            "kind": "linear",
+            "angle": 420,
+            "cx": 50,
+            "cy": 50,
+            "stops": [
+              { "position": 0, "paint": { "light": 0, "dark": 0, "opacity": 100 } },
+              { "position": 100, "paint": { "light": 16777215, "dark": 16777215, "opacity": 100 } },
+            ],
+          },
+        },
+      },
+    ],
+    "sheets": [],
+  }
+  assert_true(@ui.UiScreen::from_json_value(bad_angle) is Err(_))
+}

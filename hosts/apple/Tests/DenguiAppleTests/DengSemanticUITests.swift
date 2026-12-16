@@ -965,4 +965,30 @@ final class DengSemanticUITests: XCTestCase {
     let lateMain = core.slice("main", initial: DengUiScreen.empty)
     XCTAssertEqual(lateMain.value.title, .literal("Home *"))
   }
+
+  func testCompositionDecodesAndValidatesGradientsAndMaterials() throws {
+    let validJSON = """
+    {"kind":"column","slot":-1,"children":[{"kind":"text","slot":0,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":0,"elevation":0,"material":"thin","typography":{"size":24,"weight":700,"line_height":1.3,"tracking":0,"color":null,"gradient":{"kind":"radial","angle":0,"cx":30,"cy":40,"stops":[{"position":0,"paint":{"light":16777215,"dark":15793151,"opacity":100}},{"position":100,"paint":{"light":8246268,"dark":3714559,"opacity":100}}]},"heading":2}}],"gap":8,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":12,"pad_trailing":16,"pad_bottom":12,"pad_leading":16,"radius":16,"elevation":2,"background":null,"gradient":{"kind":"linear","angle":135,"cx":50,"cy":50,"stops":[{"position":0,"paint":{"light":1013614,"dark":1265226,"opacity":92}},{"position":100,"paint":{"light":1920728,"dark":1981066,"opacity":88}}]},"material":"regular","border":null,"typography":null,"image":null,"control":null,"caption":null}
+    """
+    let node = try JSONDecoder().decode(DengNode.self, from: Data(validJSON.utf8))
+    let items: [DengUiItem] = [
+      .row(id: "hero", title: .literal("Studio"), subtitle: nil, value: nil, icon: nil, tone: .default),
+    ]
+    XCTAssertTrue(node.valid(for: items))
+    XCTAssertEqual(node.material, "regular")
+    XCTAssertEqual(node.gradient?.kind, "linear")
+    XCTAssertEqual(node.gradient?.angle, 135)
+    XCTAssertEqual(node.children[0].material, "thin")
+    XCTAssertEqual(node.children[0].typography?.gradient?.kind, "radial")
+
+    let invalidMaterialJSON = validJSON.replacingOccurrences(of: "\"regular\"", with: "\"frosted\"")
+    let badMaterial = try JSONDecoder().decode(DengNode.self, from: Data(invalidMaterialJSON.utf8))
+    XCTAssertFalse(badMaterial.valid(for: items))
+
+    let singleStopJSON = """
+    {"kind":"column","slot":-1,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":0,"elevation":0,"gradient":{"kind":"linear","angle":90,"cx":50,"cy":50,"stops":[{"position":0,"paint":{"light":0,"dark":0,"opacity":100}}]}}
+    """
+    let singleStop = try JSONDecoder().decode(DengNode.self, from: Data(singleStopJSON.utf8))
+    XCTAssertFalse(singleStop.valid(for: []))
+  }
 }

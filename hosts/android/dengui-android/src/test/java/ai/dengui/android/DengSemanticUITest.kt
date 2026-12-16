@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -1067,5 +1068,39 @@ class DengSemanticUITest {
       composition.dispose()
       recomposer.cancel()
     }
+  }
+
+  @Test fun compositionDecodesGradientsAndMaterialsAndRejectsMalformedSpecs() {
+    val validJson = """
+      {"kind":"column","slot":-1,"children":[{"kind":"text","slot":0,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":0,"elevation":0,"material":"thin","typography":{"size":24,"weight":700,"line_height":1.3,"tracking":0,"color":null,"gradient":{"kind":"radial","angle":0,"cx":30,"cy":40,"stops":[{"position":0,"paint":{"light":16777215,"dark":15793151,"opacity":100}},{"position":100,"paint":{"light":8246268,"dark":3714559,"opacity":100}}]},"heading":2}}],"gap":8,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":12,"pad_trailing":16,"pad_bottom":12,"pad_leading":16,"radius":16,"elevation":2,"background":null,"gradient":{"kind":"linear","angle":135,"cx":50,"cy":50,"stops":[{"position":0,"paint":{"light":1013614,"dark":1265226,"opacity":92}},{"position":100,"paint":{"light":1920728,"dark":1981066,"opacity":88}}]},"material":"regular","border":null,"typography":null,"image":null,"control":null,"caption":null}
+    """.trimIndent()
+    val items = listOf(DengUiItem.Row("hero", DengUiText.Literal("Studio"), null, null, null, DengUiTone.Default))
+    val node = DengNode.fromJson(JSONObject(validJson), items)
+    assertEquals("regular", node.material)
+    assertEquals("linear", node.gradient?.kind)
+    assertEquals(135, node.gradient?.angle)
+    assertEquals("thin", node.children[0].material)
+    assertEquals("radial", node.children[0].typography?.gradient?.kind)
+    assertNotNull(node.gradient?.toBrush(false))
+    assertNotNull(node.children[0].typography?.gradient?.toBrush(true))
+
+    var failedMaterial = false
+    try {
+      DengNode.fromJson(JSONObject(validJson.replace("\"regular\"", "\"frosted\"")), items)
+    } catch (_: IllegalArgumentException) {
+      failedMaterial = true
+    }
+    assertTrue(failedMaterial)
+
+    var failedStops = false
+    try {
+      DengNode.fromJson(
+        JSONObject("""{"kind":"column","slot":-1,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":0,"elevation":0,"gradient":{"kind":"linear","angle":90,"cx":50,"cy":50,"stops":[{"position":0,"paint":{"light":0,"dark":0,"opacity":100}}]}}"""),
+        emptyList(),
+      )
+    } catch (_: IllegalArgumentException) {
+      failedStops = true
+    }
+    assertTrue(failedStops)
   }
 }

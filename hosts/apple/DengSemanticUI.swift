@@ -1002,10 +1002,29 @@ enum DengUiItem: Codable, Equatable, Sendable {
 // ordinary action renderer for every interactive leaf.
 struct DengNode: Codable, Equatable, Sendable {
   typealias Paint = DengUiGraphic.Paint
+  struct GradientStop: Codable, Equatable, Sendable {
+    let position: Int
+    let paint: Paint
+  }
+  struct Gradient: Codable, Equatable, Sendable {
+    let kind: String
+    let angle, cx, cy: Int
+    let stops: [GradientStop]
+
+    var valid: Bool {
+      ["linear", "radial"].contains(kind) &&
+        (2...8).contains(stops.count) &&
+        (0...360).contains(angle) &&
+        (0...100).contains(cx) &&
+        (0...100).contains(cy) &&
+        stops.allSatisfy { (0...100).contains($0.position) && $0.paint.valid }
+    }
+  }
   struct Typography: Codable, Equatable, Sendable {
     let size, weight, heading: Int
     let line_height, tracking: CGFloat
     let color: Paint?
+    let gradient: Gradient?
   }
   struct Asset: Codable, Equatable, Sendable {
     let src, dark, fit: String
@@ -1027,6 +1046,8 @@ struct DengNode: Codable, Equatable, Sendable {
   let slot, gap, run_gap, below, width, height, pad_top, pad_trailing, pad_bottom, pad_leading, radius, weight, elevation: Int
   let children: [DengNode]
   let background, border: Paint?
+  let gradient: Gradient?
+  let material: String?
   let typography: Typography?
   let image: Asset?
   struct Control: Codable, Equatable, Sendable {
@@ -1050,14 +1071,17 @@ struct DengNode: Codable, Equatable, Sendable {
             [node.width, node.height, node.below].allSatisfy({ (0...8192).contains($0) }),
             [node.gap, node.run_gap, node.pad_top, node.pad_trailing, node.pad_bottom, node.pad_leading, node.radius]
               .allSatisfy({ (0...512).contains($0) }),
-            node.background?.valid != false, node.border?.valid != false,
+            node.background?.valid != false,
+            node.gradient?.valid != false,
+            node.material == nil || ["thin", "regular", "thick"].contains(node.material!),
+            node.border?.valid != false,
             (node.kind == "text") == (node.typography != nil),
             (node.kind == "image") == (node.image != nil), node.image?.valid != false
       else { return false }
       if let t = node.typography {
         guard (8...256).contains(t.size), (100...900).contains(t.weight),
               (1...4).contains(t.line_height), (-8...32).contains(t.tracking),
-              (0...6).contains(t.heading), t.color?.valid != false else { return false }
+              (0...6).contains(t.heading), t.color?.valid != false, t.gradient?.valid != false else { return false }
       }
       switch node.kind {
       case "row", "column", "overlay", "wrap":
@@ -1365,6 +1389,28 @@ private struct DengNodeView: View {
   }
 
 
+  private func gradientStyle(_ g: DengNode.Gradient) -> AnyShapeStyle {
+    let stops = g.stops
+      .sorted { $0.position < $1.position }
+      .map { SwiftUI.Gradient.Stop(color: paint($0.paint), location: CGFloat($0.position) / 100.0) }
+    if g.kind == "radial" {
+      return AnyShapeStyle(
+        EllipticalGradient(
+          stops: stops,
+          center: UnitPoint(x: CGFloat(g.cx) / 100.0, y: CGFloat(g.cy) / 100.0),
+          startRadiusFraction: 0,
+          endRadiusFraction: 0.72
+        )
+      )
+    }
+    let rad = CGFloat(g.angle) * .pi / 180
+    let dx = sin(rad), dy = -cos(rad)
+    let half = (abs(dx) + abs(dy)) / 2
+    let start = UnitPoint(x: 0.5 - half * dx, y: 0.5 - half * dy)
+    let end = UnitPoint(x: 0.5 + half * dx, y: 0.5 + half * dy)
+    return AnyShapeStyle(LinearGradient(stops: stops, startPoint: start, endPoint: end))
+  }
+
   @ViewBuilder private var content: some View {
     if let t = node.typography, !node.children.indices.contains(0), node.kind == "text", node.caption == nil,
        items.indices.contains(node.slot),
@@ -1375,24 +1421,43 @@ private struct DengNodeView: View {
         resolve: resolve,
         typography: t,
         color: t.color.map { paint($0) },
+        gradient: t.gradient.map { gradientStyle($0) },
         scale: scale
       )
     } else if let t = node.typography {
       let size = CGFloat(t.size) * scale
       let weights: [Font.Weight] = [.ultraLight, .thin, .light, .regular, .medium, .semibold, .bold, .heavy, .black]
-      Text(verbatim: label).font(.system(size: size, weight: weights[(t.weight + 50) / 100 - 1]))
-        .tracking(t.tracking * scale).lineSpacing(max(0, size * (t.line_height - 1.2)))
-        .foregroundColor(t.color == nil ? nil : paint(t.color))
+      let baseText = Text(verbatim: label)
+        .font(.system(size: size, weight: weights[(t.weight + 50) / 100 - 1]))
+        .tracking(t.tracking * scale)
+        .lineSpacing(max(0, size * (t.line_height - 1.2)))
         .accessibilityAddTraits(t.heading == 0 ? [] : .isHeader)
+      if let g = t.gradient {
+        baseText.foregroundStyle(gradientStyle(g))
+      } else {
+        baseText.foregroundColor(t.color == nil ? nil : paint(t.color))
+      }
     } else if let image = node.image {
       let source = scheme == .dark ? image.dark : image.src
       Color.clear.aspectRatio(image.ratio, contentMode: .fit)
         .overlay {
           if source.hasPrefix("https://"), let url = URL(string: source) {
             AsyncImage(url: url) { phase in
-              if case .success(let loaded) = phase {
+              switch phase {
+              case .success(let loaded):
                 loaded.resizable().aspectRatio(contentMode: image.fit == "cover" ? .fill : .fit)
-              } else {
+              case .failure:
+                Color.secondary.opacity(0.10)
+                  .overlay {
+                    Image(systemName: "photo")
+                      .foregroundStyle(.secondary)
+                  }
+              case .empty:
+                Color.secondary.opacity(0.08)
+                  .overlay {
+                    ProgressView().controlSize(.small)
+                  }
+              @unknown default:
                 Color.clear
               }
             }
@@ -1437,10 +1502,34 @@ private struct DengNodeView: View {
       .padding(.leading, CGFloat(node.pad_leading))
       .frame(width: node.width == 0 ? nil : CGFloat(node.width),
              height: node.height == 0 ? nil : CGFloat(node.height))
-      .background(paint(node.background)).clipShape(shape)
-      .overlay { shape.strokeBorder(paint(node.border), lineWidth: 1).allowsHitTesting(false) }
+      .background {
+        ZStack {
+          switch node.material {
+          case "thin": Rectangle().fill(.thinMaterial)
+          case "regular": Rectangle().fill(.regularMaterial)
+          case "thick": Rectangle().fill(.thickMaterial)
+          default: EmptyView()
+          }
+          if let g = node.gradient {
+            Rectangle().fill(gradientStyle(g))
+          } else if node.background != nil {
+            paint(node.background)
+          }
+        }
+      }
+      .clipShape(shape)
+      .overlay {
+        if let border = node.border {
+          shape.strokeBorder(paint(border), lineWidth: 1).allowsHitTesting(false)
+        } else if scheme == .dark && node.elevation > 0 {
+          shape.strokeBorder(Color.white.opacity(0.06 + Double(node.elevation) * 0.03), lineWidth: 1)
+            .allowsHitTesting(false)
+        }
+      }
       .shadow(
-        color: node.elevation > 0 ? Color.black.opacity(0.06 + Double(node.elevation) * 0.04) : .clear,
+        color: node.elevation > 0
+          ? Color.black.opacity((scheme == .dark ? 0.24 : 0.06) + Double(node.elevation) * (scheme == .dark ? 0.08 : 0.04))
+          : .clear,
         radius: CGFloat(node.elevation * 4), x: 0, y: CGFloat(node.elevation * 2)
       )
   }
@@ -1997,6 +2086,7 @@ private struct DengNodeTextLeaf: View {
   let resolve: (String, [String: String]) -> String
   let typography: DengNode.Typography
   let color: Color?
+  let gradient: AnyShapeStyle?
   let scale: CGFloat
   @Environment(\.dengSlots) private var slots
   @Environment(\.dengResolveText) private var envResolve
@@ -2006,12 +2096,16 @@ private struct DengNodeTextLeaf: View {
     let resolver = envResolve?.resolve ?? resolve
     let size = CGFloat(typography.size) * scale
     let weights: [Font.Weight] = [.ultraLight, .thin, .light, .regular, .medium, .semibold, .bold, .heavy, .black]
-    Text(verbatim: active.resolve(resolver))
+    let baseText = Text(verbatim: active.resolve(resolver))
       .font(.system(size: size, weight: weights[(typography.weight + 50) / 100 - 1]))
       .tracking(typography.tracking * scale)
       .lineSpacing(max(0, size * (typography.line_height - 1.2)))
-      .foregroundColor(color)
       .accessibilityAddTraits(typography.heading == 0 ? [] : .isHeader)
+    if let gradient {
+      baseText.foregroundStyle(gradient)
+    } else {
+      baseText.foregroundColor(color)
+    }
   }
 }
 

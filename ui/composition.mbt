@@ -14,6 +14,115 @@ pub(all) enum UiImageFit {
 }
 
 ///|
+/// Semantic backdrop material level mapped natively on Apple and Web, and as a
+/// tonal surface on Android Compose.
+#derive(Eq, Debug)
+pub(all) enum UiMaterial {
+  Thin
+  Regular
+  Thick
+}
+
+///|
+#derive(Eq, Debug, FromJson, ToJson)
+pub(all) struct UiGradientStop {
+  position : Int32
+  paint : UiPaint
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum UiGradient {
+  Linear(angle~ : Int32, stops~ : Array[UiGradientStop])
+  Radial(cx~ : Int32, cy~ : Int32, stops~ : Array[UiGradientStop])
+}
+
+///|
+pub fn gradient_stop(position : Int32, paint : UiPaint) -> UiGradientStop {
+  { position: position.clamp(min=0, max=100), paint }
+}
+
+///|
+pub fn linear_gradient(
+  stops : Array[UiGradientStop],
+  angle~ : Int32 = 135,
+) -> UiGradient {
+  Linear(angle=angle.clamp(min=0, max=360), stops=stops.copy())
+}
+
+///|
+pub fn radial_gradient(
+  stops : Array[UiGradientStop],
+  cx~ : Int32 = 50,
+  cy~ : Int32 = 50,
+) -> UiGradient {
+  Radial(
+    cx=cx.clamp(min=0, max=100),
+    cy=cy.clamp(min=0, max=100),
+    stops=stops.copy(),
+  )
+}
+
+///|
+#derive(Eq, Debug, FromJson, ToJson)
+priv struct GradientSpec {
+  kind : String
+  angle : Int32
+  cx : Int32
+  cy : Int32
+  stops : Array[UiGradientStop]
+}
+
+///|
+fn GradientSpec::from_ui(gradient : UiGradient) -> GradientSpec {
+  match gradient {
+    Linear(angle~, stops~) =>
+      {
+        kind: "linear",
+        angle: angle.clamp(min=0, max=360),
+        cx: 50,
+        cy: 50,
+        stops: stops.map(s => {
+          position: s.position.clamp(min=0, max=100),
+          paint: s.paint,
+        }),
+      }
+    Radial(cx~, cy~, stops~) =>
+      {
+        kind: "radial",
+        angle: 0,
+        cx: cx.clamp(min=0, max=100),
+        cy: cy.clamp(min=0, max=100),
+        stops: stops.map(s => {
+          position: s.position.clamp(min=0, max=100),
+          paint: s.paint,
+        }),
+      }
+  }
+}
+
+///|
+fn GradientSpec::valid(self : GradientSpec) -> Bool {
+  guard self.kind is ("linear" | "radial") &&
+    self.stops.length() >= 2 &&
+    self.stops.length() <= 8 &&
+    self.angle >= 0 &&
+    self.angle <= 360 &&
+    self.cx >= 0 &&
+    self.cx <= 100 &&
+    self.cy >= 0 &&
+    self.cy <= 100 else {
+    return false
+  }
+  for stop in self.stops {
+    if stop.position < 0 || stop.position > 100 || !stop.paint.valid() {
+      return false
+    }
+  }
+  true
+}
+
+///|
 /// An immutable layout description. Leaves still live in the section's
 /// ordinary item list so that sessions retain one source of actions and text.
 pub struct UiNode {
@@ -45,6 +154,8 @@ priv struct NodeSpec {
   radius : Int32
   elevation : Int32
   background : UiPaint?
+  gradient : GradientSpec?
+  material : String?
   border : UiPaint?
   typography : TypeSpec?
   image : ImageSpec?
@@ -60,6 +171,7 @@ priv struct TypeSpec {
   line_height : Double
   tracking : Double
   color : UiPaint?
+  gradient : GradientSpec?
   heading : Int32
 }
 
@@ -109,6 +221,8 @@ fn node(
     radius: 0,
     elevation: 0,
     background: None,
+    gradient: None,
+    material: None,
     border: None,
     typography,
     image,
@@ -194,6 +308,7 @@ pub fn text(
   line_height~ : Double = 1.5,
   tracking~ : Double = 0.0,
   color? : UiPaint,
+  gradient? : UiGradient,
   heading~ : Int32 = 0,
 ) -> UiNode {
   node("text", leaf=ui_row(id, title), typography={
@@ -202,6 +317,7 @@ pub fn text(
     line_height: line_height.clamp(min=1.0, max=4.0),
     tracking: tracking.clamp(min=-8.0, max=32.0),
     color,
+    gradient: gradient.map(GradientSpec::from_ui),
     heading: heading.clamp(min=0, max=6),
   })
 }
@@ -259,6 +375,29 @@ pub fn UiNode::padding_edges(
 ///|
 pub fn UiNode::background(self : UiNode, paint : UiPaint) -> UiNode {
   { ..self, spec: { ..self.spec, background: Some(paint), }, }
+}
+
+///|
+/// Apply a linear or radial gradient background to the node.
+pub fn UiNode::background_gradient(
+  self : UiNode,
+  gradient : UiGradient,
+) -> UiNode {
+  {
+    ..self,
+    spec: { ..self.spec, gradient: Some(GradientSpec::from_ui(gradient)), },
+  }
+}
+
+///|
+/// Apply a semantic backdrop material to the node.
+pub fn UiNode::material(self : UiNode, material : UiMaterial) -> UiNode {
+  let wire = match material {
+    Thin => "thin"
+    Regular => "regular"
+    Thick => "thick"
+  }
+  { ..self, spec: { ..self.spec, material: Some(wire), }, }
 }
 
 ///|
@@ -514,6 +653,8 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
       n.elevation >= 0 &&
       n.elevation <= 3 &&
       n.background.map(p => p.valid()).unwrap_or(true) &&
+      n.gradient.map(GradientSpec::valid).unwrap_or(true) &&
+      n.material.map(m => m is ("thin" | "regular" | "thick")).unwrap_or(true) &&
       n.border.map(p => p.valid()).unwrap_or(true) else {
       return false
     }
@@ -590,7 +731,8 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
         t.tracking <= 32 &&
         t.heading >= 0 &&
         t.heading <= 6 &&
-        t.color.map(p => p.valid()).unwrap_or(true) else {
+        t.color.map(p => p.valid()).unwrap_or(true) &&
+        t.gradient.map(GradientSpec::valid).unwrap_or(true) else {
         return false
       }
     }

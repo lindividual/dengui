@@ -598,14 +598,17 @@ let page = @ui.ui_page("home", Literal("Home"), [@ui.compose("card", card)])
   Medium starts at 600 logical units and expanded at 1024. The existing
   `measure` API measures outer groups and tracks. Hosts lay out the inner nodes.
 - Nodes accept `.width()`, `.height()`, `.padding(x~, y~)`, `.padding_edges(top~, trailing~, bottom~, leading~)`,
-  `.background()`, `.border()`, `.radius()`, and semantic `.elevation(0..3)`.
+  `.background()`, `.background_gradient()`, `.material()`, `.border()`, `.radius()`, and semantic `.elevation(0..3)`.
   Zero width or height means automatic sizing. Paints can carry light and dark RGB colors and a percentage opacity.
+  `UiGradient` supports `@ui.linear_gradient(stops, angle~)` and `@ui.radial_gradient(stops, cx~, cy~)` with 2–8 `@ui.gradient_stop(position, paint)` stops.
+  `UiMaterial` (`Thin`, `Regular`, `Thick`) maps to native SwiftUI materials on Apple, CSS `backdrop-filter` + translucent surfaces (with `prefers-reduced-transparency` fallback) on Web, and Material 3 tonal `surfaceColorAtElevation` surfaces on Android.
 - Text accepts a localized `UiText`, logical font size, weight, line-height
-  multiplier, tracking and color. Headings use levels 1–6. Native platforms
+  multiplier, tracking, `color`, and optional `gradient` (`UiGradient`). Headings use levels 1–6. Native platforms
   apply their font metrics and accessibility settings.
 - Image descriptions are localized too. Supply a width-to-height ratio and
   choose `Contain` or `Cover`. `NodeSpec` images accept either safe relative asset paths
   (packaged alongside Web, Android assets, or Apple resources) or remote `https://` URLs.
+  Remote images display neutral loading and error fallback placeholders across Apple, Android, and Web while assets resolve.
   `UiIcon::Asset` remains strictly local-only. Absolute filesystem paths, parent traversal, and non-`https://` URLs are rejected.
   Web follows system appearance by default. A host may call
   `setColorScheme("light")`, `setColorScheme("dark")` or `setColorScheme("auto")`
@@ -1183,7 +1186,8 @@ The [dashboard](../hosts/web/dashboard.js) bundles the JS module and exports the
 | --- | --- | --- |
 | `UiScreen` + `UiTitleMode` + `refresh` | `NavigationStack` + `List(.insetGrouped)` / `ScrollView` + `.refreshable` | `Column` + `TopAppBar` + `PullToRefreshBox` + `LazyColumn` |
 | `UiSection` (+ `composition`) | `Section(header:footer:)` or `DengNodeView` (page & sheet) | Grouped `Surface` or `DengComposition` (page & sheet) |
-| `NodeSpec` (`wrap` / `scroll` / `weight` / `elevation`) | `DengFlowLayout` / `ScrollView` / proportional `Layout` / `.shadow` | `FlowRow` / `horizontalScroll`–`verticalScroll` / `Modifier.weight` / `Modifier.shadow` |
+| `NodeSpec` (`wrap` / `scroll` / `weight` / `elevation`) | `DengFlowLayout` / `ScrollView` / proportional `Layout` / `.shadow` + dark hairline highlight | `FlowRow` / `horizontalScroll`–`verticalScroll` / `Modifier.weight` / `Modifier.shadow` + dark hairline highlight |
+| `UiGradient` & `UiMaterial` (`Thin` / `Regular` / `Thick`) | `LinearGradient` / `EllipticalGradient` + `.thinMaterial`/`.regularMaterial`/`.thickMaterial` | Adaptive `ShaderBrush` + M3 tonal `surfaceColorAtElevation` surfaces (CSS gradients + `backdrop-filter` on Web) |
 | `@ui.hero`, `@ui.metric_strip`, `@ui.empty_state` | Pure MoonBit helpers expanding to `NodeSpec` compositions | Pure MoonBit helpers expanding to `NodeSpec` compositions |
 | `UiItem::Row` (+ `action`, `actions`) | Display / `Button` row + `.swipeActions` & `.contextMenu` | M3 list row + `combinedClickable` long-press & overflow `DropdownMenu` |
 | `UiItem::Picker` | `Picker` (`.segmented` / `.menu`) | `SingleChoiceSegmentedButtonRow` (collapses vertically >= 1.3x font scale) |

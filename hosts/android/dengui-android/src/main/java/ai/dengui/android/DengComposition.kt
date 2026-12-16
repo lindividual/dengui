@@ -6,8 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.ui.platform.testTag
@@ -31,8 +34,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.LinearGradientShader
+import androidx.compose.ui.graphics.RadialGradientShader
+import androidx.compose.ui.graphics.Shader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -43,6 +54,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.io.IOException
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -56,14 +72,67 @@ data class DengNode internal constructor(
   val padLeading: Int, val radius: Int, val elevation: Int,
   val background: Paint?, val border: Paint?, val typography: Typography?, val image: Asset?,
   val control: Control?, val caption: DengUiText?,
+  val gradient: Gradient? = null, val material: String? = null,
 ) {
   data class Control(val style: String, val vertical: Boolean)
   data class Paint(val light: Int, val dark: Int, val opacity: Int) {
     fun color(night: Boolean) =
       Color((if (night) dark else light) or 0xff000000.toInt()).copy(alpha = opacity / 100f)
   }
-  data class Typography(val size: Int, val weight: Int, val line: Float, val tracking: Float,
-                        val color: Paint?, val heading: Int)
+  data class GradientStop(val position: Int, val paint: Paint)
+  data class Gradient(
+    val kind: String,
+    val angle: Int,
+    val cx: Int,
+    val cy: Int,
+    val stops: List<GradientStop>,
+  ) {
+    fun toBrush(night: Boolean): Brush {
+      val ordered = stops.sortedBy { it.position }
+      val colors = ordered.map { it.paint.color(night) }
+      val fractions = ordered.map { it.position / 100f }
+      return object : ShaderBrush() {
+        override fun createShader(size: Size): Shader {
+          val w = max(1f, size.width)
+          val h = max(1f, size.height)
+          return if (kind == "radial") {
+            val center = Offset(w * cx / 100f, h * cy / 100f)
+            val radius = max(1f, hypot(w.toDouble(), h.toDouble()).toFloat() * 0.5f)
+            RadialGradientShader(
+              center = center,
+              radius = radius,
+              colors = colors,
+              colorStops = fractions,
+              tileMode = TileMode.Clamp,
+            )
+          } else {
+            val rad = Math.toRadians(angle.toDouble())
+            val dx = sin(rad).toFloat()
+            val dy = -cos(rad).toFloat()
+            val halfLen = (abs(w * dx) + abs(h * dy)) / 2f
+            val start = Offset(w / 2f - dx * halfLen, h / 2f - dy * halfLen)
+            val end = Offset(w / 2f + dx * halfLen, h / 2f + dy * halfLen)
+            LinearGradientShader(
+              from = start,
+              to = end,
+              colors = colors,
+              colorStops = fractions,
+              tileMode = TileMode.Clamp,
+            )
+          }
+        }
+      }
+    }
+  }
+  data class Typography(
+    val size: Int,
+    val weight: Int,
+    val line: Float,
+    val tracking: Float,
+    val color: Paint?,
+    val heading: Int,
+    val gradient: Gradient? = null,
+  )
   data class Asset(val src: String, val dark: String, val fit: String, val ratio: Float)
 
   companion object {
@@ -74,6 +143,21 @@ data class DengNode internal constructor(
     }
     private fun JSONObject.paint(key: String) = optJSONObject(key)?.run {
       Paint(number("light", 0, 0xffffff), number("dark", 0, 0xffffff), number("opacity", 0, 100))
+    }
+    private fun JSONObject.gradient(key: String): Gradient? = optJSONObject(key)?.run {
+      val gKind = getString("kind").also { require(it == "linear" || it == "radial") }
+      val gAngle = number("angle", 0, 360)
+      val gCx = number("cx", 0, 100)
+      val gCy = number("cy", 0, 100)
+      val rawStops = getJSONArray("stops")
+      require(rawStops.length() in 2..8)
+      val gStops = List(rawStops.length()) { idx ->
+        val stopObj = rawStops.getJSONObject(idx)
+        val pos = stopObj.number("position", 0, 100)
+        val stopPaint = requireNotNull(stopObj.paint("paint"))
+        GradientStop(pos, stopPaint)
+      }
+      Gradient(gKind, gAngle, gCx, gCy, gStops)
     }
     private fun JSONObject.asset(key: String) = getString(key).also {
       if (it.startsWith("https://")) {
@@ -133,7 +217,7 @@ data class DengNode internal constructor(
           Typography(number("size", 8, 256), number("weight", 100, 900),
             getDouble("line_height").also { require(it in 1.0..4.0) }.toFloat(),
             getDouble("tracking").also { require(it in -8.0..32.0) }.toFloat(),
-            paint("color"), number("heading", 0, 6))
+            paint("color"), number("heading", 0, 6), gradient("gradient"))
         }
         val image = optJSONObject("image")?.run {
           Asset(asset("src"), asset("dark"), getString("fit").also { require(it == "contain" || it == "cover") },
@@ -142,6 +226,9 @@ data class DengNode internal constructor(
         require((kind == "text") == (type != null) && (kind == "image") == (image != null))
         val alignment = getString("align")
         require(alignment in setOf("start", "center", "end", "stretch"))
+        val material = if (has("material") && !isNull("material")) {
+          getString("material").also { require(it in setOf("thin", "regular", "thick")) }
+        } else null
         DengNode(
           kind, slot, List(nodes.length()) { read(nodes.getJSONObject(it), depth + 1, passive || control != null) },
           number("gap", 0, 512), number("run_gap", 0, 512), alignment, axis,
@@ -151,6 +238,7 @@ data class DengNode internal constructor(
           number("pad_bottom", 0, 512), number("pad_leading", 0, 512),
           number("radius", 0, 512), number("elevation", 0, 3),
           paint("background"), paint("border"), type, image, control, caption,
+          gradient("gradient"), material,
         )
       }
       return read(json, 1).also { require(next == items.size) }
@@ -158,12 +246,19 @@ data class DengNode internal constructor(
   }
 }
 
+private sealed interface ImageLoadState {
+  data object Loading : ImageLoadState
+  data class Loaded(val bitmap: ImageBitmap) : ImageLoadState
+  data object Failed : ImageLoadState
+}
+
 @Composable
 private fun LocalImage(asset: DengNode.Asset, night: Boolean, alt: String, modifier: Modifier) {
   val assets = LocalContext.current.assets
   val path = if (night) asset.dark else asset.src
-  val bitmap by produceState<ImageBitmap?>(null, assets, path) {
-    value = withContext(Dispatchers.IO) {
+  val loadState by produceState<ImageLoadState>(ImageLoadState.Loading, assets, path) {
+    value = ImageLoadState.Loading
+    val loaded = withContext(Dispatchers.IO) {
       if (path.startsWith("https://")) {
         try {
           val req = okhttp3.Request.Builder().url(path).build()
@@ -179,11 +274,36 @@ private fun LocalImage(asset: DengNode.Asset, night: Boolean, alt: String, modif
         } catch (_: IOException) { null }
       }
     }
+    value = if (loaded != null) ImageLoadState.Loaded(loaded) else ImageLoadState.Failed
   }
   val frame = modifier.fillMaxWidth().aspectRatio(asset.ratio)
-  val current = bitmap
-  if (current == null) Text(alt, frame)
-  else Image(current, alt, frame, contentScale = if (asset.fit == "cover") ContentScale.Crop else ContentScale.Fit)
+  when (val state = loadState) {
+    is ImageLoadState.Loaded ->
+      Image(state.bitmap, alt, frame, contentScale = if (asset.fit == "cover") ContentScale.Crop else ContentScale.Fit)
+    ImageLoadState.Loading ->
+      Box(
+        frame
+          .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+          .semantics { contentDescription = alt },
+        contentAlignment = Alignment.Center,
+      ) {
+        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+      }
+    ImageLoadState.Failed ->
+      Box(
+        frame
+          .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
+          .semantics { contentDescription = alt },
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          alt,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodySmall,
+          modifier = Modifier.padding(8.dp),
+        )
+      }
+  }
 }
 
 @Composable
@@ -212,8 +332,20 @@ private fun NodeScope.Node(n: DengNode, modifier: Modifier = Modifier) {
   val shape = RoundedCornerShape(n.radius.dp)
   if (n.elevation > 0) box = box.shadow((n.elevation * 3).dp, shape)
   if (n.radius > 0) box = box.clip(shape)
-  n.background?.let { box = box.background(it.color(night)) }
-  n.border?.let { box = box.border(1.dp, it.color(night), shape) }
+  when (n.material) {
+    "thin" -> box = box.background(MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp).copy(alpha = 0.72f))
+    "regular" -> box = box.background(MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp).copy(alpha = 0.84f))
+    "thick" -> box = box.background(MaterialTheme.colorScheme.surfaceColorAtElevation(8.dp).copy(alpha = 0.92f))
+  }
+  n.gradient?.let { box = box.background(it.toBrush(night)) }
+    ?: n.background?.let { box = box.background(it.color(night)) }
+  if (n.border != null) {
+    box = box.border(1.dp, n.border.color(night), shape)
+  } else if (n.material != null) {
+    box = box.border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), shape)
+  } else if (night && n.elevation > 0) {
+    box = box.border(1.dp, Color.White.copy(alpha = 0.06f + n.elevation * 0.03f), shape)
+  }
   box = box.padding(start = n.padLeading.dp, top = n.padTop.dp, end = n.padTrailing.dp, bottom = n.padBottom.dp)
   when (n.kind) {
     "text" -> {
@@ -223,9 +355,17 @@ private fun NodeScope.Node(n: DengNode, modifier: Modifier = Modifier) {
       if (n.caption == null && rowItem != null) {
         NodeSlotText(rowItem.id, rowItem.title, resolve, t, night, box)
       } else {
-        Text(label(n), box, color = t.color?.color(night) ?: Color.Unspecified,
-          fontSize = t.size.sp, fontWeight = FontWeight(t.weight),
-          lineHeight = (t.size * t.line).sp, letterSpacing = t.tracking.sp)
+        val textBrush = t.gradient?.toBrush(night)
+        if (textBrush != null) {
+          Text(label(n), box, color = Color.Unspecified,
+            style = LocalTextStyle.current.copy(brush = textBrush),
+            fontSize = t.size.sp, fontWeight = FontWeight(t.weight),
+            lineHeight = (t.size * t.line).sp, letterSpacing = t.tracking.sp)
+        } else {
+          Text(label(n), box, color = t.color?.color(night) ?: Color.Unspecified,
+            fontSize = t.size.sp, fontWeight = FontWeight(t.weight),
+            lineHeight = (t.size * t.line).sp, letterSpacing = t.tracking.sp)
+        }
       }
     }
     "image" -> LocalImage(requireNotNull(n.image), night, label(n), box)
@@ -293,15 +433,29 @@ private fun NodeSlotText(
 ) {
   val slots = LocalDengSlots.current
   val active = slots?.cell(slotId)?.title ?: fallback
-  Text(
-    active.resolve(resolve),
-    modifier,
-    color = t.color?.color(night) ?: Color.Unspecified,
-    fontSize = t.size.sp,
-    fontWeight = FontWeight(t.weight),
-    lineHeight = (t.size * t.line).sp,
-    letterSpacing = t.tracking.sp,
-  )
+  val textBrush = t.gradient?.toBrush(night)
+  if (textBrush != null) {
+    Text(
+      active.resolve(resolve),
+      modifier,
+      color = Color.Unspecified,
+      style = LocalTextStyle.current.copy(brush = textBrush),
+      fontSize = t.size.sp,
+      fontWeight = FontWeight(t.weight),
+      lineHeight = (t.size * t.line).sp,
+      letterSpacing = t.tracking.sp,
+    )
+  } else {
+    Text(
+      active.resolve(resolve),
+      modifier,
+      color = t.color?.color(night) ?: Color.Unspecified,
+      fontSize = t.size.sp,
+      fontWeight = FontWeight(t.weight),
+      lineHeight = (t.size * t.line).sp,
+      letterSpacing = t.tracking.sp,
+    )
+  }
 }
 
 @Composable
