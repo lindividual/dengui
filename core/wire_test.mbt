@@ -166,3 +166,90 @@ test "quickcheck host replies stay byte-identical for arbitrary keys, values and
     max_size=24,
   )
 }
+
+///|
+test "host_step matches detached bytes for control chars, quotes, slashes and unicode keys" {
+  let keys = ["", "plain", "a\"b\\c/d", "月光🌙\tline\nnext\r"]
+  for code in 0..<32 {
+    keys.push(code.unsafe_to_char().to_string() + "k")
+  }
+  let spec = prop_spec()
+  for key in keys {
+    let make = () => {
+      @core.Core::with_slices(
+        spec,
+        Map([(key, @core.Slice::select((m, _) => m.counter, n => Json(n)))]),
+        mirror=true,
+      )
+    }
+    let a = make()
+    let b = make()
+    assert_eq(a.host_step(Snapshot), detached(b, Snapshot))
+    assert_eq(
+      a.host_step(Dispatch("{\"type\":\"bump\"}")),
+      detached(b, Dispatch("{\"type\":\"bump\"}")),
+    )
+    assert_eq(a.host_step(Dispatch(key)), detached(b, Dispatch(key)))
+  }
+}
+
+///|
+test "select_with_wire matches select parity across contramap and interleaved dispatch" {
+  let spec = prop_spec()
+  let encode_json = (pair : (String, Int32)) => {
+    Json::object({ "room": Json(pair.0), "counter": Json(pair.1) })
+  }
+  let encode_wire = (pair : (String, Int32)) => encode_json(pair).stringify()
+  let make_wire = (mirror : Bool) => {
+    let base = @core.Slice::select_with_wire(
+      (m : (String, Int32), _) => m,
+      encode_json,
+      encode_wire,
+    )
+    @core.Core::with_slices(
+      spec,
+      Map([("wire", base.contramap(m => (m.room, m.counter)))]),
+      mirror~,
+    )
+  }
+  let make_plain = (mirror : Bool) => {
+    @core.Core::with_slices(
+      spec,
+      Map([
+        (
+          "wire",
+          @core.Slice::select((m, _) => (m.room, m.counter), encode_json),
+        ),
+      ]),
+      mirror~,
+    )
+  }
+  for mirror in [false, true] {
+    let a = make_wire(mirror)
+    let b = make_plain(mirror)
+    assert_eq(a.host_step(Snapshot), detached(b, Snapshot))
+    assert_eq(
+      a.host_step(Dispatch("{\"type\":\"bump\"}")),
+      detached(b, Dispatch("{\"type\":\"bump\"}")),
+    )
+    // Unchanged slice on second snapshot / no-op env update
+    assert_eq(a.host_step(Snapshot), detached(b, Snapshot))
+    assert_eq(
+      a.host_step(
+        Dispatch("{\"type\":\"search\",\"q\":\"月\\\"光\\\\🌙\"}"),
+      ),
+      detached(
+        b,
+        Dispatch("{\"type\":\"search\",\"q\":\"月\\\"光\\\\🌙\"}"),
+      ),
+    )
+    // Interleaved typed dispatch uses normal Json path (wire_only restored)
+    let typed = a.dispatch(Bump)
+    let ref_typed = b.dispatch(Bump)
+    assert_eq(typed.to_json_value(), ref_typed.to_json_value())
+    if mirror {
+      assert_eq(a.view_model(), b.view_model())
+    }
+    assert_eq(a.host_step(Snapshot), detached(b, Snapshot))
+  }
+}

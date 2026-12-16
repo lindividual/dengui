@@ -9,6 +9,19 @@ pub(all) enum HostRequest {
 }
 
 ///|
+fn write_json_string(buf : StringBuilder, s : String) -> Unit {
+  for c in s {
+    if c < ' ' || c == '"' || c == '\\' {
+      buf.write_string(Json::string(s).stringify())
+      return
+    }
+  }
+  buf.write_char('"')
+  buf.write_string(s)
+  buf.write_char('"')
+}
+
+///|
 /// Run a request and encode the v2 reply before another step can advance
 /// the core. This reuses the exact JSON retained for change detection.
 /// Use the typed methods and StepResult::to_json_string for detached steps.
@@ -16,99 +29,127 @@ pub fn[Model, Event] Core::host_step(
   self : Core[Model, Event],
   request : HostRequest,
 ) -> String {
+  let prev_wire_only = self.wire_only
+  self.wire_only = !self.mirror
   let step = match request {
     Snapshot => self.snapshot()
     Dispatch(input) =>
       match self.dispatch_json(input) {
         Ok(step) => step
-        Err(message) =>
-          return Json::object({
-            "version": 2,
-            "ok": false,
-            "error": Json(message),
-          }).stringify()
+        Err(message) => {
+          self.wire_only = prev_wire_only
+          let buf = StringBuilder()
+          buf.write_string("{\"version\":2,\"ok\":false,\"error\":")
+          write_json_string(buf, message)
+          buf.write_char('}')
+          return buf.to_string()
+        }
       }
     Resolve(id, result) => self.resolve(id, result)
     SetEnvironment(env) => self.set_env_json(env)
   }
+  self.wire_only = prev_wire_only
   // Keep fields and order identical to StepResult::to_json_value. Only
   // generated JSON fragments can be inserted directly. Arbitrary input,
   // including slice names, always goes through the JSON encoder.
-  let pieces = [
-    "{\"version\":2,\"rev\":",
-    step.rev.to_string(),
-    ",\"changed\":",
-    step.changed.to_string(),
-    ",\"effects\":",
-    if step.effects.is_empty() {
-      "[]"
-    } else {
-      Json::array(step.effects.map(e => e.to_json_value())).stringify()
-    },
-    ",\"pending_effects\":",
-    step.pending_effects.to_string(),
-    ",\"sub_ops\":",
-    if step.sub_ops.is_empty() {
-      "[]"
-    } else {
-      Json::array(step.sub_ops.map(op => op.to_json_value())).stringify()
-    },
-    ",\"active_subscriptions\":",
-    step.active_subscriptions.to_string(),
-    ",\"changed_slices\":",
-    if step.changed_slices.is_empty() {
-      "[]"
-    } else {
-      Json::array(step.changed_slices.map(Json::string)).stringify()
-    },
-    ",\"slices\":",
-  ]
-  self.append_slices(pieces, step.slices)
-  pieces.push(",\"cancelled_effects\":")
-  pieces.push(
-    if step.cancelled_effects.is_empty() {
-      "[]"
-    } else {
-      Json::array(
-        step.cancelled_effects.map(id => Json::number(id.to_double())),
-      ).stringify()
-    },
-  )
+  let buf = StringBuilder(capacity=256)
+  buf.write_string("{\"version\":2,\"rev\":")
+  buf.write_string(step.rev.to_string())
+  buf.write_string(",\"changed\":")
+  buf.write_string(if step.changed { "true" } else { "false" })
+  buf.write_string(",\"effects\":")
+  if step.effects.is_empty() {
+    buf.write_string("[]")
+  } else {
+    buf.write_char('[')
+    for i, e in step.effects {
+      if i > 0 {
+        buf.write_char(',')
+      }
+      buf.write_string(e.to_json_value().stringify())
+    }
+    buf.write_char(']')
+  }
+  buf.write_string(",\"pending_effects\":")
+  buf.write_string(step.pending_effects.to_string())
+  buf.write_string(",\"sub_ops\":")
+  if step.sub_ops.is_empty() {
+    buf.write_string("[]")
+  } else {
+    buf.write_char('[')
+    for i, op in step.sub_ops {
+      if i > 0 {
+        buf.write_char(',')
+      }
+      buf.write_string(op.to_json_value().stringify())
+    }
+    buf.write_char(']')
+  }
+  buf.write_string(",\"active_subscriptions\":")
+  buf.write_string(step.active_subscriptions.to_string())
+  buf.write_string(",\"changed_slices\":")
+  if step.changed_slices.is_empty() {
+    buf.write_string("[]")
+  } else {
+    buf.write_char('[')
+    for i, name in step.changed_slices {
+      if i > 0 {
+        buf.write_char(',')
+      }
+      write_json_string(buf, name)
+    }
+    buf.write_char(']')
+  }
+  buf.write_string(",\"slices\":")
+  self.append_slices(buf, step.slices)
+  buf.write_string(",\"cancelled_effects\":")
+  if step.cancelled_effects.is_empty() {
+    buf.write_string("[]")
+  } else {
+    buf.write_char('[')
+    for i, id in step.cancelled_effects {
+      if i > 0 {
+        buf.write_char(',')
+      }
+      buf.write_string(id.to_string())
+    }
+    buf.write_char(']')
+  }
   if step.changed {
-    pieces.push(",\"view_model\":")
+    buf.write_string(",\"view_model\":")
     if self.mirror && step.view_model is Object(vm) {
-      self.append_slices(pieces, vm)
+      self.append_slices(buf, vm)
     } else if self.mirror {
-      pieces.push(step.view_model.stringify())
+      buf.write_string(step.view_model.stringify())
     } else {
-      pieces.push(self.last_vm_str)
+      buf.write_string(self.last_vm_str)
     }
   }
-  pieces.push("}")
-  pieces.join("")
+  buf.write_char('}')
+  buf.to_string()
 }
 
 ///|
 fn[Model, Event] Core::append_slices(
   self : Core[Model, Event],
-  pieces : Array[String],
+  buf : StringBuilder,
   slices : Map[String, Json],
 ) -> Unit {
   if slices.is_empty() {
-    pieces.push("{}")
+    buf.write_string("{}")
     return
   }
-  pieces.push("{")
+  buf.write_char('{')
   let mut comma = false
   for key, _ in slices {
     if comma {
-      pieces.push(",")
+      buf.write_char(',')
     }
-    pieces.push(Json::string(key).stringify())
-    pieces.push(":")
+    write_json_string(buf, key)
+    buf.write_char(':')
     // Removed keys are absent from the cache and encoded as JSON null.
-    pieces.push(self.last_slices.get(key).unwrap_or("null"))
+    buf.write_string(self.last_slices.get(key).unwrap_or("null"))
     comma = true
   }
-  pieces.push("}")
+  buf.write_char('}')
 }

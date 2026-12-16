@@ -84,9 +84,11 @@ pub fn[Model, Event : FromJson, Input : Eq] app_with_selector(
 ) -> @core.Core[Model, Event] {
   let spec = ui_spec(init~, update~, on_edit?, on_edit_area?, subscriptions~)
   let selectors = slices.copy()
-  selectors[key] = @core.Slice::select(select, input => {
-    view(input).to_json_value()
-  })
+  selectors[key] = @core.Slice::select_with_wire(
+    select,
+    input => view(input).to_json_value(),
+    input => view(input).to_json_string(),
+  )
   @core.Core::with_slices(spec, selectors)
 }
 
@@ -181,9 +183,10 @@ pub fn[Model, Event : FromJson, Data : Eq + FromJson + ToJson, Input : Eq] store
   for name, slice in slices {
     selectors[name] = slice.contramap(state => state.model)
   }
-  selectors[key] = @core.Slice::select(
+  selectors[key] = @core.Slice::select_with_wire(
     (state, env) => select(state.model, state.status, env),
     input => view(input).to_json_value(),
+    input => view(input).to_json_string(),
   )
   @core.Core::with_slices(spec, selectors)
 }

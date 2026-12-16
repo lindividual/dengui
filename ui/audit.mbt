@@ -294,13 +294,17 @@ fn audit_button(
   ctx : String,
   errors : Array[String],
 ) -> Unit {
-  fn bctx() {
-    ctx + ".button(" + btn.id + ")"
-  }
   if btn.role is Destructive && btn.action.confirm is None {
-    errors.push(bctx() + ": destructive button missing confirm dialog")
+    errors.push(
+      ctx + ".button(" + btn.id + "): destructive button missing confirm dialog",
+    )
   }
-  audit_action_valid(btn.action, sheet_ids, bctx, errors)
+  audit_action_valid(
+    btn.action,
+    sheet_ids,
+    () => ctx + ".button(" + btn.id + ")",
+    errors,
+  )
 }
 
 ///|
@@ -320,81 +324,35 @@ fn audit_sections(
     }
     for item in sec.items {
       match item {
-        Row(id~, ..)
-        | ActionRow(id~, ..)
-        | Toggle(id~, ..)
-        | TextField(id~, ..)
-        | TextArea(id~, ..)
-        | Picker(id~, ..)
-        | MetricStrip(id~, ..) => audit_id(id, ids, sctx, errors)
-        EmptyState(id~, action~, ..) => {
-          audit_id(id, ids, sctx, errors)
-          if action is Some(button) {
-            audit_id(button.id, ids, sctx, errors)
-          }
-        }
-        Hero(h) => {
-          audit_id(h.id, ids, sctx, errors)
-          if h.primary_action is Some(button) {
-            audit_id(button.id, ids, sctx, errors)
-          }
-          if h.secondary_action is Some(button) {
-            audit_id(button.id, ids, sctx, errors)
-          }
-        }
-        Progress(p) => audit_id(p.id, ids, sctx, errors)
-        Graphic(g) => {
-          audit_id(g.id, ids, sctx, errors)
-          for action in g.actions {
-            audit_action_valid(
-              action,
-              sheet_ids,
-              () => sctx + ".chart(" + g.id + ")",
-              errors,
-            )
-          }
-        }
-        Banner(b) => audit_id(b.id, ids, sctx, errors)
-        Button(b) => audit_id(b.id, ids, sctx, errors)
-        Divider => ()
-      }
-      match item {
-        Hero(h) => {
-          let hctx = sctx + ".hero(" + h.id + ")"
-          if h.primary_action is Some(b) {
-            audit_button(b, sheet_ids, hctx, errors)
-          }
-          if h.secondary_action is Some(b) {
-            audit_button(b, sheet_ids, hctx, errors)
-          }
-        }
+        Row(id~, ..) | MetricStrip(id~, ..) => audit_id(id, ids, sctx, errors)
         ActionRow(id~, tone~, action~, ..) => {
-          fn rctx() {
-            sctx + ".action_row(" + id + ")"
-          }
+          audit_id(id, ids, sctx, errors)
           if tone is Destructive && action.confirm is None {
             errors.push(
-              rctx() + ": destructive action_row missing confirm dialog",
+              sctx +
+              ".action_row(" +
+              id +
+              "): destructive action_row missing confirm dialog",
             )
           }
-          audit_action_valid(action, sheet_ids, rctx, errors)
+          audit_action_valid(
+            action,
+            sheet_ids,
+            () => sctx + ".action_row(" + id + ")",
+            errors,
+          )
         }
-        TextArea(id~, title~, value~, min_lines~, max_lines~, ..) => {
-          let ctx = sctx + ".text_area(" + id + ")"
-          if text_is_empty(title) {
-            errors.push(ctx + ": missing accessible label")
-          }
-          if min_lines < 1 ||
-            max_lines < 2 ||
-            min_lines > max_lines ||
-            max_lines > 64 {
-            errors.push(ctx + ": invalid line bounds")
-          }
-          if value.contains("\r") {
-            errors.push(ctx + ": use LF line breaks")
-          }
+        Toggle(id~, action~, ..) => {
+          audit_id(id, ids, sctx, errors)
+          audit_action_valid(
+            action,
+            sheet_ids,
+            () => sctx + ".toggle(" + id + ")",
+            errors,
+          )
         }
         TextField(id~, title~, value~, ..) => {
+          audit_id(id, ids, sctx, errors)
           if text_is_empty(title) {
             errors.push(
               sctx + ".text_field(" + id + "): missing accessible label",
@@ -406,14 +364,25 @@ fn audit_sections(
             )
           }
         }
-        Toggle(id~, action~, ..) =>
-          audit_action_valid(
-            action,
-            sheet_ids,
-            () => sctx + ".toggle(" + id + ")",
-            errors,
-          )
+        TextArea(id~, title~, value~, min_lines~, max_lines~, ..) => {
+          audit_id(id, ids, sctx, errors)
+          if text_is_empty(title) {
+            errors.push(
+              sctx + ".text_area(" + id + "): missing accessible label",
+            )
+          }
+          if min_lines < 1 ||
+            max_lines < 2 ||
+            min_lines > max_lines ||
+            max_lines > 64 {
+            errors.push(sctx + ".text_area(" + id + "): invalid line bounds")
+          }
+          if value.contains("\r") {
+            errors.push(sctx + ".text_area(" + id + "): use LF line breaks")
+          }
+        }
         Picker(id~, selected~, options~, ..) => {
+          audit_id(id, ids, sctx, errors)
           let pctx = sctx + ".picker(" + id + ")"
           if options.length() < 2 {
             errors.push(pctx + ": picker must have at least 2 options")
@@ -438,7 +407,39 @@ fn audit_sections(
             )
           }
         }
-        Banner(b) =>
+        EmptyState(id~, action~, ..) => {
+          audit_id(id, ids, sctx, errors)
+          if action is Some(button) {
+            audit_id(button.id, ids, sctx, errors)
+            audit_button(button, sheet_ids, sctx + ".empty_state", errors)
+          }
+        }
+        Hero(h) => {
+          audit_id(h.id, ids, sctx, errors)
+          let hctx = sctx + ".hero(" + h.id + ")"
+          if h.primary_action is Some(button) {
+            audit_id(button.id, ids, sctx, errors)
+            audit_button(button, sheet_ids, hctx, errors)
+          }
+          if h.secondary_action is Some(button) {
+            audit_id(button.id, ids, sctx, errors)
+            audit_button(button, sheet_ids, hctx, errors)
+          }
+        }
+        Progress(p) => audit_id(p.id, ids, sctx, errors)
+        Graphic(g) => {
+          audit_id(g.id, ids, sctx, errors)
+          for action in g.actions {
+            audit_action_valid(
+              action,
+              sheet_ids,
+              () => sctx + ".chart(" + g.id + ")",
+              errors,
+            )
+          }
+        }
+        Banner(b) => {
+          audit_id(b.id, ids, sctx, errors)
           if b.retry_action is Some(a) {
             audit_action_valid(
               a,
@@ -447,10 +448,12 @@ fn audit_sections(
               errors,
             )
           }
-        Button(b) => audit_button(b, sheet_ids, sctx, errors)
-        EmptyState(action=Some(b), ..) =>
-          audit_button(b, sheet_ids, sctx + ".empty_state", errors)
-        _ => ()
+        }
+        Button(b) => {
+          audit_id(b.id, ids, sctx, errors)
+          audit_button(b, sheet_ids, sctx, errors)
+        }
+        Divider => ()
       }
     }
   }

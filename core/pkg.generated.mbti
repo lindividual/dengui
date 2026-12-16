@@ -235,6 +235,7 @@ pub fn[Child, Parent] Slice::contramap(Self[Child], (Parent) -> Child) -> Self[P
 pub fn[Model, Key : Eq] Slice::interactive_rows((Model, Environment) -> Key, count~ : (Key) -> Int32, item~ : (Key, RowAddress) -> Result[RowBinding, String]) -> Self[Model]
 pub fn[Model, Key : Eq] Slice::rows((Model, Environment) -> Key, count~ : (Key) -> Int32, item~ : (Key, Int32) -> @json.Json) -> Self[Model]
 pub fn[Model, Key : Eq] Slice::select((Model, Environment) -> Key, (Key) -> @json.Json) -> Self[Model]
+pub fn[Model, Key : Eq] Slice::select_with_wire((Model, Environment) -> Key, (Key) -> @json.Json, (Key) -> String) -> Self[Model]
 
 pub(all) struct StepResult {
   rev : Int32

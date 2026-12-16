@@ -66,17 +66,33 @@ pub fn UiSession::style(self : UiSession) -> UiStyle? {
 }
 
 ///|
-fn add_button_target(
-  targets : Map[(String, String?), Target],
-  button : UiButton,
+fn UiSession::put_target(
+  self : UiSession,
+  id : String,
+  option : String?,
+  target : Target,
 ) -> Unit {
-  targets[(button.id, None)] = {
+  self.targets[(id, option)] = target
+}
+
+///|
+fn UiSession::get_target(
+  self : UiSession,
+  id : String,
+  option : String?,
+) -> Target? {
+  self.targets.get((id, option))
+}
+
+///|
+fn UiSession::add_button_target(self : UiSession, button : UiButton) -> Unit {
+  self.put_target(button.id, None, {
     role: "button",
     label: button.label,
     disabled: button.disabled,
     selected: None,
     binding: Trigger(button.action),
-  }
+  })
 }
 
 ///|
@@ -101,36 +117,35 @@ fn UiSession::index(self : UiSession) -> Unit {
       match item {
         Hero(hero) => {
           if hero.primary_action is Some(b) {
-            add_button_target(self.targets, b)
+            self.add_button_target(b)
           }
           if hero.secondary_action is Some(b) {
-            add_button_target(self.targets, b)
+            self.add_button_target(b)
           }
         }
         Button(b) if section_index == 0 &&
           navigation is Some(nav) &&
           nav.includes(b.id) =>
-          self.targets[(b.id, None)] = {
+          self.put_target(b.id, None, {
             role: "destination",
             label: b.label,
             disabled: b.disabled,
             selected: Some(b.id == nav.selected),
             binding: Trigger(b.action),
-          }
-        Button(b) | EmptyState(action=Some(b), ..) =>
-          add_button_target(self.targets, b)
+          })
+        Button(b) | EmptyState(action=Some(b), ..) => self.add_button_target(b)
         ActionRow(id~, title~, disabled~, action~, ..) =>
-          self.targets[(id, None)] = {
+          self.put_target(id, None, {
             role: "action_row",
             label: title,
             disabled,
             selected: None,
             binding: Trigger(action),
-          }
+          })
         TextField(id~, title~, value~, disabled~, ..)
         | TextArea(id~, title~, value~, disabled~, ..) => {
           let multiline = item is TextArea(..)
-          self.targets[(id, None)] = {
+          self.put_target(id, None, {
             role: if multiline {
               "text_area"
             } else {
@@ -140,29 +155,29 @@ fn UiSession::index(self : UiSession) -> Unit {
             disabled,
             selected: None,
             binding: Edit(value, multiline~),
-          }
+          })
         }
         Toggle(id~, title~, checked~, action~, ..) =>
-          self.targets[(id, None)] = {
+          self.put_target(id, None, {
             role: "toggle",
             label: title,
             disabled: false,
             selected: Some(checked),
             binding: Trigger(action),
-          }
+          })
         Picker(id~, options~, selected~, ..) =>
           for option in options {
-            self.targets[(id, Some(option.value))] = {
+            self.put_target(id, Some(option.value), {
               role: "option",
               label: option.label,
               disabled: false,
               selected: Some(option.value == selected),
               binding: Trigger(option.action),
-            }
+            })
           }
         Banner(b) =>
           if b.retry_action is Some(action) {
-            self.targets[(b.id, None)] = {
+            self.put_target(b.id, None, {
               role: "retry",
               label: match (b.retry_label, self.layout) {
                 (Some(label), _) => label
@@ -172,18 +187,18 @@ fn UiSession::index(self : UiSession) -> Unit {
               disabled: false,
               selected: None,
               binding: Trigger(action),
-            }
+            })
           }
         Graphic(g) =>
           if g.chart is Some(chart) {
             for i, action in g.actions {
-              self.targets[(g.id, Some(i.to_string()))] = {
+              self.put_target(g.id, Some(i.to_string()), {
                 role: "chart_point",
                 label: Literal(chart.tips[i].text),
                 disabled: false,
                 selected: None,
                 binding: Trigger(action),
-              }
+              })
             }
           }
         EmptyState(action=None, ..)
@@ -394,7 +409,7 @@ fn UiSession::lookup(
     Ok(value) => value
     Err(msg) => return Err(msg)
   }
-  guard self.pending is None && self.targets.get((id, option)) is Some(target) else {
+  guard self.pending is None && self.get_target(id, option) is Some(target) else {
     return Err("unknown or hidden control: " + id)
   }
   Ok((id, option, target))
@@ -407,8 +422,8 @@ pub fn UiSession::inspect_ui(self : UiSession) -> Json {
   let out = self.state()
   let controls : Array[Json] = []
   if self.pending is None {
-    for key, t in self.targets {
-      controls.push(t.metadata(key.0, key.1))
+    for key, target in self.targets {
+      controls.push(target.metadata(key.0, key.1))
     }
   }
   out["controls"] = Json::array(controls)

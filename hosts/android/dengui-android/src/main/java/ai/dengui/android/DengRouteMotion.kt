@@ -83,10 +83,13 @@ private fun Modifier.mark(id: String, artwork: Boolean): Modifier {
     mark.box = Rect(it.positionInRoot(), it.size.toSize())
   }
   if (layer == null) return placed
-  // Draw the artwork in place at rest and elevate only matched IDs during transitions.
+  // Draw the artwork in place at rest and record offscreen only for matched IDs during transitions.
   return placed.drawWithContent {
-    layer.record { this@drawWithContent.drawContent() }
-    if (id !in targets.activeShared) drawLayer(layer)
+    if (id in targets.activeShared) {
+      layer.record { this@drawWithContent.drawContent() }
+    } else {
+      drawContent()
+    }
   }
 }
 

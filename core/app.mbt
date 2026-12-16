@@ -162,6 +162,7 @@ pub struct Core[Model, Event] {
   priv selectors : Map[String, Slice[Model]]
   priv slice_state : Map[String, Slice[Model]]
   priv mirror : Bool
+  priv mut wire_only : Bool
   priv mut slice_hits : Int32
   priv mut slice_misses : Int32
   priv mut next_effect_id : Int32
@@ -210,6 +211,7 @@ fn[Model, Event] Core::create(
     selectors,
     slice_state: selectors.copy(),
     mirror,
+    wire_only: false,
     slice_hits: 0,
     slice_misses: 0,
     model: initial.model,
@@ -316,6 +318,7 @@ fn[Model, Event] Core::from_checkpoint(
     selectors: self.selectors,
     slice_state: cp.slice_state.copy(),
     mirror: self.mirror,
+    wire_only: false,
     slice_hits: 0,
     slice_misses: 0,
     model: cp.model,
@@ -649,22 +652,42 @@ fn[Model, Event] Core::recompute_slices(
   let delta : Map[String, Json] = Map([])
   // Only replace values. The selector keys never change during iteration.
   for name, state in self.slice_state {
-    match (state.evaluate)(self.model, self.env) {
-      None => {
-        self.slice_hits += 1
-        if !fixed {
-          next_slices[name] = self.last_slices[name]
+    if self.wire_only && state.evaluate_wire is Some(eval_wire) {
+      match eval_wire(self.model, self.env) {
+        None => {
+          self.slice_hits += 1
+          if !fixed {
+            next_slices[name] = self.last_slices[name]
+          }
+        }
+        Some((next, encoded)) => {
+          self.slice_misses += 1
+          self.slice_state[name] = next
+          if self.last_slices.get(name) != Some(encoded) {
+            changed.push(name)
+            delta[name] = Json::null()
+          }
+          next_slices[name] = encoded
         }
       }
-      Some((next, value)) => {
-        self.slice_misses += 1
-        self.slice_state[name] = next
-        let encoded = value.stringify()
-        if self.last_slices.get(name) != Some(encoded) {
-          changed.push(name)
-          delta[name] = value
+    } else {
+      match (state.evaluate)(self.model, self.env) {
+        None => {
+          self.slice_hits += 1
+          if !fixed {
+            next_slices[name] = self.last_slices[name]
+          }
         }
-        next_slices[name] = encoded
+        Some((next, value)) => {
+          self.slice_misses += 1
+          self.slice_state[name] = next
+          let encoded = value.stringify()
+          if self.last_slices.get(name) != Some(encoded) {
+            changed.push(name)
+            delta[name] = value
+          }
+          next_slices[name] = encoded
+        }
       }
     }
   }

@@ -75,6 +75,22 @@ struct DengUiGraphic: Codable, Equatable, Sendable {
     let tips: [Tip]
     let legend: Legend
     let dashed: [Int]
+    let dashedSet: Set<Int>
+
+    private enum CodingKeys: String, CodingKey {
+      case x, series, labels, tips, legend, dashed
+    }
+
+    init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      x = try c.decode([Double].self, forKey: .x)
+      series = try c.decode([Series].self, forKey: .series)
+      labels = try c.decode([Label].self, forKey: .labels)
+      tips = try c.decode([Tip].self, forKey: .tips)
+      legend = try c.decode(Legend.self, forKey: .legend)
+      dashed = try c.decode([Int].self, forKey: .dashed)
+      dashedSet = Set(dashed)
+    }
 
     func valid(for shapes: [Shape]) -> Bool {
       guard (1...256).contains(x.count), (1...8).contains(series.count),
@@ -291,7 +307,7 @@ struct DengGraphic: View {
           CGPoint(x: inner.minX + inner.width * p.x / 1000,
                   y: inner.minY + inner.height * p.y / 1000)
         }
-        let dashed = Set(graphic.chart?.dashed ?? [])
+        let dashed = graphic.chart?.dashedSet ?? []
         for (index, layer) in graphic.shapes.enumerated() {
           let paint = layer.paint
           let color = Color(rgb: dark ? paint.dark : paint.light).opacity(Double(paint.opacity) / 100)

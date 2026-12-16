@@ -286,12 +286,14 @@ fn chart_path(
     } else {
       let dx = (x1 - x).to_double()
       let steps = (x1 - x).min(8)
+      let t0 = tangent(i - 1)
+      let t1 = tangent(i)
       for j in 1..<steps {
         let t = j.to_double() / steps.to_double()
         let u = 1.0 - t
         let v = y.to_double() +
           t * t * (3.0 - 2.0 * t) * (y1 - y).to_double() +
-          dx * t * u * (u * tangent(i - 1) - t * tangent(i))
+          dx * t * u * (u * t0 - t * t1)
         result.push((x + (dx * t).round().to_int(), v.round().to_int()))
       }
     }

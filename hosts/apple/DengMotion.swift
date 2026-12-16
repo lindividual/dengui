@@ -137,7 +137,7 @@ import UIKit
 private struct DengMark {
   let id: String
   let anchor: Anchor<CGRect>
-  let artwork: AnyView?
+  let makeArtwork: (() -> AnyView)?
 }
 
 private enum DengMarks: PreferenceKey {
@@ -175,7 +175,7 @@ private struct DengSharedArtwork<Artwork: View>: View {
   var body: some View {
     artwork.opacity(!id.isEmpty && hidden.contains(id) ? 0 : 1)
       .anchorPreference(key: DengMarks.self, value: .bounds) { anchor in
-        collect && !id.isEmpty ? [DengMark(id: id, anchor: anchor, artwork: AnyView(artwork))] : []
+        collect && !id.isEmpty ? [DengMark(id: id, anchor: anchor, makeArtwork: { AnyView(artwork) })] : []
       }
   }
 }
@@ -185,7 +185,7 @@ extension View {
   public func dengCardSource(_ id: String) -> some View {
     transformAnchorPreference(key: DengMarks.self, value: .bounds) { marks, anchor in
       if !id.isEmpty {
-        marks.append(DengMark(id: id, anchor: anchor, artwork: nil))
+        marks.append(DengMark(id: id, anchor: anchor, makeArtwork: nil))
       }
     }
   }
@@ -449,6 +449,38 @@ public struct DengRouteScrollView<Content: View>: View {
     self.content = content()
   }
 
+  private func resolveMarks(
+    _ marks: [DengMark], in proxy: GeometryProxy
+  ) -> (cards: [String: CGRect], artRects: [String: CGRect], artMakers: [String: () -> AnyView]) {
+    var cards: [String: CGRect] = [:]
+    var duplicateCards: Set<String> = []
+    var artRects: [String: CGRect] = [:]
+    var artMakers: [String: () -> AnyView] = [:]
+    var duplicateArt: Set<String> = []
+    for mark in marks {
+      if let makeArtwork = mark.makeArtwork {
+        if duplicateArt.contains(mark.id) { continue }
+        if artRects[mark.id] != nil {
+          artRects.removeValue(forKey: mark.id)
+          artMakers.removeValue(forKey: mark.id)
+          duplicateArt.insert(mark.id)
+        } else {
+          artRects[mark.id] = proxy[mark.anchor]
+          artMakers[mark.id] = makeArtwork
+        }
+      } else {
+        if duplicateCards.contains(mark.id) { continue }
+        if cards[mark.id] != nil {
+          cards.removeValue(forKey: mark.id)
+          duplicateCards.insert(mark.id)
+        } else {
+          cards[mark.id] = proxy[mark.anchor]
+        }
+      }
+    }
+    return (cards, artRects, artMakers)
+  }
+
   public var body: some View {
     let active = motion && phase == .active
     ScrollView {
@@ -458,17 +490,10 @@ public struct DengRouteScrollView<Content: View>: View {
     .environment(\.dengHiddenShared, Set(flights.map(\.id)))
     .overlayPreferenceValue(DengMarks.self) { marks in
       GeometryReader { proxy in
-        let groups = Dictionary(grouping: marks.filter { $0.artwork == nil }, by: \.id)
-        let cards = groups.compactMapValues { entries -> CGRect? in
-          guard entries.count == 1, let mark = entries.first else { return nil }
-          return proxy[mark.anchor]
-        }
-        let artItems = Dictionary(grouping: marks.filter { $0.artwork != nil }, by: \.id)
-          .compactMapValues { entries -> (rect: CGRect, artwork: AnyView)? in
-            guard entries.count == 1, let mark = entries.first, let artwork = mark.artwork else { return nil }
-            return (proxy[mark.anchor], artwork)
-          }
-        let artRects = artItems.mapValues(\.rect)
+        let resolved = resolveMarks(marks, in: proxy)
+        let cards = resolved.cards
+        let artRects = resolved.artRects
+        let artMakers = resolved.artMakers
         let viewport = CGRect(origin: .zero, size: proxy.size)
         ZStack(alignment: .topLeading) {
           DengExitOverlay(plane: plane, frame: frame, enabled: active,
@@ -491,8 +516,8 @@ public struct DengRouteScrollView<Content: View>: View {
           )
           if artRects != priorArt && !matches.isEmpty {
             flights = matches.keys.sorted().compactMap { id in
-              guard let pair = matches[id], let item = artItems[id] else { return nil }
-              return DengFlight(token: flightToken, id: id, from: pair.from, to: pair.to, artwork: item.artwork)
+              guard let pair = matches[id], let make = artMakers[id] else { return nil }
+              return DengFlight(token: flightToken, id: id, from: pair.from, to: pair.to, artwork: make())
             }
           } else {
             flights = []
@@ -507,8 +532,8 @@ public struct DengRouteScrollView<Content: View>: View {
           guard !matches.isEmpty else { return }
           pendingFlight = nil
           flights = matches.keys.sorted().compactMap { id in
-            guard let pair = matches[id], let item = artItems[id] else { return nil }
-            return DengFlight(token: flightToken, id: id, from: pair.from, to: pair.to, artwork: item.artwork)
+            guard let pair = matches[id], let make = artMakers[id] else { return nil }
+            return DengFlight(token: flightToken, id: id, from: pair.from, to: pair.to, artwork: make())
           }
         }
         .task(id: flightToken) {

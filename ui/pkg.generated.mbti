@@ -408,6 +408,7 @@ pub struct UiLayout {
 pub fn UiLayout::measure(Self, @core.Environment) -> Result[UiLayoutMetrics, String]
 pub fn[Event : @json.ToJson] UiLayout::present_detail(Self, UiSheet, env~ : @core.Environment, on_dismiss~ : Event, rows? : String, min_column? : Int32) -> Self
 pub fn[Event : @json.ToJson] UiLayout::present_sheet(Self, UiSheet, on_dismiss~ : Event, rows? : String) -> Self
+pub fn UiLayout::to_json_string(Self) -> String
 pub fn UiLayout::to_json_value(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug, @json.ToJson)
@@ -537,6 +538,7 @@ pub(all) struct UiScreen {
 pub fn UiScreen::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiScreen::inline_content(Self, sections? : Map[String, String], items? : Map[String, String], wrap? : Array[String]) -> Result[@json.Json, String]
 pub fn UiScreen::styled(Self, UiStyle) -> @json.Json
+pub fn UiScreen::to_json_string(Self) -> String
 pub fn UiScreen::to_json_value(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug)

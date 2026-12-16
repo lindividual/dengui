@@ -3,6 +3,7 @@
 /// so projections with different keys can share one map.
 pub struct Slice[Model] {
   priv evaluate : (Model, Environment) -> (Slice[Model], Json)?
+  priv evaluate_wire : ((Model, Environment) -> (Slice[Model], String)?)?
   priv source : RowSource?
 }
 
@@ -26,6 +27,17 @@ pub fn[Model, Key : Eq] Slice::select(
 }
 
 ///|
+/// Like `Slice::select`, plus a pre-encoded wire JSON serializer used on `Core::host_step`.
+/// Both callbacks must produce identical JSON for every input key.
+pub fn[Model, Key : Eq] Slice::select_with_wire(
+  select : (Model, Environment) -> Key,
+  render : (Key) -> Json,
+  render_wire : (Key) -> String,
+) -> Slice[Model] {
+  slice_for_key_wire(select, render, render_wire, None)
+}
+
+///|
 // Return a new continuation on a miss. No mutable cache escapes into a
 // second Core or crosses a checkpoint boundary during trace replay.
 fn[Model, Key : Eq] slice_for_key(
@@ -35,6 +47,7 @@ fn[Model, Key : Eq] slice_for_key(
 ) -> Slice[Model] {
   {
     source: None,
+    evaluate_wire: None,
     evaluate: fn(model, env) {
       let key = select(model, env)
       if previous is Some(old) && old == key {
@@ -43,6 +56,44 @@ fn[Model, Key : Eq] slice_for_key(
         Some((slice_for_key(select, render, Some(key)), render(key)))
       }
     },
+  }
+}
+
+///|
+fn[Model, Key : Eq] slice_for_key_wire(
+  select : (Model, Environment) -> Key,
+  render : (Key) -> Json,
+  render_wire : (Key) -> String,
+  previous : Key?,
+) -> Slice[Model] {
+  {
+    source: None,
+    evaluate: fn(model, env) {
+      let key = select(model, env)
+      if previous is Some(old) && old == key {
+        None
+      } else {
+        Some(
+          (
+            slice_for_key_wire(select, render, render_wire, Some(key)),
+            render(key),
+          ),
+        )
+      }
+    },
+    evaluate_wire: Some(fn(model, env) {
+      let key = select(model, env)
+      if previous is Some(old) && old == key {
+        None
+      } else {
+        Some(
+          (
+            slice_for_key_wire(select, render, render_wire, Some(key)),
+            render_wire(key),
+          ),
+        )
+      }
+    }),
   }
 }
 
@@ -87,8 +138,19 @@ pub fn[Child, Parent] Slice::contramap(
   self : Slice[Child],
   read : (Parent) -> Child,
 ) -> Slice[Parent] {
+  let evaluate_wire = match self.evaluate_wire {
+    None => None
+    Some(eval_wire) =>
+      Some(fn(model, env) {
+        match eval_wire(read(model), env) {
+          None => None
+          Some((next, wire)) => Some((next.contramap(read), wire))
+        }
+      })
+  }
   {
     source: self.source,
+    evaluate_wire,
     evaluate: (model, env) => {
       match (self.evaluate)(read(model), env) {
         None => None

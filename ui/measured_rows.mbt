@@ -127,17 +127,20 @@ pub fn MeasuredRows::measure(
   // power of two fit even for a row count of Int32::max_value.
   let change = height - previous
   self.total += change
-  let add_delta = fn(old : Double?) {
-    let delta = old.unwrap_or(0.0) + change
-    if delta == 0.0 {
-      None
-    } else {
-      Some(delta)
-    }
-  }
+  let limit = self.count / BLOCK_SIZE
   let mut i = block + 1
-  while i <= self.count / BLOCK_SIZE {
-    self.tree.update(i, add_delta)
+  while i <= limit {
+    match self.tree.get(i) {
+      None => self.tree[i] = change
+      Some(old) => {
+        let delta = old + change
+        if delta == 0.0 {
+          self.tree.remove(i)
+        } else {
+          self.tree[i] = delta
+        }
+      }
+    }
     i += i & -i
   }
   true
