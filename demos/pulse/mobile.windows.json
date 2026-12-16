@@ -1,0 +1,31 @@
+{
+  "expect": {
+    "screen": "overview",
+    "sheet": null,
+    "split": false,
+    "enabled": ["overview", "reports", "settings", "open-day"],
+    "above": [["open-day", "overview"]],
+    "min_size": {
+      "overview": [60, 44],
+      "reports": [60, 44],
+      "settings": [60, 44],
+      "open-day": [180, 44]
+    }
+  },
+  "cases": [
+    {
+      "name": "web-compact",
+      "target": "web",
+      "width": 402,
+      "height": 874
+    },
+    {
+      "name": "ios",
+      "target": "ios"
+    },
+    {
+      "name": "android",
+      "target": "android"
+    }
+  ]
+}
