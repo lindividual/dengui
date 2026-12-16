@@ -3,6 +3,42 @@
 - **Hardware / OS**: Apple Silicon `arm64`, `Darwin 27.0.0`
 - **Toolchain**: `moon 0.1.20261126` / `moonc v1.0.0-rc1+3c0520448` (`--target native --release`)
 
+## Streaming Wire, MeasuredRows & Chart Benchmarks (2026-12-16)
+
+Release measurements on 2026-12-16 (`Darwin 27.0.0 arm64`, `moon 0.1.20261207` / `moonc v1.0.0-rc2+ca74ebe6d`, `--target native --release --no-parallelize`):
+
+### Streaming wire encoding (`ui/bench_app_test.mbt`)
+
+`Slice::select_with_wire` combined with `UiScreen::to_json_string` / `UiLayout::to_json_string` avoids constructing intermediate `Json` DOM trees when broadcasting step diffs:
+
+| Workload | Mean ± σ | Range (min … max) | Runs |
+| --- | :--- | :--- | :--- |
+| `background_1_host` | `358.07 ns ± 2.15 ns` | `355.15 ns … 360.91 ns` | `10 × 100000` |
+| `visible_1_host` | `1.79 µs ± 14.61 ns` | `1.78 µs … 1.83 µs` | `10 × 55712` |
+| `background_32_host` | `359.22 ns ± 13.80 ns` | `351.78 ns … 398.05 ns` | `10 × 100000` |
+| `visible_32_host` | `6.78 µs ± 14.83 ns` | `6.76 µs … 6.81 µs` | `10 × 14808` |
+| `visible_32_detached` | `37.03 µs ± 138.36 ns` | `36.80 µs … 37.21 µs` | `10 × 2702` |
+
+### Measured rows, charts, session audit & Reader live steps
+
+| Fixture / Benchmark | Mean ± σ | Range (min … max) | Runs |
+| --- | :--- | :--- | :--- |
+| [MeasuredRows](../ui/measured_bench_test.mbt) `measure_10000_consecutive` | `896.38 µs ± 2.49 µs` | `892.20 µs … 899.49 µs` | `10 × 113` |
+| [MeasuredRows](../ui/measured_bench_test.mbt) `seek_measured_million` | `571.44 ns ± 27.10 ns` | `559.56 ns … 646.53 ns` | `10 × 100000` |
+| [Charts](../ui/chart_bench_test.mbt) `chart_monotone_256_2series` | `55.89 µs ± 131.36 ns` | `55.71 µs … 56.11 µs` | `10 × 1792` |
+| [Charts](../ui/chart_bench_test.mbt) `chart_monotone_wire_256` | `215.70 µs ± 10.78 µs` | `210.61 µs … 245.57 µs` | `10 × 360` |
+| [Semantic session](../ui/bench_test.mbt) `present_10` | `1.10 µs ± 31.05 ns` | `1.07 µs … 1.15 µs` | `10 × 86615` |
+| [Semantic session](../ui/bench_test.mbt) `present_5000` | `610.19 µs ± 4.34 µs` | `606.15 µs … 618.91 µs` | `10 × 163` |
+| [Reading live](../demos/reading/bench_test.mbt) `40 logs, 238116 UTF-16 units, peak 5971` (`select_with_wire`) | `1.36 ms ± 2.96 µs` | `1.36 ms … 1.36 ms` | `10 × 74` |
+
+```sh
+moon bench --target native --release ui/bench_app_test.mbt --no-parallelize
+moon bench --target native --release ui/measured_bench_test.mbt --no-parallelize
+moon bench --target native --release ui/chart_bench_test.mbt --no-parallelize
+moon bench --target native --release ui/bench_test.mbt --no-parallelize
+moon bench --target native --release demos/reading/bench_test.mbt --no-parallelize
+```
+
 ## Semantic session lookup
 
 Release means on 2026-12-12, Darwin 27 arm64, Node 24.21.0 for JS.

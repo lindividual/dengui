@@ -418,9 +418,11 @@ pub fn spec() -> @core.AppSpec[Model, Event] {
 /// Call `@reading.runtime().snapshot()` to get the initial step.
 pub fn runtime() -> @core.Core[Model, Event] {
   @core.Core::with_slices(journal_spec(), {
-    "journal": @core.Slice::select(fn(m, _) { m }, fn(m) {
-      layout(m, paged=true).to_json_value()
-    }),
+    "journal": @core.Slice::select_with_wire(
+      fn(m, _) { m },
+      fn(m) { layout(m, paged=true).to_json_value() },
+      fn(m) { layout(m, paged=true).to_json_string() },
+    ),
     "entries": @rows.source(
       fn(m, _) { (m.history, m.bookmark) },
       count=fn(key) { key.0.length() },

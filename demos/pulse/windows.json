@@ -1,0 +1,57 @@
+{
+  "expect": {
+    "screen": "overview",
+    "sheet": null,
+    "split": false,
+    "enabled": ["overview", "reports", "settings", "open-day"],
+    "min_size": {
+      "overview": [80, 44],
+      "reports": [80, 44],
+      "settings": [80, 44],
+      "open-day": [180, 44]
+    }
+  },
+  "cases": [
+    {
+      "name": "compact",
+      "target": "web",
+      "width": 402,
+      "height": 874,
+      "expect": {
+        "above": [["open-day", "overview"]],
+        "left_of": [["overview", "reports"], ["reports", "settings"]],
+        "aligned": {
+          "center_y": [["overview", "reports"], ["reports", "settings"]],
+          "height": [["overview", "reports"]]
+        }
+      }
+    },
+    {
+      "name": "wide",
+      "target": "web",
+      "width": 1100,
+      "height": 760,
+      "expect": {
+        "left_of": [["overview", "open-day"]],
+        "above": [["overview", "reports"], ["reports", "settings"]],
+        "aligned": {
+          "width": [["overview", "reports"], ["reports", "settings"]]
+        }
+      }
+    },
+    {
+      "name": "large-type",
+      "target": "web",
+      "width": 402,
+      "height": 1100,
+      "font_scale": 1.5,
+      "reduce_motion": true,
+      "expect": {
+        "above": [["open-day", "overview"]],
+        "min_size": {
+          "open-day": [200, 66]
+        }
+      }
+    }
+  ]
+}

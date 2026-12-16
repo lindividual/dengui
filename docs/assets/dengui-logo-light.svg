@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 232 64">
+  <g transform="translate(8 4)">
+    <path fill="#1F51CC" d="M5 23a19 19 0 0 1 38 0v17.6a1.4 1.4 0 0 1-1.4 1.4H6.4A1.4 1.4 0 0 1 5 40.6Z"/>
+    <path fill="#1F51CC" d="M6.4 44.4h35.2a1.4 1.4 0 0 1 1.4 1.4v.6a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5v-.6a1.4 1.4 0 0 1 1.4-1.4Z"/>
+    <path fill="#FFD23F" d="M21.92 11.69a11.5 11.5 0 1 0 12.86 15.32 10 10 0 0 1-12.86-15.32Z"/>
+  </g>
+  <text x="66" y="44" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif" font-size="42" font-weight="750" letter-spacing="-1.5">dengui</text>
+</svg>

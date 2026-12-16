@@ -94,6 +94,14 @@ accessibility preferences arrive when the root attaches.
 
 The Mac build creates an ad hoc signed app for the local architecture. Resize its window to see the same cards switch columns. Open History and press Escape to return to the journal. The app keeps progress in memory until it quits.
 
+For a multi-tab showcase combining `@navigation.Navigation`, `@motion.MotionTheme` presets, interactive dual-axis monotone charts, split/sheet details, and custom SVG icons, see the [Pulse demo](../demos/pulse/pulse.mbt) and its [window matrix](../demos/pulse/windows.json):
+
+```sh
+"$DENGUI" build web --project demos/pulse --out dist/pulse-web
+"$DENGUI" build macos --project demos/pulse --out dist/pulse-macos
+"$DENGUI" verify --project demos/pulse --matrix demos/pulse/windows.json
+```
+
 ![Reading Journal in a macOS window at the two-column breakpoint in dark mode](./assets/reading-macos.png)
 
 ### Updating controls and releasing subscriptions
@@ -681,6 +689,15 @@ child of `body` with `data-du-viewport` applies device insets once around
 its semantic screen. For embedded screens bind `core.startBrowser(container)`
 and let the parent choose its own padding. The browser reports logical
 leading and trailing insets according to the document's text direction.
+
+### Custom icons
+
+In addition to the built-in semantic icons (such as `Home`, `Settings`, and `Clock`), `UiIcon` supports unified cross-platform custom vectors and bundled local assets:
+
+- `@ui.svg_icon(path)` (`UiIcon::Svg(String)`, wire prefix `"svg:"`): renders a single monochrome stroke path in a normalized `24×24` viewBox across Web SVG, SwiftUI `Path`, and Compose `PathParser`.
+- `@ui.asset_icon(src)` (`UiIcon::Asset(String)`, wire prefix `"asset:"`): renders a bundled local image asset from relative app resources across Web (`<img>`), Apple assets, and Android assets.
+
+Both `UiIcon::valid` (during session/layout audit) and every host renderer validate inputs identically: SVG path data must be 1–2048 characters, include `M` or `m`, and contain only path command letters, digits, whitespace, `.`, `,`, `+`, and `-`; asset paths must be 1–512 characters and safe relative paths using `[a-zA-Z0-9./\-_]` without leading `/`, `..`, or `//` URLs.
 
 ### Progress
 

@@ -134,6 +134,7 @@ jobs:
           moon coverage report --format cobertura -p dengui/ui/driver -o coverage/coverage-ui-driver.xml
           moon coverage report --format cobertura -p dengui/demos/todo -o coverage/coverage-todo.xml
           moon coverage report --format cobertura -p dengui/demos/chat_realtime -o coverage/coverage-chat-realtime.xml
+          moon coverage report --format cobertura -p dengui/demos/pulse -o coverage/coverage-pulse.xml
 
       - name: Upload coverage reports
         if: always()
@@ -159,6 +160,7 @@ jobs:
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label ui/driver coverage/coverage-ui-driver.xml
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label todo coverage/coverage-todo.xml
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label chat_realtime coverage/coverage-chat-realtime.xml
+          moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label pulse coverage/coverage-pulse.xml
 
       - name: Build shared foreign-library entry (native & js)
         run: |
@@ -169,6 +171,8 @@ jobs:
           moon build --target js demos/chat_realtime/app
           moon build --target native demos/madolumo_register/app
           moon build --target js demos/madolumo_register/app
+          moon build --target native demos/pulse/app
+          moon build --target js demos/pulse/app
 
       - name: Build command packages and verify codegen CLI
         run: |
@@ -210,6 +214,8 @@ jobs:
           moon run scripts/test-project.mbtx web
           moon run --target native scripts/cmd/dengui -- verify --project demos/reading \
             --matrix demos/reading/accessibility.windows.json --out "$RUNNER_TEMP/text-size"
+          moon run --target native scripts/cmd/dengui -- verify --project demos/pulse \
+            --matrix demos/pulse/windows.json --out "$RUNNER_TEMP/pulse-windows"
 
       - name: Web host build & conformance suite
         run: |
@@ -217,7 +223,7 @@ jobs:
           ./hosts/web/build.sh demos/todo/app
           ./hosts/web/build.sh demos/chat_realtime/app
           node hosts/web/conformance.test.mjs ./dist/web/todo/bundle.js ./dist/web/chat/bundle.js
-          node --test hosts/web/deng-navigation.test.mjs
+          node --test hosts/web/deng-navigation.test.mjs hosts/web/deng-icons.test.mjs
           moon run hosts/web/build-reading.mbtx
           moon run hosts/web/test-reading.mbtx
           moon run hosts/web/gui-bench.mbtx

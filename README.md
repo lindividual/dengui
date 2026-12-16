@@ -1,5 +1,9 @@
 <div align="center">
-  <img src="./docs/assets/dengui-logo.png" width="290" alt="dengui" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/dengui-logo-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/dengui-logo-light.svg" />
+    <img src="./docs/assets/dengui-logo-light.svg" width="240" alt="dengui" />
+  </picture>
   <p><strong>One MoonBit UI for Web, iOS, Android and macOS</strong></p>
   <p><a href="#quick-start">Quick start</a> · <a href="./docs/README.md">Guides</a> · <a href="./website/">Playground</a> · <a href="./docs/roadmap-v1.md">Road to 1.0</a></p>
 </div>
@@ -85,7 +89,7 @@ layout assertions and interaction checks on real hosts.
 
 | Task | Start here |
 | --- | --- |
-| Share navigation across hosts | [Typed tab stacks, sheets and Back](./navigation/README.mbt.md), [page transitions](./docs/semantic-ui.md#route-and-card-transitions) |
+| Share navigation across hosts | [Typed tab stacks, sheets and Back](./navigation/README.mbt.md), [page transitions](./docs/semantic-ui.md#route-and-card-transitions), [Pulse flagship demo](./demos/pulse/pulse.mbt) |
 | Adapt a page to different windows | [Grid and motion](./docs/semantic-ui.md#adaptive-groups-and-transitions), [bar or rail](./docs/semantic-ui.md#adaptive-navigation), [sheet or split view](./docs/semantic-ui.md#open-details-from-any-row) |
 | Build a form | [Typed input](./ui/README.mbt.md), [draft recovery](./ui/README.mbt.md#save-a-draft-across-restarts), [localization](./docs/i18n.md#typed-messages-in-one-shared-view) |
 | Keep updates small | [Typed selectors](./core/README.mbt.md), [indexed lists](./docs/semantic-ui.md#paged-lists-on-a-page), [one million orders](./demos/gui_bench/catalog/catalog.mbt) |
