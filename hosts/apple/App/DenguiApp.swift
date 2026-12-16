@@ -55,7 +55,7 @@ private struct CaptureScene: View {
   @Environment(\.colorScheme) private var scheme
 
   var body: some View {
-    DenguiView(app).onReceive(app.screen.$value.combineLatest(dengCapturedActions, dengCapturePresentation)) {
+    DenguiView(app).onReceive(app.screenBox.$screen.combineLatest(dengCapturedActions, dengCapturePresentation)) {
       screen, count, presentation in
       guard !screen.id.isEmpty, !presentation.locale.isEmpty,
             requestedSize == nil || size == requestedSize else { return }

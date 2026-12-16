@@ -151,3 +151,42 @@ export function connectNavigation(host, initial, restore, capacity = 128) {
     },
   };
 }
+
+export function createRouteScrollMemory() {
+  const offsets = new Map();
+
+  function normalizeOffset(value) {
+    return Number.isFinite(value) && value > 0 ? value : 0;
+  }
+
+  function record(entryId, scrollTop) {
+    if (!Number.isInteger(entryId) || entryId <= 0) return;
+    offsets.set(entryId, normalizeOffset(scrollTop));
+  }
+
+  function prune(retained) {
+    if (!Array.isArray(retained)) return;
+    const keep = new Set(retained.filter((id) => Number.isInteger(id) && id > 0));
+    for (const key of offsets.keys()) {
+      if (!keep.has(key)) offsets.delete(key);
+    }
+  }
+
+  function transition(prevRoute, nextRoute, currentScrollTop) {
+    const prevEntry = isValidRoute(prevRoute) ? prevRoute.path.at(-1) : null;
+    if (prevEntry != null) {
+      record(prevEntry, currentScrollTop);
+    }
+    if (!isValidRoute(nextRoute)) return null;
+    prune(nextRoute.retained);
+    const nextEntry = nextRoute.path.at(-1);
+    if (prevEntry === nextEntry) return null;
+    return offsets.get(nextEntry) ?? 0;
+  }
+
+  function clear() {
+    offsets.clear();
+  }
+
+  return { record, transition, clear, offsets };
+}

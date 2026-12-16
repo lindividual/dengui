@@ -1,0 +1,10 @@
+import {
+  "dengui/core",
+  "dengui/motion",
+  "dengui/navigation",
+  "dengui/ui",
+}
+
+import {
+  "dengui/ui/driver",
+} for "test"

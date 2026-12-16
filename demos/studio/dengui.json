@@ -1,0 +1,6 @@
+{
+  "name": "Dengui Studio",
+  "id": "org.dengui.studio",
+  "entry": "app",
+  "slice": "main"
+}

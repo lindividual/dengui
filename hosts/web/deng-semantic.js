@@ -5,6 +5,7 @@ import { reconcile, bindMeasuredRows } from './deng-keyed.js';
 import * as measured from './measured.js';
 import {
   connectNavigation,
+  createRouteScrollMemory,
   isValidRoute,
   normalizeMotionTheme,
   routeMovement,
@@ -129,6 +130,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
   let activeAllowsExit = false;
   let exitLayer = null;
   let navBridge = null;
+  const routeScroll = createRouteScrollMemory();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const columnMin = n => 'max(' + n + 'px, ' + n / 16 + 'rem)';
   const elementSlots = new WeakMap();
@@ -267,9 +269,13 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     anim.addEventListener('cancel', cleanup, { once: true });
   }
 
-  function syncRoute(next, nextRoute, move, spec) {
-    if (move != null) {
+  function syncRoute(next, nextRoute, move, spec, restoreScroll) {
+    if (restoreScroll != null) {
+      pagePane.scrollTop = restoreScroll;
+    } else if (move != null) {
       pagePane.scrollTop = 0;
+    }
+    if (move != null) {
       for (const animation of pagePane.getAnimations({ subtree: false })) {
         if (animation.id === 'du-route') animation.cancel();
       }
@@ -1395,6 +1401,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     activeAllowsExit = false;
     navBridge?.dispose();
     navBridge = null;
+    routeScroll.clear();
     applyMotionTheme(null);
     detachRows(sheet);
     detachRows(main);
@@ -1467,7 +1474,8 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       activeAllowsExit && next.allows_exit === true,
     );
     startExitTransition(pendingMove, pendingSpec);
-    if (screen?.navigation?.selected !== next.navigation?.selected) pagePane.scrollTop = 0;
+    const restoreScroll = nextRoute ? routeScroll.transition(activeRoute, nextRoute, pagePane.scrollTop) : null;
+    if (!nextRoute && screen?.navigation?.selected !== next.navigation?.selected) pagePane.scrollTop = 0;
     const selectionChanged = screen?.selected_row !== next.selected_row;
     if (screen?.style?.motion_ms && !next.style?.motion_ms) cancelReveals(main);
     if (initial) cache.clear();
@@ -1488,7 +1496,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       refreshBtn.classList.remove('du-refreshing');
     }
     paintRoot(initial);
-    syncRoute(next, nextRoute, pendingMove, pendingSpec);
+    syncRoute(next, nextRoute, pendingMove, pendingSpec, restoreScroll);
     if (initial) detachRows(main);
     attachRows(main, screen.row_source, meta?.slices);
     if (selectionChanged && !initial) sources.get(main)?.port.querySelectorAll('.du-row').forEach(markCurrent);

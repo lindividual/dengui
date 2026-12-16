@@ -1,4 +1,47 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
+
+/// Tracks vertical scroll offsets per retained route `entry_id` so push/pop and
+/// tab switches preserve each visit's scroll position without retaining dead entries.
+public struct DengRouteScrollMemory: Equatable, Sendable {
+  public private(set) var offsets: [Int: CGFloat] = [:]
+  public private(set) var activeEntry: Int?
+
+  public init() {}
+
+  public mutating func recordScroll(_ offset: CGFloat, for entry: Int?) {
+    guard let entry, offset.isFinite else { return }
+    offsets[entry] = max(0, offset)
+  }
+
+  public mutating func recordActiveScroll(_ offset: CGFloat) {
+    recordScroll(offset, for: activeEntry)
+  }
+
+  /// Switch active route, pruning entries absent from `retained`.
+  /// Returns the vertical offset to restore when entering a different route entry,
+  /// or `nil` when staying on the same active entry.
+  public mutating func transition(path: [Int], retained: [Int]) -> CGFloat? {
+    let retainedSet = Set(retained)
+    offsets = offsets.filter { retainedSet.contains($0.key) }
+    let nextId = path.last
+    guard nextId != activeEntry else { return nil }
+    activeEntry = nextId
+    guard let nextId else { return 0 }
+    return offsets[nextId] ?? 0
+  }
+
+  public mutating func transition(to route: DengRoutePath) -> CGFloat? {
+    transition(path: route.path, retained: route.retained)
+  }
+
+  public mutating func reset() {
+    offsets.removeAll()
+    activeEntry = nil
+  }
+}
 
 /// Portable tokens from dengui/motion.MotionTheme. Unknown keys are ignored.
 public struct DengMotionTheme: Codable, Equatable, Sendable {
@@ -66,6 +109,7 @@ extension EnvironmentValues {
 public struct DengRouteFrame: Equatable, Sendable {
   let tab: Int
   let path: [Int]
+  let retained: [Int]
   let step: Int
   let card: String?
   let presented: Bool
@@ -74,10 +118,20 @@ public struct DengRouteFrame: Equatable, Sendable {
   public init(_ navigation: DengRoutePath, step: Int = 0, allowsExit: Bool = false, card: String? = nil) {
     tab = navigation.tab
     path = navigation.path
+    retained = navigation.retained
     self.step = step
     self.card = card
     presented = navigation.presented
     self.allowsExit = allowsExit && !navigation.presented
+  }
+
+  public static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.tab == rhs.tab &&
+      lhs.path == rhs.path &&
+      lhs.step == rhs.step &&
+      lhs.card == rhs.card &&
+      lhs.presented == rhs.presented &&
+      lhs.allowsExit == rhs.allowsExit
   }
 
   /// Resolve geometry on the parent side of a direct push/pop. Never
@@ -242,6 +296,49 @@ private struct DengFlightView: View {
   private var lastTransitionArtworks: [String: CGRect] = [:]
   private var exit: UIView?
   private let arrival = "ai.dengui.arrival"
+  private var scrollMemory = DengRouteScrollMemory()
+  private var scrollObservation: NSKeyValueObservation?
+  private var suppressScrollRecord = false
+  private var restoreTicket = 0
+
+  func attachScroll(_ scroll: UIScrollView) {
+    guard source !== scroll else { return }
+    source = scroll
+    scrollObservation?.invalidate()
+    scrollObservation = scroll.observe(\.contentOffset, options: [.new]) { [weak self, weak scroll] _, _ in
+      MainActor.assumeIsolated {
+        guard let self, let scroll, !self.suppressScrollRecord else { return }
+        guard scroll.isTracking || scroll.isDragging || scroll.isDecelerating else { return }
+        let top = -scroll.adjustedContentInset.top
+        self.scrollMemory.recordActiveScroll(max(0, scroll.contentOffset.y - top))
+      }
+    }
+  }
+
+  private func scheduleRestoreScroll(_ target: CGFloat) {
+    restoreTicket &+= 1
+    let ticket = restoreTicket
+    suppressScrollRecord = true
+    let applyOnce: () -> Void = { [weak self] in
+      guard let self, self.restoreTicket == ticket, let scroll = self.source else { return }
+      scroll.layoutIfNeeded()
+      let top = -scroll.adjustedContentInset.top
+      let maxOffset = max(
+        0,
+        scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom - scroll.bounds.height
+      )
+      let clamped = min(max(0, target), maxOffset)
+      scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: top + clamped), animated: false)
+    }
+    DispatchQueue.main.async { [weak self] in
+      applyOnce()
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.032) {
+        guard let self, self.restoreTicket == ticket else { return }
+        applyOnce()
+        self.suppressScrollRecord = false
+      }
+    }
+  }
 
   override func layoutSubviews() {
     super.layoutSubviews()
@@ -276,10 +373,14 @@ private struct DengFlightView: View {
       lastTransitionArtworks = priorArt
     }
     previous = next
+    let pendingScrollRestore: CGFloat? = next.presented
+      ? nil
+      : scrollMemory.transition(path: next.path, retained: next.retained)
     guard enabled, !next.presented else {
       lastTransitionFrame = nil
       lastTransitionArtworks = [:]
       clear()
+      if let target = pendingScrollRestore { scheduleRestoreScroll(target) }
       return
     }
     guard let old, !old.presented, let move = next.movement(from: old) else {
@@ -289,11 +390,15 @@ private struct DengFlightView: View {
         exit?.removeFromSuperview()
         exit = nil
       }
+      if let target = pendingScrollRestore { scheduleRestoreScroll(target) }
       return
     }
     clear()
     guard let source, window != nil, source.window === window,
-          bounds.width > 0, bounds.height > 0 else { return }
+          bounds.width > 0, bounds.height > 0 else {
+      if let target = pendingScrollRestore { scheduleRestoreScroll(target) }
+      return
+    }
     // An opt-out on either side keeps any pixels from a private visit out
     // of the transition. The new content can still animate in place.
     guard old.allowsExit, next.allowsExit,
@@ -306,8 +411,10 @@ private struct DengFlightView: View {
       reveal.duration = theme.fade
       reveal.timingFunction = CAMediaTimingFunction(name: .easeOut)
       source.layer.add(reveal, forKey: arrival)
+      if let target = pendingScrollRestore { scheduleRestoreScroll(target) }
       return
     }
+    if let target = pendingScrollRestore { scheduleRestoreScroll(target) }
     let plane = UIView(frame: bounds)
     plane.backgroundColor = fill
     plane.clipsToBounds = true
@@ -391,7 +498,7 @@ private final class DengScrollAnchor: UIView {
     guard window != nil else { return }
     var node = superview
     while let ancestor = node {
-      if let scroll = ancestor as? UIScrollView { plane?.source = scroll; return }
+      if let scroll = ancestor as? UIScrollView { plane?.attachScroll(scroll); return }
       node = ancestor.superview
     }
   }
@@ -609,6 +716,177 @@ private struct DengMacRouteTransitionModifier: ViewModifier {
   }
 }
 
+@MainActor
+private final class DengMacScrollController {
+  private weak var scrollView: NSScrollView?
+  private var attachedEntry: Int?
+  private var observer: (any NSObjectProtocol)?
+  private var memory = DengRouteScrollMemory()
+  private var suppressRecord = false
+  private var lastDocumentHeight: CGFloat = 0
+  private var restoreTicket = 0
+
+  func detach(scroll: NSScrollView?, entryID: Int? = nil) {
+    if let scroll, scrollView !== scroll { return }
+    if !suppressRecord,
+       let current = scrollView,
+       let entry = attachedEntry,
+       entryID == nil || entryID == entry {
+      memory.recordScroll(verticalOffset(in: current), for: entry)
+    }
+    if let observer {
+      NotificationCenter.default.removeObserver(observer)
+      self.observer = nil
+    }
+    scrollView = nil
+    attachedEntry = nil
+  }
+
+  func attach(_ scroll: NSScrollView, entryID: Int?) {
+    if scrollView === scroll && attachedEntry == entryID { return }
+    if let old = scrollView, let oldEntry = attachedEntry, oldEntry != entryID, !suppressRecord {
+      memory.recordScroll(verticalOffset(in: old), for: oldEntry)
+    }
+    detach(scroll: nil)
+    scrollView = scroll
+    attachedEntry = entryID
+    scroll.contentView.postsBoundsChangedNotifications = true
+    lastDocumentHeight = scroll.documentView?.bounds.height ?? 0
+    observer = NotificationCenter.default.addObserver(
+      forName: NSView.boundsDidChangeNotification,
+      object: scroll.contentView,
+      queue: .main
+    ) { [weak self, weak scroll] _ in
+      MainActor.assumeIsolated {
+        guard let self, let scroll else { return }
+        self.handleBoundsDidChange(from: scroll)
+      }
+    }
+    if let entryID, let target = memory.offsets[entryID], target > 0 {
+      scheduleRestore(target, for: scroll, entryID: entryID)
+    } else {
+      suppressRecord = false
+    }
+  }
+
+  private func verticalOffset(in scroll: NSScrollView) -> CGFloat {
+    let clip = scroll.contentView
+    let topInset = scroll.contentInsets.top
+    guard let doc = scroll.documentView else { return max(0, clip.bounds.origin.y + topInset) }
+    if doc.isFlipped {
+      return max(0, clip.bounds.origin.y + topInset)
+    }
+    let maxOffset = max(0, doc.bounds.height + topInset + scroll.contentInsets.bottom - clip.bounds.height)
+    let topY = maxOffset - scroll.contentInsets.bottom
+    return max(0, topY - clip.bounds.origin.y)
+  }
+
+  private func handleBoundsDidChange(from scroll: NSScrollView) {
+    guard !suppressRecord, scrollView === scroll, let entry = attachedEntry else { return }
+    let docHeight = scroll.documentView?.bounds.height ?? 0
+    if abs(docHeight - lastDocumentHeight) > 0.5 {
+      lastDocumentHeight = docHeight
+      return
+    }
+    memory.recordScroll(verticalOffset(in: scroll), for: entry)
+  }
+
+  func sync(to frame: DengRouteFrame) {
+    guard !frame.presented else { return }
+    if !suppressRecord, let scroll = scrollView, let entry = attachedEntry, frame.path.last != entry {
+      memory.recordScroll(verticalOffset(in: scroll), for: entry)
+    }
+    _ = memory.transition(path: frame.path, retained: frame.retained)
+  }
+
+  private func scheduleRestore(_ target: CGFloat, for scroll: NSScrollView, entryID: Int) {
+    restoreTicket &+= 1
+    let ticket = restoreTicket
+    suppressRecord = true
+    func applyOnce() -> Bool {
+      guard restoreTicket == ticket, scrollView === scroll, attachedEntry == entryID else { return true }
+      scroll.layoutSubtreeIfNeeded()
+      let clip = scroll.contentView
+      let docHeight = scroll.documentView?.bounds.height ?? 0
+      lastDocumentHeight = docHeight
+      let topInset = scroll.contentInsets.top
+      let bottomInset = scroll.contentInsets.bottom
+      let maxOffset = max(0, docHeight + topInset + bottomInset - clip.bounds.height)
+      let clamped = min(max(0, target), maxOffset)
+      let isFlipped = scroll.documentView?.isFlipped ?? true
+      let topY = maxOffset - bottomInset
+      let y = isFlipped ? (clamped - topInset) : (topY - clamped)
+      clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: y))
+      scroll.reflectScrolledClipView(clip)
+      return maxOffset >= target - 0.5
+    }
+    let delays: [TimeInterval] = [0.0, 0.016, 0.048, 0.096]
+    func step(_ idx: Int) {
+      let done = applyOnce()
+      if done || idx + 1 >= delays.count {
+        if restoreTicket == ticket { suppressRecord = false }
+        return
+      }
+      DispatchQueue.main.asyncAfter(deadline: .now() + (delays[idx + 1] - delays[idx])) { [weak self] in
+        guard let self, self.restoreTicket == ticket else { return }
+        step(idx + 1)
+      }
+    }
+    DispatchQueue.main.async { [weak self] in
+      guard let self, self.restoreTicket == ticket else { return }
+      step(0)
+    }
+  }
+}
+
+private final class DengMacScrollAnchor: NSView {
+  weak var controller: DengMacScrollController?
+  var entryID: Int?
+  weak var attachedScroll: NSScrollView?
+
+  func tryAttach() {
+    guard window != nil else { return }
+    var node = superview
+    while let ancestor = node {
+      if let scroll = ancestor as? NSScrollView {
+        attachedScroll = scroll
+        controller?.attach(scroll, entryID: entryID)
+        return
+      }
+      node = ancestor.superview
+    }
+  }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    tryAttach()
+  }
+
+  override func viewDidMoveToSuperview() {
+    super.viewDidMoveToSuperview()
+    tryAttach()
+  }
+}
+
+private struct DengMacScrollProbe: NSViewRepresentable {
+  let entryID: Int?
+  let controller: DengMacScrollController
+  func makeNSView(context: Context) -> DengMacScrollAnchor {
+    let view = DengMacScrollAnchor()
+    view.controller = controller
+    view.entryID = entryID
+    return view
+  }
+  func updateNSView(_ nsView: DengMacScrollAnchor, context: Context) {
+    nsView.controller = controller
+    nsView.entryID = entryID
+    nsView.tryAttach()
+  }
+  static func dismantleNSView(_ nsView: DengMacScrollAnchor, coordinator: ()) {
+    nsView.controller?.detach(scroll: nsView.attachedScroll, entryID: nsView.entryID)
+  }
+}
+
 /// Keep one live semantic tree. On macOS, animate route transitions natively inside SwiftUI.
 public struct DengRouteScrollView<Content: View>: View {
   private let frame: DengRouteFrame
@@ -620,6 +898,7 @@ public struct DengRouteScrollView<Content: View>: View {
   @State private var startOpacity: Double = 1
   @State private var duration: Double = 0.34
   @State private var moveToken: Int = 0
+  @State private var scrollController = DengMacScrollController()
 
   public init(_ frame: DengRouteFrame, background: Color,
               @ViewBuilder content: () -> Content) {
@@ -630,22 +909,27 @@ public struct DengRouteScrollView<Content: View>: View {
   public var body: some View {
     GeometryReader { proxy in
       ScrollView {
-        content.modifier(
-          DengMacRouteTransitionModifier(
-            startX: startX,
-            startOpacity: startOpacity,
-            duration: duration,
-            reduceMotion: reduceMotion,
-            trigger: moveToken
-          )
-        )
+        content
+          .background(DengMacScrollProbe(entryID: frame.path.last, controller: scrollController).allowsHitTesting(false))
       }
+      .id(frame.path.last ?? 0)
+      .modifier(
+        DengMacRouteTransitionModifier(
+          startX: startX,
+          startOpacity: startOpacity,
+          duration: duration,
+          reduceMotion: reduceMotion,
+          trigger: moveToken
+        )
+      )
       .onAppear {
         previous = frame
+        scrollController.sync(to: frame)
       }
       .onChange(of: frame) { _, next in
         let prior = previous
         previous = next
+        scrollController.sync(to: next)
         guard !reduceMotion, let prior, let move = next.movement(from: prior) else { return }
         let width = max(proxy.size.width, 320)
         switch move {

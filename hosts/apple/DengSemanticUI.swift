@@ -1719,14 +1719,16 @@ private extension EnvironmentValues {
     set { self[DengLabelsKey.self] = newValue }
   }
 
-  var dengSlots: DengSlotStore? {
-    get { self[DengSlotsKey.self] }
-    set { self[DengSlotsKey.self] = newValue }
-  }
-
   var dengResolveText: DengResolveBox? {
     get { self[DengResolveTextKey.self] }
     set { self[DengResolveTextKey.self] = newValue }
+  }
+}
+
+extension EnvironmentValues {
+  var dengSlots: DengSlotStore? {
+    get { self[DengSlotsKey.self] }
+    set { self[DengSlotsKey.self] = newValue }
   }
 }
 

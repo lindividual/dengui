@@ -42,7 +42,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -1818,7 +1820,13 @@ private fun DengStyledPane(
     val groups = remember(screen, maxWidth, scale, durationScale) {
       screen.groups(maxWidth.value, scale, reduceMotion = durationScale == 0f)
     }
+    val listState = if (screen.route != null) {
+      rememberDengVisit(screen.route) { LazyListState() }
+    } else {
+      rememberLazyListState()
+    }
     LazyColumn(
+      state = listState,
       modifier = Modifier.widthIn(max = style.maxWidth.dp)
         .then(if (wrapHeight) Modifier.fillMaxWidth() else Modifier.fillMaxSize()),
       contentPadding = PaddingValues(start = style.inset.dp, end = style.inset.dp, top = style.inset.dp, bottom = bottomContentPadding),
@@ -1977,8 +1985,14 @@ private fun DengScreenContent(
       )
     }
 
+    val listState = if (screen.route != null) {
+      rememberDengVisit(screen.route) { LazyListState() }
+    } else {
+      rememberLazyListState()
+    }
     DengRefreshContainer(screen.refresh, executeOrConfirm, Modifier.fillMaxSize()) {
       LazyColumn(
+        state = listState,
         contentPadding = PaddingValues(
           start = 16.dp,
           end = 16.dp,

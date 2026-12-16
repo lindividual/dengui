@@ -106,7 +106,7 @@ struct DenguiCapture {
     window.center()
     window.makeKeyAndOrderFront(nil)
     try await Task.sleep(for: .milliseconds(450))
-    guard !app.screen.value.id.isEmpty else { throw Failure("missing semantic screen") }
+    guard !app.screenBox.currentScreen.id.isEmpty else { throw Failure("missing semantic screen") }
     for id in options.taps {
       let front = try foreground(window)
       let matches = markers(front.view).filter { $0.id == id }
@@ -152,7 +152,7 @@ struct DenguiCapture {
     report["page_reads"] = DengSemanticProbe.pageReads
     report["activations"] = DengSemanticProbe.actionRequests
     report["dark"] = front.window.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-    report["screen"] = app.screen.value.id
+    report["screen"] = app.screenBox.currentScreen.id
     return report
   }
 }

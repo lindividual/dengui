@@ -1,5 +1,6 @@
 package ai.dengui.android
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.AbstractApplier
 import androidx.compose.runtime.BroadcastFrameClock
@@ -1009,5 +1010,62 @@ class DengSemanticUITest {
     throttle.onInput(0.5)
     throttle.flush(0.95)
     assertEquals(0.95, sent.last(), 0.0001)
+  }
+
+  @Test fun routeVisitMemoryPreservesLazyListStateAcrossPushPopAndTabSwitch() {
+    val clock = BroadcastFrameClock()
+    val scope = CoroutineScope(Dispatchers.Unconfined + clock)
+    val recomposer = Recomposer(scope.coroutineContext)
+    val composition = headlessComposition(recomposer)
+    val job = scope.launch { recomposer.runRecomposeAndApplyChanges() }
+
+    val activeRoute = androidx.compose.runtime.mutableStateOf(
+      DengRoutePath(version = 1, tab = 0, path = listOf(1), retained = setOf(1, 2), presented = false)
+    )
+    var seenState: LazyListState? = null
+
+    try {
+      composition.setContent {
+        seenState = rememberDengVisit(activeRoute.value) { LazyListState(firstVisibleItemIndex = 0) }
+      }
+      clock.sendFrame(1L)
+      val rootTab1 = seenState!!
+
+      // Push child 10 onto tab 0: gets a fresh LazyListState
+      activeRoute.value = DengRoutePath(version = 2, tab = 0, path = listOf(1, 10), retained = setOf(1, 2, 10), presented = false)
+      Snapshot.sendApplyNotifications()
+      clock.sendFrame(2L)
+      val child10 = seenState!!
+      assertTrue(child10 !== rootTab1)
+
+      // Switch to tab 1 (entry 2)
+      activeRoute.value = DengRoutePath(version = 3, tab = 1, path = listOf(2), retained = setOf(1, 2, 10), presented = false)
+      Snapshot.sendApplyNotifications()
+      clock.sendFrame(3L)
+      val rootTab2 = seenState!!
+      assertTrue(rootTab2 !== rootTab1 && rootTab2 !== child10)
+
+      // Switch back to tab 0 (still on child10): same child10 instance preserved
+      activeRoute.value = DengRoutePath(version = 4, tab = 0, path = listOf(1, 10), retained = setOf(1, 2, 10), presented = false)
+      Snapshot.sendApplyNotifications()
+      clock.sendFrame(4L)
+      assertTrue(seenState === child10)
+
+      // Pop back to rootTab1 (10 evicted from retained): same rootTab1 instance restored
+      activeRoute.value = DengRoutePath(version = 5, tab = 0, path = listOf(1), retained = setOf(1, 2), presented = false)
+      Snapshot.sendApplyNotifications()
+      clock.sendFrame(5L)
+      assertTrue(seenState === rootTab1)
+
+      // Re-push entry 10 later: since 10 was evicted, creates a new LazyListState
+      activeRoute.value = DengRoutePath(version = 6, tab = 0, path = listOf(1, 10), retained = setOf(1, 2, 10), presented = false)
+      Snapshot.sendApplyNotifications()
+      clock.sendFrame(6L)
+      assertTrue(seenState !== child10)
+    } finally {
+      job.cancel()
+      composition.dispose()
+      recomposer.cancel()
+    }
   }
 }

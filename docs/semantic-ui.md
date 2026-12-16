@@ -417,7 +417,11 @@ destinations. Exactly one enabled ID must match `selected`. The action
 dispatches a typed event and the next page sets selection. For a confirmed
 transition, use `ui_button` with a confirmed action in the same array.
 Keep destructive operations in the page. A modal sheet or pending confirmation
-blocks the navigation controls. A split view keeps them available.
+blocks the navigation controls. A split view keeps them available. When the
+page projects `route` metadata (as `@navigation.Router` / `UiScreen.route`
+does), semantic hosts automatically preserve and restore each route's vertical
+scroll position across tab switches and push/pop transitions; see
+[Per-route scroll restoration](#per-route-scroll-restoration).
 
 ### Choosing a presentation
 
@@ -908,8 +912,10 @@ DengRouteScrollView(frame, background: surface) {
 Use an opaque surface color. Reserve the leading gesture for an empty
 gutter and keep an accessible Back button. A short drag cancels without
 changing the route. Avoid installing this gesture inside `NavigationStack`.
-On macOS, `DengRouteScrollView` falls back to a standard `ScrollView` so
-shared Apple code compiles without platform conditionals.
+On macOS, `DengRouteScrollView` pairs a standard `ScrollView` with a native
+`NSScrollView` observer (`DengMacScrollController`) so shared Apple code
+compiles without platform conditionals while still preserving per-route scroll
+positions.
 
 On Android, place the viewport outside scrolling content so the render
 layers stay viewport-sized. Keep the Back handler at a stable call site.
@@ -929,6 +935,30 @@ CompositionLocalProvider(
   }
 }
 ```
+
+#### Per-route scroll restoration
+
+When a screen includes a valid `route` projection (`path` of positive entry
+IDs and `retained` live entry IDs, as generated automatically by `dengui/navigation`),
+semantic hosts preserve and restore vertical scroll offset per route visit
+(`route.path` tail) across push, pop, and tab switches, and prune stale offsets
+when an entry ID leaves `route.retained`:
+
+- **Apple (iOS & macOS)**: `DengRouteScrollView` stores per-entry offsets in
+  `DengRouteScrollMemory` (`DengMotion.swift`), saving the current `UIScrollView`
+  or `NSScrollView` vertical offset when leaving an entry and restoring it
+  (clamped to the new content bounds) when popping or switching back.
+- **Android (Compose)**: Semantic `LazyColumn` surfaces bind
+  `rememberDengVisit(screen.route) { LazyListState() }`, keeping list index and
+  scroll offset scoped to the active route entry. Custom Compose pages can use
+  `rememberDengVisit(path) { ScrollState(0) }` or `LazyListState()`.
+- **Web**: `deng-semantic.js` tracks `.du-page` `scrollTop` through
+  `createRouteScrollMemory()` (`deng-navigation.mjs`), saving before route exit
+  and restoring after re-render on pop or tab switch.
+
+Same-entry state updates keep the current scroll position untouched. Screens
+that omit `route` metadata share a single unkeyed scroll container and reset to
+top on tab changes.
 
 #### Card transitions and shared elements
 

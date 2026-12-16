@@ -4,6 +4,7 @@ import fs from "node:fs";
 import {
   DEFAULT_MOTION_THEME,
   connectNavigation,
+  createRouteScrollMemory,
   isValidRoute,
   normalizeMotionTheme,
   routeMovement,
@@ -145,4 +146,23 @@ test("MoonBit route_page snapshot decodes cleanly on Web host helpers", () => {
   assert.equal(spec.kind, "push");
   assert.equal(spec.duration, 340);
   assert.equal(spec.allowsExit, true);
+});
+
+test("createRouteScrollMemory preserves per-entry scroll across push, pop, and tab switch", () => {
+  const memory = createRouteScrollMemory();
+  const root = { tab: 0, path: [1], retained: [1, 2], version: 1 };
+  const detail = { tab: 0, path: [1, 3], retained: [1, 2, 3], version: 2 };
+  const tab1 = { tab: 1, path: [2], retained: [1, 2, 3], version: 3 };
+  const popped = { tab: 0, path: [1], retained: [1, 2], version: 4 };
+
+  assert.equal(memory.transition(null, root, 0), 0);
+  assert.equal(memory.transition(root, { ...root, version: 2 }, 320), null);
+  assert.equal(memory.transition(root, detail, 480), 0);
+  assert.equal(memory.transition(detail, tab1, 160), 0);
+  assert.equal(memory.transition(tab1, detail, 240), 160);
+  assert.equal(memory.transition(detail, popped, 190), 480);
+  assert.equal(memory.offsets.has(3), false);
+  assert.equal(memory.transition(popped, tab1, 100), 240);
+  memory.clear();
+  assert.equal(memory.offsets.size, 0);
 });

@@ -141,6 +141,7 @@ async fn AppBuild::web(
     let inline = if name == "deng-semantic.js" {
       inline_dependency(source, "semantic")
       |> inline_dependency("measured")
+      |> inline_dependency("deng-core")
       |> inline_dependency("deng-keyed")
       |> inline_dependency("deng-icons")
       |> inline_dependency("deng-graphic")
@@ -152,8 +153,8 @@ async fn AppBuild::web(
       source
     }
     let key = if [
-        "semantic.js", "measured.js", "deng-keyed.js", "deng-icons.js", "deng-graphic.js",
-        "deng-composition.js", "deng-navigation.mjs",
+        "semantic.js", "measured.js", "deng-core.js", "deng-keyed.js", "deng-icons.js",
+        "deng-graphic.js", "deng-composition.js", "deng-navigation.mjs",
       ].contains(name) ||
       (linked && name == "bundle.js") {
       "dengui/" + name
@@ -164,9 +165,9 @@ async fn AppBuild::web(
   }
   let script = @fs.read_text(host + "app.js")
   let inline_script = if linked {
-    inline_dependency(script, "bundle")
+    inline_dependency(script, "deng-core") |> inline_dependency("bundle")
   } else {
-    script
+    inline_dependency(script, "deng-core")
   }
   @fs.write_text(output + "app.js", script)
   @fs.write_text(output + "deng-semantic.css", css)
