@@ -39,10 +39,10 @@ test "a million rows, one shared screen, no eager reads and no modal fallthrough
     slices={
       "all": @rows.source((n, _) => n, count=_ => 1000000, item=(selected, i) => {
         reads.val += 1
-        @ui.ui_action_row(
+        @ui.ui_row(
           "id-\{i}",
           Literal("Item \{i}"),
-          @ui.ui_event(i),
+          action=@ui.ui_event(i),
           accessory=if selected == i { Checkmark } else { Empty },
         )
       }),

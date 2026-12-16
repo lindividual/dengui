@@ -5,6 +5,7 @@
 pub struct Driver[Model, Event] {
   priv mut core : @core.Core[Model, Event]
   priv factory : (() -> @core.Core[Model, Event])?
+  priv strings : @i18n.StringSpec?
   priv key : String
   priv session : @ui.UiSession
   priv mut clock : @testing.VirtualClock
@@ -21,10 +22,12 @@ pub fn[Model, Event] Driver::new(
   core : @core.Core[Model, Event],
   key~ : String = "main",
   restart? : () -> @core.Core[Model, Event],
+  strings? : @i18n.StringSpec,
 ) -> Result[Driver[Model, Event], String] {
   let driver = {
     core,
     factory: restart,
+    strings,
     key,
     session: @ui.UiSession::new(),
     clock: @testing.VirtualClock::new(),
@@ -221,11 +224,13 @@ pub fn[Model, Event] Driver::command(
   self : Driver[Model, Event],
   input : Json,
 ) -> Json {
-  guard input is { "expect": expected, .. } else { return self.execute(input) }
-  guard expected is Object(_) else {
-    return self.error("expect must be an object")
+  guard input is { "expect": expected, .. } else {
+    return self.localize(self.execute(input))
   }
-  let result = self.execute(input)
+  guard expected is Object(_) else {
+    return self.localize(self.error("expect must be an object"))
+  }
+  let result = self.localize(self.execute(input))
   if result is { "ok": true, .. } && mismatch(expected, result) is Some(path) {
     let failure = self.error("response did not match expect")
     if failure is Object(fields) {
@@ -238,7 +243,7 @@ pub fn[Model, Event] Driver::command(
         self.audit_fields(fields)
       }
     }
-    return failure
+    return self.localize(failure)
   }
   result
 }
@@ -263,6 +268,9 @@ fn[Model, Event] Driver::execute(
   }
   if input is { "cmd": "clock", .. } {
     return self.clock_state()
+  }
+  if input is { "cmd": "explore", .. } {
+    return self.explore(input)
   }
   if input is { "cmd": String(command), .. } &&
     command
@@ -356,8 +364,9 @@ pub fn[Model, Event] run(
   commands : Array[Json],
   key~ : String = "main",
   restart? : () -> @core.Core[Model, Event],
+  strings? : @i18n.StringSpec,
 ) -> Json {
-  let driver = match Driver::new(core, key~, restart?) {
+  let driver = match Driver::new(core, key~, restart?, strings?) {
     Ok(driver) => driver
     Err(message) =>
       return Json::object({

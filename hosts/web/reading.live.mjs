@@ -11,8 +11,8 @@ async function measureLive() {
   const check = (condition, message) => { if (!condition) throw new Error(message); };
   const toggle = root.querySelector('[data-du-id="progress"]');
   const log = root.querySelector('[data-du-id="log"]');
-  const title = root.querySelector('.du-hero strong');
-  const [goal, entries, progress] = root.querySelectorAll('.du-metrics dd');
+  const title = root.querySelector('[data-du-id="reading"]');
+  const [goal, entries, progress] = ['stats-value-0', 'stats-value-1', 'stats-value-2'].map(id => root.querySelector('[data-du-id="' + id + '"]'));
   log.focus();
   await frame();
   let previous = await frame();

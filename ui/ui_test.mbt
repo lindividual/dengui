@@ -57,24 +57,21 @@ fn sample_full_screen() -> @ui.UiScreen {
       @ui.ui_section(
         "diag_rows",
         [
-          @ui.UiItem::Row(
-            id="realtime",
-            title=@ui.UiText::key("me.label_realtime"),
-            subtitle=None,
-            value=Some(@ui.UiText::key("realtime.status_connected")),
-            icon=Some(@ui.UiIcon::Shield),
-            avatar_seed=None,
+          @ui.ui_row(
+            "realtime",
+            @ui.UiText::key("me.label_realtime"),
+            value=@ui.UiText::key("realtime.status_connected"),
+            icon=@ui.UiIcon::Shield,
             tone=@ui.UiTone::Positive,
           ),
           @ui.UiItem::Divider,
-          @ui.UiItem::MetricStrip(id="stats", items=[
-            {
-              label: @ui.UiText::key("me.label_local_store"),
-              value: @ui.UiText::key("me.local_store_ready", args={
-                "version": "3",
-              }),
-            },
-          ]),
+          @ui.ui_row(
+            "stats",
+            @ui.UiText::key("me.label_local_store"),
+            value=@ui.UiText::key("me.local_store_ready", args={
+              "version": "3",
+            }),
+          ),
         ],
         header=Some(@ui.UiText::key("me.section_diagnostics")),
       ),
@@ -98,54 +95,44 @@ fn sample_full_screen() -> @ui.UiScreen {
           retry_label: Some(@ui.UiText::key("app.retry")),
         }),
       ]),
-      @ui.ui_section(
+      @ui.composed_section(
         "account_sec",
-        [
-          @ui.UiItem::Hero({
-            id: "profile",
-            title: @ui.UiText::literal("Haolin"),
-            subtitle: Some(@ui.UiText::literal("haolin@gmail.com")),
-            mono_detail: Some("#USER_HAOLIN"),
-            avatar_seed: Some("1a2b3c4d5"),
-            icon: Some(@ui.UiIcon::Person),
-            primary_action: Some(
-              @ui.ui_button(
-                "roam",
-                @ui.UiText::key("explore.cta_next"),
-                @ui.ui_dispatch(
-                  Json::object({ "type": Json::string("explore_roam_next") }),
-                ),
-                role=@ui.UiButtonRole::Primary,
-                icon=Some(@ui.UiIcon::Globe),
-              ),
+        @ui.hero(
+          "profile",
+          @ui.UiText::literal("Haolin"),
+          subtitle=@ui.UiText::literal("haolin@gmail.com"),
+          mono_detail="#USER_HAOLIN",
+          primary_action=@ui.ui_button(
+            "roam",
+            @ui.UiText::key("explore.cta_next"),
+            @ui.ui_dispatch(
+              Json::object({ "type": Json::string("explore_roam_next") }),
             ),
-            secondary_action: Some(
-              @ui.ui_button(
-                "windows",
-                @ui.UiText::key("explore.blocks_title"),
-                open_diag,
-                role=@ui.UiButtonRole::Secondary,
-                icon=Some(@ui.UiIcon::Buildings),
-              ),
-            ),
-          }),
-        ],
+            role=@ui.UiButtonRole::Primary,
+            icon=Some(@ui.UiIcon::Globe),
+          ),
+          secondary_action=@ui.ui_button(
+            "windows",
+            @ui.UiText::key("explore.blocks_title"),
+            open_diag,
+            role=@ui.UiButtonRole::Secondary,
+            icon=Some(@ui.UiIcon::Buildings),
+          ),
+        ),
         header=Some(@ui.UiText::key("me.section_account")),
       ),
       @ui.ui_section(
         "prefs_sec",
         [
-          @ui.UiItem::ActionRow(
-            id="diag_btn",
-            title=@ui.UiText::key("me.diagnostics_cta"),
-            subtitle=Some(@ui.UiText::key("me.section_diagnostics")),
-            value=Some(@ui.UiText::key("me.mode_live")),
-            icon=Some(@ui.UiIcon::Wrench),
-            avatar_seed=None,
+          @ui.ui_row(
+            "diag_btn",
+            @ui.UiText::key("me.diagnostics_cta"),
+            action=open_diag,
+            subtitle=@ui.UiText::key("me.section_diagnostics"),
+            value=@ui.UiText::key("me.mode_live"),
+            icon=@ui.UiIcon::Wrench,
             tone=@ui.UiTone::Default,
             accessory=@ui.UiAccessory::Badge(@ui.UiText::literal("1")),
-            disabled=false,
-            action=open_diag,
           ),
           @ui.UiItem::Toggle(
             id="mute_toggle",
@@ -166,33 +153,40 @@ fn sample_full_screen() -> @ui.UiScreen {
         ],
         header=Some(@ui.UiText::key("me.section_appearance")),
       ),
-      @ui.ui_section("empty_sec", [
-        @ui.UiItem::EmptyState(
-          id="no_comp",
-          title=@ui.UiText::key("inbox.empty_title_none"),
-          body=@ui.UiText::key("inbox.empty_desc_none"),
-          icon=Some(@ui.UiIcon::Sparkles),
-          action=Some(
-            @ui.ui_button(
-              "meet",
-              @ui.UiText::key("me.meet_companion_cta"),
-              @ui.ui_dispatch(
-                Json::object({ "type": Json::string("open_companion_creation") }),
+      @ui.composed_section(
+        "empty_sec",
+        @ui.column(
+          [
+            @ui.empty_state(
+              "no_comp",
+              @ui.UiText::key("inbox.empty_title_none"),
+              @ui.UiText::key("inbox.empty_desc_none"),
+              action=@ui.ui_button(
+                "meet",
+                @ui.UiText::key("me.meet_companion_cta"),
+                @ui.ui_dispatch(
+                  Json::object({
+                    "type": Json::string("open_companion_creation"),
+                  }),
+                ),
+                role=@ui.UiButtonRole::Primary,
               ),
-              role=@ui.UiButtonRole::Primary,
             ),
-          ),
+            @ui.item(
+              @ui.UiItem::Button(
+                @ui.ui_button(
+                  "sign_out",
+                  @ui.UiText::key("me.sign_out"),
+                  sign_out_action,
+                  icon=Some(@ui.UiIcon::SignOut),
+                  role=@ui.UiButtonRole::Destructive,
+                ),
+              ),
+            ),
+          ],
+          gap=12,
         ),
-        @ui.UiItem::Button(
-          @ui.ui_button(
-            "sign_out",
-            @ui.UiText::key("me.sign_out"),
-            sign_out_action,
-            icon=Some(@ui.UiIcon::SignOut),
-            role=@ui.UiButtonRole::Destructive,
-          ),
-        ),
-      ]),
+      ),
     ],
     title_mode=@ui.UiTitleMode::Large,
     sheets=[diag_sheet],
@@ -367,16 +361,10 @@ test "codec decodes all enum variants and rejects malformed payloads" {
     @ui.UiText::literal("Host"),
     [
       @ui.ui_section("s1", [
-        @ui.UiItem::ActionRow(
-          id="row",
-          title=@ui.UiText::literal("Danger"),
-          subtitle=None,
-          value=None,
-          icon=None,
-          avatar_seed=None,
+        @ui.ui_row(
+          "row",
+          @ui.UiText::literal("Danger"),
           tone=Destructive,
-          accessory=Empty,
-          disabled=false,
           action={
             event_json: None,
             open_sheet: None,

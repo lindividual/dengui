@@ -3,13 +3,14 @@ package "dengui/ui/driver/cli"
 
 import {
   "dengui/core",
+  "dengui/i18n",
   "moonbitlang/core/json",
 }
 
 // Values
-pub async fn[Model, Event] run(@core.Core[Model, Event], restart? : () -> @core.Core[Model, Event]) -> Unit
+pub async fn[Model, Event] run(@core.Core[Model, Event], restart? : () -> @core.Core[Model, Event], strings? : @i18n.StringSpec) -> Unit
 
-pub async fn[Model, Event] serve(@core.Core[Model, Event], key? : String, viewport? : @json.Json, restart? : () -> @core.Core[Model, Event]) -> Unit
+pub async fn[Model, Event] serve(@core.Core[Model, Event], key? : String, viewport? : @json.Json, restart? : () -> @core.Core[Model, Event], strings? : @i18n.StringSpec) -> Unit
 
 // Errors
 

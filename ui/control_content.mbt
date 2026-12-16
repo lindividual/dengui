@@ -15,7 +15,7 @@ pub(all) enum UiControlKind {
   Button
   Toggle
   Picker
-  ActionRow
+  Row
   Destination
 }
 
@@ -40,7 +40,7 @@ pub fn UiControlLabel::label(self : UiControlLabel) -> UiNode {
 }
 
 ///|
-#derive(FromJson, ToJson)
+#derive(Eq, Debug, FromJson, ToJson)
 priv struct ControlSpec {
   style : String
   vertical : Bool
@@ -89,10 +89,10 @@ fn UiItem::control_labels(
           disabled: false,
         },
       ]
-    ActionRow(id~, title~, subtitle~, value~, disabled~, ..) =>
+    Row(id~, title~, subtitle~, value~, disabled~, action=Some(_), ..) =>
       [
         {
-          kind: ActionRow,
+          kind: Row,
           id,
           title,
           subtitle,
@@ -154,7 +154,7 @@ fn UiNode::resolve_control(
   }
   guard self.spec.kind == "item" &&
     self.leaf is Some(item) &&
-    item is (Button(_) | Toggle(..) | Picker(..) | ActionRow(..)) else {
+    item is (Button(_) | Toggle(..) | Picker(..) | Row(action=Some(_), ..)) else {
     // Inheritance skips unrelated leaves. Direct misuse remains invalid.
     if self.labels is Some(_) || self.preset is Some(Plain | Outlined | Filled) {
       return { ..self, spec: { ..self.spec, kind: "invalid", }, }
@@ -174,7 +174,7 @@ fn UiNode::resolve_control(
   let spec = { ..self.spec, control: Some(control), }
   guard labels is Some(content) else {
     // A shared preset should not hide the value or secondary text of a row.
-    if item is ActionRow(id~, title~, subtitle~, value~, accessory~, ..) {
+    if item is Row(id~, title~, subtitle~, value~, accessory~, action=Some(_), ..) {
       let lines = [text(id, title, weight=500)]
       if subtitle is Some(caption) {
         lines.push(text(id, caption, size=14))
@@ -211,7 +211,9 @@ fn ControlSpec::valid(self : ControlSpec, item : UiItem, count : Int32) -> Bool 
   }
   let size = match item {
     Button(b) if !text_is_empty(b.label) => 1
-    Toggle(title~, ..) | ActionRow(title~, ..) if !text_is_empty(title) => 1
+    Toggle(title~, ..) | Row(title~, action=Some(_), ..) if !text_is_empty(
+      title,
+    ) => 1
     Picker(title~, options~, ..) if !text_is_empty(title) &&
       options.length() >= 2 &&
       options.iter().all(o => !text_is_empty(o.label)) => options.length()

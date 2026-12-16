@@ -28,7 +28,8 @@ Dengui splits every application into three layers:
 | Share a layout and animations | [Responsive grids, motion and reduced motion](./semantic-ui.md#adaptive-groups-and-transitions) | [Reading Journal](../demos/reading/reading.mbt) |
 | Share sections inside a native scroll view | [Inline content](./semantic-ui.md#inline-content) | [One screen and two hosts](../ui/inline_test.mbt) |
 | Keep a selection across rotation | [Sheet and split-pane detail](./semantic-ui.md#open-details-from-any-row) | [Inbox](../ui/driver/fixtures/detail.mbt) |
-| Edit and restore a draft | [Text input](../ui/README.mbt.md) and [versioned records](../core/README.mbt.md#store-part-of-a-model) | [Editor](../ui/driver/fixtures/storage/storage.mbt) |
+| Edit and restore a draft | [Text, slider & date input](../ui/README.mbt.md) and [versioned records](../core/README.mbt.md#store-part-of-a-model) | [Editor](../ui/driver/fixtures/storage/storage.mbt) |
+| Build expressive layouts & menus | [Responsive composition](./semantic-ui.md#compose-a-responsive-section) (`wrap`, `scroll`, `weight`, `elevation`, `composed_section` in sheets) and [menus, row actions & pull-to-refresh](./semantic-ui.md#sliders-date-pickers-menus-row-actions--pull-to-refresh) | [Patterns](../ui/patterns.mbt) |
 | Browse large collections | [Paged lists](./semantic-ui.md#paged-lists-on-a-page) and [wrapping text](./semantic-ui.md#wrapping-content) | [Orders](../demos/gui_bench/catalog/catalog.mbt) |
 | Draw and animate data | [Progress, charts and paths](./semantic-ui.md#progress) | [Graphics](../ui/driver/fixtures/graphics/graphics.mbt) |
 | Translate and theme the UI | [Localization and right-to-left text](./i18n.md) and [design tokens](./design-tokens.md) | [Strings](../i18n/kitchen_sink_strings.json) and [palette](../tokens/kitchen_sink_tokens.json) |

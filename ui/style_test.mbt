@@ -11,7 +11,7 @@ test "presentation is optional and leaves semantic identity untouched" {
       { ..style, inset: -1, },
       { ..style, motion_ms: 1001, },
       { ..style, max_width: 300, },
-      { ..style, dark: { ..style.dark, hero: 0x1000000, }, },
+      { ..style, dark: { ..style.dark, accent: 0x1000000, }, },
       { ..style, light: { ..style.light, surface: -1, }, },
     ] {
     assert_eq(screen.styled(invalid), screen.to_json_value())

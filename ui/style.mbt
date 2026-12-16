@@ -8,9 +8,6 @@ pub(all) struct UiPalette {
   ink : Int32
   muted : Int32
   accent : Int32
-  hero : Int32
-  on_hero : Int32
-  highlight : Int32
 }
 
 ///|
@@ -39,12 +36,8 @@ pub fn UiStyle::default() -> UiStyle {
     ink: 0x152d2a,
     muted: 0x596967,
     accent: 0x146253,
-    hero: 0x133d38,
-    on_hero: 0xfffdf5,
-    highlight: 0xe6f3ba,
   }
   let dark : UiPalette = {
-    ..light,
     page: 0x101817,
     surface: 0x1b2827,
     ink: 0xf1f5ee,
@@ -67,17 +60,7 @@ pub fn UiStyle::default() -> UiStyle {
 ///|
 fn UiStyle::valid(self : UiStyle) -> Bool {
   for p in [self.light, self.dark] {
-    for
-      rgb in [
-        p.page,
-        p.surface,
-        p.ink,
-        p.muted,
-        p.accent,
-        p.hero,
-        p.on_hero,
-        p.highlight,
-      ] {
+    for rgb in [p.page, p.surface, p.ink, p.muted, p.accent] {
       if rgb < 0 || rgb > 0xffffff {
         return false
       }

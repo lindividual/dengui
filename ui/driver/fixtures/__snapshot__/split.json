@@ -24,8 +24,13 @@
             "text": "Closed 1"
           },
           "icon": null,
-          "avatar_seed": null,
-          "tone": "default"
+          "tone": "default",
+          "accessory": {
+            "kind": "none"
+          },
+          "disabled": false,
+          "action": null,
+          "actions": []
         }
       ]
     }
@@ -78,20 +83,14 @@
       "surface": 16777215,
       "ink": 1387818,
       "muted": 5859687,
-      "accent": 1335891,
-      "hero": 1260856,
-      "on_hero": 16776693,
-      "highlight": 15135674
+      "accent": 1335891
     },
     "dark": {
       "page": 1054743,
       "surface": 1779751,
       "ink": 15857134,
       "muted": 11781313,
-      "accent": 9561549,
-      "hero": 1260856,
-      "on_hero": 16776693,
-      "highlight": 15135674
+      "accent": 9561549
     },
     "inset": 16,
     "gap": 20,

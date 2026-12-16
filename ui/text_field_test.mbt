@@ -7,9 +7,9 @@ priv enum FormEvent {
 
 ///|
 fn decode_form(input : Json) -> Result[FormEvent, String] {
-  @ui.decode_form_event(input, (id, text) => {
-    match id {
-      "query" => Ok(Search(text))
+  @ui.decode_input_event(input, (id, value) => {
+    match (id, value) {
+      ("query", Text(text)) => Ok(Search(text))
       _ => Err("unknown field")
     }
   })
@@ -112,10 +112,13 @@ test "text field audit and decode reject malformed input" {
     )
   }
   let bad : Array[Json] = [
-    { "$dengui_text": { "id": "query", "value": "a\nb" } },
-    { "$dengui_text": { "id": "query", "value": false } },
-    { "$dengui_text": { "id": "locked", "value": "new" } },
-    { "$dengui_text": { "id": "query", "value": "x" }, "event": "Clear" },
+    { "$dengui_input": { "id": "query", "kind": "text", "value": "a\nb" } },
+    { "$dengui_input": { "id": "query", "kind": "text", "value": false } },
+    { "$dengui_input": { "id": "locked", "kind": "text", "value": "new" } },
+    {
+      "$dengui_input": { "id": "query", "kind": "text", "value": "x" },
+      "event": "Clear",
+    },
   ]
   for wire in bad {
     assert_true(decode_form(wire) is Err(_))
@@ -133,27 +136,36 @@ test "text field audit and decode reject malformed input" {
 }
 
 ///|
-test "multiline events require explicit opt-in and one valid envelope" {
+test "unified input envelope validates text, text_area, slider, and date inputs" {
   let incoming : Json = {
-    "$dengui_text_area": { "id": "query", "value": "风\r\n🌙\r" },
+    "$dengui_input": {
+      "id": "query",
+      "kind": "text_area",
+      "value": "风\r\n🌙\r",
+    },
   }
-  assert_true(decode_form(incoming) is Err(_))
-  let decode = fn(input : Json) -> Result[FormEvent, String] {
-    @ui.decode_form_event(input, (_, _) => Err("no single-line edits"), on_edit_area=(
-      id,
-      text,
-    ) => if id == "query" { Ok(Search(text)) } else { Err("unknown") })
-  }
-  assert_eq(decode(incoming), Ok(Search("风\n🌙\n")))
+  assert_eq(decode_form(incoming), Ok(Search("风\n🌙\n")))
   let bad : Array[Json] = [
-    { "$dengui_text_area": { "id": "query", "value": 4 } },
-    { "$dengui_text_area": { "id": " ", "value": "a" } },
-    { "$dengui_text_area": { "id": "query", "value": "", "note": true } },
-    { "$dengui_text_area": { "id": "query", "value": "" }, "$dengui_text": {} },
-    { "$dengui_text": { "id": "query", "value": "a\nb" } },
+    { "$dengui_input": { "id": "query", "kind": "text_area", "value": 4 } },
+    { "$dengui_input": { "id": " ", "kind": "text_area", "value": "a" } },
+    {
+      "$dengui_input": {
+        "id": "query",
+        "kind": "text_area",
+        "value": "",
+        "note": true,
+      },
+    },
+    {
+      "$dengui_input": { "id": "query", "kind": "text_area", "value": "" },
+      "extra": {},
+    },
+    { "$dengui_input": { "id": "query", "kind": "text", "value": "a\nb" } },
+    { "$dengui_input": { "id": "vol", "kind": "slider", "value": "50" } },
+    { "$dengui_input": { "id": "due", "kind": "date", "value": " " } },
   ]
   for raw in bad {
-    assert_true(decode(raw) is Err(_))
+    assert_true(decode_form(raw) is Err(_))
   }
 }
 
@@ -212,7 +224,12 @@ test "multiline values are controlled and omitted from passive inspection" {
     s.command(edit)
     is {
       "event_json": {
-        "$dengui_text_area": { "id": "bio", "value": "a\nb\nc\n🌙", .. },
+        "$dengui_input": {
+          "id": "bio",
+          "kind": "text_area",
+          "value": "a\nb\nc\n🌙",
+          ..
+        },
         ..
       },
       ..

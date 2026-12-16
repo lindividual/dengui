@@ -36,7 +36,7 @@ test "a viewport change and a real button press" {
     is {
       "ok": true,
       "steps": [
-        { "checked": 26, "rev": 1, .. },
+        { "checked": 18, "rev": 1, .. },
         { "safe_width": 750, "safe_height": 381, .. },
         _,
         { "title": { "text": "1", .. }, .. },
@@ -124,7 +124,12 @@ fn notes() -> @core.Core[
         ]),
       ])
     },
-    on_edit_area=(_, text) => Ok(text),
+    on_input=(_, input) => {
+      match input {
+        Text(text) => Ok(text)
+        _ => Err("expected text")
+      }
+    },
   )
 }
 
@@ -228,8 +233,12 @@ An invalid non-object `expect` fails before executing the command.
 
 Each batch stops at its first error and includes the zero-based
 `failed_step` in its report. The driver reports pending effects and
-active subscriptions without running host services. Read `requests` to
-obtain operation IDs and kinds without their payloads or keys. Supply
-synthetic results to one live handler with `resolve`. See the
+active subscriptions without running host services. Read `requests` (optionally
+filtered by `type` and `kind`) to obtain operation IDs, kinds, `next_offset`,
+and safe correlation metadata (`timeout_id`, `parent_id`, `ms`, HTTP `method`)
+without their payloads or keys. Supply synthetic results to one live handler
+with `resolve`. Pass `strings` to `Driver::new` or `run` to resolve
+`UiText::Key` values into `"text"`, and run `{"cmd":"explore"}` for a
+read-only bounded state-graph audit. See the
 [service simulation](../../docs/agent-native-v2.md#simulating-a-service)
 and the [project guide](../../docs/projects.md) for CLI commands.

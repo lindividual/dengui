@@ -8,15 +8,10 @@ fn stock_runtime() -> @core.Core[Int32, Int32] {
   )
   @core.Core::with_slices(spec, {
     "rows": @rows.source(fn(n, _) { n }, count=fn(n) { n }, item=fn(n, i) {
-      ActionRow(
-        id="part-\{i}",
-        title=Literal("Part \{i}"),
-        subtitle=None,
-        value=None,
-        avatar_seed=None,
-        icon=None,
+      @ui.ui_row(
+        "part-\{i}",
+        Literal("Part \{i}"),
         tone=Destructive,
-        accessory=Empty,
         disabled=i == 1,
         action=@ui.ui_event(n - 1, confirm={
           title: Literal("Remove part \{i}?"),

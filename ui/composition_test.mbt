@@ -81,14 +81,33 @@ test "composition preserves actions and rejects invalid slots atomically" {
 }
 
 ///|
-test "composition rejects nonlocal image sources and oversized trees" {
+test "composition accepts https images and rejects unsafe sources and oversized trees" {
+  let remote = @ui.ui_page("page", Literal("Page"), [
+    @ui.compose(
+      "remote",
+      @ui.image(
+        "photo",
+        "https://example.org/day.png",
+        Literal("Art"),
+        dark="https://example.org/night.png",
+      ),
+    ),
+  ])
+  let ok_session = @ui.UiSession::new()
+  assert_eq(ok_session.present_layout(remote), Ok(()))
+  assert_eq(ok_session.present_json(remote.to_json_value()), Ok(()))
   fn rejected(node : @ui.UiNode) -> Unit raise {
     let page = @ui.ui_page("page", Literal("Page"), [@ui.compose("bad", node)])
     let session = @ui.UiSession::new()
     assert_true(session.present_layout(page) is Err(_))
     assert_true(session.present_json(page.to_json_value()) is Err(_))
   }
-  for path in ["../file", "/root", "https://example.org/a", "%2e%2e/file", ""] {
+  for
+    path in [
+      "../file", "/root", "http://example.org/a", "javascript:alert(1)",
+      "data:image/png;base64,AAAA", "https://example.org/bad space.png",
+      "https://example.org/\"quoted\"", "%2e%2e/file", "",
+    ] {
     rejected(@ui.image("photo", "art.png", Literal("Art"), dark=path))
   }
   let mut tree = @ui.spacer()

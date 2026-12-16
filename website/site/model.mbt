@@ -101,11 +101,10 @@ fn runtime(
     init=() => @core.pure(initial(samples, preference)),
     update~,
     view~,
-    on_edit_area=(id, value) => {
-      if id == "source" {
-        Ok(Edit(value))
-      } else {
-        Err("Unknown editor")
+    on_input=(id, input) => {
+      match (id, input) {
+        ("source", Text(value)) => Ok(Edit(value))
+        _ => Err("Unknown editor")
       }
     },
     slices={

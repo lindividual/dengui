@@ -234,21 +234,34 @@ pub(all) struct UiOption {
 }
 
 ///|
-/// Hero header item with optional custom avatar seed and up to two actions.
+/// Date/time granularity for `DatePicker`.
 #derive(Eq, Debug)
-pub(all) struct UiHeroItem {
-  id : String
-  title : UiText
-  subtitle : UiText?
-  mono_detail : String?
-  avatar_seed : String?
-  icon : UiIcon?
-  primary_action : UiButton?
-  secondary_action : UiButton?
+pub(all) enum UiDateMode {
+  Date
+  Time
+  DateTime
 }
 
 ///|
-/// Labeled metric pair inside a `MetricStrip`.
+/// Scroll direction for `@ui.scroll`.
+#derive(Eq, Debug)
+pub(all) enum UiScrollAxis {
+  Horizontal
+  Vertical
+}
+
+///|
+/// Unified value payload emitted by interactive input controls (`TextField`,
+/// `TextArea`, `Slider`, `DatePicker`).
+#derive(Eq, Debug)
+pub(all) enum UiInput {
+  Text(String)
+  Number(Double)
+  Date(String)
+}
+
+///|
+/// Labeled metric pair passed to `@ui.metric_strip`.
 #derive(Eq, Debug)
 pub(all) struct UiMetric {
   label : UiText
@@ -259,34 +272,17 @@ pub(all) struct UiMetric {
 /// Semantic UI item restricted to the intersection of SwiftUI Lists/Controls and Compose M3.
 #derive(Eq, Debug)
 pub(all) enum UiItem {
-  Hero(UiHeroItem)
   Row(
     id~ : String,
     title~ : UiText,
     subtitle~ : UiText?,
     value~ : UiText?,
     icon~ : UiIcon?,
-    avatar_seed~ : String?,
-    tone~ : UiTone,
-  )
-  ActionRow(
-    id~ : String,
-    title~ : UiText,
-    subtitle~ : UiText?,
-    value~ : UiText?,
-    icon~ : UiIcon?,
-    avatar_seed~ : String?,
     tone~ : UiTone,
     accessory~ : UiAccessory,
     disabled~ : Bool,
-    action~ : UiAction,
-  )
-  Toggle(
-    id~ : String,
-    title~ : UiText,
-    subtitle~ : UiText?,
-    checked~ : Bool,
-    action~ : UiAction,
+    action~ : UiAction?,
+    actions~ : Array[UiButton],
   )
   TextField(
     id~ : String,
@@ -304,6 +300,13 @@ pub(all) enum UiItem {
     min_lines~ : Int32,
     max_lines~ : Int32,
   )
+  Toggle(
+    id~ : String,
+    title~ : UiText,
+    subtitle~ : UiText?,
+    checked~ : Bool,
+    action~ : UiAction,
+  )
   Picker(
     id~ : String,
     title~ : UiText,
@@ -311,72 +314,77 @@ pub(all) enum UiItem {
     selected~ : String,
     options~ : Array[UiOption],
   )
+  Slider(
+    id~ : String,
+    title~ : UiText,
+    value~ : Double,
+    min~ : Double,
+    max~ : Double,
+    step~ : Double,
+    label~ : UiText?,
+    disabled~ : Bool,
+  )
+  DatePicker(
+    id~ : String,
+    title~ : UiText,
+    value~ : String,
+    mode~ : UiDateMode,
+    min~ : String?,
+    max~ : String?,
+    disabled~ : Bool,
+  )
+  Menu(
+    id~ : String,
+    title~ : UiText,
+    icon~ : UiIcon?,
+    disabled~ : Bool,
+    actions~ : Array[UiButton],
+  )
   Banner(UiBanner)
   Progress(UiProgress)
   Graphic(UiGraphic)
-  MetricStrip(id~ : String, items~ : Array[UiMetric])
   Button(UiButton)
-  EmptyState(
-    id~ : String,
-    title~ : UiText,
-    body~ : UiText,
-    icon~ : UiIcon?,
-    action~ : UiButton?,
-  )
   Divider
 }
 
 ///|
-/// A read-only row for either a section or a paged source.
+/// A row for either a section or a paged source.
+/// Supply `action` for a tappable row, and `actions` for swipe/context actions.
 pub fn ui_row(
   id : String,
   title : UiText,
   subtitle? : UiText,
   value? : UiText,
   icon? : UiIcon,
-  avatar_seed? : String,
-  tone~ : UiTone = Default,
-) -> UiItem {
-  Row(id~, title~, subtitle~, value~, icon~, avatar_seed~, tone~)
-}
-
-///|
-/// A row with a semantic action. Paged sources require a stable nonempty
-/// ID and an event. Use a section for direct sheet navigation.
-pub fn ui_action_row(
-  id : String,
-  title : UiText,
-  action : UiAction,
-  subtitle? : UiText,
-  value? : UiText,
-  icon? : UiIcon,
-  avatar_seed? : String,
   tone~ : UiTone = Default,
   accessory~ : UiAccessory = Empty,
   disabled~ : Bool = false,
+  action? : UiAction,
+  actions~ : Array[UiButton] = [],
 ) -> UiItem {
-  ActionRow(
+  Row(
     id~,
     title~,
     subtitle~,
     value~,
     icon~,
-    avatar_seed~,
     tone~,
     accessory~,
     disabled~,
     action~,
+    actions~,
   )
 }
 
 ///|
 /// Grouped section rendered as `Section` on iOS and an M3 card/group on Android.
 #derive(Eq, Debug)
-pub(all) struct UiSection {
+pub struct UiSection {
   id : String
   header : UiText?
   footer : UiText?
   items : Array[UiItem]
+  priv composition : NodeSpec?
 }
 
 ///|
@@ -387,7 +395,7 @@ pub fn ui_section(
   header~ : UiText? = None,
   footer~ : UiText? = None,
 ) -> UiSection {
-  { id, header, footer, items, }
+  { id, header, footer, items, composition: None }
 }
 
 ///|

@@ -52,9 +52,19 @@ stops it through a visible button.
 ```
 
 - `{"cmd":"requests","offset":0,"limit":20}` lists active operations by
-  ascending ID. Each item has `type` (`effect` or `subscription`), `kind`
-  and `id`. The maximum page size is 100. Request bodies, URLs, headers
-  and subscription keys are omitted. Use generic kinds in your app.
+  ascending ID. Optional `"type"` (`"effect"` or `"subscription"`) and
+  `"kind"` filter the stream before pagination; `"next_offset"` continues
+  the page. Each item has `type`, `kind`, `id`, and safe disambiguation
+  metadata when present (`timeout_id`, `parent_id`, `ms` for timers/intervals,
+  and whitelisted HTTP `method` for HTTP requests). Request bodies, URLs,
+  headers, SQL and subscription keys remain omitted. Use generic kinds in your app.
+- `{"cmd":"explore"}` performs a read-only bounded BFS from the current state
+  (`max_states` 1–100, `max_depth` 0–12, optional `widths`, `include_rows`,
+  `include_destructive`, `contrast`) and checks contrast, database audit
+  conflicts, and multi-width layout columns without mutating the live session.
+- Pass `strings` to `Driver::new` / `Driver::run` (or `--strings path/to/strings.json`
+  to `dengui inspect`) to enrich `UiText::Key` nodes with resolved `"text"` in the
+  active locale while keeping `"kind"` and `"key"` intact.
 - `{"cmd":"resolve","rev":"current","id":1,"kind":"network","result":{"online":false}}`
   invokes the matching result handler and applies its UI update. Supply
   the numeric revision when driving an interactive session. Use synthetic

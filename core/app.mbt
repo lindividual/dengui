@@ -1266,3 +1266,39 @@ pub fn[Model, Event] Core::active_subscriptions(
 pub fn[Model, Event] Core::is_settled(self : Core[Model, Event]) -> Bool {
   self.pending.length() == 0
 }
+
+///|
+/// Fork an independent runtime copy from the current state for read-only
+/// exploration without mutating the active runtime.
+pub fn[Model, Event] Core::fork(
+  self : Core[Model, Event],
+) -> Core[Model, Event] {
+  self.from_checkpoint(self.capture_checkpoint())
+}
+
+///|
+/// Return the linked timeout timer ID for a pending effect, if present.
+pub fn[Model, Event] Core::request_timeout_id(
+  self : Core[Model, Event],
+  id : Int32,
+) -> Int32? {
+  self.pending.get(id).bind(fn(e) { e.linked_timeout_id })
+}
+
+///|
+/// Return the linked parent effect ID for a pending timeout timer, if present.
+pub fn[Model, Event] Core::request_parent_id(
+  self : Core[Model, Event],
+  id : Int32,
+) -> Int32? {
+  self.pending.get(id).bind(fn(e) { e.linked_parent_id })
+}
+
+///|
+/// Read the cached raw encoded JSON for a slice key without advancing diffs.
+pub fn[Model, Event] Core::slice_raw(
+  self : Core[Model, Event],
+  key : String,
+) -> String? {
+  self.last_slices.get(key)
+}

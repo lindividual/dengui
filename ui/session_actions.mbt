@@ -58,7 +58,7 @@ fn Target::entry(
       command["cmd"] = "activate"
       action.confirm
     }
-    Edit(_, ..) => {
+    Input(_) => {
       command["cmd"] = "edit"
       None
     }

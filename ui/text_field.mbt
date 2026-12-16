@@ -15,7 +15,7 @@ pub fn text_field(
 ///|
 /// A controlled multiline editor. Bounds limit the visible height in lines.
 /// Text beyond the last visible line scrolls. All edits use LF line breaks.
-/// Supply `on_edit_area` to `app` to map edits to typed events.
+/// Supply `on_input` to `app` to map edits to typed events.
 pub fn text_area(
   id : String,
   title : UiText,
@@ -39,6 +39,48 @@ pub fn text_area(
 }
 
 ///|
+/// A continuous numeric slider control.
+pub fn slider(
+  id : String,
+  title : UiText,
+  value : Double,
+  min~ : Double = 0.0,
+  max~ : Double = 100.0,
+  step~ : Double = 1.0,
+  label? : UiText,
+  disabled~ : Bool = false,
+) -> UiItem {
+  Slider(id~, title~, value~, min~, max~, step~, label~, disabled~)
+}
+
+///|
+/// A controlled date/time picker using ISO-8601 strings (`YYYY-MM-DD`,
+/// `HH:MM`, or `YYYY-MM-DDTHH:MM`).
+pub fn date_picker(
+  id : String,
+  title : UiText,
+  value : String,
+  mode~ : UiDateMode = Date,
+  min? : String,
+  max? : String,
+  disabled~ : Bool = false,
+) -> UiItem {
+  DatePicker(id~, title~, value~, mode~, min~, max~, disabled~)
+}
+
+///|
+/// A pure action menu listing one or more `UiButton` actions.
+pub fn menu(
+  id : String,
+  title : UiText,
+  actions : Array[UiButton],
+  icon? : UiIcon,
+  disabled~ : Bool = false,
+) -> UiItem {
+  Menu(id~, title~, icon~, disabled~, actions~)
+}
+
+///|
 fn normalize_lines(value : String) -> String {
   guard value.contains("\r") else { return value }
   value.replace_all(old="\r\n", new="\n").replace_all(old="\r", new="\n")
@@ -50,52 +92,107 @@ fn single_line(value : String) -> Bool {
 }
 
 ///|
-fn text_edit(id : String, value : String, multiline~ : Bool) -> Json {
-  let marker = if multiline { "$dengui_text_area" } else { "$dengui_text" }
-  let value = if multiline { normalize_lines(value) } else { value }
-  Json::object(
-    Map([(marker, Json::object({ "id": Json(id), "value": Json(value) }))]),
-  )
+fn parse_digits(s : String, start : Int, len : Int) -> Int32? {
+  guard start >= 0 && start + len <= s.length() else { return None }
+  let mut acc = 0
+  for i in start..<(start + len) {
+    let ch = s[i]
+    guard ch >= '0' && ch <= '9' else { return None }
+    acc = acc * 10 + (ch.to_int() - '0'.to_int())
+  }
+  Some(acc)
 }
 
 ///|
-/// Decode a form's text edits and ordinary typed events in one AppSpec.
-/// Check field IDs here and enforce model-dependent permissions in update.
+fn valid_date_part(s : String, start : Int) -> Bool {
+  guard parse_digits(s, start, 4) is Some(year) &&
+    s[start + 4] == '-' &&
+    parse_digits(s, start + 5, 2) is Some(month) &&
+    s[start + 7] == '-' &&
+    parse_digits(s, start + 8, 2) is Some(day) else {
+    return false
+  }
+  year >= 1 && month >= 1 && month <= 12 && day >= 1 && day <= 31
+}
+
+///|
+fn valid_time_part(s : String, start : Int) -> Bool {
+  guard parse_digits(s, start, 2) is Some(hour) &&
+    s[start + 2] == ':' &&
+    parse_digits(s, start + 3, 2) is Some(minute) else {
+    return false
+  }
+  hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59
+}
+
+///|
+fn valid_date_value(value : String, mode : UiDateMode) -> Bool {
+  match mode {
+    Date => value.length() == 10 && valid_date_part(value, 0)
+    Time => value.length() == 5 && valid_time_part(value, 0)
+    DateTime =>
+      value.length() == 16 &&
+      valid_date_part(value, 0) &&
+      value[10] == 'T' &&
+      valid_time_part(value, 11)
+  }
+}
+
+///|
+fn input_envelope(id : String, kind : String, value : Json) -> Json {
+  Json::object({
+    "$dengui_input": Json::object({
+      "id": Json(id),
+      "kind": Json(kind),
+      "value": value,
+    }),
+  })
+}
+
+///|
+/// Decode a form/input event and ordinary typed events in one AppSpec.
+/// Check control IDs here and enforce model-dependent permissions in update.
 ///
 /// ```mbt check
 /// test {
-///   let result : Result[String, String] = @ui.decode_form_event(
-///     { "$dengui_text": { "id": "query", "value": "月" } },
-///     (id, text) => if id == "query" { Ok(text) } else { Err("unknown field") },
+///   let result : Result[String, String] = @ui.decode_input_event(
+///     { "$dengui_input": { "id": "query", "kind": "text", "value": "月" } },
+///     (id, input) => {
+///       match (id, input) {
+///         ("query", Text(text)) => Ok(text)
+///         _ => Err("unknown field")
+///       }
+///     },
 ///   )
 ///   assert_eq(result, Ok("月"))
 /// }
 /// ```
-pub fn[Event : FromJson] decode_form_event(
+pub fn[Event : FromJson] decode_input_event(
   input : Json,
-  on_edit : (String, String) -> Result[Event, String],
-  on_edit_area? : (String, String) -> Result[Event, String],
+  on_input : (String, UiInput) -> Result[Event, String],
 ) -> Result[Event, String] {
-  let multiline = input is { "$dengui_text_area": _, .. }
-  guard multiline || input is { "$dengui_text": _, .. } else {
+  guard input is Object(envelope) &&
+    envelope.get("$dengui_input") is Some(payload) else {
     return decode_event(input)
   }
-  let marker = if multiline { "$dengui_text_area" } else { "$dengui_text" }
-  guard input is Object(envelope) &&
-    envelope.length() == 1 &&
-    envelope.get(marker) is Some(Object(edit)) &&
-    edit.length() == 2 &&
+  guard envelope.length() == 1 &&
+    payload is Object(edit) &&
+    edit.length() == 3 &&
     edit.get("id") is Some(String(id)) &&
-    edit.get("value") is Some(String(value)) &&
+    edit.get("kind") is Some(String(kind)) &&
+    edit.get("value") is Some(raw_value) &&
     id.trim() != "" else {
-    return Err("invalid text edit")
+    return Err("invalid input event")
   }
-  if multiline {
-    guard on_edit_area is Some(edit_area) else {
-      return Err("unexpected multiline edit")
+  match (kind, raw_value) {
+    ("text", String(value)) => {
+      guard single_line(value) else { return Err("invalid text edit") }
+      on_input(id, Text(value))
     }
-    return edit_area(id, normalize_lines(value))
+    ("text_area", String(value)) => on_input(id, Text(normalize_lines(value)))
+    ("slider", Number(value, ..)) if value.is_finite() =>
+      on_input(id, Number(value))
+    ("date", String(value)) if value.trim() != "" => on_input(id, Date(value))
+    _ => Err("invalid input event")
   }
-  guard single_line(value) else { return Err("invalid text edit") }
-  on_edit(id, value)
 }

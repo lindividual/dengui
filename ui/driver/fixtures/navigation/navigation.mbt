@@ -53,10 +53,10 @@ fn view(m : Model, env : @core.Environment) -> @ui.UiLayout {
         "today",
         Literal("Today"),
         [
-          @ui.ui_action_row(
+          @ui.ui_row(
             "open",
             Literal("A walk by the river"),
-            @ui.ui_event(Read),
+            action=@ui.ui_event(Read),
             subtitle=Literal("Field notes · 3 min"),
             icon=Globe,
             accessory=Chevron,
@@ -183,18 +183,11 @@ pub fn runtime() -> @core.Core[Model, Event] {
     },
     update~,
     view~,
-    on_edit=(id, value) => {
-      if id == "name" {
-        Ok(Rename(value))
-      } else {
-        Err("unknown field")
-      }
-    },
-    on_edit_area=(id, value) => {
-      if id == "note" {
-        Ok(Note(value))
-      } else {
-        Err("unknown field")
+    on_input=(id, input) => {
+      match (id, input) {
+        ("name", Text(value)) => Ok(Rename(value))
+        ("note", Text(value)) => Ok(Note(value))
+        _ => Err("unknown field")
       }
     },
   )

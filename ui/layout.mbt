@@ -50,7 +50,6 @@ pub fn motion(
 ///|
 /// An ordered group of sections. The controls stay in the semantic tree.
 pub struct UiGroup {
-  priv tree : NodeSpec?
   priv sections : Array[UiSection]
   priv columns : Int32
   priv minimum : Int32?
@@ -67,7 +66,6 @@ pub fn grid(
 ) -> UiGroup {
   {
     sections,
-    tree: None,
     columns: columns.clamp(min=1, max=12),
     minimum: min_column,
     motion,
@@ -99,6 +97,11 @@ pub(all) struct UiLabels {
   retry : String
 }
 
+priv struct RefreshSpec {
+  action : UiAction
+  refreshing : Bool
+}
+
 ///|
 /// Layout metadata is parallel to the existing flat screen. Older hosts
 /// continue to see the same sections, actions and sheets in source order.
@@ -114,8 +117,8 @@ pub struct UiLayout {
   priv row_source : String?
   priv selected_row : String?
   priv sheet_rows : Map[String, String]
+  priv refresh : RefreshSpec?
   priv groups : Array[GroupSpec]
-  priv trees : Map[Int32, NodeSpec]
 }
 
 ///|
@@ -150,15 +153,15 @@ pub fn ui_page(
   rows? : String,
   selected_row? : String,
   sheet_rows~ : Map[String, String] = {},
+  on_refresh? : UiAction,
+  refreshing~ : Bool = false,
 ) -> UiLayout {
   let sections : Array[UiSection] = []
   let specs : Array[GroupSpec] = []
-  let trees : Map[Int32, NodeSpec] = Map([])
   let theme = if style.valid() { style } else { UiStyle::default() }
   if navigation is Some(nav) {
-    if nav.custom is Some(group) && group.tree is Some(tree) {
-      trees[0] = tree
-      sections.push(group.sections[0])
+    if nav.custom is Some(section) {
+      sections.push(section)
     } else {
       sections.push(
         ui_section(
@@ -178,9 +181,6 @@ pub fn ui_page(
   for group in groups {
     if group.sections.is_empty() {
       continue
-    }
-    if group.tree is Some(tree) {
-      trees[sections.length()] = tree
     }
     sections.append(group.sections)
     let effect = group.motion.unwrap_or(motion(theme.motion_ms, [Fade]))
@@ -207,10 +207,10 @@ pub fn ui_page(
     motion_theme,
     presentation: None,
     groups: specs,
-    trees,
     row_source: rows,
     selected_row,
     sheet_rows: sheet_rows.copy(),
+    refresh: on_refresh.map(action => { action, refreshing }),
   }
 }
 
@@ -300,13 +300,6 @@ pub fn UiLayout::to_json_value(self : UiLayout) -> Json {
   let json = self.screen.styled(self.style)
   if json is Object(obj) {
     obj["layout"] = Json(self.groups)
-    if obj["sections"] is Array(sections) {
-      for i, tree in self.trees {
-        if i < sections.length() && sections[i] is Object(fields) {
-          fields["composition"] = Json(tree)
-        }
-      }
-    }
     if self.labels is Some(labels) {
       obj["labels"] = Json(labels)
     }
@@ -340,6 +333,12 @@ pub fn UiLayout::to_json_value(self : UiLayout) -> Json {
     }
     if !self.sheet_rows.is_empty() {
       obj["sheet_rows"] = Json(self.sheet_rows)
+    }
+    if self.refresh is Some(r) {
+      obj["refresh"] = Json::object({
+        "action": r.action.to_json_value(),
+        "refreshing": Json(r.refreshing),
+      })
     }
   }
   json
@@ -497,20 +496,26 @@ pub fn UiSession::present_json(
   } else {
     {}
   }
-  let trees : Map[Int32, NodeSpec] = Map([])
-  if value is { "sections": Array(sections), .. } {
-    for i, section in sections {
-      if section is { "composition": raw, .. } {
-        match read_tree(raw) {
-          Err(message) => return Err(message)
-          Ok(tree) => trees[i] = tree
-        }
+  let refresh : RefreshSpec? = match value {
+    { "refresh": { "action": raw_action, "refreshing": True, .. }, .. } => {
+      let action = match UiAction::from_json_value(raw_action) {
+        Ok(a) => a
+        Err(msg) => return Err("invalid page refresh action: " + msg)
       }
+      Some({ action, refreshing: true })
     }
+    { "refresh": { "action": raw_action, "refreshing": False, .. }, .. } => {
+      let action = match UiAction::from_json_value(raw_action) {
+        Ok(a) => a
+        Err(msg) => return Err("invalid page refresh action: " + msg)
+      }
+      Some({ action, refreshing: false })
+    }
+    { "refresh": _, .. } => return Err("invalid page refresh")
+    _ => None
   }
   self.install_layout(
     {
-      trees,
       screen,
       labels,
       navigation,
@@ -521,6 +526,7 @@ pub fn UiSession::present_json(
       row_source,
       selected_row,
       sheet_rows,
+      refresh,
       style: style.unwrap_or(UiStyle::default()),
       groups,
     },
@@ -556,10 +562,23 @@ fn UiSession::install_layout(
   page : UiLayout,
   styled~ : Bool = true,
 ) -> Result[Unit, String] {
-  for index, tree in page.trees {
-    guard index < page.screen.sections.length() &&
-      tree.valid(page.screen.sections[index].items) else {
+  for section in page.screen.sections {
+    if section.composition is Some(tree) && !tree.valid(section.items) {
       return Err("invalid section composition")
+    }
+  }
+  for sheet in page.screen.sheets {
+    for section in sheet.sections {
+      if section.composition is Some(tree) && !tree.valid(section.items) {
+        return Err("invalid section composition")
+      }
+    }
+  }
+  if page.refresh is Some(r) {
+    guard r.action.event_json is Some(Object(_)) &&
+      r.action.open_sheet is None &&
+      !r.action.dismiss_sheet else {
+      return Err("refresh action requires an event without navigation")
     }
   }
   if page.check_navigation() is Err(error) {

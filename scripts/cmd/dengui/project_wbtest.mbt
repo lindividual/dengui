@@ -129,6 +129,12 @@ test "CLI inspection steps keep viewport changes explicit" {
   @test.assert_raise(() => inspect_steps("", height="1"))
   @test.assert_raise(() => inspect_steps("", width="x"))
   @test.assert_raise(() => inspect_steps("true"))
+  assert_true(inspect_steps("", explore=true) is [{ "cmd": "explore", .. }])
+  assert_true(
+    inspect_steps("", width="390", explore=true)
+    is [{ "cmd": "viewport", "width": 390, .. }, { "cmd": "explore", .. }],
+  )
+  @test.assert_raise(() => inspect_steps("{\"cmd\":\"state\"}", explore=true))
 }
 
 ///|

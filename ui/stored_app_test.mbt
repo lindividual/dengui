@@ -43,11 +43,10 @@ test "a stored form merges a draft with live navigation and preserves row genera
       )
     },
     storage_action=value => if value == "retry" { Some(Retry) } else { None },
-    on_edit_area=(id, value) => {
-      if id == "notes" {
-        Ok(value)
-      } else {
-        Err("bad field")
+    on_input=(id, input) => {
+      match (id, input) {
+        ("notes", Text(value)) => Ok(value)
+        _ => Err("bad field")
       }
     },
     key="article",
@@ -70,7 +69,7 @@ test "a stored form merges a draft with live navigation and preserves row genera
   let edit = app
     .dispatch_json(
       (
-        #|{"$dengui_text_area":{"id":"notes","value":"new\r\n🌙"}}
+        #|{"$dengui_input":{"id":"notes","kind":"text_area","value":"new\r\n🌙"}}
       ),
     )
     .unwrap()

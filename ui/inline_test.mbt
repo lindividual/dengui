@@ -52,7 +52,7 @@ test "inline content rejects duplicate IDs, absent confirmations and sheet-only 
           @ui.ui_button("go", Literal("Go"), { ..command, dismiss_sheet: true, }),
         ),
       ],
-      [@ui.ui_action_row("go", Literal("Go"), @ui.ui_open_sheet("missing"))],
+      [@ui.ui_row("go", Literal("Go"), action=@ui.ui_open_sheet("missing"))],
     ] {
     let page = @ui.ui_screen("menu", Literal("Menu"), [
       @ui.ui_section("links", controls),

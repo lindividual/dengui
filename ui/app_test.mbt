@@ -16,11 +16,10 @@ test "a typed application skips equivalent updates and keeps selectors independe
         [@ui.stack([@ui.ui_section("info", [field])])],
       )
     },
-    on_edit=(id, value) => {
-      if id == "name" {
-        Ok(value)
-      } else {
-        Err("bad field")
+    on_input=(id, input) => {
+      match (id, input) {
+        ("name", Text(value)) => Ok(value)
+        _ => Err("bad field")
       }
     },
     key="profile",

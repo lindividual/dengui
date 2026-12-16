@@ -337,6 +337,8 @@ color scheme can be supplied with `--width` or set in a viewport command.
 "$DENGUI" inspect --width 900 --height 650
 "$DENGUI" inspect --width 900 --font-scale 1.5 --reduce-motion
 "$DENGUI" inspect --width 390 --locale zh-Hans-CN --color-scheme dark
+"$DENGUI" inspect --width 390 --explore
+"$DENGUI" inspect --strings strings.json --width 390 --locale zh-Hans-CN
 "$DENGUI" inspect --commands '{"cmd":"layout","width":390,"elapsed_ms":90}'
 "$DENGUI" inspect --commands '{"cmd":"contrast","expect":{"passed":true}}'
 ```

@@ -48,9 +48,9 @@ fn search_core() -> @core.Core[String, SearchEvent] {
       }
     },
     view=(query, _) => search_page(query),
-    on_edit=(id, value) => {
-      match id {
-        "query" => Ok(Query(value))
+    on_input=(id, input) => {
+      match (id, input) {
+        ("query", Text(value)) => Ok(Query(value))
         _ => Err("unknown search field")
       }
     },
@@ -129,17 +129,20 @@ test "text survives reflow and a round trip" {
       }
     },
     view=journal_page,
-    on_edit_area=(id, text) => {
-      if id == "draft" {
-        Ok(Write(text))
-      } else {
-        Err("unknown field")
+    on_input=(id, input) => {
+      match (id, input) {
+        ("draft", Text(text)) => Ok(Write(text))
+        _ => Err("unknown field")
       }
     },
   )
   ignore(app.snapshot())
   let payload : Json = {
-    "$dengui_text_area": { "id": "draft", "value": "Day 1\r\nDay 2" },
+    "$dengui_input": {
+      "id": "draft",
+      "kind": "text_area",
+      "value": "Day 1\r\nDay 2",
+    },
   }
   assert_true(app.dispatch_json(payload.stringify()) is Ok(_))
   ignore(app.dispatch(Open("home")))
@@ -174,7 +177,12 @@ fn draft_app() -> @core.Core[
     @core.local_state("notes.v1"),
     init=() => @core.pure(""),
     update=(text, _) => @core.pure(text),
-    on_edit_area=(_, text) => Ok(text),
+    on_input=(_, input) => {
+      match input {
+        Text(text) => Ok(text)
+        _ => Err("expected text")
+      }
+    },
     view=(text, status, _) => {
       let title = match status {
         Restoring => "Loading…"
@@ -424,8 +432,8 @@ test "search and clear through the same reducer" {
   assert_eq(session.present_json(core.snapshot().slices["form"]), Ok(()))
   let before = core.rev()
   let rejected : Json = [
-    { "$dengui_text": { "id": "query", "value": "partial" } },
-    { "$dengui_text": { "id": "missing", "value": "" } },
+    { "$dengui_input": { "id": "query", "kind": "text", "value": "partial" } },
+    { "$dengui_input": { "id": "missing", "kind": "text", "value": "" } },
   ]
   assert_true(core.dispatch_json(rejected.stringify()) is Err(_))
   assert_eq(core.rev(), before)

@@ -38,11 +38,13 @@ test "pulse exercises chart selection, tab stacks, sheet, motion theme, and rest
         _,
         _,
         _,
+        _,
         {
           "section": "pulse-chart",
           "item": {
-            "kind": "metric_strip",
-            "items": [{ "value": { "text": "Day 5", .. }, .. }, ..],
+            "kind": "row",
+            "id": "day-metrics-value-0",
+            "title": { "text": "Day 5", .. },
             ..
           },
           ..

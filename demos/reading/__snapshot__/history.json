@@ -13,91 +13,188 @@
         "footer": null,
         "items": [
           {
-            "kind": "hero",
-            "hero": {
-              "id": "reading",
-              "title": {
+            "kind": "row",
+            "id": "reading",
+            "title": {
+              "kind": "literal",
+              "text": "30000 pages"
+            },
+            "subtitle": null,
+            "value": null,
+            "icon": null,
+            "tone": "default",
+            "accessory": {
+              "kind": "none"
+            },
+            "disabled": false,
+            "action": null,
+            "actions": []
+          },
+          {
+            "kind": "row",
+            "id": "reading-subtitle",
+            "title": {
+              "kind": "literal",
+              "text": "Goal reached"
+            },
+            "subtitle": null,
+            "value": null,
+            "icon": null,
+            "tone": "default",
+            "accessory": {
+              "kind": "none"
+            },
+            "disabled": false,
+            "action": null,
+            "actions": []
+          },
+          {
+            "kind": "button",
+            "button": {
+              "id": "log",
+              "label": {
                 "kind": "literal",
-                "text": "30000 pages"
+                "text": "Log 10 pages"
               },
-              "subtitle": {
-                "kind": "literal",
-                "text": "Goal reached"
-              },
-              "mono_detail": null,
-              "avatar_seed": null,
-              "icon": "sparkles",
-              "primary_action": {
-                "id": "log",
-                "label": {
-                  "kind": "literal",
-                  "text": "Log 10 pages"
+              "icon": null,
+              "role": "primary",
+              "disabled": false,
+              "action": {
+                "event_json": {
+                  "event": "Log"
                 },
-                "icon": null,
-                "role": "primary",
-                "disabled": false,
-                "action": {
-                  "event_json": {
-                    "event": "Log"
-                  },
-                  "open_sheet": null,
-                  "dismiss_sheet": false,
-                  "confirm": null
-                }
-              },
-              "secondary_action": {
-                "id": "show_history",
-                "label": {
-                  "kind": "literal",
-                  "text": "History"
-                },
-                "icon": null,
-                "role": "secondary",
-                "disabled": false,
-                "action": {
-                  "event_json": null,
-                  "open_sheet": "history",
-                  "dismiss_sheet": false,
-                  "confirm": null
-                }
+                "open_sheet": null,
+                "dismiss_sheet": false,
+                "confirm": null
               }
             }
           },
           {
-            "kind": "metric_strip",
-            "id": "stats",
-            "items": [
-              {
-                "label": {
-                  "kind": "literal",
-                  "text": "Goal"
-                },
-                "value": {
-                  "kind": "literal",
-                  "text": "30 pages"
-                }
+            "kind": "button",
+            "button": {
+              "id": "show_history",
+              "label": {
+                "kind": "literal",
+                "text": "History"
               },
-              {
-                "label": {
-                  "kind": "literal",
-                  "text": "Entries"
-                },
-                "value": {
-                  "kind": "literal",
-                  "text": "3000"
-                }
-              },
-              {
-                "label": {
-                  "kind": "literal",
-                  "text": "Progress"
-                },
-                "value": {
-                  "kind": "literal",
-                  "text": "100000%"
-                }
+              "icon": null,
+              "role": "secondary",
+              "disabled": false,
+              "action": {
+                "event_json": null,
+                "open_sheet": "history",
+                "dismiss_sheet": false,
+                "confirm": null
               }
-            ]
+            }
+          },
+          {
+            "kind": "row",
+            "id": "stats-label-0",
+            "title": {
+              "kind": "literal",
+              "text": "Goal"
+            },
+            "subtitle": null,
+            "value": null,
+            "icon": null,
+            "tone": "default",
+            "accessory": {
+              "kind": "none"
+            },
+            "disabled": false,
+            "action": null,
+            "actions": []
+          },
+          {
+            "kind": "row",
+            "id": "stats-value-0",
+            "title": {
+              "kind": "literal",
+              "text": "30 pages"
+            },
+            "subtitle": null,
+            "value": null,
+            "icon": null,
+            "tone": "default",
+            "accessory": {
+              "kind": "none"
+            },
+            "disabled": false,
+            "action": null,
+            "actions": []
+          },
+          {
+            "kind": "row",
+            "id": "stats-label-1",
+            "title": {
+              "kind": "literal",
+              "text": "Entries"
+            },
+            "subtitle": null,
+            "value": null,
+            "icon": null,
+            "tone": "default",
+            "accessory": {
+              "kind": "none"
+            },
+            "disabled": false,
+            "action": null,
+            "actions": []
+          },
+          {
+            "kind": "row",
+            "id": "stats-value-1",
+            "title": {
+              "kind": "literal",
+              "text": "3000"
+            },
+            "subtitle": null,
+            "value": null,
+            "icon": null,
+            "tone": "default",
+            "accessory": {
+              "kind": "none"
+            },
+            "disabled": false,
+            "action": null,
+            "actions": []
+          },
+          {
+            "kind": "row",
+            "id": "stats-label-2",
+            "title": {
+              "kind": "literal",
+              "text": "Progress"
+            },
+            "subtitle": null,
+            "value": null,
+            "icon": null,
+            "tone": "default",
+            "accessory": {
+              "kind": "none"
+            },
+            "disabled": false,
+            "action": null,
+            "actions": []
+          },
+          {
+            "kind": "row",
+            "id": "stats-value-2",
+            "title": {
+              "kind": "literal",
+              "text": "100000%"
+            },
+            "subtitle": null,
+            "value": null,
+            "icon": null,
+            "tone": "default",
+            "accessory": {
+              "kind": "none"
+            },
+            "disabled": false,
+            "action": null,
+            "actions": []
           },
           {
             "kind": "banner",
@@ -123,7 +220,477 @@
               }
             }
           }
-        ]
+        ],
+        "composition": {
+          "kind": "column",
+          "slot": -1,
+          "children": [
+            {
+              "kind": "column",
+              "slot": -1,
+              "children": [
+                {
+                  "kind": "text",
+                  "slot": 0,
+                  "children": [],
+                  "gap": 0,
+                  "run_gap": 0,
+                  "align": "stretch",
+                  "axis": "",
+                  "below": 0,
+                  "weight": 0,
+                  "width": 0,
+                  "height": 0,
+                  "pad_top": 0,
+                  "pad_trailing": 0,
+                  "pad_bottom": 0,
+                  "pad_leading": 0,
+                  "radius": 0,
+                  "elevation": 0,
+                  "typography": {
+                    "size": 24,
+                    "weight": 700,
+                    "line_height": 1.2,
+                    "tracking": 0,
+                    "color": {
+                      "light": 1387818,
+                      "dark": 15857134,
+                      "opacity": 100
+                    },
+                    "heading": 2
+                  }
+                },
+                {
+                  "kind": "text",
+                  "slot": 1,
+                  "children": [],
+                  "gap": 0,
+                  "run_gap": 0,
+                  "align": "stretch",
+                  "axis": "",
+                  "below": 0,
+                  "weight": 0,
+                  "width": 0,
+                  "height": 0,
+                  "pad_top": 0,
+                  "pad_trailing": 0,
+                  "pad_bottom": 0,
+                  "pad_leading": 0,
+                  "radius": 0,
+                  "elevation": 0,
+                  "typography": {
+                    "size": 15,
+                    "weight": 400,
+                    "line_height": 1.4,
+                    "tracking": 0,
+                    "color": {
+                      "light": 5859687,
+                      "dark": 11781313,
+                      "opacity": 100
+                    },
+                    "heading": 0
+                  }
+                },
+                {
+                  "kind": "wrap",
+                  "slot": -1,
+                  "children": [
+                    {
+                      "kind": "item",
+                      "slot": 2,
+                      "children": [],
+                      "gap": 0,
+                      "run_gap": 0,
+                      "align": "stretch",
+                      "axis": "",
+                      "below": 0,
+                      "weight": 0,
+                      "width": 0,
+                      "height": 0,
+                      "pad_top": 0,
+                      "pad_trailing": 0,
+                      "pad_bottom": 0,
+                      "pad_leading": 0,
+                      "radius": 0,
+                      "elevation": 0
+                    },
+                    {
+                      "kind": "item",
+                      "slot": 3,
+                      "children": [],
+                      "gap": 0,
+                      "run_gap": 0,
+                      "align": "stretch",
+                      "axis": "",
+                      "below": 0,
+                      "weight": 0,
+                      "width": 0,
+                      "height": 0,
+                      "pad_top": 0,
+                      "pad_trailing": 0,
+                      "pad_bottom": 0,
+                      "pad_leading": 0,
+                      "radius": 0,
+                      "elevation": 0
+                    }
+                  ],
+                  "gap": 10,
+                  "run_gap": 8,
+                  "align": "start",
+                  "axis": "",
+                  "below": 0,
+                  "weight": 0,
+                  "width": 0,
+                  "height": 0,
+                  "pad_top": 0,
+                  "pad_trailing": 0,
+                  "pad_bottom": 0,
+                  "pad_leading": 0,
+                  "radius": 0,
+                  "elevation": 0
+                }
+              ],
+              "gap": 8,
+              "run_gap": 0,
+              "align": "stretch",
+              "axis": "",
+              "below": 0,
+              "weight": 0,
+              "width": 0,
+              "height": 0,
+              "pad_top": 18,
+              "pad_trailing": 18,
+              "pad_bottom": 18,
+              "pad_leading": 18,
+              "radius": 18,
+              "elevation": 1,
+              "background": {
+                "light": 16777215,
+                "dark": 1779751,
+                "opacity": 100
+              },
+              "border": {
+                "light": 14148061,
+                "dark": 2768186,
+                "opacity": 100
+              }
+            },
+            {
+              "kind": "row",
+              "slot": -1,
+              "children": [
+                {
+                  "kind": "column",
+                  "slot": -1,
+                  "children": [
+                    {
+                      "kind": "text",
+                      "slot": 4,
+                      "children": [],
+                      "gap": 0,
+                      "run_gap": 0,
+                      "align": "stretch",
+                      "axis": "",
+                      "below": 0,
+                      "weight": 0,
+                      "width": 0,
+                      "height": 0,
+                      "pad_top": 0,
+                      "pad_trailing": 0,
+                      "pad_bottom": 0,
+                      "pad_leading": 0,
+                      "radius": 0,
+                      "elevation": 0,
+                      "typography": {
+                        "size": 12,
+                        "weight": 500,
+                        "line_height": 1.5,
+                        "tracking": 0,
+                        "color": {
+                          "light": 5859687,
+                          "dark": 11781313,
+                          "opacity": 100
+                        },
+                        "heading": 0
+                      }
+                    },
+                    {
+                      "kind": "text",
+                      "slot": 5,
+                      "children": [],
+                      "gap": 0,
+                      "run_gap": 0,
+                      "align": "stretch",
+                      "axis": "",
+                      "below": 0,
+                      "weight": 0,
+                      "width": 0,
+                      "height": 0,
+                      "pad_top": 0,
+                      "pad_trailing": 0,
+                      "pad_bottom": 0,
+                      "pad_leading": 0,
+                      "radius": 0,
+                      "elevation": 0,
+                      "typography": {
+                        "size": 20,
+                        "weight": 700,
+                        "line_height": 1.2,
+                        "tracking": 0,
+                        "color": {
+                          "light": 1387818,
+                          "dark": 15857134,
+                          "opacity": 100
+                        },
+                        "heading": 0
+                      }
+                    }
+                  ],
+                  "gap": 4,
+                  "run_gap": 0,
+                  "align": "start",
+                  "axis": "",
+                  "below": 0,
+                  "weight": 1,
+                  "width": 0,
+                  "height": 0,
+                  "pad_top": 10,
+                  "pad_trailing": 12,
+                  "pad_bottom": 10,
+                  "pad_leading": 12,
+                  "radius": 12,
+                  "elevation": 0,
+                  "background": {
+                    "light": 15987437,
+                    "dark": 1318943,
+                    "opacity": 100
+                  }
+                },
+                {
+                  "kind": "column",
+                  "slot": -1,
+                  "children": [
+                    {
+                      "kind": "text",
+                      "slot": 6,
+                      "children": [],
+                      "gap": 0,
+                      "run_gap": 0,
+                      "align": "stretch",
+                      "axis": "",
+                      "below": 0,
+                      "weight": 0,
+                      "width": 0,
+                      "height": 0,
+                      "pad_top": 0,
+                      "pad_trailing": 0,
+                      "pad_bottom": 0,
+                      "pad_leading": 0,
+                      "radius": 0,
+                      "elevation": 0,
+                      "typography": {
+                        "size": 12,
+                        "weight": 500,
+                        "line_height": 1.5,
+                        "tracking": 0,
+                        "color": {
+                          "light": 5859687,
+                          "dark": 11781313,
+                          "opacity": 100
+                        },
+                        "heading": 0
+                      }
+                    },
+                    {
+                      "kind": "text",
+                      "slot": 7,
+                      "children": [],
+                      "gap": 0,
+                      "run_gap": 0,
+                      "align": "stretch",
+                      "axis": "",
+                      "below": 0,
+                      "weight": 0,
+                      "width": 0,
+                      "height": 0,
+                      "pad_top": 0,
+                      "pad_trailing": 0,
+                      "pad_bottom": 0,
+                      "pad_leading": 0,
+                      "radius": 0,
+                      "elevation": 0,
+                      "typography": {
+                        "size": 20,
+                        "weight": 700,
+                        "line_height": 1.2,
+                        "tracking": 0,
+                        "color": {
+                          "light": 1387818,
+                          "dark": 15857134,
+                          "opacity": 100
+                        },
+                        "heading": 0
+                      }
+                    }
+                  ],
+                  "gap": 4,
+                  "run_gap": 0,
+                  "align": "start",
+                  "axis": "",
+                  "below": 0,
+                  "weight": 1,
+                  "width": 0,
+                  "height": 0,
+                  "pad_top": 10,
+                  "pad_trailing": 12,
+                  "pad_bottom": 10,
+                  "pad_leading": 12,
+                  "radius": 12,
+                  "elevation": 0,
+                  "background": {
+                    "light": 15987437,
+                    "dark": 1318943,
+                    "opacity": 100
+                  }
+                },
+                {
+                  "kind": "column",
+                  "slot": -1,
+                  "children": [
+                    {
+                      "kind": "text",
+                      "slot": 8,
+                      "children": [],
+                      "gap": 0,
+                      "run_gap": 0,
+                      "align": "stretch",
+                      "axis": "",
+                      "below": 0,
+                      "weight": 0,
+                      "width": 0,
+                      "height": 0,
+                      "pad_top": 0,
+                      "pad_trailing": 0,
+                      "pad_bottom": 0,
+                      "pad_leading": 0,
+                      "radius": 0,
+                      "elevation": 0,
+                      "typography": {
+                        "size": 12,
+                        "weight": 500,
+                        "line_height": 1.5,
+                        "tracking": 0,
+                        "color": {
+                          "light": 5859687,
+                          "dark": 11781313,
+                          "opacity": 100
+                        },
+                        "heading": 0
+                      }
+                    },
+                    {
+                      "kind": "text",
+                      "slot": 9,
+                      "children": [],
+                      "gap": 0,
+                      "run_gap": 0,
+                      "align": "stretch",
+                      "axis": "",
+                      "below": 0,
+                      "weight": 0,
+                      "width": 0,
+                      "height": 0,
+                      "pad_top": 0,
+                      "pad_trailing": 0,
+                      "pad_bottom": 0,
+                      "pad_leading": 0,
+                      "radius": 0,
+                      "elevation": 0,
+                      "typography": {
+                        "size": 20,
+                        "weight": 700,
+                        "line_height": 1.2,
+                        "tracking": 0,
+                        "color": {
+                          "light": 1387818,
+                          "dark": 15857134,
+                          "opacity": 100
+                        },
+                        "heading": 0
+                      }
+                    }
+                  ],
+                  "gap": 4,
+                  "run_gap": 0,
+                  "align": "start",
+                  "axis": "",
+                  "below": 0,
+                  "weight": 1,
+                  "width": 0,
+                  "height": 0,
+                  "pad_top": 10,
+                  "pad_trailing": 12,
+                  "pad_bottom": 10,
+                  "pad_leading": 12,
+                  "radius": 12,
+                  "elevation": 0,
+                  "background": {
+                    "light": 15987437,
+                    "dark": 1318943,
+                    "opacity": 100
+                  }
+                }
+              ],
+              "gap": 10,
+              "run_gap": 0,
+              "align": "stretch",
+              "axis": "",
+              "below": 340,
+              "weight": 0,
+              "width": 0,
+              "height": 0,
+              "pad_top": 0,
+              "pad_trailing": 0,
+              "pad_bottom": 0,
+              "pad_leading": 0,
+              "radius": 0,
+              "elevation": 0
+            },
+            {
+              "kind": "item",
+              "slot": 10,
+              "children": [],
+              "gap": 0,
+              "run_gap": 0,
+              "align": "stretch",
+              "axis": "",
+              "below": 0,
+              "weight": 0,
+              "width": 0,
+              "height": 0,
+              "pad_top": 0,
+              "pad_trailing": 0,
+              "pad_bottom": 0,
+              "pad_leading": 0,
+              "radius": 0,
+              "elevation": 0
+            }
+          ],
+          "gap": 12,
+          "run_gap": 0,
+          "align": "stretch",
+          "axis": "",
+          "below": 0,
+          "weight": 0,
+          "width": 0,
+          "height": 0,
+          "pad_top": 0,
+          "pad_trailing": 0,
+          "pad_bottom": 0,
+          "pad_leading": 0,
+          "radius": 0,
+          "elevation": 0
+        }
       },
       {
         "id": "settings",
@@ -287,7 +854,7 @@
             }
           },
           {
-            "kind": "action_row",
+            "kind": "row",
             "id": "entries",
             "title": {
               "kind": "literal",
@@ -296,7 +863,6 @@
             "subtitle": null,
             "value": null,
             "icon": "clock",
-            "avatar_seed": null,
             "tone": "default",
             "accessory": {
               "kind": "badge",
@@ -311,7 +877,8 @@
               "open_sheet": "history",
               "dismiss_sheet": false,
               "confirm": null
-            }
+            },
+            "actions": []
           }
         ]
       },
@@ -336,8 +903,13 @@
               "text": "+15 pages"
             },
             "icon": "check",
-            "avatar_seed": null,
-            "tone": "default"
+            "tone": "default",
+            "accessory": {
+              "kind": "none"
+            },
+            "disabled": false,
+            "action": null,
+            "actions": []
           },
           {
             "kind": "row",
@@ -352,8 +924,13 @@
               "text": "+10 pages"
             },
             "icon": "check",
-            "avatar_seed": null,
-            "tone": "default"
+            "tone": "default",
+            "accessory": {
+              "kind": "none"
+            },
+            "disabled": false,
+            "action": null,
+            "actions": []
           },
           {
             "kind": "row",
@@ -368,8 +945,13 @@
               "text": "+5 pages"
             },
             "icon": "check",
-            "avatar_seed": null,
-            "tone": "default"
+            "tone": "default",
+            "accessory": {
+              "kind": "none"
+            },
+            "disabled": false,
+            "action": null,
+            "actions": []
           }
         ]
       }
@@ -461,20 +1043,14 @@
         "surface": 16777215,
         "ink": 1387818,
         "muted": 5859687,
-        "accent": 1335891,
-        "hero": 1260856,
-        "on_hero": 16776693,
-        "highlight": 15135674
+        "accent": 1335891
       },
       "dark": {
         "page": 1054743,
         "surface": 1779751,
         "ink": 15857134,
         "muted": 11781313,
-        "accent": 9561549,
-        "hero": 1260856,
-        "on_hero": 16776693,
-        "highlight": 15135674
+        "accent": 9561549
       },
       "inset": 16,
       "gap": 20,
@@ -526,7 +1102,7 @@
     "total": 3000,
     "items": [
       {
-        "kind": "action_row",
+        "kind": "row",
         "id": "entry-3000",
         "title": {
           "kind": "literal",
@@ -538,7 +1114,6 @@
           "text": "+15 pages"
         },
         "icon": "clock",
-        "avatar_seed": null,
         "tone": "default",
         "accessory": {
           "kind": "none"
@@ -556,10 +1131,11 @@
           "open_sheet": null,
           "dismiss_sheet": false,
           "confirm": null
-        }
+        },
+        "actions": []
       },
       {
-        "kind": "action_row",
+        "kind": "row",
         "id": "entry-2999",
         "title": {
           "kind": "literal",
@@ -571,7 +1147,6 @@
           "text": "+10 pages"
         },
         "icon": "clock",
-        "avatar_seed": null,
         "tone": "default",
         "accessory": {
           "kind": "none"
@@ -589,10 +1164,11 @@
           "open_sheet": null,
           "dismiss_sheet": false,
           "confirm": null
-        }
+        },
+        "actions": []
       },
       {
-        "kind": "action_row",
+        "kind": "row",
         "id": "entry-2998",
         "title": {
           "kind": "literal",
@@ -604,7 +1180,6 @@
           "text": "+5 pages"
         },
         "icon": "clock",
-        "avatar_seed": null,
         "tone": "default",
         "accessory": {
           "kind": "none"
@@ -622,10 +1197,11 @@
           "open_sheet": null,
           "dismiss_sheet": false,
           "confirm": null
-        }
+        },
+        "actions": []
       },
       {
-        "kind": "action_row",
+        "kind": "row",
         "id": "entry-2997",
         "title": {
           "kind": "literal",
@@ -637,7 +1213,6 @@
           "text": "+15 pages"
         },
         "icon": "clock",
-        "avatar_seed": null,
         "tone": "default",
         "accessory": {
           "kind": "none"
@@ -655,10 +1230,11 @@
           "open_sheet": null,
           "dismiss_sheet": false,
           "confirm": null
-        }
+        },
+        "actions": []
       },
       {
-        "kind": "action_row",
+        "kind": "row",
         "id": "entry-2996",
         "title": {
           "kind": "literal",
@@ -670,7 +1246,6 @@
           "text": "+10 pages"
         },
         "icon": "clock",
-        "avatar_seed": null,
         "tone": "default",
         "accessory": {
           "kind": "none"
@@ -688,10 +1263,11 @@
           "open_sheet": null,
           "dismiss_sheet": false,
           "confirm": null
-        }
+        },
+        "actions": []
       },
       {
-        "kind": "action_row",
+        "kind": "row",
         "id": "entry-2995",
         "title": {
           "kind": "literal",
@@ -703,7 +1279,6 @@
           "text": "+5 pages"
         },
         "icon": "clock",
-        "avatar_seed": null,
         "tone": "default",
         "accessory": {
           "kind": "none"
@@ -721,10 +1296,11 @@
           "open_sheet": null,
           "dismiss_sheet": false,
           "confirm": null
-        }
+        },
+        "actions": []
       },
       {
-        "kind": "action_row",
+        "kind": "row",
         "id": "entry-2994",
         "title": {
           "kind": "literal",
@@ -736,7 +1312,6 @@
           "text": "+15 pages"
         },
         "icon": "clock",
-        "avatar_seed": null,
         "tone": "default",
         "accessory": {
           "kind": "none"
@@ -754,10 +1329,11 @@
           "open_sheet": null,
           "dismiss_sheet": false,
           "confirm": null
-        }
+        },
+        "actions": []
       },
       {
-        "kind": "action_row",
+        "kind": "row",
         "id": "entry-2993",
         "title": {
           "kind": "literal",
@@ -769,7 +1345,6 @@
           "text": "+10 pages"
         },
         "icon": "clock",
-        "avatar_seed": null,
         "tone": "default",
         "accessory": {
           "kind": "none"
@@ -787,10 +1362,11 @@
           "open_sheet": null,
           "dismiss_sheet": false,
           "confirm": null
-        }
+        },
+        "actions": []
       },
       {
-        "kind": "action_row",
+        "kind": "row",
         "id": "entry-2992",
         "title": {
           "kind": "literal",
@@ -802,7 +1378,6 @@
           "text": "+5 pages"
         },
         "icon": "clock",
-        "avatar_seed": null,
         "tone": "default",
         "accessory": {
           "kind": "none"
@@ -820,10 +1395,11 @@
           "open_sheet": null,
           "dismiss_sheet": false,
           "confirm": null
-        }
+        },
+        "actions": []
       },
       {
-        "kind": "action_row",
+        "kind": "row",
         "id": "entry-2991",
         "title": {
           "kind": "literal",
@@ -835,7 +1411,6 @@
           "text": "+15 pages"
         },
         "icon": "clock",
-        "avatar_seed": null,
         "tone": "default",
         "accessory": {
           "kind": "none"
@@ -853,10 +1428,11 @@
           "open_sheet": null,
           "dismiss_sheet": false,
           "confirm": null
-        }
+        },
+        "actions": []
       },
       {
-        "kind": "action_row",
+        "kind": "row",
         "id": "entry-2990",
         "title": {
           "kind": "literal",
@@ -868,7 +1444,6 @@
           "text": "+10 pages"
         },
         "icon": "clock",
-        "avatar_seed": null,
         "tone": "default",
         "accessory": {
           "kind": "none"
@@ -886,10 +1461,11 @@
           "open_sheet": null,
           "dismiss_sheet": false,
           "confirm": null
-        }
+        },
+        "actions": []
       },
       {
-        "kind": "action_row",
+        "kind": "row",
         "id": "entry-2989",
         "title": {
           "kind": "literal",
@@ -901,7 +1477,6 @@
           "text": "+5 pages"
         },
         "icon": "clock",
-        "avatar_seed": null,
         "tone": "default",
         "accessory": {
           "kind": "none"
@@ -919,10 +1494,11 @@
           "open_sheet": null,
           "dismiss_sheet": false,
           "confirm": null
-        }
+        },
+        "actions": []
       },
       {
-        "kind": "action_row",
+        "kind": "row",
         "id": "entry-2988",
         "title": {
           "kind": "literal",
@@ -934,7 +1510,6 @@
           "text": "+15 pages"
         },
         "icon": "clock",
-        "avatar_seed": null,
         "tone": "default",
         "accessory": {
           "kind": "none"
@@ -952,10 +1527,11 @@
           "open_sheet": null,
           "dismiss_sheet": false,
           "confirm": null
-        }
+        },
+        "actions": []
       },
       {
-        "kind": "action_row",
+        "kind": "row",
         "id": "entry-2987",
         "title": {
           "kind": "literal",
@@ -967,7 +1543,6 @@
           "text": "+10 pages"
         },
         "icon": "clock",
-        "avatar_seed": null,
         "tone": "default",
         "accessory": {
           "kind": "none"
@@ -985,10 +1560,11 @@
           "open_sheet": null,
           "dismiss_sheet": false,
           "confirm": null
-        }
+        },
+        "actions": []
       },
       {
-        "kind": "action_row",
+        "kind": "row",
         "id": "entry-2986",
         "title": {
           "kind": "literal",
@@ -1000,7 +1576,6 @@
           "text": "+5 pages"
         },
         "icon": "clock",
-        "avatar_seed": null,
         "tone": "default",
         "accessory": {
           "kind": "none"
@@ -1018,10 +1593,11 @@
           "open_sheet": null,
           "dismiss_sheet": false,
           "confirm": null
-        }
+        },
+        "actions": []
       },
       {
-        "kind": "action_row",
+        "kind": "row",
         "id": "entry-2985",
         "title": {
           "kind": "literal",
@@ -1033,7 +1609,6 @@
           "text": "+15 pages"
         },
         "icon": "clock",
-        "avatar_seed": null,
         "tone": "default",
         "accessory": {
           "kind": "none"
@@ -1051,7 +1626,8 @@
           "open_sheet": null,
           "dismiss_sheet": false,
           "confirm": null
-        }
+        },
+        "actions": []
       }
     ],
     "next_offset": 16

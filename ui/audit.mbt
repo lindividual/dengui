@@ -69,29 +69,19 @@ fn collect_keys_section(
   collect_keys_opt_text(sec.footer, out, seen)
   for item in sec.items {
     match item {
-      Hero(h) => {
-        push_key_from_text(h.title, out, seen)
-        collect_keys_opt_text(h.subtitle, out, seen)
-        if h.primary_action is Some(b) {
-          collect_keys_button(b, out, seen)
-        }
-        if h.secondary_action is Some(b) {
-          collect_keys_button(b, out, seen)
-        }
-      }
-      Row(title~, subtitle~, value~, ..) => {
-        push_key_from_text(title, out, seen)
-        collect_keys_opt_text(subtitle, out, seen)
-        collect_keys_opt_text(value, out, seen)
-      }
-      ActionRow(title~, subtitle~, value~, accessory~, action~, ..) => {
+      Row(title~, subtitle~, value~, accessory~, action~, actions~, ..) => {
         push_key_from_text(title, out, seen)
         collect_keys_opt_text(subtitle, out, seen)
         collect_keys_opt_text(value, out, seen)
         if accessory is Badge(btext) {
           push_key_from_text(btext, out, seen)
         }
-        collect_keys_action(action, out, seen)
+        if action is Some(a) {
+          collect_keys_action(a, out, seen)
+        }
+        for b in actions {
+          collect_keys_button(b, out, seen)
+        }
       }
       TextField(title~, placeholder~, ..)
       | TextArea(title~, placeholder~, ..) => {
@@ -108,6 +98,17 @@ fn collect_keys_section(
         for opt in options {
           push_key_from_text(opt.label, out, seen)
           collect_keys_action(opt.action, out, seen)
+        }
+      }
+      Slider(title~, label~, ..) => {
+        push_key_from_text(title, out, seen)
+        collect_keys_opt_text(label, out, seen)
+      }
+      DatePicker(title~, ..) => push_key_from_text(title, out, seen)
+      Menu(title~, actions~, ..) => {
+        push_key_from_text(title, out, seen)
+        for b in actions {
+          collect_keys_button(b, out, seen)
         }
       }
       Banner(b) => {
@@ -128,19 +129,7 @@ fn collect_keys_section(
         push_key_from_text(p.title, out, seen)
         push_key_from_text(p.label, out, seen)
       }
-      MetricStrip(items~, ..) =>
-        for m in items {
-          push_key_from_text(m.label, out, seen)
-          push_key_from_text(m.value, out, seen)
-        }
       Button(b) => collect_keys_button(b, out, seen)
-      EmptyState(title~, body~, action~, ..) => {
-        push_key_from_text(title, out, seen)
-        push_key_from_text(body, out, seen)
-        if action is Some(b) {
-          collect_keys_button(b, out, seen)
-        }
-      }
       Divider => ()
     }
   }
@@ -184,20 +173,16 @@ fn find_action_in_sections(
   for sec in sections {
     for item in sec.items {
       match item {
-        Hero(h) => {
-          if h.primary_action is Some(b) &&
-            action_matches_event(b.action, event_type) {
-            return Some(b.action)
+        Row(action~, actions~, ..) => {
+          if action is Some(a) && action_matches_event(a, event_type) {
+            return Some(a)
           }
-          if h.secondary_action is Some(b) &&
-            action_matches_event(b.action, event_type) {
-            return Some(b.action)
+          for b in actions {
+            if action_matches_event(b.action, event_type) {
+              return Some(b.action)
+            }
           }
         }
-        ActionRow(action~, ..) =>
-          if action_matches_event(action, event_type) {
-            return Some(action)
-          }
         Toggle(action~, ..) =>
           if action_matches_event(action, event_type) {
             return Some(action)
@@ -214,15 +199,17 @@ fn find_action_in_sections(
               return Some(opt.action)
             }
           }
+        Menu(actions~, ..) =>
+          for b in actions {
+            if action_matches_event(b.action, event_type) {
+              return Some(b.action)
+            }
+          }
         Banner(b) =>
           if b.retry_action is Some(a) && action_matches_event(a, event_type) {
             return Some(a)
           }
         Button(b) =>
-          if action_matches_event(b.action, event_type) {
-            return Some(b.action)
-          }
-        EmptyState(action=Some(b), ..) =>
           if action_matches_event(b.action, event_type) {
             return Some(b.action)
           }
@@ -333,28 +320,29 @@ fn audit_sections(
     }
     for item in sec.items {
       match item {
-        Row(id~, icon~, ..) => {
+        Row(id~, icon~, tone~, action~, actions~, ..) => {
           audit_id(id, ids, sctx, errors)
           audit_icon(icon, sctx + ".row(" + id + ")", errors)
-        }
-        MetricStrip(id~, ..) => audit_id(id, ids, sctx, errors)
-        ActionRow(id~, icon~, tone~, action~, ..) => {
-          audit_id(id, ids, sctx, errors)
-          audit_icon(icon, sctx + ".action_row(" + id + ")", errors)
-          if tone is Destructive && action.confirm is None {
-            errors.push(
-              sctx +
-              ".action_row(" +
-              id +
-              "): destructive action_row missing confirm dialog",
+          if action is Some(a) {
+            if tone is Destructive && a.confirm is None {
+              errors.push(
+                sctx +
+                ".row(" +
+                id +
+                "): destructive row missing confirm dialog",
+              )
+            }
+            audit_action_valid(
+              a,
+              sheet_ids,
+              () => sctx + ".row(" + id + ")",
+              errors,
             )
           }
-          audit_action_valid(
-            action,
-            sheet_ids,
-            () => sctx + ".action_row(" + id + ")",
-            errors,
-          )
+          for b in actions {
+            audit_id(b.id, ids, sctx + ".row(" + id + ").actions", errors)
+            audit_button(b, sheet_ids, sctx + ".row(" + id + ")", errors)
+          }
         }
         Toggle(id~, action~, ..) => {
           audit_id(id, ids, sctx, errors)
@@ -421,25 +409,63 @@ fn audit_sections(
             )
           }
         }
-        EmptyState(id~, icon~, action~, ..) => {
+        Slider(id~, title~, value~, min~, max~, step~, ..) => {
           audit_id(id, ids, sctx, errors)
-          audit_icon(icon, sctx + ".empty_state(" + id + ")", errors)
-          if action is Some(button) {
-            audit_id(button.id, ids, sctx, errors)
-            audit_button(button, sheet_ids, sctx + ".empty_state", errors)
+          let slctx = sctx + ".slider(" + id + ")"
+          if text_is_empty(title) {
+            errors.push(slctx + ": missing accessible label")
+          }
+          if !value.is_finite() ||
+            !min.is_finite() ||
+            !max.is_finite() ||
+            !step.is_finite() ||
+            max <= min ||
+            step < 0.0 ||
+            step > max - min ||
+            value < min ||
+            value > max {
+            errors.push(slctx + ": invalid slider bounds")
           }
         }
-        Hero(h) => {
-          audit_id(h.id, ids, sctx, errors)
-          let hctx = sctx + ".hero(" + h.id + ")"
-          audit_icon(h.icon, hctx, errors)
-          if h.primary_action is Some(button) {
-            audit_id(button.id, ids, sctx, errors)
-            audit_button(button, sheet_ids, hctx, errors)
+        DatePicker(id~, title~, value~, mode~, min~, max~, ..) => {
+          audit_id(id, ids, sctx, errors)
+          let dctx = sctx + ".date_picker(" + id + ")"
+          if text_is_empty(title) {
+            errors.push(dctx + ": missing accessible label")
           }
-          if h.secondary_action is Some(button) {
-            audit_id(button.id, ids, sctx, errors)
-            audit_button(button, sheet_ids, hctx, errors)
+          if !valid_date_value(value, mode) {
+            errors.push(dctx + ": invalid date value")
+          }
+          if min is Some(lo) && !valid_date_value(lo, mode) {
+            errors.push(dctx + ": invalid min date")
+          }
+          if max is Some(hi) && !valid_date_value(hi, mode) {
+            errors.push(dctx + ": invalid max date")
+          }
+          if min is Some(lo) && max is Some(hi) && lo > hi {
+            errors.push(dctx + ": min date exceeds max date")
+          }
+          if valid_date_value(value, mode) &&
+            (
+              (min is Some(lo) && valid_date_value(lo, mode) && value < lo) ||
+              (max is Some(hi) && valid_date_value(hi, mode) && value > hi)
+            ) {
+            errors.push(dctx + ": value outside min/max bounds")
+          }
+        }
+        Menu(id~, title~, icon~, actions~, ..) => {
+          audit_id(id, ids, sctx, errors)
+          let mctx = sctx + ".menu(" + id + ")"
+          if text_is_empty(title) {
+            errors.push(mctx + ": missing accessible label")
+          }
+          audit_icon(icon, mctx, errors)
+          if actions.is_empty() {
+            errors.push(mctx + ": menu must have at least 1 action")
+          }
+          for b in actions {
+            audit_id(b.id, ids, mctx, errors)
+            audit_button(b, sheet_ids, mctx, errors)
           }
         }
         Progress(p) => audit_id(p.id, ids, sctx, errors)

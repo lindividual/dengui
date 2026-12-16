@@ -42,10 +42,14 @@ body > [data-du-viewport] > .du-screen > dialog:modal {
 }
 .du-screen *, .du-screen *::before { box-sizing: border-box; }
 .du-screen :where(h1,h2,h3,dl,dd,p,fieldset) { margin: 0; }
-.du-title { font-size: clamp(2rem, 6vw, 2.9rem); line-height: 1.18; margin-bottom: 1.3rem; }
+.du-title { font-size: clamp(2rem, 6vw, 2.9rem); line-height: 1.18; margin: 0; }
+.du-page-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: 1.3rem; }
+.du-refresh { flex: none; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; background: var(--du-fill); }
+.du-refreshing .du-icon { animation: du-spin 1s linear infinite; }
+@keyframes du-spin { to { transform: rotate(360deg); } }
 .du-title[data-mode=inline] { font-size: 1.3rem; }
 .du-sections { display: grid; gap: 1.65rem; grid-template-columns: minmax(0, 1fr); }
-.du-group > h2, .du-footer, .du-copy small, .du-metrics dt { color: var(--du-muted); font-size: .875rem; }
+.du-group > h2, .du-footer, .du-copy small { color: var(--du-muted); font-size: .875rem; }
 .du-group > h2 { margin: 0 0 .6rem .4rem; font-weight: 650; }
 .du-footer { margin: .75rem .45rem 0; }
 .du-list {
@@ -68,7 +72,7 @@ body > [data-du-viewport] > .du-screen > dialog:modal {
 }
 .du-field :is(input,textarea):focus { outline: 2px solid var(--du-accent); outline-offset: 1px; }
 .du-field :is(input,textarea):disabled { color: var(--du-muted); }
-.du-list > :where(.du-row,.du-picker,.du-banner,.du-metrics,.du-field,.du-progress) + :where(.du-row,.du-picker,.du-banner,.du-field,.du-progress) {
+.du-list > :where(.du-row,.du-row-wrap,.du-picker,.du-banner,.du-field,.du-progress,.du-slider,.du-action-menu) + :where(.du-row,.du-row-wrap,.du-picker,.du-banner,.du-field,.du-progress,.du-slider,.du-action-menu) {
   border-top: 1px solid var(--du-line);
 }
 .du-list > hr { border: 0; border-top: 1px solid var(--du-line); margin: 0 1rem; }
@@ -114,14 +118,21 @@ body > [data-du-viewport] > .du-screen > dialog:modal {
 [data-tone=accent], [data-tone=positive] { color: var(--du-accent); }
 [data-tone=warning] { color: var(--du-warning); }
 [data-tone=secondary], .du-value { color: var(--du-muted); }
-.du-hero, .du-empty { padding: 1.6rem; }
-.du-hero .du-row { padding: 0; }
-.du-hero strong { font-size: clamp(1.6rem, 5vw, 2.25rem); font-weight: 600; letter-spacing: -.035em; }
-.du-actions { flex-wrap: wrap; margin-top: 1.3rem; }
-.du-metrics { display: flex; flex-wrap: wrap; gap: .5rem; padding: 1.3rem .65rem; }
-.du-metrics > div { flex: 1 1 5rem; text-align: center; }
-.du-metrics dd { font-size: 1.15rem; font-weight: 650; font-variant-numeric: tabular-nums; }
-.du-metrics dt { margin-bottom: .25rem; }
+.du-row-wrap { display: flex; align-items: center; gap: .5rem; }
+.du-row-wrap > .du-row { flex: 1; min-width: 0; }
+.du-row-actions { display: flex; flex: none; gap: .4rem; padding-inline-end: .75rem; }
+.du-row-actions > .du-button { padding: .4rem .75rem; min-height: 36px; font-size: .875rem; }
+.du-slider { display: grid; gap: .5rem; padding: .9rem 1rem; }
+.du-slider-header { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.du-slider-val { color: var(--du-muted); font-variant-numeric: tabular-nums; font-size: .9rem; }
+.du-slider input[type=range] { width: 100%; accent-color: var(--du-accent); min-height: 32px; cursor: pointer; }
+.du-date-picker { justify-content: space-between; }
+.du-date-picker input { font: inherit; color: inherit; background: var(--du-fill); border: 1px solid var(--du-line); border-radius: .6rem; padding: .4rem .6rem; min-height: 40px; }
+.du-action-menu { position: relative; }
+.du-action-menu > summary { list-style: none; cursor: pointer; }
+.du-action-menu > summary::-webkit-details-marker { display: none; }
+.du-menu-panel { display: grid; gap: 4px; padding: 4px 12px 12px; }
+.du-menu-panel > .du-button { width: 100%; justify-content: flex-start; }
 .du-graphic { padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; position: relative; }
 .du-graphic > strong, .du-graphic > span { order: -2; }
 .du-graphic svg text { font: 11px system-ui, sans-serif; font-variant-numeric: tabular-nums; fill: var(--du-muted); }
@@ -165,8 +176,6 @@ body > [data-du-viewport] > .du-screen > dialog:modal {
 .du-switch::before { display: block; content: ""; width: 1.45rem; height: 1.45rem; background: var(--du-bg); border-radius: 50%; }
 [aria-checked=true] .du-switch { background: var(--du-accent); }
 [aria-checked=true] .du-switch::before { margin-inline-start: auto; }
-.du-empty { text-align: center; }
-.du-empty .du-icon { font-size: 2rem; }
 .du-screen dialog {
   color: var(--du-ink); background: var(--du-bg); padding: 1.35rem;
   width: min(28rem, 92vw); max-height: 85dvh; border-radius: 1.3rem;
@@ -207,7 +216,7 @@ body > [data-du-viewport] > .du-screen > dialog:modal {
 .du-sheet .du-list > .du-button:not(.du-destructive,.du-primary) { color: var(--du-accent); }
 .du-toolbar { justify-content: space-between; margin-bottom: .8rem; }
 .du-screen .du-toolbar h2, .du-screen .du-confirm h2 { font-size: 1.15rem; }
-.du-confirm p, .du-empty p { margin: .6rem 0 1rem; color: var(--du-muted); }
+.du-confirm p { margin: .6rem 0 1rem; color: var(--du-muted); }
 .du-confirm .du-actions { justify-content: flex-end; }
 /* === 3. Optional Default Theme (.du-styled) === */
 /* A styled screen owns its layout. Dialogs keep their native modality. */
@@ -307,11 +316,12 @@ body > main:only-of-type > .du-styled:not(.du-split,[data-du-navigation]) > .du-
 @media (forced-colors: active) {
   .du-navigation [aria-current] { border: 2px solid Highlight; }
 }
-.du-styled > .du-page > :is(.du-title,.du-sections,.du-page-rows) {
+.du-styled > .du-page > :is(.du-page-header,.du-title,.du-sections,.du-page-rows) {
   max-width: calc(var(--du-max_width) - 2 * var(--du-inset));
   margin-inline: auto;
 }
-.du-styled .du-title { font-size: 2.125rem; font-weight: 500; margin-bottom: var(--du-gap); }
+.du-styled .du-page-header { margin-bottom: var(--du-gap); }
+.du-styled .du-title { font-size: 2.125rem; font-weight: 500; margin-bottom: 0; }
 .du-styled .du-title[data-mode=inline] { font-size: 1.4rem; }
 .du-styled.du-serif .du-title { font-family: ui-serif, Georgia, serif; letter-spacing: -.03em; }
 .du-styled > :is(.du-page, .du-sheet) > .du-sections {
@@ -335,25 +345,7 @@ body > main:only-of-type > .du-styled:not(.du-split,[data-du-navigation]) > .du-
   --du-fit: calc((100% + var(--du-gap)) / var(--du-count) - var(--du-gap));
   grid-template-columns: repeat(auto-fit, minmax(min(100%, max(var(--du-min), var(--du-fit))), 1fr));
 }
-.du-styled .du-hero {
-  background: var(--du-hero); color: var(--du-on_hero); position: relative;
-  overflow: hidden; padding: 18px 16px;
-}
-.du-styled .du-hero :is(.du-row,.du-actions) { position: relative; }
-.du-styled .du-hero .du-icon { font-size: 1.55rem; color: var(--du-highlight); }
-.du-styled .du-hero strong { font-size: 1.75rem; line-height: 1.18; display: block; }
-.du-styled .du-hero small { color: var(--du-on_hero); opacity: .82; }
-.du-styled .du-hero .du-actions { margin-top: 14px; }
-.du-styled .du-hero .du-button {
-  background: color-mix(in srgb, var(--du-on_hero) 14%, transparent);
-  color: var(--du-on_hero); border-radius: 999px; min-height: 48px;
-  flex: 1 1 7rem; padding-inline: .5rem;
-}
-.du-styled .du-hero .du-primary { background: var(--du-highlight); color: var(--du-hero); }
-.du-styled .du-metrics { padding: 16px; }
-.du-styled .du-metrics > div { flex-basis: max-content; }
-.du-styled .du-metrics dt { font-size: .78rem; }
-.du-styled .du-row:not(.du-hero .du-row) { padding: 14px 16px; }
+.du-styled .du-row { padding: 14px 16px; }
 .du-styled .du-picker { padding-inline: 16px; padding-bottom: 14px; }
 .du-styled .du-picker legend { padding-top: 14px; }
 .du-styled .du-option { flex-basis: 4.5rem; font-size: .875rem; }
@@ -361,12 +353,6 @@ body > main:only-of-type > .du-styled:not(.du-split,[data-du-navigation]) > .du-
 @container du-card (width < 18rem) {
   .du-styled .du-segments { flex-direction: column; }
   .du-styled .du-option { flex-basis: auto; }
-  .du-styled .du-metrics { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .du-styled .du-metrics > div {
-    display: flex; flex-wrap: wrap; gap: .25rem; align-items: center;
-    text-align: start; justify-content: space-between;
-  }
-  .du-styled .du-metrics dt { margin: 0; }
   .du-row.du-menu > select { width: 100%; }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -394,10 +380,17 @@ body > main:only-of-type > .du-styled:not(.du-split,[data-du-navigation]) > .du-
   box-shadow: none; container-type: normal; overflow: visible;
 }
 .du-node { min-width: 0; max-width: 100%; margin: 0; }
-.du-node:is([data-du-node=row],[data-du-node=column]) { display: flex; }
+.du-node:is([data-du-node=row],[data-du-node=column],[data-du-node=wrap]) { display: flex; }
+.du-node[data-du-node=wrap] { flex-wrap: wrap; }
 .du-node[data-du-node=column], .du-node.du-vertical { flex-direction: column; }
 .du-node.du-vertical { align-items: stretch !important; }
-.du-node[data-du-node=row]:not(.du-vertical) > .du-grow { flex: 1 1 0; }
+.du-node.du-vertical > .du-node { flex: 0 0 auto !important; }
+.du-node[data-du-node=scroll] { overflow: hidden; }
+.du-node[data-du-node=scroll][data-axis=horizontal] { overflow-x: auto; overflow-y: hidden; }
+.du-node[data-du-node=scroll][data-axis=vertical] { overflow-y: auto; overflow-x: hidden; }
+.du-node[data-elevation="1"] { box-shadow: 0 1px 3px #00000018, 0 1px 2px #00000010; }
+.du-node[data-elevation="2"] { box-shadow: 0 4px 10px #0000001f, 0 2px 4px #00000014; }
+.du-node[data-elevation="3"] { box-shadow: 0 10px 24px #00000028, 0 4px 8px #00000018; }
 .du-node[data-du-node=overlay] { display: grid; grid-template-columns: minmax(0,1fr); justify-items: inherit; }
 .du-node[data-du-node=overlay] > * { grid-area: 1 / 1; }
 .du-node[data-du-node=text] { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -448,10 +441,10 @@ body > main:only-of-type > .du-styled:not(.du-split,[data-du-navigation]) > .du-
 .du-node > .du-custom-control[data-appearance=outlined] { border-color: currentColor; }
 .du-node > .du-custom-control.du-danger-control { --du-accent: var(--du-danger); }
 .du-node > .du-custom-control.du-selected,
-.du-node > .du-custom-control[data-appearance=filled]:is([data-kind=button],[data-kind=action_row]) {
+.du-node > .du-custom-control[data-appearance=filled]:is([data-kind=button],[data-kind=row]) {
   color: var(--du-active); background: var(--du-accent);
 }
-.du-node > .du-custom-control[data-appearance=filled]:not(.du-selected,[data-kind=button],[data-kind=action_row]) {
+.du-node > .du-custom-control[data-appearance=filled]:not(.du-selected,[data-kind=button],[data-kind=row]) {
   color: var(--du-ink); background: var(--du-fill);
 }
 .du-custom-control:focus-visible { outline: 3px solid currentColor; outline-offset: -4px; }

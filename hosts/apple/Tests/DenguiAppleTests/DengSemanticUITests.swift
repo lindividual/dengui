@@ -5,8 +5,7 @@ import XCTest
 
 final class DengSemanticUITests: XCTestCase {
   func testStyledTonesRespectTheActivePalette() {
-    let p = DengUiPalette(page: 0, surface: 1, ink: 0x151637, muted: 0x424551,
-                          accent: 0x56112c, hero: 0, on_hero: 1, highlight: 2)
+    let p = DengUiPalette(page: 0, surface: 1, ink: 0x151637, muted: 0x424551, accent: 0x56112c)
     XCTAssertEqual(DengUiTone.default.color(in: p), Color(rgb: p.ink))
     XCTAssertEqual(DengUiTone.secondary.color(in: p), Color(rgb: p.muted))
     XCTAssertEqual(DengUiTone.accent.color(in: p), Color(rgb: p.accent))
@@ -28,7 +27,7 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertTrue(locked.disabled)
     XCTAssertEqual(nodes[2].children.first?.caption, .literal("On"))
     XCTAssertEqual(nodes[3].children.count, 2)
-    guard case .actionRow = section.items[4] else { return XCTFail("missing action row") }
+    guard case .row(_, _, _, _, _, _, _, _, let rowAction, _) = section.items[4], rowAction != nil else { return XCTFail("missing action row") }
     XCTAssertEqual(nodes[4].control?.style, "outlined")
     XCTAssertEqual(nodes[4].children.first?.children.last?.caption, .literal("Ada"))
     let bad = String(decoding: data, as: UTF8.self)
@@ -250,7 +249,7 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertEqual(note.listIdentity, "text_area_note")
     guard case .textField("note", _, _, _, false, 2, 5) = note else { return XCTFail("Line bounds") }
     XCTAssertEqual(note.edit("山\r\n月🌙\r")?.eventJson, .object([
-      "$dengui_text_area": .object(["id": .string("note"), "value": .string("山\n月🌙\n")])
+      "$dengui_input": .object(["id": .string("note"), "kind": .string("text_area"), "value": .string("山\n月🌙\n")])
     ]))
     let encoded = try JSONEncoder().encode(note)
     XCTAssertEqual(try JSONDecoder().decode(DengUiItem.self, from: encoded), note)
@@ -415,7 +414,7 @@ final class DengSemanticUITests: XCTestCase {
       return try? JSONSerialization.data(withJSONObject: page)
     }
     for i in 0..<16 {
-      guard case .actionRow(let id, _, _, _, _, _, _, _, _, let action) = cache.row(i, in: source, load: load)
+      guard case .row(let id, _, _, _, _, _, _, _, let action?, _) = cache.row(i, in: source, load: load)
       else { return XCTFail("Missing row") }
       XCTAssertEqual(id, "entry-\(3000-i)")
       XCTAssertTrue(action.encodedEventString()?.contains("$dengui_row") == true)
@@ -460,7 +459,7 @@ final class DengSemanticUITests: XCTestCase {
     let screen = try JSONDecoder().decode(DengUiScreen.self, from: Data(contentsOf: root))
     XCTAssertEqual(screen.id, "journal")
     let style = try XCTUnwrap(screen.style)
-    XCTAssertEqual(style.light.hero, 0x133d38)
+    XCTAssertEqual(style.light.accent, 0x146253)
     XCTAssertEqual(style.motion_ms, 220)
     XCTAssertEqual(style.columns(width: 771, scale: 1), 1)
     XCTAssertEqual(style.columns(width: 772, scale: 1), 2)
@@ -526,26 +525,25 @@ final class DengSemanticUITests: XCTestCase {
           "footer": null,
           "items": [
             {
-              "kind": "hero",
-              "hero": {
-                "id": "me_hero",
-                "title": { "kind": "literal", "text": "Haolin" },
-                "subtitle": { "kind": "literal", "text": "haolin@gmail.com" },
-                "mono_detail": "#USER_HAOLIN",
-                "avatar_seed": "1a2b3c4d5",
-                "icon": "person",
-                "primary_action": null,
-                "secondary_action": null
-              }
+              "kind": "row",
+              "id": "me_hero",
+              "title": { "kind": "literal", "text": "Haolin" },
+              "subtitle": { "kind": "literal", "text": "haolin@gmail.com" },
+              "value": { "kind": "literal", "text": "#USER_HAOLIN" },
+              "icon": "person",
+              "tone": "default",
+              "accessory": { "kind": "none" },
+              "disabled": false,
+              "action": null,
+              "actions": []
             },
             {
-              "kind": "action_row",
+              "kind": "row",
               "id": "diag",
               "title": { "kind": "key", "key": "me.diagnostics_cta", "args": {} },
               "subtitle": null,
               "value": { "kind": "key", "key": "me.local_store_ready", "args": { "version": "3" } },
               "icon": "wrench",
-              "avatar_seed": null,
               "tone": "default",
               "accessory": { "kind": "chevron" },
               "disabled": false,
@@ -554,7 +552,8 @@ final class DengSemanticUITests: XCTestCase {
                 "open_sheet": "diagnostics",
                 "dismiss_sheet": false,
                 "confirm": null
-              }
+              },
+              "actions": []
             },
             {
               "kind": "button",
@@ -598,8 +597,11 @@ final class DengSemanticUITests: XCTestCase {
                   "subtitle": null,
                   "value": { "kind": "key", "key": "realtime.status_connected", "args": {} },
                   "icon": "shield",
-                  "avatar_seed": null,
-                  "tone": "positive"
+                  "tone": "positive",
+                  "accessory": { "kind": "none" },
+                  "disabled": false,
+                  "action": null,
+                  "actions": []
                 }
               ]
             }
@@ -651,5 +653,48 @@ final class DengSemanticUITests: XCTestCase {
     for bad in ["\"unknown\"", "\"svg:\"", "\"svg:<script>\"", "\"svg:123\"", "\"asset:../bad.png\"", "\"asset:/abs.png\""] {
       XCTAssertThrowsError(try JSONDecoder().decode(DengUiIcon.self, from: Data(bad.utf8)))
     }
+  }
+
+  func testExpressiveControlsRefreshAndNodesDecodeAndEmitInputs() throws {
+    let sliderJSON = """
+    {"kind":"slider","id":"vol","title":{"kind":"literal","text":"Volume"},"value":0.5,"min":0,"max":1,"step":0.25,"label":null,"disabled":false}
+    """
+    let slider = try JSONDecoder().decode(DengUiItem.self, from: Data(sliderJSON.utf8))
+    XCTAssertEqual(slider.listIdentity, "slider_vol")
+    XCTAssertEqual(slider.sliderEdit(0.75)?.eventJson, .object([
+      "$dengui_input": .object(["id": .string("vol"), "kind": .string("slider"), "value": .number(0.75)])
+    ]))
+    XCTAssertEqual(slider.sliderEdit(2.0)?.eventJson, .object([
+      "$dengui_input": .object(["id": .string("vol"), "kind": .string("slider"), "value": .number(1.0)])
+    ]))
+
+    let dateJSON = """
+    {"kind":"date_picker","id":"due","title":{"kind":"literal","text":"Due"},"value":"2026-12-16","mode":"date","min":"2026-01-01","max":"2027-01-01","disabled":false}
+    """
+    let picker = try JSONDecoder().decode(DengUiItem.self, from: Data(dateJSON.utf8))
+    XCTAssertEqual(picker.listIdentity, "date_picker_due")
+    XCTAssertEqual(picker.dateEdit("2026-12-25")?.eventJson, .object([
+      "$dengui_input": .object(["id": .string("due"), "kind": .string("date"), "value": .string("2026-12-25")])
+    ]))
+    XCTAssertNil(picker.dateEdit("not-a-date"))
+
+    let menuJSON = """
+    {"kind":"menu","id":"more","title":{"kind":"literal","text":"More"},"icon":"sparkles","disabled":false,"actions":[{"id":"pin","label":{"kind":"literal","text":"Pin"},"icon":null,"role":"plain","disabled":false,"action":{"event_json":{"event":"Pin"},"open_sheet":null,"dismiss_sheet":false,"confirm":null}}]}
+    """
+    let menu = try JSONDecoder().decode(DengUiItem.self, from: Data(menuJSON.utf8))
+    XCTAssertEqual(menu.listIdentity, "menu_more")
+
+    let nodeJSON = """
+    {"kind":"wrap","slot":-1,"children":[{"kind":"scroll","slot":-1,"children":[{"kind":"image","slot":0,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":2,"width":0,"height":0,"pad_top":4,"pad_trailing":8,"pad_bottom":4,"pad_leading":8,"radius":12,"elevation":2,"background":null,"border":null,"typography":null,"image":{"src":"https://example.com/cover.jpg","dark":"https://example.com/cover.jpg","fit":"cover","ratio":1.5},"control":null,"caption":null}],"gap":0,"run_gap":0,"align":"stretch","axis":"horizontal","below":0,"weight":1,"width":200,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":0,"elevation":0,"background":null,"border":null,"typography":null,"image":null,"control":null,"caption":null}],"gap":8,"run_gap":12,"align":"center","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":0,"elevation":0,"background":null,"border":null,"typography":null,"image":null,"control":null,"caption":null}
+    """
+    let node = try JSONDecoder().decode(DengNode.self, from: Data(nodeJSON.utf8))
+    let items: [DengUiItem] = [
+      .row(id: "img", title: .literal("Cover"), subtitle: nil, value: nil, icon: nil, tone: .default)
+    ]
+    XCTAssertTrue(node.valid(for: items))
+    XCTAssertEqual(node.run_gap, 12)
+    XCTAssertEqual(node.children[0].axis, "horizontal")
+    XCTAssertEqual(node.children[0].children[0].elevation, 2)
+    XCTAssertEqual(node.children[0].children[0].weight, 2)
   }
 }

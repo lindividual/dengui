@@ -1,8 +1,13 @@
 // Semantic section composition tree renderer.
 // Keep each native control in its original keyed row cache. Container
 // reflow changes only a CSS class, preserving focus, selection and IME.
-export function renderComposition(list, tree, items, rows, ctx) {
-  const { node, text, control, symbol, checkmark, reconcile, getDarkMedia } = ctx;
+export function renderComposition(list, tree, items, rows, ctx, motion, now) {
+  const { node, text, control, symbol, checkmark, reconcile, getDarkMedia, revealChange } = ctx;
+  const collapsible = [];
+  function applyCollapse(el, below, width) {
+    const scale = Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16);
+    el.classList.toggle('du-vertical', (width ?? (el.getBoundingClientRect().width || innerWidth)) < below * scale);
+  }
   const paint = p => {
     if (!p) return '';
     const hex = n => '#' + n.toString(16).padStart(6, '0') +
@@ -84,24 +89,36 @@ export function renderComposition(list, tree, items, rows, ctx) {
     const reuse = old?.dataset.duNode === kind && old.localName === tag;
     const el = reuse ? old : node(tag, 'du-node');
     el.dataset.duNode = kind;
-    el.classList.toggle('du-grow', n.grow);
+    if (n.kind === 'text' && !n.caption && items[n.slot]?.id) {
+      el.dataset.duId = items[n.slot].id;
+    } else if (!n.control) {
+      delete el.dataset.duId;
+    }
+    if (n.elevation) el.dataset.elevation = String(n.elevation);
+    else delete el.dataset.elevation;
+    if (n.kind === 'scroll') el.dataset.axis = n.axis || 'horizontal';
+    else delete el.dataset.axis;
     const px = v => v ? v + 'px' : '';
     Object.assign(el.style, {
-      width: px(n.width), height: px(n.height), padding: n.pad_y + 'px ' + n.pad_x + 'px',
-      borderRadius: px(n.radius), overflow: n.radius ? 'hidden' : '',
+      flex: n.weight ? n.weight + ' 1 0%' : '',
+      width: px(n.width), height: px(n.height),
+      paddingTop: px(n.pad_top), paddingBottom: px(n.pad_bottom),
+      paddingInlineStart: px(n.pad_leading), paddingInlineEnd: px(n.pad_trailing),
+      borderRadius: px(n.radius), overflow: n.radius && n.kind !== 'scroll' ? 'hidden' : '',
       backgroundColor: paint(n.background), border: n.border ? '1px solid ' + paint(n.border) : '',
-      gap: px(n.gap), alignItems: n.align, justifyItems: n.kind === 'overlay' ? n.align : '',
+      gap: n.kind === 'wrap' ? '' : px(n.gap),
+      columnGap: n.kind === 'wrap' ? px(n.gap) : '',
+      rowGap: n.kind === 'wrap' ? px(n.run_gap) : '',
+      alignItems: n.align, justifyItems: n.kind === 'overlay' ? n.align : '',
     });
     if (n.kind === 'row' && n.below) {
       if (+el.dataset.below !== n.below) {
         el.dataset.below = n.below;
         el.duResize?.disconnect();
-        el.duResize = new ResizeObserver(([entry]) => {
-          const scale = Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16);
-          el.classList.toggle('du-vertical', entry.contentRect.width < n.below * scale);
-        });
+        el.duResize = new ResizeObserver(([entry]) => applyCollapse(el, n.below, entry.contentRect.width));
         el.duResize.observe(el);
       }
+      collapsible.push([el, n.below]);
     } else if (el.duResize) {
       el.duResize.disconnect();
       delete el.duResize;
@@ -115,7 +132,10 @@ export function renderComposition(list, tree, items, rows, ctx) {
       reconcile(el, [rows[n.slot].el]);
     } else if (t) {
       const value = text(n.caption ?? items[n.slot].title);
-      if (el.textContent !== value) el.textContent = value;
+      if (el.textContent !== value) {
+        el.textContent = value;
+        if (reuse && revealChange) revealChange(el, motion, now);
+      }
       Object.assign(el.style, {
         fontSize: t.size / 16 + 'rem', fontWeight: t.weight, lineHeight: t.line_height,
         letterSpacing: t.tracking / 16 + 'rem', color: paint(t.color),
@@ -133,6 +153,8 @@ export function renderComposition(list, tree, items, rows, ctx) {
       const [dark, img] = el.firstElementChild.children;
       if (dark.srcset !== image.dark) dark.srcset = image.dark;
       if (img.getAttribute('src') !== image.src) img.src = image.src;
+      if (image.src.startsWith('https://')) img.referrerPolicy = 'no-referrer';
+      else img.removeAttribute('referrerpolicy');
       img.alt = text(n.caption ?? items[n.slot].title);
       img.style.objectFit = image.fit;
     } else {
@@ -142,4 +164,5 @@ export function renderComposition(list, tree, items, rows, ctx) {
   }
 
   reconcile(list, [visit(tree, list.firstElementChild)]);
+  for (const [el, below] of collapsible) applyCollapse(el, below);
 }

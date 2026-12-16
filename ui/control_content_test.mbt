@@ -29,10 +29,10 @@ fn preferences(styled~ : Bool = true) -> @ui.UiLayout {
     ]),
   )
   let account = @ui.item(
-    @ui.ui_action_row(
+    @ui.ui_row(
       "account",
       Literal("Account"),
-      @ui.ui_event(6),
+      action=@ui.ui_event(6),
       subtitle=Literal("Signed in"),
       value=Literal("Ada"),
     ),
@@ -104,7 +104,11 @@ test "control content fixture for all hosts" (t : @test.Test) {
 ///|
 test "control appearance preserves actions, confirmation, state and the flat fallback" {
   let page = preferences()
-  assert_eq(page.screen, preferences(styled=false).screen)
+  let flat = preferences(styled=false)
+  assert_eq(
+    page.screen.sections.map(s => (s.id, s.header, s.footer, s.items)),
+    flat.screen.sections.map(s => (s.id, s.header, s.footer, s.items)),
+  )
   for typed in [true, false] {
     let session = @ui.UiSession::new()
     assert_eq(
@@ -222,7 +226,7 @@ test "scope resolves the nearest style and builder independently" {
     (Toggle, None, true, false),
     (Picker, Some("a"), true, false),
     (Picker, Some("b"), false, false),
-    (ActionRow, None, false, false),
+    (Row, None, false, false),
   ])
   assert_true(
     page.to_json_value()
@@ -338,10 +342,10 @@ test "navigation resolves the original selection before a shared label builder r
 
 ///|
 test "a preset preserves secondary text, badge and disabled action on a row" {
-  let action = @ui.ui_action_row(
+  let action = @ui.ui_row(
     "account",
     Literal("Account"),
-    @ui.ui_event(7),
+    action=@ui.ui_event(7),
     subtitle=Literal("Signed in"),
     value=Literal("Ada"),
     accessory=Badge(Literal("Pro")),

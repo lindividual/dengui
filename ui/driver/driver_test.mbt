@@ -3,11 +3,10 @@ fn runtime() -> @core.Core[String, String] {
   @ui.app(
     init=() => @core.pure("initial field value"),
     update=(next, _) => @core.pure(next),
-    on_edit=(id, value) => {
-      if id == "label" && value != "reject" {
-        Ok(value)
-      } else {
-        Err("rejected")
+    on_input=(id, input) => {
+      match (id, input) {
+        ("label", Text(value)) if value != "reject" => Ok(value)
+        _ => Err("rejected")
       }
     },
     view=(value, env) => {

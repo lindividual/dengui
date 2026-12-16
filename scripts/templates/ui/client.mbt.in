@@ -26,15 +26,23 @@ fn update(event : Event, model : Model) -> @core.UpdateResult[Model, Event] {
 
 ///|
 fn view(model : Model, _env : @core.Environment) -> @ui.UiLayout {
-  let counter = @ui.ui_section("total", [
-    MetricStrip(id="value", items=[
-      {
-        label: Literal(if model.label == "" { "Count" } else { model.label }),
-        value: Literal(model.count.to_string()),
-      },
-    ]),
-    Button(@ui.ui_button("add", Literal("Add one"), @ui.ui_event(Add), role=Primary)),
-  ])
+  let counter = @ui.composed_section(
+    "total",
+    @ui.column(
+      [
+        @ui.metric_strip("value", [
+          {
+            label: Literal(if model.label == "" { "Count" } else { model.label }),
+            value: Literal(model.count.to_string()),
+          },
+        ]),
+        @ui.item(
+          Button(@ui.ui_button("add", Literal("Add one"), @ui.ui_event(Add), role=Primary)),
+        ),
+      ],
+      gap=12,
+    ),
+  )
   let settings = @ui.ui_section("settings", [
     @ui.text_field("label", Literal("Label"), model.label, placeholder=Literal("Count")),
     Button(
@@ -58,6 +66,11 @@ pub fn runtime() -> @core.Core[Model, Event] {
     init=() => @core.pure({ count: 0, label: "" }),
     update~,
     view~,
-    on_edit=(id, value) => if id == "label" { Ok(Rename(value)) } else { Err("unknown field") },
+    on_input=(id, input) => {
+      match (id, input) {
+        ("label", Text(value)) => Ok(Rename(value))
+        _ => Err("unknown field")
+      }
+    },
   )
 }

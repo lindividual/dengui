@@ -5,4 +5,5 @@ import {
   "dengui/tokens",
   "dengui/ui",
   "dengui/ui/rows",
+  "moonbitlang/core/json",
 }

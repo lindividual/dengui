@@ -217,32 +217,35 @@ fn overview_sections(m : Model) -> Array[@ui.UiSection] {
     Err(_) => Divider
   }
   [
-    @ui.ui_section(
+    @ui.composed_section(
       "pulse-chart",
-      [
-        chart,
-        MetricStrip(id="day-metrics", items=[
-          {
-            label: Literal("Selected day"),
-            value: Literal("Day \{selected.day}"),
-          },
-          {
-            label: Literal("Visits"),
-            value: Literal("\{selected.visits.to_int()}k"),
-          },
-          {
-            label: Literal("p95 Latency"),
-            value: Literal("\{selected.latency.to_int()} ms"),
-          },
-        ]),
-      ],
+      @ui.column(
+        [
+          @ui.item(chart),
+          @ui.metric_strip("day-metrics", [
+            {
+              label: Literal("Selected day"),
+              value: Literal("Day \{selected.day}"),
+            },
+            {
+              label: Literal("Visits"),
+              value: Literal("\{selected.visits.to_int()}k"),
+            },
+            {
+              label: Literal("p95 Latency"),
+              value: Literal("\{selected.latency.to_int()} ms"),
+            },
+          ]),
+        ],
+        gap=12,
+      ),
       header=Some(Literal(m.workspace)),
     ),
     @ui.ui_section("pulse-actions", [
-      @ui.ui_action_row(
+      @ui.ui_row(
         "open-day",
         Literal("Inspect Day \{selected.day} breakdown"),
-        @ui.ui_event(OpenDay(selected.day)),
+        action=@ui.ui_event(OpenDay(selected.day)),
         subtitle=Literal("Push detail onto Overview stack"),
         icon=@ui.svg_icon("M3 13h4l3-7 4 14 3-7h4"),
         accessory=Chevron,
@@ -255,37 +258,44 @@ fn overview_sections(m : Model) -> Array[@ui.UiSection] {
 fn day_detail_sections(day : Int32) -> Array[@ui.UiSection] {
   let sample = sample_for_day(day)
   [
-    @ui.ui_section(
+    @ui.composed_section(
       "day-detail",
-      [
-        MetricStrip(id="detail-metrics", items=[
-          {
-            label: Literal("Visits"),
-            value: Literal("\{sample.visits.to_int()}k"),
-          },
-          {
-            label: Literal("p95 Latency"),
-            value: Literal("\{sample.latency.to_int()} ms"),
-          },
-        ]),
-        Button(
-          @ui.ui_button(
-            "export",
-            Literal("Export snapshot"),
-            @ui.ui_event(OpenExport),
-            role=Primary,
-            icon=Some(Check),
+      @ui.column(
+        [
+          @ui.metric_strip("detail-metrics", [
+            {
+              label: Literal("Visits"),
+              value: Literal("\{sample.visits.to_int()}k"),
+            },
+            {
+              label: Literal("p95 Latency"),
+              value: Literal("\{sample.latency.to_int()} ms"),
+            },
+          ]),
+          @ui.item(
+            Button(
+              @ui.ui_button(
+                "export",
+                Literal("Export snapshot"),
+                @ui.ui_event(OpenExport),
+                role=Primary,
+                icon=Some(Check),
+              ),
+            ),
           ),
-        ),
-        Button(
-          @ui.ui_button(
-            "back",
-            Literal("Back to overview"),
-            @ui.ui_event(Pop),
-            role=Secondary,
+          @ui.item(
+            Button(
+              @ui.ui_button(
+                "back",
+                Literal("Back to overview"),
+                @ui.ui_event(Pop),
+                role=Secondary,
+              ),
+            ),
           ),
-        ),
-      ],
+        ],
+        gap=12,
+      ),
       header=Some(Literal("Day \{sample.day} Telemetry")),
     ),
   ]
@@ -306,26 +316,26 @@ fn reports_root_sections() -> Array[@ui.UiSection] {
     @ui.ui_section(
       "reports-list",
       [
-        @ui.ui_action_row(
+        @ui.ui_row(
           "report-1",
           Literal(report_title(1)),
-          @ui.ui_event(OpenReport(1)),
+          action=@ui.ui_event(OpenReport(1)),
           subtitle=Literal("99.94% across iOS, Android and Web"),
           icon=Shield,
           accessory=Chevron,
         ),
-        @ui.ui_action_row(
+        @ui.ui_row(
           "report-2",
           Literal(report_title(2)),
-          @ui.ui_event(OpenReport(2)),
+          action=@ui.ui_event(OpenReport(2)),
           subtitle=Literal("94.2% regional edge hit rate"),
           icon=Globe,
           accessory=Chevron,
         ),
-        @ui.ui_action_row(
+        @ui.ui_row(
           "report-3",
           Literal(report_title(3)),
-          @ui.ui_event(OpenReport(3)),
+          action=@ui.ui_event(OpenReport(3)),
           subtitle=Literal("31 ms p95 checkout confirm"),
           icon=Clock,
           accessory=Chevron,
@@ -506,11 +516,10 @@ pub fn runtime() -> @core.Core[Model, Event] {
     init=() => @core.pure(initial_model()),
     update=(ev, m) => @core.pure(reduce(ev, m)),
     view=layout,
-    on_edit=(id, value) => {
-      if id == "workspace" {
-        Ok(RenameWorkspace(value))
-      } else {
-        Err("unknown field: " + id)
+    on_input=(id, input) => {
+      match (id, input) {
+        ("workspace", Text(value)) => Ok(RenameWorkspace(value))
+        _ => Err("unknown field: " + id)
       }
     },
   )

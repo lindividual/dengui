@@ -21,8 +21,13 @@
           "subtitle": null,
           "value": null,
           "icon": null,
-          "avatar_seed": null,
-          "tone": "default"
+          "tone": "default",
+          "accessory": {
+            "kind": "none"
+          },
+          "disabled": false,
+          "action": null,
+          "actions": []
         },
         {
           "kind": "text_field",

@@ -34,6 +34,7 @@ fn inspect_steps(
   reduce_motion~ : Bool = false,
   locale~ : String = "",
   color_scheme~ : String = "",
+  explore~ : Bool = false,
 ) -> Array[Json] raise {
   let steps : Array[Json] = []
   if width != "" {
@@ -71,7 +72,7 @@ fn inspect_steps(
       env["color_scheme"] = Json(color_scheme)
     }
     steps.push(Json::object(env))
-    if input == "" {
+    if input == "" && !explore {
       steps.push({ "cmd": "layout" })
     }
   } else {
@@ -85,7 +86,13 @@ fn inspect_steps(
       "viewport overrides require --width",
     )
   }
-  if input == "" {
+  if explore {
+    require(
+      input == "",
+      "--explore cannot be combined with --commands or --script",
+    )
+    steps.push({ "cmd": "explore" })
+  } else if input == "" {
     steps.push({ "cmd": "content" })
   } else {
     match @json.parse(input) {
@@ -107,15 +114,31 @@ async fn run_inspect(matches : @argparse.Matches) -> Unit {
   let path = opt_value(matches, "script")
   let inline = opt_value(matches, "commands")
   let live = flag_set(matches, "stdio")
+  let explore = flag_set(matches, "explore")
+  let strings_arg = opt_value(matches, "strings")
   require(
-    !live || (path == "" && inline == ""),
+    !live || (path == "" && inline == "" && !explore),
     "--stdio takes commands from standard input only",
   )
   require(path == "" || inline == "", "pass either --commands or --script")
   require(
+    !explore || (path == "" && inline == ""),
+    "--explore cannot be combined with --commands or --script",
+  )
+  require(
     @fs.exists(root + "/agent/moon.pkg"),
     "missing agent/moon.pkg. Use the agent entry from dengui new --ui",
   )
+  let strings_path = if strings_arg == "" {
+    ""
+  } else {
+    let resolved = @lib.resolve_path(cwd, strings_arg)
+    require(@fs.exists(resolved), "missing strings catalog: " + resolved)
+    match @i18n.parse_strings(@fs.read_text(resolved)) {
+      Ok(_) => resolved
+      Err(err) => fail("invalid strings catalog '" + resolved + "': " + err)
+    }
+  }
   let steps = inspect_steps(
     if path == "" {
       inline
@@ -129,6 +152,7 @@ async fn run_inspect(matches : @argparse.Matches) -> Unit {
     reduce_motion=flag_set(matches, "reduce-motion"),
     locale=opt_value(matches, "locale"),
     color_scheme=opt_value(matches, "color-scheme"),
+    explore~,
   )
   if live {
     let args = [
@@ -143,6 +167,10 @@ async fn run_inspect(matches : @argparse.Matches) -> Unit {
     ]
     if steps.get(0) is Some({ "cmd": "viewport", .. } as viewport) {
       args.push(viewport.stringify())
+    }
+    if strings_path != "" {
+      args.push("--strings")
+      args.push(strings_path)
     }
     let child = @process.run(
       "moon",
@@ -163,11 +191,21 @@ async fn run_inspect(matches : @argparse.Matches) -> Unit {
   defer @fs.remove(temp, recursive=true, allow_missing=true)
   let script = temp + "/commands.json"
   @fs.write_text(script, Json::array(steps).stringify())
-  let log = run_cmd_checked(
-    "moon",
-    ["run", "-q", "--target", "native", "agent", "--", project.slice, script],
-    root,
-  )
+  let args = [
+    "run",
+    "-q",
+    "--target",
+    "native",
+    "agent",
+    "--",
+    project.slice,
+    script,
+  ]
+  if strings_path != "" {
+    args.push("--strings")
+    args.push(strings_path)
+  }
+  let log = run_cmd_checked("moon", args, root)
   let last = log.trim().split("\n").to_array().last()
   guard last is Some(line) && @json.parse(line) is { "ok": ok, .. } else {
     fail("expected an inspection report from agent/main.mbt")

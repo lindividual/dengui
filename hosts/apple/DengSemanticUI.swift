@@ -634,9 +634,15 @@ struct DengUiBanner: Codable, Equatable, Sendable {
   }
 }
 
-struct DengUiMetric: Codable, Equatable, Sendable {
-  let label: DengUiText
-  let value: DengUiText
+public enum DengUiDateMode: String, Codable, Equatable, Sendable {
+  case date
+  case time
+  case dateTime = "date_time"
+}
+
+struct DengUiRefresh: Codable, Equatable, Sendable {
+  let action: DengUiAction
+  let refreshing: Bool
 }
 
 struct DengUiOption: Codable, Equatable, Sendable, Hashable {
@@ -653,59 +659,44 @@ struct DengUiOption: Codable, Equatable, Sendable, Hashable {
   }
 }
 
-struct DengUiHeroItem: Codable, Equatable, Sendable {
-  let id: String
-  let title: DengUiText
-  let subtitle: DengUiText?
-  let monoDetail: String?
-  let avatarSeed: String?
-  let icon: DengUiIcon?
-  let primaryAction: DengUiButton?
-  let secondaryAction: DengUiButton?
-
-  private enum CodingKeys: String, CodingKey {
-    case id, title, subtitle, icon
-    case monoDetail = "mono_detail"
-    case avatarSeed = "avatar_seed"
-    case primaryAction = "primary_action"
-    case secondaryAction = "secondary_action"
-  }
-}
-
 enum DengUiItem: Codable, Equatable, Sendable {
-  case hero(DengUiHeroItem)
   case row(
     id: String,
     title: DengUiText,
     subtitle: DengUiText?,
     value: DengUiText?,
     icon: DengUiIcon?,
-    avatarSeed: String?,
-    tone: DengUiTone
-  )
-  case actionRow(
-    id: String,
-    title: DengUiText,
-    subtitle: DengUiText?,
-    value: DengUiText?,
-    icon: DengUiIcon?,
-    avatarSeed: String?,
     tone: DengUiTone,
-    accessory: DengUiAccessory,
-    disabled: Bool,
-    action: DengUiAction
+    accessory: DengUiAccessory = .empty,
+    disabled: Bool = false,
+    action: DengUiAction? = nil,
+    actions: [DengUiButton] = []
   )
   case textField(id: String, title: DengUiText, value: String, placeholder: DengUiText?, disabled: Bool,
                  minLines: Int = 1, maxLines: Int = 1)
   case toggle(id: String, title: DengUiText, subtitle: DengUiText?, checked: Bool, action: DengUiAction)
   case picker(id: String, title: DengUiText, style: DengUiPickerStyle, selected: String, options: [DengUiOption])
+  case slider(id: String, title: DengUiText, value: Double, min: Double, max: Double, step: Double,
+              label: DengUiText?, disabled: Bool)
+  case datePicker(id: String, title: DengUiText, value: String, mode: DengUiDateMode,
+                  min: String?, max: String?, disabled: Bool)
+  case menu(id: String, title: DengUiText, icon: DengUiIcon?, disabled: Bool, actions: [DengUiButton])
   case banner(DengUiBanner)
   case graphic(DengUiGraphic)
-  case metricStrip(id: String, items: [DengUiMetric])
   case progress(id: String, title: DengUiText, label: DengUiText, completed: Int32?, total: Int32)
   case button(DengUiButton)
-  case emptyState(id: String, title: DengUiText, body: DengUiText, icon: DengUiIcon?, action: DengUiButton?)
   case divider
+
+  private static func inputAction(id: String, kind: String, value: JSONValue) -> DengUiAction {
+    DengUiAction(
+      eventJson: .object([
+        "$dengui_input": .object(["id": .string(id), "kind": .string(kind), "value": value])
+      ]),
+      openSheet: nil,
+      dismissSheet: false,
+      confirm: nil
+    )
+  }
 
   func edit(_ text: String) -> DengUiAction? {
     guard case .textField(let id, _, _, _, false, _, let maxLines) = self else { return nil }
@@ -713,34 +704,76 @@ enum DengUiItem: Codable, Equatable, Sendable {
     let value = multiline
       ? text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
       : text.replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "")
-    let edit: JSONValue = .object(["id": .string(id), "value": .string(value)])
-    let marker = multiline ? "$dengui_text_area" : "$dengui_text"
-    return DengUiAction(eventJson: .object([marker: edit]), openSheet: nil, dismissSheet: false, confirm: nil)
+    return Self.inputAction(id: id, kind: multiline ? "text_area" : "text", value: .string(value))
+  }
+
+  func sliderEdit(_ value: Double) -> DengUiAction? {
+    guard case .slider(let id, _, _, let minVal, let maxVal, _, _, false) = self,
+          value.isFinite else { return nil }
+    let clamped = Swift.min(maxVal, Swift.max(minVal, value))
+    return Self.inputAction(id: id, kind: "slider", value: .number(clamped))
+  }
+
+  func dateEdit(_ value: String) -> DengUiAction? {
+    guard case .datePicker(let id, _, _, let mode, _, _, false) = self,
+          Self.validDateValue(value, mode: mode) else { return nil }
+    return Self.inputAction(id: id, kind: "date", value: .string(value))
+  }
+
+  static func validDateValue(_ raw: String, mode: DengUiDateMode) -> Bool {
+    func digits(_ s: Substring, count: Int) -> Int? {
+      guard s.count == count, s.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+      return Int(s)
+    }
+    func validDatePart(_ s: Substring) -> Bool {
+      let parts = s.split(separator: "-", omittingEmptySubsequences: false)
+      guard parts.count == 3,
+            let y = digits(parts[0], count: 4), (1...9999).contains(y),
+            let m = digits(parts[1], count: 2), (1...12).contains(m),
+            let d = digits(parts[2], count: 2) else { return false }
+      let maxDays = [31, (y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)) ? 29 : 28,
+                     31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1]
+      return (1...maxDays).contains(d)
+    }
+    func validTimePart(_ s: Substring) -> Bool {
+      let parts = s.split(separator: ":", omittingEmptySubsequences: false)
+      guard parts.count == 2,
+            let h = digits(parts[0], count: 2), (0...23).contains(h),
+            let m = digits(parts[1], count: 2), (0...59).contains(m) else { return false }
+      return true
+    }
+    switch mode {
+    case .date: return validDatePart(raw[...])
+    case .time: return validTimePart(raw[...])
+    case .dateTime:
+      let parts = raw.split(separator: "T", omittingEmptySubsequences: false)
+      return parts.count == 2 && validDatePart(parts[0]) && validTimePart(parts[1])
+    }
   }
 
   private enum CodingKeys: String, CodingKey {
     case placeholder
     case minLines = "min_lines", maxLines = "max_lines"
     case completed, total, label, graphic
-    case kind, hero, id, title, subtitle, value, icon, tone, accessory, disabled, action, checked, style, selected, options, banner, items, button, body
-    case avatarSeed = "avatar_seed"
+    case kind, id, title, subtitle, value, icon, tone, accessory, disabled, action, actions
+    case checked, style, selected, options, banner, button
+    case min, max, step, mode
   }
 
   var listIdentity: String {
     switch self {
-    case .hero(let h): return "hero_\(h.id)"
-    case .row(let id, _, _, _, _, _, _): return "row_\(id)"
-    case .actionRow(let id, _, _, _, _, _, _, _, _, _): return "arow_\(id)"
+    case .row(let id, _, _, _, _, _, _, _, _, _): return "row_\(id)"
     case .textField(let id, _, _, _, _, _, let maxLines):
       return maxLines > 1 ? "text_area_\(id)" : "text_field_\(id)"
     case .toggle(let id, _, _, _, _): return "toggle_\(id)"
     case .picker(let id, _, _, _, _): return "picker_\(id)"
+    case .slider(let id, _, _, _, _, _, _, _): return "slider_\(id)"
+    case .datePicker(let id, _, _, _, _, _, _): return "date_picker_\(id)"
+    case .menu(let id, _, _, _, _): return "menu_\(id)"
     case .banner(let b): return "banner_\(b.id)"
     case .graphic(let g): return "graphic_\(g.id)"
-    case .metricStrip(let id, _): return "metrics_\(id)"
     case .progress(let id, _, _, _, _): return "progress_\(id)"
     case .button(let b): return "btn_\(b.id)"
-    case .emptyState(let id, _, _, _, _): return "empty_\(id)"
     case .divider: return "divider"
     }
   }
@@ -749,8 +782,6 @@ enum DengUiItem: Codable, Equatable, Sendable {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     let kind = try c.decode(String.self, forKey: .kind)
     switch kind {
-    case "hero":
-      self = .hero(try c.decode(DengUiHeroItem.self, forKey: .hero))
     case "row":
       self = .row(
         id: try c.decode(String.self, forKey: .id),
@@ -758,21 +789,11 @@ enum DengUiItem: Codable, Equatable, Sendable {
         subtitle: try c.decodeIfPresent(DengUiText.self, forKey: .subtitle),
         value: try c.decodeIfPresent(DengUiText.self, forKey: .value),
         icon: try c.decodeIfPresent(DengUiIcon.self, forKey: .icon),
-        avatarSeed: try c.decodeIfPresent(String.self, forKey: .avatarSeed),
-        tone: try c.decodeIfPresent(DengUiTone.self, forKey: .tone) ?? .default
-      )
-    case "action_row":
-      self = .actionRow(
-        id: try c.decode(String.self, forKey: .id),
-        title: try c.decode(DengUiText.self, forKey: .title),
-        subtitle: try c.decodeIfPresent(DengUiText.self, forKey: .subtitle),
-        value: try c.decodeIfPresent(DengUiText.self, forKey: .value),
-        icon: try c.decodeIfPresent(DengUiIcon.self, forKey: .icon),
-        avatarSeed: try c.decodeIfPresent(String.self, forKey: .avatarSeed),
         tone: try c.decodeIfPresent(DengUiTone.self, forKey: .tone) ?? .default,
         accessory: try c.decodeIfPresent(DengUiAccessory.self, forKey: .accessory) ?? .empty,
         disabled: try c.decodeIfPresent(Bool.self, forKey: .disabled) ?? false,
-        action: try c.decode(DengUiAction.self, forKey: .action)
+        action: try c.decodeIfPresent(DengUiAction.self, forKey: .action),
+        actions: try c.decodeIfPresent([DengUiButton].self, forKey: .actions) ?? []
       )
     case "text_field", "text_area":
       let multiline = kind == "text_area"
@@ -807,6 +828,61 @@ enum DengUiItem: Codable, Equatable, Sendable {
         selected: try c.decode(String.self, forKey: .selected),
         options: try c.decode([DengUiOption].self, forKey: .options)
       )
+    case "slider":
+      let id = try c.decode(String.self, forKey: .id)
+      let value = try c.decode(Double.self, forKey: .value)
+      let minVal = try c.decode(Double.self, forKey: .min)
+      let maxVal = try c.decode(Double.self, forKey: .max)
+      let step = try c.decode(Double.self, forKey: .step)
+      guard !id.isEmpty, value.isFinite, minVal.isFinite, maxVal.isFinite, step.isFinite,
+            minVal < maxVal, value >= minVal, value <= maxVal, step >= 0 else {
+        throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "Invalid slider")
+      }
+      self = .slider(
+        id: id,
+        title: try c.decode(DengUiText.self, forKey: .title),
+        value: value,
+        min: minVal,
+        max: maxVal,
+        step: step,
+        label: try c.decodeIfPresent(DengUiText.self, forKey: .label),
+        disabled: try c.decodeIfPresent(Bool.self, forKey: .disabled) ?? false
+      )
+    case "date_picker":
+      let id = try c.decode(String.self, forKey: .id)
+      let mode = try c.decode(DengUiDateMode.self, forKey: .mode)
+      let value = try c.decode(String.self, forKey: .value)
+      let minVal = try c.decodeIfPresent(String.self, forKey: .min)
+      let maxVal = try c.decodeIfPresent(String.self, forKey: .max)
+      guard !id.isEmpty, Self.validDateValue(value, mode: mode),
+            minVal.map({ Self.validDateValue($0, mode: mode) }) ?? true,
+            maxVal.map({ Self.validDateValue($0, mode: mode) }) ?? true else {
+        throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "Invalid date_picker")
+      }
+      if let minVal, let maxVal, minVal > maxVal {
+        throw DecodingError.dataCorruptedError(forKey: .min, in: c, debugDescription: "Invalid date_picker bounds")
+      }
+      self = .datePicker(
+        id: id,
+        title: try c.decode(DengUiText.self, forKey: .title),
+        value: value,
+        mode: mode,
+        min: minVal,
+        max: maxVal,
+        disabled: try c.decodeIfPresent(Bool.self, forKey: .disabled) ?? false
+      )
+    case "menu":
+      let id = try c.decode(String.self, forKey: .id)
+      guard !id.isEmpty else {
+        throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "Empty menu id")
+      }
+      self = .menu(
+        id: id,
+        title: try c.decode(DengUiText.self, forKey: .title),
+        icon: try c.decodeIfPresent(DengUiIcon.self, forKey: .icon),
+        disabled: try c.decodeIfPresent(Bool.self, forKey: .disabled) ?? false,
+        actions: try c.decode([DengUiButton].self, forKey: .actions)
+      )
     case "banner":
       self = .banner(try c.decode(DengUiBanner.self, forKey: .banner))
     case "graphic":
@@ -824,21 +900,8 @@ enum DengUiItem: Codable, Equatable, Sendable {
       }
       self = .progress(id: id, title: try c.decode(DengUiText.self, forKey: .title),
                        label: try c.decode(DengUiText.self, forKey: .label), completed: completed, total: total)
-    case "metric_strip":
-      self = .metricStrip(
-        id: try c.decode(String.self, forKey: .id),
-        items: try c.decode([DengUiMetric].self, forKey: .items)
-      )
     case "button":
       self = .button(try c.decode(DengUiButton.self, forKey: .button))
-    case "empty_state":
-      self = .emptyState(
-        id: try c.decode(String.self, forKey: .id),
-        title: try c.decode(DengUiText.self, forKey: .title),
-        body: try c.decode(DengUiText.self, forKey: .body),
-        icon: try c.decodeIfPresent(DengUiIcon.self, forKey: .icon),
-        action: try c.decodeIfPresent(DengUiButton.self, forKey: .action)
-      )
     case "divider":
       self = .divider
     default:
@@ -849,30 +912,18 @@ enum DengUiItem: Codable, Equatable, Sendable {
   func encode(to encoder: Encoder) throws {
     var c = encoder.container(keyedBy: CodingKeys.self)
     switch self {
-    case .hero(let h):
-      try c.encode("hero", forKey: .kind)
-      try c.encode(h, forKey: .hero)
-    case .row(let id, let title, let subtitle, let value, let icon, let avatarSeed, let tone):
+    case .row(let id, let title, let subtitle, let value, let icon, let tone, let accessory, let disabled, let action, let actions):
       try c.encode("row", forKey: .kind)
       try c.encode(id, forKey: .id)
       try c.encode(title, forKey: .title)
       try c.encodeIfPresent(subtitle, forKey: .subtitle)
       try c.encodeIfPresent(value, forKey: .value)
       try c.encodeIfPresent(icon, forKey: .icon)
-      try c.encodeIfPresent(avatarSeed, forKey: .avatarSeed)
-      try c.encode(tone, forKey: .tone)
-    case .actionRow(let id, let title, let subtitle, let value, let icon, let avatarSeed, let tone, let accessory, let disabled, let action):
-      try c.encode("action_row", forKey: .kind)
-      try c.encode(id, forKey: .id)
-      try c.encode(title, forKey: .title)
-      try c.encodeIfPresent(subtitle, forKey: .subtitle)
-      try c.encodeIfPresent(value, forKey: .value)
-      try c.encodeIfPresent(icon, forKey: .icon)
-      try c.encodeIfPresent(avatarSeed, forKey: .avatarSeed)
       try c.encode(tone, forKey: .tone)
       try c.encode(accessory, forKey: .accessory)
       try c.encode(disabled, forKey: .disabled)
-      try c.encode(action, forKey: .action)
+      try c.encodeIfPresent(action, forKey: .action)
+      try c.encode(actions, forKey: .actions)
     case .textField(let id, let title, let value, let placeholder, let disabled, let minLines, let maxLines):
       try c.encode(maxLines > 1 ? "text_area" : "text_field", forKey: .kind)
       if maxLines > 1 {
@@ -898,6 +949,32 @@ enum DengUiItem: Codable, Equatable, Sendable {
       try c.encode(style, forKey: .style)
       try c.encode(selected, forKey: .selected)
       try c.encode(options, forKey: .options)
+    case .slider(let id, let title, let value, let min, let max, let step, let label, let disabled):
+      try c.encode("slider", forKey: .kind)
+      try c.encode(id, forKey: .id)
+      try c.encode(title, forKey: .title)
+      try c.encode(value, forKey: .value)
+      try c.encode(min, forKey: .min)
+      try c.encode(max, forKey: .max)
+      try c.encode(step, forKey: .step)
+      try c.encodeIfPresent(label, forKey: .label)
+      try c.encode(disabled, forKey: .disabled)
+    case .datePicker(let id, let title, let value, let mode, let min, let max, let disabled):
+      try c.encode("date_picker", forKey: .kind)
+      try c.encode(id, forKey: .id)
+      try c.encode(title, forKey: .title)
+      try c.encode(value, forKey: .value)
+      try c.encode(mode, forKey: .mode)
+      try c.encodeIfPresent(min, forKey: .min)
+      try c.encodeIfPresent(max, forKey: .max)
+      try c.encode(disabled, forKey: .disabled)
+    case .menu(let id, let title, let icon, let disabled, let actions):
+      try c.encode("menu", forKey: .kind)
+      try c.encode(id, forKey: .id)
+      try c.encode(title, forKey: .title)
+      try c.encodeIfPresent(icon, forKey: .icon)
+      try c.encode(disabled, forKey: .disabled)
+      try c.encode(actions, forKey: .actions)
     case .banner(let b):
       try c.encode("banner", forKey: .kind)
       try c.encode(b, forKey: .banner)
@@ -911,20 +988,9 @@ enum DengUiItem: Codable, Equatable, Sendable {
       try c.encode(label, forKey: .label)
       try c.encode(completed, forKey: .completed)
       try c.encode(total, forKey: .total)
-    case .metricStrip(let id, let items):
-      try c.encode("metric_strip", forKey: .kind)
-      try c.encode(id, forKey: .id)
-      try c.encode(items, forKey: .items)
     case .button(let b):
       try c.encode("button", forKey: .kind)
       try c.encode(b, forKey: .button)
-    case .emptyState(let id, let title, let body, let icon, let action):
-      try c.encode("empty_state", forKey: .kind)
-      try c.encode(id, forKey: .id)
-      try c.encode(title, forKey: .title)
-      try c.encode(body, forKey: .body)
-      try c.encodeIfPresent(icon, forKey: .icon)
-      try c.encodeIfPresent(action, forKey: .action)
     case .divider:
       try c.encode("divider", forKey: .kind)
     }
@@ -946,16 +1012,18 @@ struct DengNode: Codable, Equatable, Sendable {
 
     var valid: Bool {
       [src, dark].allSatisfy { path in
-        !path.isEmpty && path.utf8.count <= 512 && !path.hasPrefix("/") &&
-          !path.contains("..") && !path.contains("//") &&
+        guard !path.isEmpty && path.utf8.count <= 512 else { return false }
+        if path.hasPrefix("https://") {
+          return path.utf8.count > 8 && path.allSatisfy { $0.isASCII && !$0.isWhitespace && !$0.isNewline }
+        }
+        return !path.hasPrefix("/") && !path.contains("..") && !path.contains("//") &&
           path.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._/-".contains($0)) }
       } && ["contain", "cover"].contains(fit) && (0.05...20).contains(ratio)
     }
   }
 
-  let kind, align: String
-  let slot, gap, below, width, height, pad_x, pad_y, radius: Int
-  let grow: Bool
+  let kind, align, axis: String
+  let slot, gap, run_gap, below, width, height, pad_top, pad_trailing, pad_bottom, pad_leading, radius, weight, elevation: Int
   let children: [DengNode]
   let background, border: Paint?
   let typography: Typography?
@@ -976,8 +1044,11 @@ struct DengNode: Codable, Equatable, Sendable {
             node.control == nil || (node.kind == "item" && !passive),
             (node.caption != nil) == (passive && (node.kind == "text" || node.kind == "image")),
             ["start", "center", "end", "stretch"].contains(node.align),
+            (0...12).contains(node.weight),
+            (0...3).contains(node.elevation),
             [node.width, node.height, node.below].allSatisfy({ (0...8192).contains($0) }),
-            [node.gap, node.pad_x, node.pad_y, node.radius].allSatisfy({ (0...512).contains($0) }),
+            [node.gap, node.run_gap, node.pad_top, node.pad_trailing, node.pad_bottom, node.pad_leading, node.radius]
+              .allSatisfy({ (0...512).contains($0) }),
             node.background?.valid != false, node.border?.valid != false,
             (node.kind == "text") == (node.typography != nil),
             (node.kind == "image") == (node.image != nil), node.image?.valid != false
@@ -988,8 +1059,11 @@ struct DengNode: Codable, Equatable, Sendable {
               (0...6).contains(t.heading), t.color?.valid != false else { return false }
       }
       switch node.kind {
-      case "row", "column", "overlay":
+      case "row", "column", "overlay", "wrap":
         return node.slot == -1 && node.children.allSatisfy { visit($0, depth: depth + 1, passive: passive) }
+      case "scroll":
+        return node.slot == -1 && ["horizontal", "vertical"].contains(node.axis) &&
+          node.children.count == 1 && visit(node.children[0], depth: depth + 1, passive: passive)
       case "spacer":
         return node.slot == -1 && node.children.isEmpty
       case "text", "image":
@@ -1005,7 +1079,8 @@ struct DengNode: Codable, Equatable, Sendable {
         guard ["automatic", "plain", "outlined", "filled"].contains(control.style) else { return false }
         let expected: Int
         switch items[node.slot] {
-        case .button, .toggle, .actionRow: expected = 1
+        case .button, .toggle: expected = 1
+        case .row(_, _, _, _, _, _, _, _, let action, _) where action != nil: expected = 1
         case .picker(_, _, _, _, let options) where options.count >= 2: expected = options.count
         default: return false
         }
@@ -1024,34 +1099,47 @@ private struct DengNodeLayout: Layout {
   let node: DengNode
   let scale: CGFloat
 
-  private func frames(_ proposed: CGFloat?, _ views: Subviews) -> (CGSize, [CGRect]) {
-    let width = proposed.flatMap { $0.isFinite ? max(0, $0) : nil }
+  private func frames(_ proposed: CGSize?, _ views: Subviews) -> (CGSize, [CGRect]) {
+    let width: CGFloat? = proposed.flatMap { $0.width.isFinite ? max(0, $0.width) : nil }
+    let height: CGFloat? = proposed.flatMap { $0.height.isFinite ? max(0, $0.height) : nil }
     let row = node.kind == "row" && (width ?? .infinity) >= CGFloat(node.below) * max(1, scale)
     let gap = CGFloat(node.gap)
     let gaps = CGFloat(max(0, views.count - 1)) * gap
-    let growing = node.children.filter(\.grow).count
+    let totalWeight = node.children.reduce(0) { $0 + $1.weight }
     let align = node.kind == "row" && !row ? "stretch" : node.align
     var cells = Array(repeating: CGSize.zero, count: views.count)
-    var available = max(0, (width ?? 0) - gaps)
+    var availableMain = max(0, ((row ? width : height) ?? 0) - gaps)
+    let canFlex = row ? (width != nil) : (height != nil)
     for i in views.indices {
       let child = node.children[i]
-      if row && child.grow && width != nil { continue }
-      let w = row ? width.map { min($0, available) } : width
-      cells[i] = views[i].sizeThatFits(.init(width: w, height: nil))
-      if row { available = max(0, available - cells[i].width) }
-      else if align == "stretch", child.width == 0, let w { cells[i].width = w }
+      if canFlex && child.weight > 0 { continue }
+      let w = row ? width.map { min($0, availableMain) } : width
+      let h = row ? height : height.map { min($0, availableMain) }
+      cells[i] = views[i].sizeThatFits(.init(width: w, height: h))
+      if row {
+        availableMain = max(0, availableMain - cells[i].width)
+      } else {
+        availableMain = max(0, availableMain - cells[i].height)
+        if align == "stretch", child.width == 0, let width { cells[i].width = width }
+      }
     }
-    if row && growing > 0 && width != nil {
-      let share = available / CGFloat(growing)
-      for i in views.indices where node.children[i].grow {
-        cells[i] = views[i].sizeThatFits(.init(width: share, height: nil))
-        cells[i].width = share
+    if totalWeight > 0 && canFlex {
+      for i in views.indices where node.children[i].weight > 0 {
+        let share = availableMain * CGFloat(node.children[i].weight) / CGFloat(totalWeight)
+        if row {
+          cells[i] = views[i].sizeThatFits(.init(width: share, height: height))
+          cells[i].width = share
+        } else {
+          cells[i] = views[i].sizeThatFits(.init(width: width, height: share))
+          cells[i].height = share
+          if align == "stretch", node.children[i].width == 0, let width { cells[i].width = width }
+        }
       }
     }
     let total = cells.reduce(gaps) { $0 + (row ? $1.width : $1.height) }
     let cross = cells.map { row ? $0.height : $0.width }.max() ?? 0
     // A nested row of fixed controls must leave space for its siblings.
-    let fit = row && growing == 0 && node.below == 0
+    let fit = row && totalWeight == 0 && node.below == 0
     let size = CGSize(width: fit ? total : (width ?? (row ? total : cross)), height: row ? cross : total)
     var cursor: CGFloat = 0
     let frames = cells.map { cell -> CGRect in
@@ -1065,15 +1153,84 @@ private struct DengNodeLayout: Layout {
   }
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    frames(proposal.width, subviews).0
+    let size: CGSize? = (proposal.width != nil || proposal.height != nil)
+      ? CGSize(width: proposal.width ?? .infinity, height: proposal.height ?? .infinity) : nil
+    return frames(size, subviews).0
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-    let rects = frames(bounds.width, subviews).1
+    let rects = frames(bounds.size, subviews).1
     for i in subviews.indices {
       let r = rects[i]
       subviews[i].place(at: CGPoint(x: bounds.minX + r.minX, y: bounds.minY + r.minY),
                         anchor: .topLeading, proposal: ProposedViewSize(r.size))
+    }
+  }
+}
+
+private struct DengFlowLayout: Layout {
+  let gap: CGFloat
+  let runGap: CGFloat
+  let align: String
+
+  private struct Placed {
+    var x: CGFloat
+    var y: CGFloat
+    var size: CGSize
+  }
+
+  private func arrange(maxWidth: CGFloat?, subviews: Subviews) -> (CGSize, [Placed]) {
+    let limit = maxWidth.flatMap { $0.isFinite ? max(0, $0) : nil }
+    var placed = [Placed]()
+    var lines = [(range: Range<Int>, height: CGFloat)]()
+    var x: CGFloat = 0
+    var y: CGFloat = 0
+    var lineStart = 0
+    var lineHeight: CGFloat = 0
+    var usedWidth: CGFloat = 0
+    for view in subviews {
+      let size = view.sizeThatFits(.init(width: limit, height: nil))
+      if x > 0, let limit, x + gap + size.width > limit {
+        lines.append((lineStart..<placed.count, lineHeight))
+        y += lineHeight + runGap
+        x = 0
+        lineStart = placed.count
+        lineHeight = 0
+      }
+      if x > 0 { x += gap }
+      placed.append(Placed(x: x, y: y, size: size))
+      x += size.width
+      lineHeight = max(lineHeight, size.height)
+      usedWidth = max(usedWidth, x)
+    }
+    if lineStart < placed.count {
+      lines.append((lineStart..<placed.count, lineHeight))
+      y += lineHeight
+    }
+    for line in lines {
+      for idx in line.range {
+        let extra = line.height - placed[idx].size.height
+        switch align {
+        case "center": placed[idx].y += extra / 2
+        case "end": placed[idx].y += extra
+        case "stretch": placed[idx].size.height = line.height
+        default: break
+        }
+      }
+    }
+    return (CGSize(width: limit ?? usedWidth, height: y), placed)
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    arrange(maxWidth: proposal.width, subviews: subviews).0
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let items = arrange(maxWidth: bounds.width, subviews: subviews).1
+    for i in subviews.indices {
+      let item = items[i]
+      subviews[i].place(at: CGPoint(x: bounds.minX + item.x, y: bounds.minY + item.y),
+                        anchor: .topLeading, proposal: ProposedViewSize(item.size))
     }
   }
 }
@@ -1107,7 +1264,7 @@ private struct DengNodeView: View {
 
   private var label: String {
     if let caption = node.caption { return caption.resolve(resolve) }
-    guard items.indices.contains(node.slot), case .row(_, let text, _, _, _, _, _) = items[node.slot]
+    guard items.indices.contains(node.slot), case .row(_, let text, _, _, _, _, _, _, _, _) = items[node.slot]
     else { return "" }
     return text.resolve(resolve)
   }
@@ -1166,9 +1323,11 @@ private struct DengNodeView: View {
     case .button(let button):
       styledAction(control, id: button.id, label: button.label, action: button.action,
                    disabled: button.disabled, destructive: button.role == .destructive)
-    case .actionRow(let id, let title, _, _, _, _, let tone, _, let disabled, let action):
-      styledAction(control, id: id, label: title, action: action, disabled: disabled,
-                   destructive: tone == .destructive)
+    case .row(let id, let title, _, _, _, let tone, _, let disabled, let action, _):
+      if let action {
+        styledAction(control, id: id, label: title, action: action, disabled: disabled,
+                     destructive: tone == .destructive)
+      }
     case .toggle(let id, let name, _, let checked, let action):
       let title = name.resolve(resolve)
       Button { activate(action) } label: {
@@ -1214,10 +1373,21 @@ private struct DengNodeView: View {
         .foregroundColor(t.color == nil ? nil : paint(t.color))
         .accessibilityAddTraits(t.heading == 0 ? [] : .isHeader)
     } else if let image = node.image {
+      let source = scheme == .dark ? image.dark : image.src
       Color.clear.aspectRatio(image.ratio, contentMode: .fit)
         .overlay {
-          Image(scheme == .dark ? image.dark : image.src).resizable()
-            .aspectRatio(contentMode: image.fit == "cover" ? .fill : .fit)
+          if source.hasPrefix("https://"), let url = URL(string: source) {
+            AsyncImage(url: url) { phase in
+              if case .success(let loaded) = phase {
+                loaded.resizable().aspectRatio(contentMode: image.fit == "cover" ? .fill : .fit)
+              } else {
+                Color.clear
+              }
+            }
+          } else {
+            Image(source).resizable()
+              .aspectRatio(contentMode: image.fit == "cover" ? .fill : .fit)
+          }
         }
         .clipped().accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: label))
     } else if let control = node.control {
@@ -1230,6 +1400,17 @@ private struct DengNodeView: View {
       ZStack(alignment: node.align == "start" ? .topLeading : node.align == "end" ? .bottomTrailing : .center) {
         children
       }
+    } else if node.kind == "wrap" {
+      DengFlowLayout(gap: CGFloat(node.gap), runGap: CGFloat(node.run_gap), align: node.align) { children }
+    } else if node.kind == "scroll" {
+      let vertical = node.axis == "vertical"
+      ScrollView(vertical ? .vertical : .horizontal) {
+        if vertical {
+          VStack(alignment: .leading, spacing: 0) { children }
+        } else {
+          HStack(alignment: .center, spacing: 0) { children }
+        }
+      }
     } else {
       DengNodeLayout(node: node, scale: scale) { children }
     }
@@ -1238,11 +1419,18 @@ private struct DengNodeView: View {
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: CGFloat(node.radius))
     content
-      .padding(.horizontal, CGFloat(node.pad_x)).padding(.vertical, CGFloat(node.pad_y))
+      .padding(.top, CGFloat(node.pad_top))
+      .padding(.trailing, CGFloat(node.pad_trailing))
+      .padding(.bottom, CGFloat(node.pad_bottom))
+      .padding(.leading, CGFloat(node.pad_leading))
       .frame(width: node.width == 0 ? nil : CGFloat(node.width),
              height: node.height == 0 ? nil : CGFloat(node.height))
       .background(paint(node.background)).clipShape(shape)
       .overlay { shape.strokeBorder(paint(node.border), lineWidth: 1).allowsHitTesting(false) }
+      .shadow(
+        color: node.elevation > 0 ? Color.black.opacity(0.06 + Double(node.elevation) * 0.04) : .clear,
+        radius: CGFloat(node.elevation * 4), x: 0, y: CGFloat(node.elevation * 2)
+      )
   }
 }
 
@@ -1284,7 +1472,7 @@ struct DengUiPresentation: Codable, Equatable, Sendable {
 }
 
 struct DengUiPalette: Codable, Equatable, Sendable {
-  let page, surface, ink, muted, accent, hero, on_hero, highlight: Int
+  let page, surface, ink, muted, accent: Int
 }
 
 struct DengUiStyle: Codable, Equatable, Sendable {
@@ -1523,9 +1711,10 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
   var allowsExit: Bool? = nil
   var motionTheme: DengMotionTheme? = nil
   var labels: DengUiLabels? = nil
+  var refresh: DengUiRefresh? = nil
 
   private enum CodingKeys: String, CodingKey {
-    case id, title, sections, sheets, style, layout, presentation, navigation, route, labels
+    case id, title, sections, sheets, style, layout, presentation, navigation, route, labels, refresh
     case allowsExit = "allows_exit"
     case motionTheme = "motion_theme"
     case sheetRows = "sheet_rows"
@@ -1649,7 +1838,7 @@ struct DengPendingRow {
 
   @MainActor func matches(_ action: DengUiAction) -> Bool {
     guard let rows,
-          case .actionRow(_, _, _, _, _, _, _, _, false, let current) =
+          case .row(_, _, _, _, _, _, _, false, let current?, _) =
             rows.row(index, in: descriptor, fresh: true) else { return false }
     return current == action && rows.isCurrent(descriptor)
   }
@@ -1681,10 +1870,11 @@ final class DengRowCache {
   // Paged controls may only dispatch the reference for their own slot.
   private func accepts(_ item: DengUiItem, index: Int, generation: Int32) -> Bool {
     switch item {
-    case .row(let id, _, _, _, _, _, _): return !id.isEmpty
-    case .actionRow(let id, _, _, _, _, _, let tone, _, _, let action):
+    case .row(let id, _, _, _, _, let tone, _, _, let action, _):
+      guard !id.isEmpty else { return false }
+      guard let action else { return true }
       if let cfg = action.confirm, cfg.title.isBlank || cfg.confirmLabel.isBlank { return false }
-      return !id.isEmpty && (tone != .destructive || action.confirm?.destructive == true) &&
+      return (tone != .destructive || action.confirm?.destructive == true) &&
         action.openSheet == nil && !action.dismissSheet &&
         action.eventJson == .object(["$dengui_row": .object([
           "key": .string(key), "index": .number(Double(index)),
@@ -1832,7 +2022,7 @@ private struct DengDeferredRow: View {
   private func isSelected(_ item: DengUiItem) -> Bool {
     guard let selectedRow else { return false }
     switch item {
-    case .row(let id, _, _, _, _, _, _), .actionRow(let id, _, _, _, _, _, _, _, _, _):
+    case .row(let id, _, _, _, _, _, _, _, _, _):
       return selectedRow == id
     default: return false
     }
@@ -2226,6 +2416,10 @@ struct DengSemanticListView: View {
                 .font(.system(screen.titleMode == .large ? .largeTitle : .title2,
                               design: style.serif ? .serif : .default, weight: .medium))
                 .accessibilityAddTraits(.isHeader)
+              if let refresh = screen.refresh, refresh.refreshing {
+                ProgressView()
+                  .controlSize(.small)
+              }
               if let onDismissSheet {
                 Spacer()
                 Button(labels?.done ?? resolveText("app.done", [:])) { onDismissSheet(false) }
@@ -2233,6 +2427,17 @@ struct DengSemanticListView: View {
                   #if os(macOS)
                   .keyboardShortcut(.cancelAction)
                   #endif
+              } else if let refresh = screen.refresh {
+                Spacer()
+                Button {
+                  handleAction(refresh.action)
+                } label: {
+                  Image(systemName: "arrow.clockwise")
+                }
+                .disabled(refresh.refreshing)
+                .buttonStyle(.borderless)
+                .accessibilityLabel(resolveText("app.refresh", [:]))
+                .dengControlID("$refresh", disabled: refresh.refreshing)
               }
             }
           }
@@ -2265,17 +2470,32 @@ struct DengSemanticListView: View {
         .frame(maxWidth: .infinity)
       }
       if !isModalSheet, let route = screen.route, route.valid {
-        DengRouteScrollView(
-          DengRouteFrame(route, allowsExit: screen.allowsExit == true),
-          background: Color(rgb: palette.page)
-        ) {
-          scrollBody
-        }
+        applyRefresh(
+          DengRouteScrollView(
+            DengRouteFrame(route, allowsExit: screen.allowsExit == true),
+            background: Color(rgb: palette.page)
+          ) {
+            scrollBody
+          }
+        )
       } else {
-        ScrollView {
-          scrollBody
-        }
+        applyRefresh(
+          ScrollView {
+            scrollBody
+          }
+        )
       }
+    }
+  }
+
+  @ViewBuilder
+  private func applyRefresh<Content: View>(_ view: Content) -> some View {
+    if let refresh = screen.refresh {
+      view.refreshable {
+        handleAction(refresh.action)
+      }
+    } else {
+      view
     }
   }
 
@@ -2300,11 +2520,6 @@ struct DengSemanticListView: View {
               .frame(maxWidth: .infinity, alignment: .leading)
               .padding(.horizontal, item.drawsRowInsets ? 0 : 16)
               .padding(.vertical, item.drawsRowInsets ? 0 : 14)
-              .background {
-                if case .hero = item {
-                  Color(rgb: palette.hero)
-                }
-              }
               .clipped()
               .transition(motion?.effect ?? .identity)
           }
@@ -2342,34 +2557,36 @@ struct DengSemanticListView: View {
   }
 
   private var listBody: some View {
-    List {
-      ForEach(screen.sections) { section in
-        Section {
-          if let tree = section.checkedComposition {
-            DengNodeView(node: tree, items: section.items, resolve: resolveText, activate: handleAction) { item in
-              AnyView(semanticRow(item, palette: nil, motion: nil))
+    applyRefresh(
+      List {
+        ForEach(screen.sections) { section in
+          Section {
+            if let tree = section.checkedComposition {
+              DengNodeView(node: tree, items: section.items, resolve: resolveText, activate: handleAction) { item in
+                AnyView(semanticRow(item, palette: nil, motion: nil))
+              }
+            } else {
+              ForEach(Array(section.items.enumerated()), id: \.offset) { _, item in
+                semanticRow(item, palette: nil, motion: nil)
+              }
             }
-          } else {
-            ForEach(Array(section.items.enumerated()), id: \.offset) { _, item in
-              semanticRow(item, palette: nil, motion: nil)
+          } header: {
+            if let hdr = section.header {
+              Text(hdr.resolve(resolveText))
+            }
+          } footer: {
+            if let ftr = section.footer {
+              Text(ftr.resolve(resolveText))
             }
           }
-        } header: {
-          if let hdr = section.header {
-            Text(hdr.resolve(resolveText))
-          }
-        } footer: {
-          if let ftr = section.footer {
-            Text(ftr.resolve(resolveText))
+        }
+        if let source = listRows ?? pageRows {
+          Section {
+            pagedRows(source, palette: nil)
           }
         }
       }
-      if let source = listRows ?? pageRows {
-        Section {
-          pagedRows(source, palette: nil)
-        }
-      }
-    }
+    )
   }
 
   private func handleAction(_ action: DengUiAction) {
@@ -2698,13 +2915,12 @@ struct DengRowInput: Equatable {
       labels[text] = resolve(key, args)
     }
     switch item {
-    case .row(_, let title, let subtitle, let value, _, let seed, _),
-         .actionRow(_, let title, let subtitle, let value, _, let seed, _, _, _, _):
-      guard seed == nil else { return nil }
+    case .row(_, let title, let subtitle, let value, _, _, let accessory, _, _, let actions):
       include(title)
       include(subtitle)
       include(value)
-      if case .actionRow(_, _, _, _, _, _, _, .badge(let badge), _, _) = item { include(badge) }
+      if case .badge(let badge) = accessory { include(badge) }
+      for btn in actions { include(btn.label) }
     case .textField(_, let title, _, let placeholder, _, _, _):
       include(title)
       include(placeholder)
@@ -2714,12 +2930,20 @@ struct DengRowInput: Equatable {
     case .picker(_, let title, _, _, let options):
       include(title)
       for option in options { include(option.label) }
+    case .slider(_, let title, _, _, _, _, let label, _):
+      include(title)
+      include(label)
+    case .datePicker(_, let title, _, _, _, _, _):
+      include(title)
+    case .menu(_, let title, _, _, let actions):
+      include(title)
+      for btn in actions { include(btn.label) }
     case .banner(let banner):
       include(banner.text)
       if banner.retryAction != nil { include(banner.retryLabel ?? .key("app.retry", [:])) }
     case .button(let button):
       include(button.label)
-    case .hero, .metricStrip, .progress, .graphic, .emptyState, .divider:
+    case .progress, .graphic, .divider:
       return nil
     }
     self.item = item
@@ -2753,7 +2977,7 @@ private struct DengResolvedRow: View, Equatable {
 private extension DengUiItem {
   var drawsRowInsets: Bool {
     switch self {
-    case .row, .actionRow: true
+    case .row: true
     default: false
     }
   }
@@ -2931,60 +3155,31 @@ struct DengSemanticItemRow: View {
     let _ = DengSemanticProbe.rowBodies[item.listIdentity, default: 0] += 1
     #endif
     switch item {
-    case .hero(let hero):
-      VStack(alignment: .leading, spacing: 12) {
-        HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
-          if let palette, hero.avatarSeed == nil, let icon = hero.icon {
-            DengIconView(icon: icon, size: 26).font(.title2)
-              .foregroundStyle(Color(rgb: palette.highlight)).accessibilityHidden(true)
-          } else {
-            avatarOrIcon(seed: hero.avatarSeed, icon: hero.icon, size: 52)
+    case .row(let id, let title, let subtitle, let value, let icon, let tone, let accessory, let disabled, let action, let actions):
+      let base = Group {
+        if let action {
+          DengSemanticActionControl(
+            action: action,
+            role: tone == .destructive ? .destructive : nil,
+            disabled: disabled,
+            onTrigger: onTrigger
+          ) {
+            rowLabel(title, subtitle, value, icon, tone, accessory)
+              .contentShape(Rectangle())
           }
-          VStack(alignment: .leading, spacing: 3) {
-            DengValueText(value: hero.title.resolve(resolveText), motion: motion)
-              .font(palette == nil ? .headline : .title.bold())
-            if let sub = hero.subtitle {
-              DengValueText(value: sub.resolve(resolveText), motion: motion)
-                .font(.subheadline)
-                .foregroundStyle(palette.map { Color(rgb: $0.on_hero).opacity(0.82) } ?? .secondary)
-            }
-            if let mono = hero.monoDetail, !mono.isEmpty {
-              Text(mono)
-                .font(.caption.monospaced())
-                .foregroundStyle(.tertiary)
-                .textSelection(.enabled)
-            }
-          }
-        }
-        if hero.primaryAction != nil || hero.secondaryAction != nil {
-          ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-              heroButtons(hero)
-            }
-            VStack(spacing: 8) {
-              heroButtons(hero)
-            }
-          }
+          .buttonStyle(.plain)
+          .dengControlID(id, disabled: disabled)
+        } else {
+          rowLabel(title, subtitle, value, icon, tone, accessory == .empty ? nil : accessory)
         }
       }
-      .padding(.vertical, 4)
-      .foregroundStyle(palette.map { Color(rgb: $0.on_hero) } ?? .primary)
-
-    case .row(_, let title, let subtitle, let value, let icon, let avatarSeed, let tone):
-      rowLabel(title, subtitle, value, icon, avatarSeed, tone, nil)
-
-    case .actionRow(let id, let title, let subtitle, let value, let icon, let avatarSeed, let tone, let accessory, let disabled, let action):
-      DengSemanticActionControl(
-        action: action,
-        role: tone == .destructive ? .destructive : nil,
-        disabled: disabled,
-        onTrigger: onTrigger
-      ) {
-        rowLabel(title, subtitle, value, icon, avatarSeed, tone, accessory)
-          .contentShape(Rectangle())
+      if !actions.isEmpty && !disabled {
+        base
+          .contextMenu { rowActionButtons(actions) }
+          .swipeActions(edge: .trailing, allowsFullSwipe: false) { rowActionButtons(actions) }
+      } else {
+        base
       }
-      .buttonStyle(.plain)
-      .dengControlID(id, disabled: disabled)
 
     case .textField(let id, let title, let value, let placeholder, let disabled, let minLines, let maxLines):
       let label = title.resolve(resolveText)
@@ -3112,21 +3307,73 @@ struct DengSemanticItemRow: View {
                   muted: palette.map { Color(rgb: $0.muted) } ?? .secondary, motion: motion,
                   onTrigger: onTrigger)
 
-    case .metricStrip(_, let metrics):
-      let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
-      layout {
-        ForEach(Array(metrics.enumerated()), id: \.offset) { _, m in
-          VStack(alignment: palette == nil ? .leading : .center, spacing: 2) {
-            Text(m.label.resolve(resolveText))
-              .font(.caption)
-              .foregroundStyle(palette.map { Color(rgb: $0.muted) } ?? .secondary)
-            DengValueText(value: m.value.resolve(resolveText), motion: motion)
-              .font(.headline.monospacedDigit())
-          }
-          .frame(maxWidth: palette == nil ? nil : .infinity)
-          if palette == nil { Spacer() }
+    case .slider(let id, let title, let value, let minVal, let maxVal, let step, let label, let disabled):
+      let binding = Binding<Double>(
+        get: { value },
+        set: { next in
+          if next != value, let action = item.sliderEdit(next) { onTrigger(action) }
+        }
+      )
+      let displayValue = label?.resolve(resolveText) ?? Self.formatNumber(value)
+      VStack(alignment: .leading, spacing: 6) {
+        HStack {
+          Text(title.resolve(resolveText))
+          Spacer(minLength: 8)
+          Text(displayValue)
+            .font(.subheadline.monospacedDigit())
+            .foregroundStyle(palette.map { Color(rgb: $0.muted) } ?? .secondary)
+        }
+        if step > 0 && step <= (maxVal - minVal) {
+          Slider(value: binding, in: minVal...maxVal, step: step)
+            .disabled(disabled)
+            .dengControlID(id, disabled: disabled, takesTap: false)
+        } else {
+          Slider(value: binding, in: minVal...maxVal)
+            .disabled(disabled)
+            .dengControlID(id, disabled: disabled, takesTap: false)
         }
       }
+
+    case .datePicker(let id, let title, let value, let mode, let minStr, let maxStr, let disabled):
+      let fallback = Date()
+      let selection = Binding<Date>(
+        get: { Self.parseDate(value, mode: mode) ?? fallback },
+        set: { next in
+          let formatted = Self.formatDate(next, mode: mode)
+          if formatted != value, let action = item.dateEdit(formatted) { onTrigger(action) }
+        }
+      )
+      let components: DatePickerComponents = switch mode {
+      case .date: .date
+      case .time: .hourAndMinute
+      case .dateTime: [.date, .hourAndMinute]
+      }
+      let minDate = minStr.flatMap { Self.parseDate($0, mode: mode) }
+      let maxDate = maxStr.flatMap { Self.parseDate($0, mode: mode) }
+      datePickerControl(title.resolve(resolveText), selection: selection, minDate: minDate, maxDate: maxDate,
+                        components: components)
+        .disabled(disabled)
+        .dengControlID(id, disabled: disabled, takesTap: false)
+
+    case .menu(let id, let title, let icon, let disabled, let actions):
+      Menu {
+        rowActionButtons(actions)
+      } label: {
+        HStack(spacing: 10) {
+          if let icon {
+            DengIconView(icon: icon, size: 18)
+          }
+          Text(title.resolve(resolveText))
+          Spacer(minLength: 8)
+          Image(systemName: "chevron.up.chevron.down")
+            .font(.caption)
+            .foregroundStyle(palette.map { Color(rgb: $0.muted) } ?? .secondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+      }
+      .disabled(disabled)
+      .dengControlID(id, disabled: disabled)
 
     case .button(let btn):
       DengSemanticButtonView(
@@ -3137,70 +3384,87 @@ struct DengSemanticItemRow: View {
         palette: palette
       )
 
-    case .emptyState(_, let title, let bodyText, let icon, let action):
-      ContentUnavailableView {
-        Label {
-          Text(title.resolve(resolveText))
-        } icon: {
-          DengIconView(icon: icon ?? .sparkles, size: 32)
-        }
-      } description: {
-        Text(bodyText.resolve(resolveText))
-      } actions: {
-        if let btn = action {
-          DengSemanticButtonView(
-            button: btn,
-            fullWidth: false,
-            resolveText: resolveText,
-            onTrigger: onTrigger,
-            palette: palette
-          )
-        }
-      }
-
     case .divider:
       Divider()
     }
   }
 
   @ViewBuilder
-  private func heroButtons(_ hero: DengUiHeroItem) -> some View {
-    if let palette {
-      ForEach([hero.primaryAction, hero.secondaryAction].compactMap { $0 }, id: \.id) { button in
-        let primary = button.role == .primary
-        Button(role: button.role == .destructive ? .destructive : nil) {
-          onTrigger(button.action)
-        } label: {
-          HStack {
-            if let icon = button.icon { DengIconView(icon: icon, size: 16) }
-            Text(button.label.resolve(resolveText)).font(.body.weight(.semibold))
-          }
-          .foregroundStyle(Color(rgb: primary ? palette.hero : palette.on_hero))
-          .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 48)
-          .background(primary ? Color(rgb: palette.highlight) : Color(rgb: palette.on_hero).opacity(0.14), in: Capsule())
+  private func rowActionButtons(_ actions: [DengUiButton]) -> some View {
+    ForEach(actions, id: \.id) { btn in
+      Button(role: btn.role == .destructive ? .destructive : nil) {
+        onTrigger(btn.action)
+      } label: {
+        if let icon = btn.icon {
+          Label { Text(btn.label.resolve(resolveText)) } icon: { DengIconView(icon: icon, size: 16) }
+        } else {
+          Text(btn.label.resolve(resolveText))
         }
-        .buttonStyle(.plain).disabled(button.disabled).opacity(button.disabled ? 0.55 : 1)
-        .dengControlID(button.id, disabled: button.disabled)
       }
-    } else {
-      if let primary = hero.primaryAction {
-        DengSemanticButtonView(button: primary, fullWidth: true, resolveText: resolveText, onTrigger: onTrigger)
-      }
-      if let secondary = hero.secondaryAction {
-        DengSemanticButtonView(button: secondary, fullWidth: true, resolveText: resolveText, onTrigger: onTrigger)
-      }
+      .disabled(btn.disabled)
     }
+  }
+
+  @ViewBuilder
+  private func datePickerControl(
+    _ title: String,
+    selection: Binding<Date>,
+    minDate: Date?,
+    maxDate: Date?,
+    components: DatePickerComponents
+  ) -> some View {
+    if let minDate, let maxDate, minDate <= maxDate {
+      DatePicker(title, selection: selection, in: minDate...maxDate, displayedComponents: components)
+    } else if let minDate {
+      DatePicker(title, selection: selection, in: minDate..., displayedComponents: components)
+    } else if let maxDate {
+      DatePicker(title, selection: selection, in: ...maxDate, displayedComponents: components)
+    } else {
+      DatePicker(title, selection: selection, displayedComponents: components)
+    }
+  }
+
+  private static func formatNumber(_ value: Double) -> String {
+    value.rounded(.towardZero) == value ? String(Int(value)) : String(format: "%g", value)
+  }
+
+  private static func parseDate(_ raw: String, mode: DengUiDateMode) -> Date? {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.calendar = Calendar(identifier: .gregorian)
+    formatter.dateFormat = switch mode {
+    case .date: "yyyy-MM-dd"
+    case .time: "HH:mm"
+    case .dateTime: "yyyy-MM-dd'T'HH:mm"
+    }
+    return formatter.date(from: raw)
+  }
+
+  private static func formatDate(_ date: Date, mode: DengUiDateMode) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.calendar = Calendar(identifier: .gregorian)
+    formatter.dateFormat = switch mode {
+    case .date: "yyyy-MM-dd"
+    case .time: "HH:mm"
+    case .dateTime: "yyyy-MM-dd'T'HH:mm"
+    }
+    return formatter.string(from: date)
   }
 
   // Keep all the insets inside the button label. The same card has the
   // same hit target whether it lives in a grid or a paged list.
   private func rowLabel(_ title: DengUiText, _ subtitle: DengUiText?, _ value: DengUiText?,
-                        _ icon: DengUiIcon?, _ avatar: String?, _ tone: DengUiTone,
+                        _ icon: DengUiIcon?, _ tone: DengUiTone,
                         _ accessory: DengUiAccessory?) -> some View {
     let muted = palette.map { Color(rgb: $0.muted) } ?? Color.secondary
     return HStack(spacing: 12) {
-      if avatar != nil || icon != nil {
-        avatarOrIcon(seed: avatar, icon: icon, size: 36, tone: tone)
+      if let icon {
+        DengIconView(icon: icon, size: 18)
+          .font(.body)
+          .foregroundStyle((tone == .default ? DengUiTone.accent : tone).color(in: palette))
+          .frame(width: 36, height: 36)
+          .background(Color.secondary.opacity(0.12), in: Circle())
       }
       VStack(alignment: .leading, spacing: 2) {
         Text(title.resolve(resolveText))
@@ -3219,24 +3483,6 @@ struct DengSemanticItemRow: View {
     .padding(.horizontal, isCard ? 16 : 0)
     .padding(.vertical, isCard ? 14 : 0)
     .frame(minHeight: isCard ? 52 : nil)
-  }
-
-  @ViewBuilder
-  private func avatarOrIcon(
-    seed: String?,
-    icon: DengUiIcon?,
-    size: CGFloat,
-    tone: DengUiTone = .accent
-  ) -> some View {
-    if let seed, !seed.isEmpty, let custom = avatarView {
-      custom(seed, icon)
-    } else if let icon {
-      DengIconView(icon: icon, size: size >= 48 ? 24 : 18)
-        .font(size >= 48 ? .title2 : .body)
-        .foregroundStyle((tone == .default ? DengUiTone.accent : tone).color(in: palette))
-        .frame(width: size, height: size)
-        .background(Color.secondary.opacity(0.12), in: Circle())
-    }
   }
 
   @ViewBuilder

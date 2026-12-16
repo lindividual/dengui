@@ -45,9 +45,9 @@ The [host serializer](../core/wire.mbt) and `StepResult::to_json_value` share th
 - `Slice::select_with_wire`, `UiScreen::to_json_string`, and `UiLayout::to_json_string` emit wire JSON strings byte-for-byte identical to `to_json_value().stringify()`.
 
 ### Semantic Layout v1 Fields (`UiLayout` / `UiScreen`)
-- **Screen identity & body**: `id`, `title`, `title_mode`, `sections`, `sheets`
-- **Shared appearance & copy**: `style` (`UiStyle`), `labels` (`UiLabels`)
-- **Adaptive layout & nav**: `layout` (`UiGroup` metrics + optional `composition`), `navigation` (`section`, `selected`, `rail_width`, optional `style`/`content`)
+- **Screen identity & body**: `id`, `title`, `title_mode`, `sections`, `sheets`, optional `refresh` (`action`, `refreshing`)
+- **Shared appearance & copy**: `style` (`UiStyle` with 5-color `UiPalette`: `page`, `surface`, `ink`, `muted`, `accent`), `labels` (`UiLabels`)
+- **Adaptive layout & nav**: `layout` (`UiGroup` metrics + optional `UiSection.composition` supported in screens and sheets), `navigation` (`section`, `selected`, `rail_width`, optional `style`/`content`)
 - **Paired route & motion**: `route` (`Projection`: `tab`, `path`, `retained`, `version`, `presented`), `allows_exit` (`Bool`), `motion_theme` (`MotionTheme`)
 - **Sheet & paged row state**: `presentation` (`id`, `on_dismiss`, `split`), `row_source`, `selected_row`, `sheet_rows`
 
@@ -95,9 +95,9 @@ The [host serializer](../core/wire.mbt) and `StepResult::to_json_value` share th
 ### Semantic UI & Paged Rows
 - `dengui/ui`:
   - **Runtime entrypoints**: `app`, `app_with_selector`, `stored_app`, `stored_app_with_selector`
-  - **Layout, groups & composition**: `ui_page`, `ui_screen`, `ui_section`, `grid`, `stack`, `compose`, `row`, `column`, `overlay`, `text`, `image`, `spacer`, `item`, `responsive`, `navigation`, `destination`, `navigation_rail_width`, `UiLayout` (`measure`, `present_detail`, `present_sheet`, `to_json_value`, `to_json_string`)
-  - **Items, icons & graphics**: `ui_button`, `ui_row`, `ui_action_row`, `text_field`, `text_area`, `progress`, `chart`, `Series`, `UiChartPlane`, `graphic`, `stroke`, `fill`, `dot`, `square_marker`, `svg_icon`, `asset_icon`, `ui_event`, `ui_dispatch`, `ui_open_sheet`, `decode_event`, `decode_form_event`
-  - **Presentation & motion**: `UiStyle`, `UiPalette`, `UiPaint`, `paint`, `UiMotion`, `motion`, `UiMotionFrame`, `UiLabels`
+  - **Layout, groups & composition**: `ui_page` (with optional `refresh` / `refreshing`), `ui_screen`, `ui_section`, `composed_section`, `grid`, `stack`, `compose`, `row`, `column`, `overlay`, `wrap`, `scroll`, `UiScrollAxis`, `text`, `image` (local assets or `https://` URLs), `spacer`, `item`, `weight`, `grow`, `padding`, `padding_edges`, `elevation`, `hero`, `metric_strip`, `empty_state`, `UiMetric`, `responsive`, `navigation`, `destination`, `navigation_rail_width`, `UiLayout` (`measure`, `present_detail`, `present_sheet`, `to_json_value`, `to_json_string`)
+  - **Items, icons & graphics**: `ui_button`, `ui_row` (unified display + optional `action`, `accessory`, `disabled`, and `actions`), `text_field`, `text_area`, `slider`, `date_picker`, `UiDateMode`, `menu`, `progress`, `chart`, `Series`, `UiChartPlane`, `graphic`, `stroke`, `fill`, `dot`, `square_marker`, `svg_icon`, `asset_icon`, `ui_event`, `ui_dispatch`, `ui_open_sheet`, `UiInput`, `decode_event`, `decode_input_event` (`$dengui_input`)
+  - **Presentation & motion**: `UiStyle`, `UiPalette` (`page`, `surface`, `ink`, `muted`, `accent`), `UiPaint`, `paint`, `UiMotion`, `motion`, `UiMotionFrame`, `UiLabels`
   - **Session, audit & measured lists**: `UiSession`, `audit_safety`, `collect_i18n_keys`, `find_action`, `MeasuredRows`, `RowAnchor`, `RowWindow`, `row_window`
   - **Boundary / optional helpers**: `UiAction::paged_event` is an internal cross-package bridge consumed by `dengui/ui/rows`; `UiScreen::inline_content` supports embedded-shell flattening.
 - `dengui/ui/rows`: `source`, `command`
@@ -129,6 +129,7 @@ The [host serializer](../core/wire.mbt) and `StepResult::to_json_value` share th
 - Android hosts gate `DebugServer` behind `BuildConfig.DEBUG` and bind strictly to `127.0.0.1`.
 - Release CI checks Apple symbol stripping and runs the [AddressSanitizer audit](../scripts/verify_ffi_asan.sh).
 - `UiIcon::valid`, `audit_safety`, and every host renderer reject malformed `svg:` paths (`> 2048` chars, missing `M`/`m`, or unsafe characters) and non-local `asset:` paths (`> 512` chars, leading `/`, `..`, `//`, URL schemes, or query/fragment characters).
+- `NodeSpec` images accept safe relative local asset paths or `https://` remote URLs (while `UiIcon::Asset` remains strictly local-only); Web sets `referrerPolicy = "no-referrer"` on `https://` images.
 
 ---
 
@@ -141,8 +142,21 @@ The [host serializer](../core/wire.mbt) and `StepResult::to_json_value` share th
 2. **`UiStyle.rings` removed (`dengui/ui` & wire JSON)**:
    - Removed the demo-specific `rings : Bool` field from `UiStyle` (and `"rings"` from the serialized `"style"` JSON object and host renderers).
    - **Migration**: Remove `rings: true` / `rings: false` from `UiStyle` struct literals. For decorative hero vector accents or rings, compose `@ui.graphic` inside `@ui.overlay` / `@ui.compose`.
+3. **`UiItem::Hero`, `MetricStrip`, and `EmptyState` removed from wire protocol**:
+   - Removed `Hero`, `MetricStrip`, `EmptyState`, and `UiHeroItem` from `UiItem` & wire codecs.
+   - **Migration**: Use pure MoonBit composition helpers `@ui.hero`, `@ui.metric_strip`, and `@ui.empty_state` in `ui/patterns.mbt` returning `NodeSpec`, mounted via `@ui.composed_section` (supported in both screens and `UiSheet`s).
+4. **`UiItem::ActionRow` merged into unified `UiItem::Row` (`avatar_seed` removed)**:
+   - Removed `UiItem::ActionRow` (`@ui.ui_action_row`) and `avatar_seed`.
+   - **Migration**: Use `@ui.ui_row(..., action?=..., accessory=..., disabled=..., actions=...)`. Interactive rows carry `Some(action)` plus optional secondary `actions : Array[UiButton]`.
+5. **`UiPalette` simplified to 5 semantic colors**:
+   - Removed `hero`, `on_hero`, and `highlight` from `UiPalette`; kept `page`, `surface`, `ink`, `muted`, `accent`.
+   - **Migration**: Remove `hero`, `on_hero`, `highlight` fields from `UiPalette` literals and use `accent` or explicit `UiPaint` on `NodeSpec` nodes.
+6. **Unified value-input decoding (`UiInput` & `$dengui_input`)**:
+   - Replaced `on_edit`, `on_edit_area`, `decode_form_event`, and separate `$dengui_text` / `$dengui_text_area` wire envelopes with `UiInput` (`Text(String)` | `Number(Double)` | `Date(String)`), `on_input`, `decode_input_event`, and `{"$dengui_input":{"id":...,"kind":"text"|"text_area"|"slider"|"date","value":...}}`.
+   - **Migration**: Handle `(id, input : UiInput)` in `on_input` / `decode_input_event`.
 
 ### Additive Enhancements
 - Added `UiIcon::Svg(String)` (`@ui.svg_icon`) and `UiIcon::Asset(String)` (`@ui.asset_icon`).
 - Added `UiLayout` route/motion projection fields (`route`, `allows_exit`, `motion_theme`), mirrored across Apple, Android, and Web hosts (`deng-navigation.mjs`).
 - Added streaming wire encoders `@core.Slice::select_with_wire`, `UiScreen::to_json_string`, and `UiLayout::to_json_string`.
+- Added SwiftUI-aligned composition primitives (`wrap`, `scroll`, proportional `weight` `0..12`, 4-edge logical `padding_edges`, `elevation` `0..3`, `https://` images in `NodeSpec`, `composed_section` in sheets), semantic controls (`slider`, `date_picker` with `UiDateMode`, `menu`), and interaction modifiers (`Row.actions` and page `refresh` / `refreshing`).

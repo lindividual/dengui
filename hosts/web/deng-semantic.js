@@ -38,11 +38,19 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
   let navigation = null;
   let destinations = new Map();
   const pagePane = node('div', 'du-page');
+  const pageHeader = node('div', 'du-page-header');
   const title = node('h1', 'du-title');
+  const refreshBtn = button('Refresh', () => {
+    if (interactive(refreshBtn) && !refreshBtn.disabled) press('activate', { id: '$refresh' });
+  }, 'du-refresh du-link');
+  refreshBtn.dataset.duId = '$refresh';
+  refreshBtn.hidden = true;
+  refreshBtn.replaceChildren(symbol('refresh'));
+  pageHeader.append(title, refreshBtn);
   const content = node('div', 'du-sections');
   const sheet = node('dialog', 'du-sheet');
   const confirm = node('dialog', 'du-confirm');
-  pagePane.append(title, content);
+  pagePane.append(pageHeader, content);
   main.append(pagePane, sheet, confirm);
   root.replaceChildren(main);
   let darkMedia = '(prefers-color-scheme: dark)';
@@ -96,7 +104,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     writeMotionVars();
     if (!style) return;
     const hex = (rgb) => '#' + rgb.toString(16).padStart(6, '0');
-    for (const key of ['page', 'surface', 'ink', 'muted', 'accent', 'hero', 'on_hero', 'highlight']) {
+    for (const key of ['page', 'surface', 'ink', 'muted', 'accent']) {
       const pair = [style.light[key], style.dark[key]].map(hex);
       main.style.setProperty('--du-' + key, 'light-dark(' + pair.join(',') + ')');
     }
@@ -156,7 +164,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     ghost.inert = true;
     const inner = node('div', 'du-route-exit-inner');
     inner.style.transform = 'translateY(' + (-pagePane.scrollTop) + 'px)';
-    inner.append(cloneInertNode(title), cloneInertNode(content));
+    inner.append(cloneInertNode(pageHeader), cloneInertNode(content));
     ghost.append(inner);
     if (move.kind === 'pop') pagePane.after(ghost);
     else pagePane.before(ghost);
@@ -285,9 +293,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
   }
 
   function leading(el, item) {
-    const custom = item.avatar_seed ? avatar?.(item.avatar_seed, item.icon) : null;
-    if (custom) el.append(custom);
-    else if (item.icon || item.avatar_seed) el.append(symbol(item.icon ?? 'person'));
+    if (item.icon) el.append(symbol(item.icon));
   }
 
   // A controlled field keeps the same DOM node while its slice is replaced.
@@ -365,31 +371,112 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     return renderGraphic(g, previous, motion, now, graphicCtx);
   }
 
+  const sliders = new WeakMap();
+  function slider(item, existing) {
+    const wrap = existing ?? node('div', 'du-slider');
+    if (!existing) {
+      const top = node('div', 'du-slider-header');
+      top.append(node('strong'), node('span', 'du-slider-val'));
+      const range = bind(node('input'), item.id);
+      range.type = 'range';
+      const state = { dragging: false, value: item.value };
+      sliders.set(range, state);
+      const commit = () => {
+        if (!interactive(range) || range.disabled) return;
+        const next = Number(range.value);
+        if (!Number.isFinite(next) || next === state.value) return;
+        state.value = next;
+        if (!state.hasLabel) wrap.firstElementChild.lastElementChild.textContent = String(next);
+        press('edit', { id: item.id, value: next });
+      };
+      range.addEventListener('pointerdown', () => { state.dragging = true; });
+      range.addEventListener('pointerup', () => { state.dragging = false; });
+      range.addEventListener('pointercancel', () => { state.dragging = false; });
+      range.addEventListener('input', commit);
+      range.addEventListener('change', () => { state.dragging = false; commit(); });
+      wrap.append(top, range);
+    }
+    const [top, range] = wrap.children;
+    const state = sliders.get(range);
+    state.hasLabel = !!item.label;
+    top.firstElementChild.textContent = text(item.title);
+    top.lastElementChild.textContent = item.label ? text(item.label) : String(item.value);
+    range.min = String(item.min);
+    range.max = String(item.max);
+    range.step = item.step > 0 ? String(item.step) : 'any';
+    range.disabled = !!item.disabled;
+    if (item.disabled) state.dragging = false;
+    if (!state.dragging) {
+      state.value = item.value;
+      if (Number(range.value) !== item.value) range.value = String(item.value);
+    }
+    return wrap;
+  }
+
+  function datePicker(item, existing) {
+    const row = existing ?? node('label', 'du-row du-date-picker');
+    if (!existing) {
+      const input = bind(node('input'), item.id);
+      input.addEventListener('change', () => {
+        if (!interactive(input) || input.disabled || !input.value) return;
+        if (input.value !== input.dataset.duLast) {
+          input.dataset.duLast = input.value;
+          press('edit', { id: item.id, value: input.value });
+        }
+      });
+      row.append(node('strong', 'du-copy'), input);
+    }
+    const [label, input] = row.children;
+    label.textContent = text(item.title);
+    input.type = item.mode === 'time' ? 'time' : item.mode === 'date_time' ? 'datetime-local' : 'date';
+    input.min = item.min ?? '';
+    input.max = item.max ?? '';
+    input.disabled = !!item.disabled;
+    input.dataset.duLast = item.value;
+    if (input.value !== item.value) input.value = item.value;
+    return row;
+  }
+
+  function menuItem(item) {
+    const details = node('details', 'du-action-menu');
+    const summary = node('summary', 'du-row');
+    summary.dataset.duId = item.id;
+    if (item.disabled) {
+      summary.setAttribute('aria-disabled', 'true');
+      details.tabIndex = -1;
+      summary.addEventListener('click', e => e.preventDefault());
+    }
+    if (item.icon) summary.append(symbol(item.icon));
+    summary.append(node('strong', 'du-copy', text(item.title)), node('span', 'du-chevron', '▾'));
+    const panel = node('div', 'du-menu-panel');
+    for (const btn of item.actions) {
+      const el = action({ ...btn, disabled: !!item.disabled || !!btn.disabled });
+      el.addEventListener('click', () => { details.open = false; });
+      panel.append(el);
+    }
+    details.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && details.open) {
+        e.preventDefault();
+        details.open = false;
+        summary.focus();
+      }
+    });
+    details.append(summary, panel);
+    return details;
+  }
+
   function render(item, activateRow) {
     switch (item.kind) {
-      case 'hero': {
-        const hero = item.hero;
-        const el = node('div', 'du-hero');
-        const row = node('div', 'du-row');
-        leading(row, hero);
-        row.append(heading(hero));
-        el.append(row);
-        const actions = node('div', 'du-actions');
-        for (const b of [hero.primary_action, hero.secondary_action]) if (b) actions.append(action(b));
-        if (actions.childElementCount) el.append(actions);
-        return el;
-      }
-      case 'row':
-      case 'action_row': {
-        // Only passive rows may be replaced. Actions and form fields
-        // retain the session's validation and native event bindings.
-        if (item.kind === 'row' && renderRow) {
+      case 'row': {
+        const hasAction = !!item.action;
+        const hasActions = Array.isArray(item.actions) && item.actions.length > 0;
+        if (!hasAction && !hasActions && renderRow) {
           const custom = renderRow(item, text);
           if (custom) return custom;
         }
-        const row = item.kind === 'row' ? node('div', 'du-row') :
+        const row = !hasAction ? node('div', 'du-row') :
           activateRow ? bind(button('', activateRow, 'du-row'), item.id) : control(item.id, '', undefined, 'du-row');
-        if (item.disabled) row.disabled = true;
+        if (hasAction && item.disabled) row.disabled = true;
         row.dataset.tone = item.tone;
         leading(row, item);
         row.append(heading(item));
@@ -398,9 +485,17 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
         if (a?.kind === 'badge') row.append(node('span', 'du-badge', text(a.text)));
         if (a?.kind === 'chevron') row.append(node('span', 'du-chevron', '›'));
         if (a?.kind === 'checkmark') row.append(checkmark());
-        return row;
+        if (!hasActions) return row;
+        const wrap = node('div', 'du-row-wrap');
+        const bar = node('div', 'du-row-actions');
+        for (const btn of item.actions) {
+          bar.append(action({ ...btn, disabled: !!item.disabled || !!btn.disabled }));
+        }
+        wrap.append(row, bar);
+        return wrap;
       }
       case 'picker': return picker(item);
+      case 'menu': return menuItem(item);
       case 'toggle': {
         const row = control(item.id, '', undefined, 'du-row');
         row.setAttribute('role', 'switch');
@@ -421,23 +516,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
         }
         return el;
       }
-      case 'metric_strip': {
-        const el = node('dl', 'du-metrics');
-        for (const m of item.items) {
-          const pair = node('div');
-          pair.append(node('dt', '', text(m.label)), node('dd', '', text(m.value)));
-          el.append(pair);
-        }
-        return el;
-      }
       case 'button': return action(item.button);
-      case 'empty_state': {
-        const el = node('div', 'du-empty');
-        if (item.icon) el.append(symbol(item.icon));
-        el.append(node('h3', '', text(item.title)), node('p', '', text(item.body)));
-        if (item.action) el.append(action(item.action));
-        return el;
-      }
       case 'divider': return node('hr');
       default: throw new Error('Unknown semantic control ' + item.kind);
     }
@@ -479,9 +558,9 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     return el;
   }
 
-  const compositionCtx = { node, text, control, symbol, checkmark, reconcile, getDarkMedia: () => darkMedia };
-  function composition(list, tree, items, rows) {
-    return renderComposition(list, tree, items, rows, compositionCtx);
+  const compositionCtx = { node, text, control, symbol, checkmark, reconcile, getDarkMedia: () => darkMedia, revealChange };
+  function composition(list, tree, items, rows, motion, now) {
+    return renderComposition(list, tree, items, rows, compositionCtx, motion, now);
   }
 
   function paintSections(container, sections, scope, motion, routes) {
@@ -503,7 +582,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
         if (header.textContent !== label) header.textContent = label;
         parts.push(header);
       }
-      const tree = scope !== 'sheet' && section.composition;
+      const tree = section.composition;
       const passive = new Set();
       function collect(n) {
         if (n.control || n.kind === 'text' || n.kind === 'image') passive.add(n.slot);
@@ -515,7 +594,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       let changed = !!prev && prev.rows.size !== section.items.length;
       let inserted;
       for (const [idx, item] of section.items.entries()) {
-        const id = item.id ?? item.button?.id ?? item.hero?.id ?? item.banner?.id ?? item.graphic?.id ?? idx;
+        const id = item.id ?? item.button?.id ?? item.banner?.id ?? item.graphic?.id ?? idx;
         const prior = prev?.rows.get(id);
         if (prev && !changed && (order.next().value !== id || prior?.kind !== item.kind)) changed = true;
         if (routes?.has(id)) {
@@ -529,43 +608,31 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
         const signature = item.kind === 'banner' && !item.banner.retry_label
           ? JSON.stringify([item,screen.labels?.retry]) : JSON.stringify(item);
         const field = item.kind === 'text_field' || item.kind === 'text_area';
-        if (prior?.signature === signature && !field &&
+        const liveInput = field || item.kind === 'slider' || item.kind === 'date_picker';
+        if (prior?.signature === signature && !liveInput &&
             (item.kind !== 'progress' || (prior.ms === motion?.ms && prior.curve === motion?.curve))) {
           rows.set(id, prior);
           continue;
         }
-        // Keep the actual buttons (including focus) while the summary changes.
-        const h = item.hero;
-        const frame = h && JSON.stringify([h.icon, h.avatar_seed, h.primary_action, h.secondary_action]);
         let el;
         if (field) {
           el = textField(item, prior?.kind === item.kind ? prior.el : null);
+        } else if (item.kind === 'slider') {
+          el = slider(item, prior?.kind === item.kind ? prior.el : null);
+        } else if (item.kind === 'date_picker') {
+          el = datePicker(item, prior?.kind === item.kind ? prior.el : null);
         } else if (item.kind === 'graphic') {
           el = graphic(item.graphic, prior?.kind === item.kind ? prior.el : null, motion, now);
         } else if (item.kind === 'progress') {
           el = progress(item, prior?.kind === item.kind ? prior.el : null, motion);
-        } else if (h && prior?.frame) {
-          const copy = prior.el.querySelector('.du-row > .du-copy');
-          el = prior.frame === frame ? prior.el : render(item);
-          if (el !== prior.el) el.querySelector('.du-row > .du-copy').replaceWith(copy);
-          updateHeading(copy, h, motion, now);
-        } else if (item.kind === 'metric_strip' && prior?.kind === item.kind &&
-                   prior.el.childElementCount === item.items.length) {
-          el = prior.el;
-          item.items.forEach((metric, i) => {
-            const [label, value] = el.children[i].children;
-            const name = text(metric.label);
-            if (label.textContent !== name) label.textContent = name;
-            updateValue(value, text(metric.value), motion, now);
-          });
         } else {
           el = render(item);
         }
         if (prev && prior?.kind !== item.kind && motion?.ms &&
-            (item.kind === 'row' || item.kind === 'banner' || item.kind === 'action_row')) {
+            (item.kind === 'row' || item.kind === 'banner')) {
           (inserted ??= []).push(el);
         }
-        const entry = { signature, el, frame, kind:item.kind };
+        const entry = { signature, el, kind: item.kind };
         if (item.kind === 'progress') {
           entry.ms = motion?.ms;
           entry.curve = motion?.curve;
@@ -573,7 +640,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
         rows.set(id, entry);
       }
       list.classList.toggle('du-composition',!!tree);
-      if (tree) composition(list,tree,section.items,[...rows.values()]);
+      if (tree) composition(list,tree,section.items,[...rows.values()],motion,now);
       else reconcile(list, Array.from(rows.values(), (r) => r.el));
       // The clock follows structural changes, including removals and reorders.
       // Settle retained rows without interrupting independent text effects.
@@ -917,12 +984,12 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
         const sourceRows = {
           read: (start,n) => core.readRows(source,start,n,generation).items,
           render(item,index,previous) {
-            if (item.kind === 'row' && item.id) {
+            if (item.kind === 'row' && item.id && !item.action) {
               return rowNode(item,index,previous);
             }
             const action = item.action;
             const ref = action?.event_json?.$dengui_row;
-            if (item.kind !== 'action_row' || !item.id || !ref ||
+            if (item.kind !== 'row' || !item.id || !action || !ref ||
                 (item.tone === 'destructive' && action.confirm?.destructive !== true) ||
                 action.open_sheet != null || action.dismiss_sheet ||
                 Object.keys(action.event_json).length !== 1 || Object.keys(ref).length !== 4 ||
@@ -1117,6 +1184,16 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     const label = text(next.title);
     if (title.textContent !== label) title.textContent = label;
     if (title.dataset.mode !== next.title_mode) title.dataset.mode = next.title_mode;
+    if (next.refresh) {
+      refreshBtn.hidden = false;
+      refreshBtn.disabled = !!next.refresh.refreshing;
+      refreshBtn.classList.toggle('du-refreshing', !!next.refresh.refreshing);
+      refreshBtn.setAttribute('aria-label', resolveText('app.refresh', {}) || 'Refresh');
+    } else {
+      refreshBtn.hidden = true;
+      refreshBtn.disabled = false;
+      refreshBtn.classList.remove('du-refreshing');
+    }
     paintRoot(initial);
     syncRoute(next, nextRoute, pendingMove, pendingSpec);
     if (initial) detachRows(main);

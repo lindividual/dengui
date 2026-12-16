@@ -87,7 +87,7 @@ a:focus-visible,button:focus-visible {outline:3px solid var(--du-accent);outline
 #playground h2,#filename,#previewTitle {display:flex;align-items:center;gap:10px}
 #playground h2 .icon {color:var(--du-accent);width:30px;height:30px;stroke-width:2.2}
 #playground .du-list {gap:5px;flex-wrap:wrap}
-#home #playground button[aria-pressed=true] {background:var(--du-highlight);color:var(--du-accent);font-weight:650}
+#home #playground button[aria-pressed=true] {background:color-mix(in srgb,var(--du-accent) 14%,transparent);color:var(--du-accent);font-weight:650}
 #home #workbench {border-radius:17px 17px 0 0;border:1px solid var(--line);background:var(--panel);gap:0;overflow:clip}
 #workbench > section > .du-list {display:flex;flex-wrap:wrap;align-items:center;padding:0 14px;background:linear-gradient(var(--pale) 57px,transparent 57px)!important}
 #preview {border-left:1px solid var(--line)}

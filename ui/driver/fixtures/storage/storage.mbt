@@ -50,18 +50,11 @@ pub fn runtime() -> @core.Core[
         _ => None
       }
     },
-    on_edit=(id, s) => {
-      if id == "title" {
-        Ok(Rename(s))
-      } else {
-        Err("unknown field")
-      }
-    },
-    on_edit_area=(id, s) => {
-      if id == "body" {
-        Ok(Edit(s))
-      } else {
-        Err("unknown editor")
+    on_input=(id, input) => {
+      match (id, input) {
+        ("title", Text(s)) => Ok(Rename(s))
+        ("body", Text(s)) => Ok(Edit(s))
+        _ => Err("unknown field")
       }
     },
     view=(m, status, _) => {

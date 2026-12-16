@@ -48,18 +48,27 @@ pub fn UiScreen::inline_content(
     wrapped.remove(section.id)
     for item in section.items {
       match item {
-        Row(id~, ..)
-        | ActionRow(id~, ..)
-        | Toggle(id~, ..)
+        Row(id~, actions~, ..) => {
+          remaining.remove(id)
+          for b in actions {
+            remaining.remove(b.id)
+          }
+        }
+        Toggle(id~, ..)
         | TextField(id~, ..)
         | TextArea(id~, ..)
         | Picker(id~, ..)
-        | MetricStrip(id~, ..)
-        | EmptyState(id~, ..) => remaining.remove(id)
+        | Slider(id~, ..)
+        | DatePicker(id~, ..) => remaining.remove(id)
+        Menu(id~, actions~, ..) => {
+          remaining.remove(id)
+          for b in actions {
+            remaining.remove(b.id)
+          }
+        }
         Graphic(g) => remaining.remove(g.id)
         Banner(b) => remaining.remove(b.id)
         Progress(p) => remaining.remove(p.id)
-        Hero(h) => remaining.remove(h.id)
         Button(b) => remaining.remove(b.id)
         Divider => ()
       }
@@ -94,14 +103,13 @@ fn inline_actions(item : UiItem) -> Bool {
   let valid = fn(a : UiAction) {
     !a.dismiss_sheet && a.open_sheet is None && a.event_json is Some(Object(_))
   }
-  let button = fn(b : UiButton?) {
-    b is None || (b is Some(btn) && valid(btn.action))
-  }
   match item {
-    ActionRow(action~, ..) | Toggle(action~, ..) => valid(action)
+    Row(action~, actions~, ..) =>
+      (action is None || (action is Some(a) && valid(a))) &&
+      actions.iter().all(b => valid(b.action))
+    Toggle(action~, ..) => valid(action)
     Button(b) => valid(b.action)
-    EmptyState(action~, ..) => button(action)
-    Hero(h) => button(h.primary_action) && button(h.secondary_action)
+    Menu(actions~, ..) => actions.iter().all(b => valid(b.action))
     Picker(options~, ..) => options.iter().all(opt => valid(opt.action))
     Banner(b) =>
       b.retry_action is None ||

@@ -762,6 +762,11 @@ async fn main {
         long="stdio",
         about="Keep one headless session alive. Read and write a JSON object per line",
       ),
+      @argparse.FlagArg(
+        "explore",
+        long="explore",
+        about="Explore reachable states headlessly and audit layout and contrast",
+      ),
     ],
     options=[
       @argparse.OptionArg("project", long="project"),
@@ -771,6 +776,11 @@ async fn main {
         about="Inspect a single .mbt file exporting runtime()",
       ),
       @argparse.OptionArg("dengui-dir", long="dengui-dir"),
+      @argparse.OptionArg(
+        "strings",
+        long="strings",
+        about="Path to a strings.json catalog to resolve UiText::Key labels",
+      ),
       @argparse.OptionArg(
         "commands",
         long="commands",

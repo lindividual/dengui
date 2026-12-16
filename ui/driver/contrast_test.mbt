@@ -2,7 +2,7 @@
 test "contrast includes tinted roles and full precision thresholds" {
   let style = @ui.UiStyle::default()
   let pairs = @driver.contrast_pairs(style)
-  assert_eq(pairs.length(), 26)
+  assert_eq(pairs.length(), 18)
   assert_true(pairs.all(pair => pair.ratio >= 4.5 && pair.ratio <= 21.0))
   let p = { ..style.light, ink: 0x777777, surface: 0xffffff, }
   let gray = @driver.contrast_pairs({ ..style, light: p, })
@@ -48,7 +48,7 @@ test "contrast flags one broken appearance and updates on presentation without e
     is {
       "ok": true,
       "rev": 1,
-      "checked": 26,
+      "checked": 18,
       "passed": false,
       "minimum": 4.5,
       "worst": {

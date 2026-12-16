@@ -53,20 +53,22 @@ fn prop_ui_screen_json_roundtrip(
   }
   let screen = @ui.ui_screen("prop_screen", @ui.UiText::literal(title_str), [
     @ui.ui_section("sec", [
-      @ui.UiItem::ActionRow(
+      @ui.UiItem::Row(
         id="r1",
         title=@ui.UiText::literal(title_str),
         subtitle=Some(@ui.UiText::literal(raw_sub)),
         value=Some(@ui.UiText::key("k.val")),
         icon=Some(icon),
-        avatar_seed=Some("1a2b"),
         tone~,
         accessory=@ui.UiAccessory::Chevron,
         disabled=false,
-        action=@ui.ui_dispatch(
-          Json::object({ "type": Json::string("tap") }),
-          confirm~,
+        action=Some(
+          @ui.ui_dispatch(
+            Json::object({ "type": Json::string("tap") }),
+            confirm~,
+          ),
         ),
+        actions=[],
       ),
       @ui.UiItem::Button(
         @ui.ui_button(

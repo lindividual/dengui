@@ -57,7 +57,12 @@ test "bench session presentation and indexed activation" (b : @bench.T) {
       guard result
         is {
           "event_json": {
-            "$dengui_text": { "id": "query", "value": "月光🌙", .. },
+            "$dengui_input": {
+              "id": "query",
+              "kind": "text",
+              "value": "月光🌙",
+              ..
+            },
             ..
           },
           ..

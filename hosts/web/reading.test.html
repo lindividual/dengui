@@ -462,7 +462,7 @@ function checkTextField() {
     },
     dispatch(event) {
       events.push(event);
-      query.value = event.$dengui_text.value;
+      query.value = event.$dengui_input.value;
       update();
     },
   }, 'form');
@@ -484,8 +484,8 @@ function checkTextField() {
   edit('月光🌙', 4, true);
   input.dispatchEvent(new CompositionEvent('compositionend'));
   input.dispatchEvent(new InputEvent('input'));
-  check(events.length === 1 && events[0].$dengui_text.id === inventory.edit.$dengui_text.id &&
-    events[0].$dengui_text.value === inventory.edit.$dengui_text.value, 'composition was not committed once');
+  check(events.length === 1 && events[0].$dengui_input.id === inventory.edit.$dengui_input.id &&
+    events[0].$dengui_input.value === inventory.edit.$dengui_input.value, 'composition was not committed once');
   edit('月色光🌙', 2);
   check(input === document.activeElement && input === byId('query') && input.selectionStart === 2,
     'lost field focus or selection on echo');
@@ -908,7 +908,7 @@ try {
     const options = [...get('.du-segments').children].map(el => el.getBoundingClientRect());
     check(options[0].bottom <= options[1].top && options[1].bottom <= options[2].top,
       'large segments wrapped into unequal rows');
-    const metrics = [...get('.du-metrics').children].map(el => el.getBoundingClientRect());
+    const metrics = [...document.querySelectorAll('[data-du-id^="stats-value-"]')].map(el => el.getBoundingClientRect());
     check(metrics[0].bottom <= metrics[1].top && metrics[1].bottom <= metrics[2].top,
       'large metrics did not stack');
   }
@@ -920,18 +920,18 @@ try {
   check(first.controls.length === 10, 'missing visible controls');
   core.debug({ cmd: 'trace_start' });
   const toggle = byId('progress');
-  const headline = get('.du-hero strong'), subtitle = get('.du-hero small');
-  const [goalValue, entriesValue, percentValue] = document.querySelectorAll('.du-metrics dd');
+  const headline = byId('reading'), subtitle = byId('reading-subtitle');
+  const [goalValue, entriesValue, percentValue] = ['stats-value-0', 'stats-value-1', 'stats-value-2'].map(byId);
   const values = [headline,subtitle,entriesValue,percentValue];
   const atRest = new Map(values.map(el => [el,Number(getComputedStyle(el).opacity)]));
   byId('show_history').click();
-  check(get('.du-sheet').open && get('.du-empty'), 'empty sheet');
+  check(get('.du-sheet').open && byId('empty'), 'empty sheet');
   check(!layout(1).ok, 'modal exposed root layout');
   check(!act('log').ok, 'hidden control accepted');
   byId('first').click();
   check(!get('.du-sheet').open && core.getViewModel().pages === 10, 'sheet dispatch and dismissal');
-  const motions = get('.du-hero strong').getAnimations();
-  check(headline === get('.du-hero strong') && subtitle === get('.du-hero small'),'heading nodes replaced');
+  const motions = byId('reading').getAnimations();
+  check(headline === byId('reading') && subtitle === byId('reading-subtitle'),'heading nodes replaced');
   check([goalValue,entriesValue,percentValue].every(el => el.isConnected),'metric nodes replaced');
   check(layout(1).groups[1].sections[0] === 'recent', 'full-width section missing');
   const recent = get('.du-grid:last-child');
@@ -947,11 +947,11 @@ try {
   } else check(!recent.getAnimations().length, 'reduced motion animated a new group');
   check(motions.length === (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1), 'motion policy');
   if (motions.length) check(motions[0].effect.getTiming().duration === 220, 'motion duration');
-  check(!get('.du-metrics dd').getAnimations().length, 'unchanged goal was animated');
+  check(!byId('stats-value-0').getAnimations().length, 'unchanged goal was animated');
   check(toggle === byId('progress'), 'unrelated DOM node was replaced');
   check(!journal.command({ cmd: 'activate', id: 'log', rev: first.rev }).ok, 'stale command');
   byId('last').click();
-  check(!get('.du-hero strong').getAnimations().length, 'rapid change restarted animation');
+  check(!byId('reading').getAnimations().length, 'rapid change restarted animation');
   check(values.every(el =>
     el.isConnected && !el.getAnimations().length && Number(getComputedStyle(el).opacity) === atRest.get(el)
   ),'interrupted value remained faded');
@@ -960,7 +960,7 @@ try {
   toggle.focus();
   toggle.click();
   check(document.activeElement === byId('progress'), 'focus lost after replacement');
-  check(!get('.du-metrics') && byId('progress').getAttribute('aria-checked') === 'false', 'toggle state');
+  check(!byId('stats-value-0') && byId('progress').getAttribute('aria-checked') === 'false', 'toggle state');
   get('[data-du-option="50"]').click();
   check(get('[data-du-option="50"]').getAttribute('aria-pressed') === 'true', 'segmented picker');
   const menu = byId('increment');
@@ -1008,18 +1008,18 @@ try {
   }, 'fixture', { resolveText: (key, args) => key + args.n, onError: () => { rejected++; } });
   const fixture = structuredClone(core.getSlices().journal);
   fixture.title = { kind: 'key', key: 'title', args: { n: '<b>1</b>' } };
-  fixture.sections[0].items[0].hero.primary_action.disabled = true;
+  fixture.sections[0].items.find(i => i.button?.id === 'log').button.disabled = true;
   update(fixture);
   check(panel.querySelector('h1').textContent === 'title<b>1</b>' && !panel.querySelector('b'), 'literal text safety');
-  const copy = panel.querySelector('.du-hero strong');
+  const copy = panel.querySelector('[data-du-id="reading"]');
   const changed = structuredClone(fixture);
-  changed.sections[0].items[0].hero.subtitle.text = 'New subtitle';
+  changed.sections[0].items.find(i => i.id === 'reading-subtitle').title.text = 'New subtitle';
   update(changed);
-  const sub = panel.querySelector('.du-hero small');
+  const sub = panel.querySelector('[data-du-id="reading-subtitle"]');
   const subMotion = sub.getAnimations()[0];
   check(!copy.getAnimations().length, 'subtitle change animated the headline');
   const next = structuredClone(changed);
-  next.sections[0].items[0].hero.title.text = 'New title';
+  next.sections[0].items.find(i => i.id === 'reading').title.text = 'New title';
   update(next);
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     check(copy.getAnimations().length === 1 && subMotion && sub.getAnimations()[0] === subMotion,
@@ -1035,10 +1035,10 @@ try {
   const linear = structuredClone(fixture);
   linear.layout[0].motion = { ms:200, curve:'Linear', fade:false, rise:-12, scale:120 };
   update(linear);
-  const captions = panel.querySelector('.du-hero small');
+  const captions = panel.querySelector('[data-du-id="reading-subtitle"]');
   const base = Number(getComputedStyle(captions).opacity);
   const linearChange = structuredClone(linear);
-  linearChange.sections[0].items[0].hero.subtitle.text = 'Linear';
+  linearChange.sections[0].items.find(i => i.id === 'reading-subtitle').title.text = 'Linear';
   update(linearChange);
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
     check(!captions.getAnimations().length,'reduced motion applied a transform');

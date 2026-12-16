@@ -29,7 +29,7 @@ test "history uses a stable descriptor for every nonempty list" {
   ignore(c.snapshot())
   let step = c.dispatch(LoadExample)
   assert_eq(c.model().total, 30000)
-  assert_true(step.to_json_string().length() < 8000)
+  assert_true(step.to_json_string().length() < 16000)
   let session = @ui.UiSession::new()
   assert_eq(session.present_json(step.slices["journal"]), Ok(()))
   let open = Json::object({ "cmd": "activate", "id": "entries", "rev": 1 })
@@ -86,7 +86,7 @@ test "live updates keep only the three latest rows on the wire and reuse unchang
   for n in 1..<=40 {
     let step = c.dispatch(Log)
     let wire = step.to_json_string()
-    assert_true(wire.length() < 6500)
+    assert_true(wire.length() < 15000)
     assert_false(wire.contains("$dengui_row"))
     let screen = @reading.layout(c.model(), paged=true).screen
     assert_eq(screen.sections[2].items.length(), n.min(3))

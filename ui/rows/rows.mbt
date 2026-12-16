@@ -12,9 +12,9 @@ pub fn[Model, Key : Eq] source(
   @core.Slice::interactive_rows(select, count~, item=fn(key, address) {
     let row = item(key, address.index)
     match row {
-      Row(id~, ..) if id != "" =>
+      Row(id~, action=None, actions=[], ..) if id != "" =>
         Ok({ value: row.to_json_value(), action: None, })
-      ActionRow(id~, disabled~, action~, tone~, ..) => {
+      Row(id~, disabled~, action=Some(action), actions=[], tone~, ..) => {
         guard id != "" else { return Err("paged action needs an ID") }
         let event = match action.paged_event(tone) {
           Ok(event) => event
@@ -29,7 +29,7 @@ pub fn[Model, Key : Eq] source(
         encoded["event_json"] = address.event(id)
         Ok({ value, action: if disabled { None } else { Some((id, event)) }, })
       }
-      _ => Err("expected a named Row or ActionRow")
+      _ => Err("expected a named Row without secondary actions")
     }
   })
 }

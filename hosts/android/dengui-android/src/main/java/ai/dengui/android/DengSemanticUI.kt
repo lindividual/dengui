@@ -23,8 +23,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +57,7 @@ import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
@@ -74,9 +77,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -85,14 +91,20 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -144,6 +156,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -521,15 +539,27 @@ data class DengUiBanner(
   }
 }
 
+enum class DengUiDateMode(val wire: String) {
+  Date("date"),
+  Time("time"),
+  DateTime("date_time"),
+  ;
+
+  companion object {
+    fun fromWire(value: String): DengUiDateMode =
+      entries.firstOrNull { it.wire == value } ?: throw IllegalArgumentException("Unknown UiDateMode: $value")
+  }
+}
+
 @Immutable
-data class DengUiMetric(
-  val label: DengUiText,
-  val value: DengUiText,
+data class DengUiRefresh(
+  val action: DengUiAction,
+  val refreshing: Boolean,
 ) {
   companion object {
-    fun fromJson(obj: JSONObject): DengUiMetric = DengUiMetric(
-      label = DengUiText.fromJson(obj.getJSONObject("label")),
-      value = DengUiText.fromJson(obj.getJSONObject("value")),
+    fun fromJson(obj: JSONObject): DengUiRefresh = DengUiRefresh(
+      action = DengUiAction.fromJson(obj.getJSONObject("action")),
+      refreshing = obj.getBoolean("refreshing"),
     )
   }
 }
@@ -549,55 +579,56 @@ data class DengUiOption(
   }
 }
 
-@Immutable
-data class DengUiHeroItem(
-  val id: String,
-  val title: DengUiText,
-  val subtitle: DengUiText?,
-  val monoDetail: String?,
-  val avatarSeed: String?,
-  val icon: DengUiIcon?,
-  val primaryAction: DengUiButton?,
-  val secondaryAction: DengUiButton?,
-) {
-  companion object {
-    fun fromJson(obj: JSONObject): DengUiHeroItem = DengUiHeroItem(
-      id = obj.optString("id", ""),
-      title = DengUiText.fromJson(obj.getJSONObject("title")),
-      subtitle = obj.optJSONObject("subtitle")?.let { DengUiText.fromJson(it) },
-      monoDetail = obj.optString("mono_detail").takeIf { !obj.isNull("mono_detail") && it.isNotEmpty() },
-      avatarSeed = obj.optString("avatar_seed").takeIf { !obj.isNull("avatar_seed") && it.isNotEmpty() },
-      icon = if (obj.isNull("icon")) null else DengUiIcon.fromWire(obj.optString("icon", "")),
-      primaryAction = obj.optJSONObject("primary_action")?.let { DengUiButton.fromJson(it) },
-      secondaryAction = obj.optJSONObject("secondary_action")?.let { DengUiButton.fromJson(it) },
-    )
+internal fun inputEventAction(id: String, kind: String, value: Any): DengUiAction {
+  val payload = JSONObject().put("id", id).put("kind", kind).put("value", value)
+  return DengUiAction(JSONObject().put("\$dengui_input", payload), null, false, null)
+}
+
+internal fun validDateValue(raw: String, mode: DengUiDateMode): Boolean {
+  fun validDatePart(part: String): Boolean {
+    val parts = part.split('-')
+    if (parts.size != 3 || parts[0].length != 4 || parts[1].length != 2 || parts[2].length != 2) return false
+    val y = parts[0].toIntOrNull() ?: return false
+    val m = parts[1].toIntOrNull() ?: return false
+    val d = parts[2].toIntOrNull() ?: return false
+    if (y !in 1..9999 || m !in 1..12) return false
+    val maxDay = when (m) {
+      2 -> if (y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)) 29 else 28
+      4, 6, 9, 11 -> 30
+      else -> 31
+    }
+    return d in 1..maxDay
+  }
+  fun validTimePart(part: String): Boolean {
+    val parts = part.split(':')
+    if (parts.size != 2 || parts[0].length != 2 || parts[1].length != 2) return false
+    val h = parts[0].toIntOrNull() ?: return false
+    val min = parts[1].toIntOrNull() ?: return false
+    return h in 0..23 && min in 0..59
+  }
+  return when (mode) {
+    DengUiDateMode.Date -> validDatePart(raw)
+    DengUiDateMode.Time -> validTimePart(raw)
+    DengUiDateMode.DateTime -> {
+      val idx = raw.indexOf('T')
+      idx > 0 && validDatePart(raw.substring(0, idx)) && validTimePart(raw.substring(idx + 1))
+    }
   }
 }
 
 @Immutable
 sealed interface DengUiItem {
-  data class Hero(val hero: DengUiHeroItem) : DengUiItem
   data class Row(
     val id: String,
     val title: DengUiText,
     val subtitle: DengUiText?,
     val value: DengUiText?,
     val icon: DengUiIcon?,
-    val avatarSeed: String?,
     val tone: DengUiTone,
-  ) : DengUiItem
-
-  data class ActionRow(
-    val id: String,
-    val title: DengUiText,
-    val subtitle: DengUiText?,
-    val value: DengUiText?,
-    val icon: DengUiIcon?,
-    val avatarSeed: String?,
-    val tone: DengUiTone,
-    val accessory: DengUiAccessory,
-    val disabled: Boolean,
-    val action: DengUiAction,
+    val accessory: DengUiAccessory = DengUiAccessory.Empty,
+    val disabled: Boolean = false,
+    val action: DengUiAction? = null,
+    val actions: List<DengUiButton> = emptyList(),
   ) : DengUiItem
 
   data class Toggle(
@@ -626,9 +657,7 @@ sealed interface DengUiItem {
       val multiline = maxLines > 1
       val value = if (multiline) text.replace("\r\n", "\n").replace('\r', '\n')
         else text.replace("\r", "").replace("\n", "")
-      val edit = JSONObject().put("id", id).put("value", value)
-      val marker = if (multiline) "\$dengui_text_area" else "\$dengui_text"
-      return DengUiAction(JSONObject().put(marker, edit), null, false, null)
+      return inputEventAction(id, if (multiline) "text_area" else "text", value)
     }
   }
 
@@ -639,6 +668,61 @@ sealed interface DengUiItem {
     val selected: String,
     val options: List<DengUiOption>,
   ) : DengUiItem
+
+  data class Slider(
+    val id: String,
+    val title: DengUiText,
+    val value: Double,
+    val min: Double,
+    val max: Double,
+    val step: Double,
+    val label: DengUiText?,
+    val disabled: Boolean,
+  ) : DengUiItem {
+    init {
+      require(id.isNotEmpty() && value.isFinite() && min.isFinite() && max.isFinite() &&
+        step.isFinite() && min < max && value in min..max && step >= 0.0)
+    }
+
+    internal fun edit(next: Double): DengUiAction? {
+      if (disabled || !next.isFinite()) return null
+      return inputEventAction(id, "slider", next.coerceIn(min, max))
+    }
+  }
+
+  data class DatePicker(
+    val id: String,
+    val title: DengUiText,
+    val value: String,
+    val mode: DengUiDateMode,
+    val min: String?,
+    val max: String?,
+    val disabled: Boolean,
+  ) : DengUiItem {
+    init {
+      require(id.isNotEmpty() && validDateValue(value, mode) &&
+        (min == null || validDateValue(min, mode)) &&
+        (max == null || validDateValue(max, mode)) &&
+        (min == null || max == null || min <= max))
+    }
+
+    internal fun edit(next: String): DengUiAction? {
+      if (disabled || !validDateValue(next, mode)) return null
+      return inputEventAction(id, "date", next)
+    }
+  }
+
+  data class Menu(
+    val id: String,
+    val title: DengUiText,
+    val icon: DengUiIcon?,
+    val disabled: Boolean,
+    val actions: List<DengUiButton>,
+  ) : DengUiItem {
+    init {
+      require(id.isNotEmpty())
+    }
+  }
 
   data class Banner(val banner: DengUiBanner) : DengUiItem
   data class Graphic(val graphic: DengUiGraphic) : DengUiItem
@@ -651,41 +735,23 @@ sealed interface DengUiItem {
     }
     val fraction: Float? get() = completed?.let { it.toFloat() / total }
   }
-  data class MetricStrip(val id: String, val items: List<DengUiMetric>) : DengUiItem
   data class Button(val button: DengUiButton) : DengUiItem
-  data class EmptyState(
-    val id: String,
-    val title: DengUiText,
-    val body: DengUiText,
-    val icon: DengUiIcon?,
-    val action: DengUiButton?,
-  ) : DengUiItem
 
   data object Divider : DengUiItem
 
   companion object {
     fun fromJson(obj: JSONObject): DengUiItem = when (val kind = obj.optString("kind")) {
-      "hero" -> Hero(DengUiHeroItem.fromJson(obj.getJSONObject("hero")))
       "row" -> Row(
         id = obj.optString("id", ""),
         title = DengUiText.fromJson(obj.getJSONObject("title")),
         subtitle = obj.optJSONObject("subtitle")?.let { DengUiText.fromJson(it) },
         value = obj.optJSONObject("value")?.let { DengUiText.fromJson(it) },
         icon = if (obj.isNull("icon")) null else DengUiIcon.fromWire(obj.optString("icon", "")),
-        avatarSeed = obj.optString("avatar_seed").takeIf { !obj.isNull("avatar_seed") && it.isNotEmpty() },
         tone = DengUiTone.fromWire(obj.optString("tone", "default")),
-      )
-      "action_row" -> ActionRow(
-        id = obj.optString("id", ""),
-        title = DengUiText.fromJson(obj.getJSONObject("title")),
-        subtitle = obj.optJSONObject("subtitle")?.let { DengUiText.fromJson(it) },
-        value = obj.optJSONObject("value")?.let { DengUiText.fromJson(it) },
-        icon = if (obj.isNull("icon")) null else DengUiIcon.fromWire(obj.optString("icon", "")),
-        avatarSeed = obj.optString("avatar_seed").takeIf { !obj.isNull("avatar_seed") && it.isNotEmpty() },
-        tone = DengUiTone.fromWire(obj.optString("tone", "default")),
-        accessory = DengUiAccessory.fromJson(obj.optJSONObject("accessory")),
+        accessory = obj.optJSONObject("accessory")?.let { DengUiAccessory.fromJson(it) } ?: DengUiAccessory.Empty,
         disabled = obj.optBoolean("disabled", false),
-        action = DengUiAction.fromJson(obj.getJSONObject("action")),
+        action = obj.optJSONObject("action")?.let { DengUiAction.fromJson(it) },
+        actions = obj.optJSONArray("actions").toList { DengUiButton.fromJson(it) },
       )
       "text_field", "text_area" -> {
         val multiline = kind == "text_area"
@@ -716,6 +782,32 @@ sealed interface DengUiItem {
         selected = obj.optString("selected", ""),
         options = obj.optJSONArray("options").toList { DengUiOption.fromJson(it) },
       )
+      "slider" -> Slider(
+        id = obj.getString("id"),
+        title = DengUiText.fromJson(obj.getJSONObject("title")),
+        value = obj.getDouble("value"),
+        min = obj.getDouble("min"),
+        max = obj.getDouble("max"),
+        step = obj.getDouble("step"),
+        label = if (obj.isNull("label")) null else obj.optJSONObject("label")?.let { DengUiText.fromJson(it) },
+        disabled = obj.optBoolean("disabled", false),
+      )
+      "date_picker" -> DatePicker(
+        id = obj.getString("id"),
+        title = DengUiText.fromJson(obj.getJSONObject("title")),
+        value = obj.getString("value"),
+        mode = DengUiDateMode.fromWire(obj.getString("mode")),
+        min = if (obj.isNull("min")) null else obj.optString("min").takeIf { it.isNotEmpty() },
+        max = if (obj.isNull("max")) null else obj.optString("max").takeIf { it.isNotEmpty() },
+        disabled = obj.optBoolean("disabled", false),
+      )
+      "menu" -> Menu(
+        id = obj.getString("id"),
+        title = DengUiText.fromJson(obj.getJSONObject("title")),
+        icon = if (obj.isNull("icon")) null else DengUiIcon.fromWire(obj.optString("icon", "")),
+        disabled = obj.optBoolean("disabled", false),
+        actions = obj.optJSONArray("actions").toList { DengUiButton.fromJson(it) },
+      )
       "banner" -> Banner(DengUiBanner.fromJson(obj.getJSONObject("banner")))
       "graphic" -> Graphic(DengUiGraphic.fromJson(obj.getJSONObject("graphic")))
       "progress" -> {
@@ -733,18 +825,7 @@ sealed interface DengUiItem {
           total = count("total"),
         )
       }
-      "metric_strip" -> MetricStrip(
-        id = obj.optString("id", ""),
-        items = obj.optJSONArray("items").toList { DengUiMetric.fromJson(it) },
-      )
       "button" -> Button(DengUiButton.fromJson(obj.getJSONObject("button")))
-      "empty_state" -> EmptyState(
-        id = obj.optString("id", ""),
-        title = DengUiText.fromJson(obj.getJSONObject("title")),
-        body = DengUiText.fromJson(obj.getJSONObject("body")),
-        icon = if (obj.isNull("icon")) null else DengUiIcon.fromWire(obj.optString("icon", "")),
-        action = obj.optJSONObject("action")?.let { DengUiButton.fromJson(it) },
-      )
       "divider" -> Divider
       else -> throw IllegalArgumentException("Unknown UiItem.kind: $kind")
     }
@@ -790,14 +871,12 @@ data class DengUiSheet(
 
 @Immutable
 data class DengUiPalette(
-  val page: Color, val surface: Color, val ink: Color, val muted: Color,
-  val accent: Color, val hero: Color, val onHero: Color, val highlight: Color,
+  val page: Color, val surface: Color, val ink: Color, val muted: Color, val accent: Color,
 ) {
   companion object {
     fun fromJson(obj: JSONObject): DengUiPalette {
       fun rgb(key: String) = Color(obj.getInt(key) or 0xff000000.toInt())
-      return DengUiPalette(rgb("page"), rgb("surface"), rgb("ink"), rgb("muted"),
-        rgb("accent"), rgb("hero"), rgb("on_hero"), rgb("highlight"))
+      return DengUiPalette(rgb("page"), rgb("surface"), rgb("ink"), rgb("muted"), rgb("accent"))
     }
   }
 }
@@ -868,18 +947,17 @@ internal data class DengUiSectionGroup(
 // legacy unnamed items, separate from string IDs such as "0".
 internal fun DengUiItem.slotKey(index: Int): Any {
   val name = when (this) {
-    is DengUiItem.Hero -> hero.id
     is DengUiItem.Row -> id
-    is DengUiItem.ActionRow -> id
     is DengUiItem.Toggle -> id
     is DengUiItem.TextField -> id
     is DengUiItem.Picker -> id
+    is DengUiItem.Slider -> id
+    is DengUiItem.DatePicker -> id
+    is DengUiItem.Menu -> id
     is DengUiItem.Banner -> banner.id
     is DengUiItem.Progress -> id
     is DengUiItem.Graphic -> graphic.id
-    is DengUiItem.MetricStrip -> id
     is DengUiItem.Button -> button.id
-    is DengUiItem.EmptyState -> id
     DengUiItem.Divider -> return index
   }
   return name.takeIf { it.isNotEmpty() } ?: index
@@ -1043,6 +1121,7 @@ data class DengUiScreen(
   val allowsExit: Boolean = false,
   val motionTheme: DengMotionTheme? = null,
   val labels: DengUiLabels? = null,
+  val refresh: DengUiRefresh? = null,
 ) {
   internal val requestedSheet: String?
     get() = presentation?.id?.takeIf { id -> sheets.any { it.id == id } }
@@ -1114,6 +1193,7 @@ data class DengUiScreen(
       route = obj.optJSONObject("route")?.let(DengRoutePath::read),
       allowsExit = obj.optBoolean("allows_exit", false),
       motionTheme = obj.optJSONObject("motion_theme")?.let(::DengMotionTheme),
+      refresh = obj.optJSONObject("refresh")?.let { DengUiRefresh.fromJson(it) },
     )
   }
 }
@@ -1166,9 +1246,8 @@ internal class DengRowCache(
   fun active() = !closed && isCurrent()
 
   private fun accepts(item: DengUiItem, index: Int): Boolean {
-    if (item is DengUiItem.Row) return item.id.isNotEmpty()
-    if (item !is DengUiItem.ActionRow || item.id.isEmpty()) return false
-    val action = item.action
+    if (item !is DengUiItem.Row || item.id.isEmpty()) return false
+    val action = item.action ?: return true
     if (action.openSheet != null || action.dismissSheet) return false
     if (item.tone == DengUiTone.Destructive && action.confirm?.destructive != true) return false
     action.confirm?.let { cfg ->
@@ -1194,14 +1273,17 @@ internal class DengRowCache(
       if (items.length() != size) return null
       List(size) { i ->
         val raw = items.getJSONObject(i)
-        if (raw.optString("kind") == "action_row") {
+        if (raw.optString("kind") == "row" && !raw.isNull("action")) {
           val action = raw.getJSONObject("action")
-          if (!action.isNull("open_sheet")) return null
+          if (!action.isNull("open_sheet")) return@List raw
           if (!action.isNull("confirm") && action.getJSONObject("confirm").opt("destructive") !is Boolean) return null
         }
         val item = DengUiItem.fromJson(raw)
         if (!accepts(item, offset + i)) return null
         item
+      }.let { parsed ->
+        @Suppress("UNCHECKED_CAST")
+        if (parsed.any { it !is DengUiItem }) return null else parsed as List<DengUiItem>
       }
     } catch (_: org.json.JSONException) {
       return null
@@ -1225,9 +1307,10 @@ internal class DengPendingAction(
 ) {
   fun matches(): Boolean {
     val source = rows ?: return true
-    val item = source.row(index, fresh = true) as? DengUiItem.ActionRow ?: return false
+    val item = source.row(index, fresh = true) as? DengUiItem.Row ?: return false
+    val rowAction = item.action ?: return false
     // The cache checks key, generation, index and ID on every read.
-    return !item.disabled && item.action.confirm == action.confirm &&
+    return !item.disabled && rowAction.confirm == action.confirm &&
       item.id == action.eventJson?.optJSONObject("\$dengui_row")?.opt("id")
   }
 }
@@ -1333,19 +1416,16 @@ private fun LazyListScope.dengRows(
   // Integer keys keep row positions stable as the header grid reflows.
   // Section keys are strings. Looking up row IDs here would defeat paging.
   items(cache.count, key = { it }, contentType = { "deng-row" }) { index ->
-    val row = cache.row(index)
-    val label = when (row) {
-      is DengUiItem.ActionRow -> row.label()
-      is DengUiItem.Row -> row.label()
-      else -> null
-    }
-    val click = if (row is DengUiItem.ActionRow && label != null) {
-      rememberRowClick(cache.owner, index, label, row.action.confirm) {
-        onTrigger(row.action, cache, index)
+    val row = cache.row(index) as? DengUiItem.Row
+    val label = row?.label()
+    val rowAction = row?.action
+    val click = if (rowAction != null && label != null) {
+      rememberRowClick(cache.owner, index, label, rowAction.confirm) {
+        onTrigger(rowAction, cache, index)
       }
     } else null
     DengPagedRow(label, selectedRow != null && selectedRow == label?.id,
-      style?.radius ?: 0, style == null && index + 1 < cache.count, resolveText, avatarContent, click)
+      style?.radius ?: 0, style == null && index + 1 < cache.count, resolveText, click)
   }
 }
 
@@ -1358,7 +1438,6 @@ private fun DengPagedRow(
   radius: Int,
   divider: Boolean,
   resolveText: (String, Map<String, String>) -> String,
-  avatarContent: (@Composable (String, DengUiIcon?) -> Unit)?,
   onClick: (() -> Unit)?,
 ) {
   val colors = MaterialTheme.colorScheme
@@ -1370,32 +1449,51 @@ private fun DengPagedRow(
   ) {
     Column {
       if (row == null) Text("—", Modifier.padding(16.dp))
-      else DengRowContent(row, current, resolveText, avatarContent, onClick)
+      else DengRowContent(row, current, resolveText, emptyList(), null, onClick)
       if (divider) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
     }
   }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DengRowContent(
   item: DengRowLabel,
   current: Boolean,
   resolveText: (String, Map<String, String>) -> String,
-  avatarContent: (@Composable (String, DengUiIcon?) -> Unit)?,
+  actions: List<DengUiButton>,
+  onTrigger: ((DengUiAction) -> Unit)?,
   onClick: (() -> Unit)?,
 ) {
+  var menuOpen by remember(item.id, actions) { mutableStateOf(false) }
+  val hasMenu = actions.isNotEmpty() && !item.disabled && onTrigger != null
   val row = Modifier.fillMaxWidth()
     .defaultMinSize(minHeight = if (onClick == null) 48.dp else 52.dp)
     .then(if (current) Modifier.semantics { selected = true } else Modifier)
-  val tappable = if (onClick == null) row else row.testTag(item.id)
-    .clickable(enabled = !item.disabled, role = Role.Button, onClick = onClick)
+  val tappable = when {
+    hasMenu -> row.testTag(item.id).combinedClickable(
+      enabled = !item.disabled,
+      onClick = { onClick?.invoke() },
+      onLongClick = { menuOpen = true },
+    )
+    onClick != null -> row.testTag(item.id).clickable(enabled = !item.disabled, role = Role.Button, onClick = onClick)
+    else -> row
+  }
   Row(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     modifier = tappable.padding(horizontal = 16.dp, vertical = 12.dp),
   ) {
-    if (item.avatarSeed != null || item.icon != null) {
-      DengAvatarSlot(item.avatarSeed, item.icon, sizeDp = 36, avatarContent = avatarContent)
+    item.icon?.let { ic ->
+      Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+          .size(36.dp)
+          .clip(CircleShape)
+          .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+      ) {
+        DengIcon(icon = ic, size = 18.dp, tint = MaterialTheme.colorScheme.primary)
+      }
     }
     Column(modifier = Modifier.weight(1f)) {
       Text(
@@ -1435,6 +1533,33 @@ private fun DengRowContent(
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
+    }
+    if (hasMenu) {
+      Box {
+        IconButton(onClick = { menuOpen = true }) {
+          Icon(
+            imageVector = Icons.Rounded.MoreVert,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+          actions.forEach { btn ->
+            DropdownMenuItem(
+              text = {
+                Text(
+                  text = btn.label.resolve(resolveText),
+                  color = if (btn.role == DengUiButtonRole.Destructive) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurface,
+                )
+              },
+              enabled = !btn.disabled,
+              leadingIcon = btn.icon?.let { ic -> { DengIcon(ic, size = 18.dp) } },
+              onClick = { menuOpen = false; onTrigger?.invoke(btn.action) },
+            )
+          }
+        }
+      }
     }
   }
 }
@@ -1579,15 +1704,19 @@ private fun DengScreenContent(
           Modifier.weight(1f),
           allowsExit = screen.allowsExit,
         ) {
+          DengRefreshContainer(screen.refresh, executeOrConfirm, Modifier.fillMaxSize()) {
+            DengStyledPane(screen, style, Modifier.fillMaxSize(), bottomContentPadding, resolveText,
+              avatarContent, executeOrConfirm, pageRows) { action, cache, index ->
+              if (activeSheetId == null || split) request(action, cache, index)
+            }
+          }
+        }
+      } else {
+        DengRefreshContainer(screen.refresh, executeOrConfirm, Modifier.weight(1f)) {
           DengStyledPane(screen, style, Modifier.fillMaxSize(), bottomContentPadding, resolveText,
             avatarContent, executeOrConfirm, pageRows) { action, cache, index ->
             if (activeSheetId == null || split) request(action, cache, index)
           }
-        }
-      } else {
-        DengStyledPane(screen, style, Modifier.weight(1f), bottomContentPadding, resolveText,
-          avatarContent, executeOrConfirm, pageRows) { action, cache, index ->
-          if (activeSheetId == null || split) request(action, cache, index)
         }
       }
       if (split && detail != null) key(sheet.id) {
@@ -1617,26 +1746,28 @@ private fun DengScreenContent(
       )
     }
 
-    LazyColumn(
-      contentPadding = PaddingValues(
-        start = 16.dp,
-        end = 16.dp,
-        top = 8.dp,
-        bottom = bottomContentPadding,
-      ),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-      modifier = Modifier.fillMaxSize(),
-    ) {
-      itemsIndexed(screen.sections, key = { _, s -> s.id }) { _, section ->
-        DengSemanticSectionView(
-          section = section,
-          resolveText = resolveText,
-          avatarContent = avatarContent,
-          onTrigger = executeOrConfirm,
-        )
-      }
-      dengRows(pageRows, style, resolveText, avatarContent) { action, cache, index ->
-        if (activeSheetId == null) request(action, cache, index)
+    DengRefreshContainer(screen.refresh, executeOrConfirm, Modifier.fillMaxSize()) {
+      LazyColumn(
+        contentPadding = PaddingValues(
+          start = 16.dp,
+          end = 16.dp,
+          top = 8.dp,
+          bottom = bottomContentPadding,
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize(),
+      ) {
+        itemsIndexed(screen.sections, key = { _, s -> s.id }) { _, section ->
+          DengSemanticSectionView(
+            section = section,
+            resolveText = resolveText,
+            avatarContent = avatarContent,
+            onTrigger = executeOrConfirm,
+          )
+        }
+        dengRows(pageRows, style, resolveText, avatarContent) { action, cache, index ->
+          if (activeSheetId == null) request(action, cache, index)
+        }
       }
     }
   }
@@ -1721,6 +1852,27 @@ private fun DengScreenContent(
   }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DengRefreshContainer(
+  refresh: DengUiRefresh?,
+  onTrigger: (DengUiAction) -> Unit,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  if (refresh == null) {
+    Box(modifier) { content() }
+  } else {
+    PullToRefreshBox(
+      isRefreshing = refresh.refreshing,
+      onRefresh = { onTrigger(refresh.action) },
+      modifier = modifier,
+    ) {
+      content()
+    }
+  }
+}
+
 @Composable
 private fun DengSemanticSectionView(
   section: DengUiSection,
@@ -1767,7 +1919,7 @@ private fun DengSemanticSectionView(
             // Move the entire composition group with the item on prepend.
             // Remembering only the ID in a positional slot restarts every row.
             item.WithItemKey(idx) {
-              if (motion != null && (item is DengUiItem.Row || item is DengUiItem.Banner || item is DengUiItem.ActionRow)) {
+              if (motion != null && (item is DengUiItem.Row || item is DengUiItem.Banner)) {
                 Box(revealTransform(motion, order.entering())) {
                   DengSemanticItemView(item, resolveText, avatarContent, onTrigger = onTrigger)
                 }
@@ -1801,7 +1953,6 @@ private fun DengSemanticButtonRow(
   resolveText: (String, Map<String, String>) -> String,
   onTrigger: (DengUiAction) -> Unit,
   modifier: Modifier = Modifier,
-  heroPalette: DengUiPalette? = null,
 ) {
   val label = button.label.resolve(resolveText)
   val tagged = modifier.testTag(button.id)
@@ -1811,21 +1962,6 @@ private fun DengSemanticButtonRow(
       Spacer(Modifier.size(6.dp))
     }
     Text(label, textAlign = TextAlign.Center)
-  }
-  if (heroPalette != null && (button.role == DengUiButtonRole.Primary || button.role == DengUiButtonRole.Secondary)) {
-    val primary = button.role == DengUiButtonRole.Primary
-    Button(
-      onClick = { onTrigger(button.action) }, enabled = !button.disabled,
-      contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-      colors = ButtonDefaults.buttonColors(
-        containerColor = if (primary) heroPalette.highlight else heroPalette.onHero.copy(alpha = .14f),
-        contentColor = if (primary) heroPalette.hero else heroPalette.onHero,
-      ),
-      modifier = tagged.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-    ) {
-      caption()
-    }
-    return
   }
   when (button.role) {
     DengUiButtonRole.Primary -> Button(
@@ -1838,7 +1974,7 @@ private fun DengSemanticButtonRow(
     ) {
       caption()
     }
-    DengUiButtonRole.Secondary, DengUiButtonRole.Destructive -> if (LocalPalette.current != null && heroPalette == null) {
+    DengUiButtonRole.Secondary, DengUiButtonRole.Destructive -> if (LocalPalette.current != null) {
       val colors = MaterialTheme.colorScheme
       val danger = button.role == DengUiButtonRole.Destructive
       TextButton(
@@ -1923,6 +2059,7 @@ private fun DengProgress(item: DengUiItem.Progress, resolveText: (String, Map<St
   }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DengSemanticItemView(
   item: DengUiItem,
@@ -1931,67 +2068,14 @@ internal fun DengSemanticItemView(
   onTrigger: (DengUiAction) -> Unit,
 ) {
   when (item) {
-    is DengUiItem.Hero -> {
-      val hero = item.hero
-      val palette = LocalPalette.current
-      val background = if (palette == null) Modifier else Modifier.clip(RoundedCornerShape(0.dp))
-        .background(palette.hero)
-      Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier
-          .fillMaxWidth()
-          .then(background)
-          .padding(16.dp),
-      ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-          if (palette != null && hero.avatarSeed == null && hero.icon != null) {
-            DengIcon(hero.icon, size = 28.dp, tint = palette.highlight)
-          } else DengAvatarSlot(hero.avatarSeed, hero.icon, sizeDp = 52, avatarContent = avatarContent)
-          Column(modifier = Modifier.weight(1f)) {
-            val title = hero.title.resolve(resolveText)
-            val titleStyle = if (palette == null) MaterialTheme.typography.titleMedium else
-              MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold)
-            val color = palette?.onHero ?: MaterialTheme.colorScheme.onSurface
-            DengValueText(title, style = titleStyle, color = color)
-            hero.subtitle?.let { sub ->
-              DengValueText(
-                text = sub.resolve(resolveText),
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette?.onHero?.copy(alpha = .82f) ?: MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-            hero.monoDetail?.let { mono ->
-              Text(
-                text = mono,
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                color = palette?.onHero?.copy(alpha = .82f) ?: MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-          }
-        }
-        if (hero.primaryAction != null || hero.secondaryAction != null) {
-          val buttons = listOfNotNull(hero.primaryAction, hero.secondaryAction)
-          if (LocalDensity.current.fontScale >= 1.3f) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              buttons.forEach { btn -> DengSemanticButtonRow(btn, resolveText, onTrigger, heroPalette = palette) }
-            }
-          } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-            buttons.forEach { btn ->
-              DengSemanticButtonRow(btn, resolveText, onTrigger, Modifier.weight(1f), heroPalette = palette)
-            }
-          }
-        }
-      }
-    }
-
-    is DengUiItem.Row -> DengRowContent(item.label(), false, resolveText, avatarContent, null)
-
-    is DengUiItem.ActionRow -> DengRowContent(item.label(), false, resolveText, avatarContent) {
-      onTrigger(item.action)
-    }
+    is DengUiItem.Row -> DengRowContent(
+      item = item.label(),
+      current = false,
+      resolveText = resolveText,
+      actions = item.actions,
+      onTrigger = onTrigger,
+      onClick = item.action?.let { act -> { onTrigger(act) } },
+    )
 
     is DengUiItem.TextField -> {
       OutlinedTextField(
@@ -2153,30 +2237,64 @@ internal fun DengSemanticItemView(
       DengGraphicView(item.graphic, resolveText, transform, onTrigger)
     }
 
-    is DengUiItem.MetricStrip -> {
-      if (LocalDensity.current.fontScale >= 1.3f) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          item.items.forEach { m ->
-            FlowRow(
-              Modifier.fillMaxWidth(),
-              itemVerticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Text(m.label.resolve(resolveText), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              DengValueText(m.value.resolve(resolveText), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
-            }
-          }
+    is DengUiItem.Slider -> {
+      val displayValue = item.label?.resolve(resolveText) ?: formatSliderNumber(item.value)
+      val stepsCount = if (item.step > 0.0) {
+        ((item.max - item.min) / item.step).toInt().let { if (it > 1) it - 1 else 0 }
+      } else 0
+      Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+          Text(item.title.resolve(resolveText), style = MaterialTheme.typography.bodyLarge)
+          Text(displayValue, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-      } else Row(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(16.dp),
-      ) {
-        item.items.forEach { m ->
-          Column(modifier = Modifier.weight(1f), horizontalAlignment = if (LocalStyle.current == null) Alignment.Start else Alignment.CenterHorizontally) {
-            Text(m.label.resolve(resolveText), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            DengValueText(m.value.resolve(resolveText), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+        Slider(
+          value = item.value.toFloat(),
+          onValueChange = { next -> item.edit(next.toDouble())?.let(onTrigger) },
+          valueRange = item.min.toFloat()..item.max.toFloat(),
+          steps = stepsCount,
+          enabled = !item.disabled,
+          modifier = Modifier.fillMaxWidth().testTag(item.id),
+        )
+      }
+    }
+
+    is DengUiItem.DatePicker -> DengSemanticDatePickerRow(item, resolveText, onTrigger)
+
+    is DengUiItem.Menu -> {
+      var expanded by remember(item.id) { mutableStateOf(false) }
+      Box(modifier = Modifier.fillMaxWidth()) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 52.dp)
+            .testTag(item.id)
+            .clickable(enabled = !item.disabled, role = Role.Button) { expanded = true }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+          item.icon?.let { ic -> DengIcon(ic, size = 18.dp) }
+          Text(item.title.resolve(resolveText), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+          Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+          item.actions.forEach { btn ->
+            DropdownMenuItem(
+              text = {
+                Text(
+                  text = btn.label.resolve(resolveText),
+                  color = if (btn.role == DengUiButtonRole.Destructive) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurface,
+                )
+              },
+              enabled = !btn.disabled,
+              leadingIcon = btn.icon?.let { ic -> { DengIcon(ic, size = 18.dp) } },
+              onClick = { expanded = false; onTrigger(btn.action) },
+            )
           }
         }
       }
@@ -2188,52 +2306,126 @@ internal fun DengSemanticItemView(
       }
     }
 
-    is DengUiItem.EmptyState -> {
-      Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(24.dp),
-      ) {
-        item.icon?.let { ic ->
-          DengIcon(ic, size = 32.dp, tint = MaterialTheme.colorScheme.primary)
-        }
-        Text(item.title.resolve(resolveText), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        Text(item.body.resolve(resolveText), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        item.action?.let { btn ->
-          Spacer(modifier = Modifier.height(4.dp))
-          DengSemanticButtonRow(button = btn, resolveText = resolveText, onTrigger = onTrigger)
-        }
-      }
-    }
-
     DengUiItem.Divider -> HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
   }
 }
 
+private fun formatSliderNumber(value: Double): String =
+  if (value % 1.0 == 0.0) value.toLong().toString() else String.format(Locale.US, "%g", value)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DengAvatarSlot(
-  seed: String?,
-  icon: DengUiIcon?,
-  sizeDp: Int,
-  avatarContent: (@Composable (String, DengUiIcon?) -> Unit)?,
+private fun DengSemanticDatePickerRow(
+  item: DengUiItem.DatePicker,
+  resolveText: (String, Map<String, String>) -> String,
+  onTrigger: (DengUiAction) -> Unit,
 ) {
-  if (!seed.isNullOrEmpty() && avatarContent != null) {
-    avatarContent(seed, icon)
-  } else if (icon != null) {
-    Box(
-      contentAlignment = Alignment.Center,
-      modifier = Modifier
-        .size(sizeDp.dp)
-        .clip(CircleShape)
-        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-    ) {
-      DengIcon(
-        icon = icon,
-        size = (sizeDp / 2).dp,
-        tint = MaterialTheme.colorScheme.primary,
-      )
+  var showDateDialog by remember(item.id) { mutableStateOf(false) }
+  var showTimeDialog by remember(item.id) { mutableStateOf(false) }
+  var pendingDatePart by remember(item.id) { mutableStateOf<String?>(null) }
+
+  val initialDate = remember(item.value, item.mode) {
+    val dateStr = when (item.mode) {
+      DengUiDateMode.Date -> item.value
+      DengUiDateMode.DateTime -> item.value.substringBefore('T')
+      DengUiDateMode.Time -> ""
     }
+    runCatching { LocalDate.parse(dateStr, DateTimeFormatter.ISO_LOCAL_DATE) }.getOrNull()
+  }
+  val initialTime = remember(item.value, item.mode) {
+    val timeStr = when (item.mode) {
+      DengUiDateMode.Time -> item.value
+      DengUiDateMode.DateTime -> item.value.substringAfter('T', "")
+      DengUiDateMode.Date -> ""
+    }
+    runCatching { LocalTime.parse(timeStr) }.getOrNull() ?: LocalTime.NOON
+  }
+
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    modifier = Modifier
+      .fillMaxWidth()
+      .defaultMinSize(minHeight = 52.dp)
+      .testTag(item.id)
+      .clickable(enabled = !item.disabled, role = Role.Button) {
+        if (item.mode == DengUiDateMode.Time) showTimeDialog = true else showDateDialog = true
+      }
+      .padding(horizontal = 16.dp, vertical = 12.dp),
+  ) {
+    Text(item.title.resolve(resolveText), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+    Text(item.value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  }
+
+  if (showDateDialog) {
+    val minDate = remember(item.min, item.mode) {
+      item.min?.substringBefore('T')?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    }
+    val maxDate = remember(item.max, item.mode) {
+      item.max?.substringBefore('T')?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    }
+    val selectable = remember(minDate, maxDate) {
+      object : SelectableDates {
+        override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+          val d = Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate()
+          if (minDate != null && d < minDate) return false
+          if (maxDate != null && d > maxDate) return false
+          return true
+        }
+      }
+    }
+    val state = rememberDatePickerState(
+      initialSelectedDateMillis = initialDate?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),
+      selectableDates = selectable,
+    )
+    DatePickerDialog(
+      onDismissRequest = { showDateDialog = false },
+      confirmButton = {
+        TextButton(onClick = {
+          showDateDialog = false
+          val millis = state.selectedDateMillis ?: return@TextButton
+          val picked = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+            .format(DateTimeFormatter.ISO_LOCAL_DATE)
+          if (item.mode == DengUiDateMode.Date) {
+            item.edit(picked)?.let(onTrigger)
+          } else {
+            pendingDatePart = picked
+            showTimeDialog = true
+          }
+        }) { Text(LocalLabels.current?.done ?: resolveText("app.done", emptyMap())) }
+      },
+      dismissButton = {
+        TextButton(onClick = { showDateDialog = false }) {
+          Text(LocalLabels.current?.cancel ?: resolveText("app.cancel", emptyMap()))
+        }
+      },
+    ) {
+      DatePicker(state = state)
+    }
+  }
+
+  if (showTimeDialog) {
+    val timeState = rememberTimePickerState(initialHour = initialTime.hour, initialMinute = initialTime.minute)
+    AlertDialog(
+      onDismissRequest = { showTimeDialog = false; pendingDatePart = null },
+      text = { TimePicker(state = timeState) },
+      confirmButton = {
+        TextButton(onClick = {
+          showTimeDialog = false
+          val timeFormatted = String.format(Locale.US, "%02d:%02d", timeState.hour, timeState.minute)
+          val full = if (item.mode == DengUiDateMode.DateTime) {
+            val d = pendingDatePart ?: item.value.substringBefore('T')
+            "${d}T$timeFormatted"
+          } else timeFormatted
+          pendingDatePart = null
+          item.edit(full)?.let(onTrigger)
+        }) { Text(LocalLabels.current?.done ?: resolveText("app.done", emptyMap())) }
+      },
+      dismissButton = {
+        TextButton(onClick = { showTimeDialog = false; pendingDatePart = null }) {
+          Text(LocalLabels.current?.cancel ?: resolveText("app.cancel", emptyMap()))
+        }
+      },
+    )
   }
 }

@@ -118,20 +118,20 @@ class DengInlineControl internal constructor(
   val kind: Kind,
   val subtitle: String? = null,
   val value: String? = null,
-  val avatarSeed: String? = null,
   val icon: String? = null,
   val disabled: Boolean = false,
 ) {
   class Option(val id: String, val label: String, val choose: () -> Unit)
   sealed interface Kind
   data object Label : Kind
-  class Metric(val label: String, val value: String)
-  class Metrics(val rows: List<Metric>) : Kind
   class Button(val role: String, val activate: () -> Unit) : Kind
   class ActionRow(val activate: () -> Unit) : Kind
   class Picker(val options: List<Option>) : Kind
   class Toggle(val checked: Boolean, val change: () -> Unit) : Kind
   class Field(val multiline: Boolean, val edit: (String) -> Unit) : Kind
+  class Slider(val value: Double, val min: Double, val max: Double, val step: Double, val label: String?, val edit: (Double) -> Unit) : Kind
+  class DatePicker(val value: String, val mode: DengUiDateMode, val min: String?, val max: String?, val edit: (String) -> Unit) : Kind
+  class Menu(val actions: List<Option>) : Kind
 
   companion object {
     internal fun make(
@@ -143,13 +143,11 @@ class DengInlineControl internal constructor(
       val id = item.slotKey(0) as? String ?: return null
       val variant = page.items[id].orEmpty()
       return when (item) {
-        is DengUiItem.MetricStrip -> DengInlineControl(id, variant, "",
-          Metrics(item.items.map { Metric(it.label.resolve(resolve), it.value.resolve(resolve)) }))
-        is DengUiItem.Row -> DengInlineControl(id, variant, item.title.resolve(resolve), Label,
-          item.subtitle?.resolve(resolve), item.value?.resolve(resolve), item.avatarSeed, item.icon?.wire)
-        is DengUiItem.ActionRow -> DengInlineControl(id, variant, item.title.resolve(resolve),
-          ActionRow { if (!item.disabled) trigger(item.action) }, item.subtitle?.resolve(resolve),
-          item.value?.resolve(resolve), item.avatarSeed, item.icon?.wire, item.disabled)
+        is DengUiItem.Row -> {
+          val rowKind = item.action?.let { act -> ActionRow { if (!item.disabled) trigger(act) } } ?: Label
+          DengInlineControl(id, variant, item.title.resolve(resolve), rowKind,
+            item.subtitle?.resolve(resolve), item.value?.resolve(resolve), item.icon?.wire, item.disabled)
+        }
         is DengUiItem.Button -> item.button.let { b ->
           DengInlineControl(id, variant, b.label.resolve(resolve),
             Button(b.role.wire) { if (!b.disabled) trigger(b.action) }, icon = b.icon?.wire,
@@ -164,6 +162,18 @@ class DengInlineControl internal constructor(
         is DengUiItem.TextField -> DengInlineControl(id, variant, item.title.resolve(resolve),
           Field(item.maxLines > 1) { edit -> item.edit(edit)?.let(trigger) },
           item.placeholder?.resolve(resolve), item.value, disabled = item.disabled)
+        is DengUiItem.Slider -> DengInlineControl(id, variant, item.title.resolve(resolve),
+          Slider(item.value, item.min, item.max, item.step, item.label?.resolve(resolve)) { edit ->
+            item.edit(edit)?.let(trigger)
+          }, item.label?.resolve(resolve), disabled = item.disabled)
+        is DengUiItem.DatePicker -> DengInlineControl(id, variant, item.title.resolve(resolve),
+          DatePicker(item.value, item.mode, item.min, item.max) { edit ->
+            item.edit(edit)?.let(trigger)
+          }, value = item.value, disabled = item.disabled)
+        is DengUiItem.Menu -> DengInlineControl(id, variant, item.title.resolve(resolve),
+          Menu(item.actions.map { btn ->
+            Option(btn.id, btn.label.resolve(resolve)) { if (!item.disabled && !btn.disabled) trigger(btn.action) }
+          }), icon = item.icon?.wire, disabled = item.disabled)
         else -> null
       }
     }

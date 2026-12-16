@@ -43,25 +43,33 @@ fn page(model : Model, _ : @core.Environment) -> @ui.UiLayout {
     Some(i) => "#\{i + 1}"
     None => "None"
   }
-  let summary = @ui.ui_section("summary", [
-    MetricStrip(id="counts", items=[
-      { label: Literal("Orders"), value: Literal(size), },
-      { label: Literal("Selected"), value: Literal(selected), },
-    ]),
-    Button(
-      @ui.ui_button(
-        "size",
-        Literal(
-          if model.count == 10000 {
-            "Show 1,000,000 orders"
-          } else {
-            "Show 10,000 orders"
-          },
+  let summary = @ui.composed_section(
+    "summary",
+    @ui.column(
+      [
+        @ui.metric_strip("counts", [
+          { label: Literal("Orders"), value: Literal(size), },
+          { label: Literal("Selected"), value: Literal(selected), },
+        ]),
+        @ui.item(
+          Button(
+            @ui.ui_button(
+              "size",
+              Literal(
+                if model.count == 10000 {
+                  "Show 1,000,000 orders"
+                } else {
+                  "Show 10,000 orders"
+                },
+              ),
+              @ui.ui_event(ChangeSize),
+            ),
+          ),
         ),
-        @ui.ui_event(ChangeSize),
-      ),
+      ],
+      gap=12,
     ),
-  ])
+  )
   let order = @ui.ui_section("sorting", [
     @ui.ui_row(
       "sort",
@@ -97,10 +105,10 @@ fn amount(i : Int32) -> String {
 ///|
 fn order(model : Model, index : Int32) -> @ui.UiItem {
   let i = if model.descending { model.count - 1 - index } else { index }
-  @ui.ui_action_row(
+  @ui.ui_row(
     "order-\{i}",
     Literal("Order #\{i + 1}"),
-    @ui.ui_event(Select(i)),
+    action=@ui.ui_event(Select(i)),
     value=Literal(amount(i)),
     accessory=if model.selected == Some(i) { Checkmark } else { Empty },
   )

@@ -33,16 +33,6 @@ test "UiScreen and UiLayout to_json_string match to_json_value().stringify() byt
     role=Destructive,
     disabled=true,
   )
-  let hero : @ui.UiHeroItem = {
-    id: "hero_1",
-    title: msg_text,
-    subtitle: Some(Literal("sub")),
-    mono_detail: Some(tricky),
-    avatar_seed: Some("seed-1"),
-    icon: Some(Sparkles),
-    primary_action: Some(btn_primary),
-    secondary_action: Some(btn_secondary),
-  }
   let chart_item = match
     @ui.chart(
       "chart_1",
@@ -56,15 +46,17 @@ test "UiScreen and UiLayout to_json_string match to_json_value().stringify() byt
     Err(err) => fail("unexpected chart error: \{err}")
   }
   let all_items : Array[@ui.UiItem] = [
-    Hero(hero),
     Row(
       id="row_1",
       title=Literal("Row"),
       subtitle=Some(msg_text),
       value=Some(Literal("v")),
       icon=Some(Info),
-      avatar_seed=Some("av"),
       tone=Positive,
+      accessory=Empty,
+      disabled=false,
+      action=None,
+      actions=[],
     ),
     Row(
       id="row_null",
@@ -72,56 +64,59 @@ test "UiScreen and UiLayout to_json_string match to_json_value().stringify() byt
       subtitle=None,
       value=None,
       icon=None,
-      avatar_seed=None,
       tone=Default,
+      accessory=Empty,
+      disabled=false,
+      action=None,
+      actions=[],
     ),
-    ActionRow(
+    Row(
       id="arow_1",
       title=Literal("Action"),
       subtitle=Some(Literal("sub")),
       value=None,
       icon=Some(Wrench),
-      avatar_seed=None,
       tone=Warning,
       accessory=Badge(Literal("3")),
       disabled=true,
-      action=action_ev,
+      action=Some(action_ev),
+      actions=[btn_primary],
     ),
-    ActionRow(
+    Row(
       id="arow_2",
       title=Literal("Action2"),
       subtitle=None,
       value=Some(Literal("99")),
       icon=None,
-      avatar_seed=Some("s"),
       tone=Destructive,
       accessory=Chevron,
       disabled=false,
-      action=action_plain,
+      action=Some(action_plain),
+      actions=[],
     ),
-    ActionRow(
+    Row(
       id="arow_3",
       title=Literal("Action3"),
       subtitle=None,
       value=None,
       icon=None,
-      avatar_seed=None,
       tone=Accent,
       accessory=Checkmark,
       disabled=false,
-      action=action_plain,
+      action=Some(action_plain),
+      actions=[],
     ),
-    ActionRow(
+    Row(
       id="arow_4",
       title=Literal("Action4"),
       subtitle=None,
       value=None,
       icon=None,
-      avatar_seed=None,
       tone=Secondary,
       accessory=Empty,
       disabled=false,
-      action=action_plain,
+      action=Some(action_plain),
+      actions=[],
     ),
     TextField(
       id="tf_1",
@@ -150,6 +145,9 @@ test "UiScreen and UiLayout to_json_string match to_json_value().stringify() byt
       { value: "a", label: Literal("A"), action: action_plain, },
       { value: "b", label: msg_text, action: action_ev, },
     ]),
+    @ui.slider("sl_1", Literal("Volume"), 25.0, min=0.0, max=100.0, step=5.0, label=Literal("25%")),
+    @ui.date_picker("dp_1", Literal("Due"), "2026-12-16", mode=Date, min="2026-01-01", max="2026-12-31"),
+    @ui.menu("mn_1", Literal("Actions"), [btn_primary, btn_secondary], icon=Wrench),
     Banner({
       id: "bn_1",
       text: Literal("Alert"),
@@ -161,39 +159,28 @@ test "UiScreen and UiLayout to_json_string match to_json_value().stringify() byt
     @ui.progress("pr_1", Literal("Load"), label=msg_text, completed=3, total=10),
     @ui.progress("pr_2", Literal("Spin"), label=Literal("Wait")),
     chart_item,
-    MetricStrip(id="ms_1", items=[
-      { label: Literal("FPS"), value: Literal("120"), },
-      { label: msg_text, value: Literal("0ms"), },
-    ]),
     Button(btn_primary),
-    EmptyState(
-      id="es_1",
-      title=Literal("Empty"),
-      body=msg_text,
-      icon=Some(@ui.svg_icon("M3 13h4l3-7 4 14 3-7h4")),
-      action=Some(btn_secondary),
-    ),
-    EmptyState(
-      id="es_2",
-      title=Literal("Empty2"),
-      body=Literal("None"),
-      icon=Some(@ui.asset_icon("icons/pulse.png")),
-      action=None,
-    ),
     Divider,
   ]
-  let sec0 : @ui.UiSection = {
-    id: "sec_0",
-    header: Some(msg_text),
-    footer: Some(Literal("Footer")),
-    items: all_items,
-  }
-  let sec1 : @ui.UiSection = {
-    id: "sec_1",
-    header: None,
-    footer: None,
-    items: [Divider],
-  }
+  let sec0 = @ui.ui_section(
+    "sec_0",
+    all_items,
+    header=Some(msg_text),
+    footer=Some(Literal("Footer")),
+  )
+  let sec1 = @ui.composed_section(
+    "sec_1",
+    @ui.scroll(
+      @ui.wrap(
+        [
+          @ui.text("w1", Literal("Tag"), size=13).padding_edges(top=2, trailing=8, bottom=2, leading=8).elevation(1),
+          @ui.item(Button(btn_secondary)),
+        ],
+        gap=8,
+        run_gap=6,
+      ),
+    ),
+  )
   let sheet : @ui.UiSheet = {
     id: "sheet_1",
     title: Literal(tricky),
@@ -249,6 +236,8 @@ test "UiScreen and UiLayout to_json_string match to_json_value().stringify() byt
     rows="rows",
     selected_row="r1",
     sheet_rows=Map([("sheet_1", "srows")]),
+    on_refresh=action_plain,
+    refreshing=true,
   ).present_detail(sheet, on_dismiss=99, env=@core.Environment::default())
   assert_eq(
     styled_layout.to_json_string(),

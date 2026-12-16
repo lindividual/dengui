@@ -114,17 +114,21 @@ pub fn[Model, Event] Core::dispatch(Self[Model, Event], Event) -> StepResult
 pub fn[Model, Event] Core::dispatch_batch(Self[Model, Event], Array[Event]) -> StepResult
 pub fn[Model, Event] Core::dispatch_json(Self[Model, Event], String) -> Result[StepResult, String]
 pub fn[Model, Event] Core::environment(Self[Model, Event]) -> Environment
+pub fn[Model, Event] Core::fork(Self[Model, Event]) -> Self[Model, Event]
 pub fn[Model, Event] Core::host_step(Self[Model, Event], HostRequest) -> String
 pub fn[Model, Event] Core::is_settled(Self[Model, Event]) -> Bool
 pub fn[Model, Event] Core::model(Self[Model, Event]) -> Model
 pub fn[Model, Event] Core::new(AppSpec[Model, Event]) -> Self[Model, Event]
 pub fn[Model, Event] Core::pending_effects(Self[Model, Event]) -> Array[PendingEffectInfo]
 pub fn[Model, Event] Core::read_rows(Self[Model, Event], String, offset? : Int32, limit? : Int32, generation? : Int32) -> Result[RowPage, String]
+pub fn[Model, Event] Core::request_parent_id(Self[Model, Event], Int32) -> Int32?
+pub fn[Model, Event] Core::request_timeout_id(Self[Model, Event], Int32) -> Int32?
 pub fn[Model, Event] Core::resolve(Self[Model, Event], Int32, String) -> StepResult
 pub fn[Model, Event] Core::resolve_checked(Self[Model, Event], Int32, kind~ : String, @json.Json) -> Result[StepResult, String]
 pub fn[Model, Event] Core::rev(Self[Model, Event]) -> Int32
 pub fn[Model, Event] Core::set_env(Self[Model, Event], Environment) -> StepResult
 pub fn[Model, Event] Core::set_env_json(Self[Model, Event], String) -> StepResult
+pub fn[Model, Event] Core::slice_raw(Self[Model, Event], String) -> String?
 pub fn[Model, Event] Core::snapshot(Self[Model, Event]) -> StepResult
 pub fn[Model, Event] Core::view_model(Self[Model, Event]) -> @json.Json
 pub fn[Model, Event] Core::with_slices(AppSpec[Model, Event], Map[String, Slice[Model]], mirror? : Bool) -> Self[Model, Event]

@@ -40,8 +40,8 @@ fn checked_row(
 ) -> UiItem? {
   guard UiItem::from_json_value(raw) is Ok(item) else { return None }
   match item {
-    Row(id~, ..) if id != "" => Some(item)
-    ActionRow(id~, action~, tone~, ..) if id != "" &&
+    Row(id~, action=None, actions=[], ..) if id != "" => Some(item)
+    Row(id~, action=Some(action), actions=[], tone~, ..) if id != "" &&
       action.paged_event(tone) ==
       Ok(
         Json::object({
@@ -129,13 +129,12 @@ fn UiSession::row_page(
       None => return Err("invalid row at index " + index.to_string())
     }
     match item {
-      Row(id~, title~, subtitle~, value~, ..)
-      | ActionRow(id~, title~, subtitle~, value~, ..) => {
+      Row(id~, title~, subtitle~, value~, disabled~, accessory~, action~, ..) => {
         if actions {
-          if item is ActionRow(disabled=false, action~, ..) {
+          if !disabled && action is Some(act) {
             result.push(
               action_entry(
-                "action_row",
+                "row",
                 Some(title),
                 {
                   "cmd": "activate_row",
@@ -146,7 +145,7 @@ fn UiSession::row_page(
                   "rev": Json(before.to_double()),
                 },
                 selected?=self.row_selection(key, id),
-                confirm?=action.confirm,
+                confirm?=act.confirm,
               ),
             )
           }
@@ -162,13 +161,11 @@ fn UiSession::row_page(
         if self.row_selection(key, id) is Some(selected) {
           meta["selected"] = Json(selected)
         }
-        if item is ActionRow(disabled~, accessory~, action~, ..) {
-          meta["role"] = "action_row"
+        meta["role"] = "row"
+        if action is Some(act) {
           meta["disabled"] = Json(disabled)
-          meta["requires_confirmation"] = Json(action.confirm is Some(_))
+          meta["requires_confirmation"] = Json(act.confirm is Some(_))
           meta["accessory"] = accessory.to_json_value()
-        } else {
-          meta["role"] = "row"
         }
         result.push(Json::object(meta))
       }

@@ -46,7 +46,7 @@ final class SemanticLifecycleTests: XCTestCase {
     provider.core.applyStepJSON(#"{"rev":1,"changed":true,"effects":[],"pending_effects":0,"slices":{"rows":{"count":2,"generation":1}}}"#)
     let source = DengPagedSource(key: "rows", provider: provider)
     let descriptor = source.descriptor
-    guard case .actionRow(_, _, _, _, _, _, .destructive, _, false, let action) =
+    guard case .row(_, _, _, _, _, .destructive, _, false, let action?, _) =
       source.row(0, in: descriptor) else { return XCTFail("Missing inventory row") }
     XCTAssertEqual(action.confirm?.confirmLabel, .literal("Remove"))
     let target = DengPendingRow(rows: source, descriptor: descriptor, index: 0)
@@ -145,19 +145,17 @@ final class SemanticLifecycleTests: XCTestCase {
     let changed = DengUiAction(eventJson: .string("return"), openSheet: nil, dismissSheet: false, confirm: nil)
     let updated = DengUiItem.toggle(id: "t", title: label, subtitle: nil, checked: false, action: changed)
     XCTAssertNotEqual(DengRowInput(literal, resolve: english), DengRowInput(updated, resolve: english))
-    let avatar = DengUiItem.row(id: "r", title: label, subtitle: nil, value: nil,
-      icon: nil, avatarSeed: "user", tone: .default)
-    XCTAssertNil(DengRowInput(avatar, resolve: english))
     let banner = DengUiItem.banner(DengUiBanner(id: "b", text: label, tone: .warning,
       icon: nil, retryAction: action, retryLabel: nil))
     XCTAssertEqual(DengRowInput(banner, resolve: chinese)?.resolve("app.retry", [:]), "重试")
   }
 
   func testDistinctArgumentsAndBadgesParticipateInRowEquality() throws {
-    let item = DengUiItem.actionRow(id: "parts", title: .key("name", ["id":"a"]),
-      subtitle: .key("name", ["id":"b"]), value: nil, icon: nil, avatarSeed: nil, tone: .default,
+    let item = DengUiItem.row(id: "parts", title: .key("name", ["id":"a"]),
+      subtitle: .key("name", ["id":"b"]), value: nil, icon: nil, tone: .default,
       accessory: .badge(.key("count", [:])), disabled: false,
-      action: DengUiAction(eventJson: nil, openSheet: "stock", dismissSheet: false, confirm: nil))
+      action: DengUiAction(eventJson: nil, openSheet: "stock", dismissSheet: false, confirm: nil),
+      actions: [])
     let first = try XCTUnwrap(DengRowInput(item) { _, args in args["id"] ?? "1" })
     XCTAssertEqual(first.resolve("name", ["id":"a"]), "a")
     XCTAssertEqual(first.resolve("name", ["id":"b"]), "b")

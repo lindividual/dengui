@@ -43,18 +43,27 @@ async fn offline(out : String) -> Unit {
   for
     name in [
       "bundle.js", "deng-core.js", "semantic.js", "deng-semantic.js", "deng-keyed.js",
+      "deng-icons.js", "deng-graphic.js", "deng-composition.js", "deng-navigation.mjs",
       "measured.js",
     ] {
     let source = @fs.read_text(out + name)
       .replace(old="'./semantic.js'", new="'dengui/semantic'")
       .replace(old="'./measured.js'", new="'dengui/measured'")
       .replace(old="'./deng-keyed.js'", new="'dengui/keyed'")
+      .replace(old="'./deng-icons.js'", new="'dengui/deng-icons.js'")
+      .replace(old="'./deng-graphic.js'", new="'dengui/deng-graphic.js'")
+      .replace(old="'./deng-composition.js'", new="'dengui/deng-composition.js'")
+      .replace(old="'./deng-navigation.mjs'", new="'dengui/deng-navigation.mjs'")
     let key = if name == "semantic.js" {
       "dengui/semantic"
     } else if name == "measured.js" {
       "dengui/measured"
     } else if name == "deng-keyed.js" {
       "dengui/keyed"
+    } else if [
+        "deng-icons.js", "deng-graphic.js", "deng-composition.js", "deng-navigation.mjs",
+      ].contains(name) {
+      "dengui/" + name
     } else {
       "./" + name
     }
@@ -91,6 +100,7 @@ async fn main {
   for
     file in [
       "deng-core.js", "deng-semantic.js", "deng-semantic.css", "reading.js", "deng-keyed.js",
+      "deng-icons.js", "deng-graphic.js", "deng-composition.js", "deng-navigation.mjs",
     ] {
     @fs.write_binary(out + file, @fs.read_binary("hosts/web/" + file))
   }

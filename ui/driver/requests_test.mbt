@@ -165,3 +165,121 @@ test "rejected replies never consume an operation or disclose the supplied resul
   }
   assert_eq(app.model(), "restored")
 }
+
+///|
+fn req_disambig_app() -> @core.Core[String, String] {
+  @ui.app(
+    init=() => {
+      @core.with_effects("ready", [
+        @core.effect_http(
+          "get",
+          "https://private.example/api/secret_items",
+          headers={ "Authorization": "Bearer secret_token" },
+          _ => Some("get_ok"),
+        ).with_timeout(1500, () => Some("get_timeout")),
+        @core.effect_http(
+          "post",
+          "https://private.example/api/secret_submit",
+          headers={ "X-Secret": "private_header" },
+          body=Some("{\"secret\":\"private_body\"}"),
+          _ => Some("post_ok"),
+        ),
+      ])
+    },
+    view=(m, _) => @ui.ui_page("home", Literal(m), []),
+    update=(ev, _) => @core.pure(ev),
+    subscriptions=(_, _) => {
+      [
+        @core.sub_interval("private_tick_key", 250, _ => None),
+        @core.sub_network("private_net_key", _ => None),
+      ]
+    },
+  )
+}
+
+///|
+test "requests exposes safe disambiguation metadata and filters without leaking secrets" {
+  let app = req_disambig_app()
+  let report = @driver.run(app, [
+    {
+      "cmd": "requests",
+      "expect": {
+        "total": 5,
+        "next_offset": Json::null(),
+        "items": [
+          {
+            "id": 1,
+            "kind": "http.request",
+            "type": "effect",
+            "method": "GET",
+            "timeout_id": 2,
+          },
+          {
+            "id": 2,
+            "kind": "timer.after",
+            "type": "effect",
+            "parent_id": 1,
+            "ms": 1500,
+          },
+          {
+            "id": 3,
+            "kind": "http.request",
+            "type": "effect",
+            "method": "POST",
+          },
+          { "id": 4, "kind": "interval", "type": "subscription", "ms": 250 },
+          { "id": 5, "kind": "network", "type": "subscription" },
+        ],
+      },
+    },
+    {
+      "cmd": "requests",
+      "type": "effect",
+      "kind": "http.request",
+      "limit": 1,
+      "expect": {
+        "total": 2,
+        "offset": 0,
+        "next_offset": 1,
+        "items": [{ "id": 1, "method": "GET", "timeout_id": 2 }],
+      },
+    },
+    {
+      "cmd": "requests",
+      "type": "effect",
+      "kind": "http.request",
+      "offset": 1,
+      "limit": 1,
+      "expect": {
+        "total": 2,
+        "offset": 1,
+        "next_offset": Json::null(),
+        "items": [{ "id": 3, "method": "POST" }],
+      },
+    },
+    {
+      "cmd": "requests",
+      "type": "subscription",
+      "expect": {
+        "total": 2,
+        "items": [
+          { "id": 4, "kind": "interval", "ms": 250 },
+          { "id": 5, "kind": "network" },
+        ],
+      },
+    },
+  ])
+  assert_true(report is { "ok": true, .. }, msg=report.stringify())
+  let serialized = report.stringify()
+  assert_false(serialized.contains("private"))
+  assert_false(serialized.contains("secret"))
+  assert_false(serialized.contains("Bearer"))
+  assert_false(serialized.contains("https://"))
+  let driver = @driver.Driver::new(req_disambig_app()).unwrap()
+  assert_true(
+    driver.command({ "cmd": "requests", "type": "bad" }) is { "ok": false, .. },
+  )
+  assert_true(
+    driver.command({ "cmd": "requests", "kind": "   " }) is { "ok": false, .. },
+  )
+}

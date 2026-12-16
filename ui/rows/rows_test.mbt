@@ -15,25 +15,12 @@ fn make_runtime(
         return Divider
       }
       if i == 3 {
-        return Row(
-          id="plain",
-          title=Literal("Plain"),
-          subtitle=None,
-          value=None,
-          avatar_seed=None,
-          icon=None,
-          tone=Default,
-        )
+        return @ui.ui_row("plain", Literal("Plain"))
       }
-      ActionRow(
-        id="row-\{i}",
-        title=Literal("Record \{i}"),
-        subtitle=None,
-        value=None,
-        avatar_seed=None,
-        icon=None,
+      @ui.ui_row(
+        "row-\{i}",
+        Literal("Record \{i}"),
         tone=if i == 4 { Destructive } else { Default },
-        accessory=Empty,
         disabled=i == 1,
         action=if i == 5 {
           @ui.ui_open_sheet("sheet")
@@ -207,14 +194,14 @@ test "rows discovers the current source and returns actionable metadata without 
       "next_offset": 2,
       "items": [
         {
-          "role": "action_row",
+          "role": "row",
           "id": "row-0",
           "index": 0,
           "disabled": false,
           ..
         },
         {
-          "role": "action_row",
+          "role": "row",
           "id": "row-1",
           "index": 1,
           "disabled": true,

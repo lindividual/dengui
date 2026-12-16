@@ -23,7 +23,7 @@ class DengSemanticUITest {
     assertTrue((section.items[1] as DengUiItem.Button).button.disabled)
     assertEquals(DengUiText.Literal("On"), nodes[2].children.single().caption)
     assertEquals(2, nodes[3].children.size)
-    assertEquals("account", (section.items[4] as DengUiItem.ActionRow).id)
+    assertEquals("account", (section.items[4] as DengUiItem.Row).id)
     assertEquals("outlined", nodes[4].control?.style)
     assertEquals(DengUiText.Literal("Ada"), nodes[4].children.single().children.last().caption)
     val tree = raw.getJSONArray("sections").getJSONObject(0).getJSONObject("composition")
@@ -252,7 +252,7 @@ class DengSemanticUITest {
       composition.setContent {
         repeat(16) { index ->
           val label = DengRowLabel("item-$index", DengUiText.Literal("Item $index"), null,
-            null, null, null, DengUiTone.Default,
+            null, null, DengUiTone.Default,
             if (index == 3 && version >= 2) DengUiAccessory.Checkmark else DengUiAccessory.Empty,
             index == 4 && disabled)
           val click = rememberRowClick(owner, index, label, if (index == 4) dialog else null) {
@@ -388,7 +388,7 @@ class DengSemanticUITest {
           val ids = sample.getJSONArray("ids")
           val rows = List(ids.length()) { index ->
             val id = ids.getString(index)
-            DengUiItem.Row(id, DengUiText.Literal("$id at $time"), null, null, null, null, DengUiTone.Default)
+            DengUiItem.Row(id, DengUiText.Literal("$id at $time"), null, null, null, DengUiTone.Default)
           }
           val section = DengUiSection("updates", null, null, rows)
           val reveals = mutableListOf<String>()
@@ -430,8 +430,9 @@ class DengSemanticUITest {
     val note = DengUiScreen.fromJson(raw).sections.last().items.last() as DengUiItem.TextField
     assertEquals(2, note.minLines)
     assertEquals(5, note.maxLines)
-    val edit = note.edit("山\r\n月🌙\r")!!.eventJson!!.getJSONObject("\$dengui_text_area")
+    val edit = note.edit("山\r\n月🌙\r")!!.eventJson!!.getJSONObject("\$dengui_input")
     assertEquals("note", edit.getString("id"))
+    assertEquals("text_area", edit.getString("kind"))
     assertEquals("山\n月🌙\n", edit.getString("value"))
     assertEquals(null, note.copy(disabled = true).edit("no"))
     val field = raw.getJSONArray("sections").getJSONObject(1).getJSONArray("items").getJSONObject(1)
@@ -466,13 +467,14 @@ class DengSemanticUITest {
       repeat(size) { selected.put(items.getJSONObject(start + it)) }
       JSONObject(page.toString()).put("items", selected).put("offset", start)
     }
-    val row = cache.row(0) as DengUiItem.ActionRow
-    assertEquals(DengUiText.Literal("Remove"), row.action.confirm?.confirmLabel)
-    val pending = DengPendingAction(row.action, cache, 0)
+    val row = cache.row(0) as DengUiItem.Row
+    val rowAction = requireNotNull(row.action)
+    assertEquals(DengUiText.Literal("Remove"), rowAction.confirm?.confirmLabel)
+    val pending = DengPendingAction(rowAction, cache, 0)
     assertEquals(listOf(2), limits)
     assertTrue(pending.matches())
     assertEquals(listOf(2, 1), limits)
-    assertTrue(!DengPendingAction(row.action, cache, 1).matches())
+    assertTrue(!DengPendingAction(rowAction, cache, 1).matches())
     first.put("disabled", true)
     assertTrue(!pending.matches())
     first.put("disabled", false)
@@ -589,9 +591,9 @@ class DengSemanticUITest {
       page
     }
     repeat(16) { i ->
-      val row = cache.row(i) as DengUiItem.ActionRow
+      val row = cache.row(i) as DengUiItem.Row
       assertEquals("entry-" + (3000-i), row.id)
-      assertEquals(i, row.action.eventJson?.getJSONObject("\$dengui_row")?.getInt("index"))
+      assertEquals(i, row.action?.eventJson?.getJSONObject("\$dengui_row")?.getInt("index"))
     }
     assertEquals(null, cache.row(-1))
     assertEquals(null, cache.row(3000))
@@ -667,31 +669,17 @@ class DengSemanticUITest {
             "footer": null,
             "items": [
               {
-                "kind": "hero",
-                "hero": {
-                  "id": "roam_hero",
-                  "title": { "kind": "literal", "text": "#MORI9F2A11C" },
-                  "subtitle": { "kind": "literal", "text": "(2, -1)" },
-                  "mono_detail": null,
-                  "avatar_seed": "14c9e20a7",
-                  "icon": "buildings",
-                  "primary_action": {
-                    "id": "next",
-                    "label": { "kind": "key", "key": "explore.cta_next", "args": {} },
-                    "icon": null,
-                    "role": "primary",
-                    "disabled": false,
-                    "action": { "event_json": { "type": "explore_roam_next" }, "open_sheet": null, "dismiss_sheet": false, "confirm": null }
-                  },
-                  "secondary_action": {
-                    "id": "windows",
-                    "label": { "kind": "key", "key": "explore.blocks_title", "args": {} },
-                    "icon": null,
-                    "role": "secondary",
-                    "disabled": false,
-                    "action": { "event_json": null, "open_sheet": "lit_windows", "dismiss_sheet": false, "confirm": null }
-                  }
-                }
+                "kind": "row",
+                "id": "roam_hero",
+                "title": { "kind": "literal", "text": "#MORI9F2A11C" },
+                "subtitle": { "kind": "literal", "text": "(2, -1)" },
+                "value": null,
+                "icon": "buildings",
+                "tone": "default",
+                "accessory": { "kind": "none" },
+                "disabled": false,
+                "action": null,
+                "actions": []
               }
             ]
           },
@@ -736,17 +724,17 @@ class DengSemanticUITest {
                 "footer": null,
                 "items": [
                   {
-                    "kind": "action_row",
+                    "kind": "row",
                     "id": "h0",
                     "title": { "kind": "literal", "text": "#MORI9F2A11C" },
                     "subtitle": { "kind": "literal", "text": "(2, -1)" },
                     "value": null,
                     "icon": "buildings",
-                    "avatar_seed": "14c9e20a7",
                     "tone": "default",
                     "accessory": { "kind": "checkmark" },
                     "disabled": false,
-                    "action": { "event_json": { "type": "select_roaming_home", "handle": "#MORI9F2A11C" }, "open_sheet": null, "dismiss_sheet": true, "confirm": null }
+                    "action": { "event_json": { "type": "select_roaming_home", "handle": "#MORI9F2A11C" }, "open_sheet": null, "dismiss_sheet": true, "confirm": null },
+                    "actions": []
                   }
                 ]
               }
@@ -765,9 +753,9 @@ class DengSemanticUITest {
     assertEquals(DengUiButtonRole.Destructive, btn.role)
     assertTrue(btn.action.confirm?.destructive == true)
 
-    val row = screen.sheets[0].sections[0].items[0] as DengUiItem.ActionRow
-    assertTrue(row.action.dismissSheet)
-    assertEquals("select_roaming_home", row.action.eventJson?.optString("type"))
+    val row = screen.sheets[0].sections[0].items[0] as DengUiItem.Row
+    assertTrue(row.action?.dismissSheet == true)
+    assertEquals("select_roaming_home", row.action?.eventJson?.optString("type"))
   }
 
   @Test fun decodesUnifiedSvgAndAssetIconsAndRejectsInvalid() {
@@ -782,5 +770,43 @@ class DengSemanticUITest {
     for (bad in listOf("unknown", "svg:", "svg:<script>", "svg:123", "asset:", "asset:../secret.png", "asset:/abs.png")) {
       assertEquals(null, DengUiIcon.fromWire(bad))
     }
+  }
+
+  @Test fun expressiveControlsRefreshAndNodesDecodeAndEmitInputs() {
+    val slider = DengUiItem.fromJson(JSONObject(
+      """{"kind":"slider","id":"vol","title":{"kind":"literal","text":"Volume"},"value":0.5,"min":0,"max":1,"step":0.25,"label":null,"disabled":false}"""
+    )) as DengUiItem.Slider
+    val sliderInput = slider.edit(2.0)!!.eventJson!!.getJSONObject("\$dengui_input")
+    assertEquals("vol", sliderInput.getString("id"))
+    assertEquals("slider", sliderInput.getString("kind"))
+    assertEquals(1.0, sliderInput.getDouble("value"), 0.001)
+
+    val picker = DengUiItem.fromJson(JSONObject(
+      """{"kind":"date_picker","id":"due","title":{"kind":"literal","text":"Due"},"value":"2026-12-16","mode":"date","min":"2026-01-01","max":"2027-01-01","disabled":false}"""
+    )) as DengUiItem.DatePicker
+    assertEquals(null, picker.edit("invalid"))
+    val dateInput = picker.edit("2026-12-25")!!.eventJson!!.getJSONObject("\$dengui_input")
+    assertEquals("due", dateInput.getString("id"))
+    assertEquals("date", dateInput.getString("kind"))
+    assertEquals("2026-12-25", dateInput.getString("value"))
+
+    val menu = DengUiItem.fromJson(JSONObject(
+      """{"kind":"menu","id":"more","title":{"kind":"literal","text":"More"},"icon":"sparkles","disabled":false,"actions":[{"id":"pin","label":{"kind":"literal","text":"Pin"},"icon":null,"role":"plain","disabled":false,"action":{"event_json":{"event":"Pin"},"open_sheet":null,"dismiss_sheet":false,"confirm":null}}]}"""
+    )) as DengUiItem.Menu
+    assertEquals("more", menu.slotKey(0))
+    assertEquals(1, menu.actions.size)
+
+    val row = DengUiItem.fromJson(JSONObject(
+      """{"kind":"row","id":"r1","title":{"kind":"literal","text":"Task"},"subtitle":null,"value":null,"icon":null,"tone":"default","accessory":{"kind":"none"},"disabled":false,"action":null,"actions":[{"id":"del","label":{"kind":"literal","text":"Delete"},"icon":null,"role":"destructive","disabled":false,"action":{"event_json":{"event":"Del"},"open_sheet":null,"dismiss_sheet":false,"confirm":null}}]}"""
+    )) as DengUiItem.Row
+    assertEquals(1, row.actions.size)
+
+    val node = DengNode.fromJson(JSONObject(
+      """{"kind":"wrap","slot":-1,"children":[{"kind":"scroll","slot":-1,"children":[{"kind":"image","slot":0,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":2,"width":0,"height":0,"pad_top":4,"pad_trailing":8,"pad_bottom":4,"pad_leading":8,"radius":12,"elevation":2,"background":null,"border":null,"typography":null,"image":{"src":"https://example.com/cover.jpg","dark":"https://example.com/cover.jpg","fit":"cover","ratio":1.5},"control":null,"caption":null}],"gap":0,"run_gap":0,"align":"stretch","axis":"horizontal","below":0,"weight":1,"width":200,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":0,"elevation":0,"background":null,"border":null,"typography":null,"image":null,"control":null,"caption":null}],"gap":8,"run_gap":12,"align":"center","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":0,"elevation":0,"background":null,"border":null,"typography":null,"image":null,"control":null,"caption":null}"""
+    ), listOf(DengUiItem.Row("img", DengUiText.Literal("Cover"), null, null, null, DengUiTone.Default)))
+    assertEquals(12, node.runGap)
+    assertEquals("horizontal", node.children[0].axis)
+    assertEquals(2, node.children[0].children[0].elevation)
+    assertEquals(2, node.children[0].children[0].weight)
   }
 }

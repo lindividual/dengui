@@ -27,8 +27,9 @@ pub async fn[Model, Event] serve(
   key~ : String = "main",
   viewport? : Json,
   restart? : () -> @core.Core[Model, Event],
+  strings? : @i18n.StringSpec,
 ) -> Unit {
-  let driver = match @driver.Driver::new(core, key~, restart?) {
+  let driver = match @driver.Driver::new(core, key~, restart?, strings?) {
     Ok(value) => value
     Err(message) => fail(message)
   }
@@ -45,6 +46,15 @@ pub async fn[Model, Event] serve(
 }
 
 ///|
+async fn load_strings_file(path : String) -> @i18n.StringSpec {
+  let raw = @fs.read_text(path)
+  match @i18n.parse_strings(raw) {
+    Ok(spec) => spec
+    Err(err) => fail("invalid strings catalog '" + path + "': " + err)
+  }
+}
+
+///|
 /// Native agent entry point shared by generated apps and single-file
 /// previews. The CLI passes a slice key and a script path or `--stdio`.
 ///
@@ -53,16 +63,50 @@ pub async fn[Model, Event] serve(
 pub async fn[Model, Event] run(
   core : @core.Core[Model, Event],
   restart? : () -> @core.Core[Model, Event],
+  strings? : @i18n.StringSpec,
 ) -> Unit {
-  match @env.args() {
-    [_, key, "--stdio"] => serve(core, key~, restart?)
-    [_, key, "--stdio", options] =>
-      serve(core, key~, viewport=@json.parse(options), restart?)
-    [_, key, script] => {
+  let raw_args = @env.args()
+  guard raw_args.length() >= 3 else {
+    fail("expected a slice and command file or --stdio from dengui inspect")
+  }
+  let key = raw_args[1]
+  let positional : Array[String] = []
+  let mut strings_path : String? = None
+  let mut i = 2
+  while i < raw_args.length() {
+    let arg = raw_args[i]
+    if arg == "--strings" {
+      guard i + 1 < raw_args.length() else {
+        fail("expected file path after --strings")
+      }
+      strings_path = Some(raw_args[i + 1])
+      i += 2
+    } else {
+      positional.push(arg)
+      i += 1
+    }
+  }
+  let resolved_strings = match strings_path {
+    Some(path) => Some(load_strings_file(path))
+    None => strings
+  }
+  match positional {
+    ["--stdio"] => serve(core, key~, restart?, strings?=resolved_strings)
+    ["--stdio", options] =>
+      serve(
+        core,
+        key~,
+        viewport=@json.parse(options),
+        restart?,
+        strings?=resolved_strings,
+      )
+    [script] => {
       guard @json.parse(@fs.read_text(script)) is Array(steps) else {
         fail("expected a JSON command array from dengui inspect")
       }
-      println(@driver.run(core, steps, key~, restart?).stringify())
+      println(
+        @driver.run(core, steps, key~, restart?, strings?=resolved_strings).stringify(),
+      )
     }
     _ =>
       fail("expected a slice and command file or --stdio from dengui inspect")

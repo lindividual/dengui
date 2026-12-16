@@ -1,5 +1,6 @@
 import {
   "dengui/core",
+  "dengui/i18n",
   "dengui/ui/driver",
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/stdio",

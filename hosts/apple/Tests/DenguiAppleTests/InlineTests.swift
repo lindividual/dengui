@@ -196,7 +196,7 @@ final class InlineTests: XCTestCase {
     XCTAssertTrue(events.isEmpty)
     XCTAssertTrue(controls[2].disabled)
     edit("A\nB")
-    XCTAssertEqual(events, [.object(["$dengui_text": .object(["id": .string("name"), "value": .string("AB")])])])
+    XCTAssertEqual(events, [.object(["$dengui_input": .object(["id": .string("name"), "kind": .string("text"), "value": .string("AB")])])])
     XCTAssertEqual(role, "destructive")
     clear()
     XCTAssertEqual(events.count, 1)

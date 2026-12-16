@@ -1,0 +1,318 @@
+///|
+/// Tests for SwiftUI-aligned layout primitives, semantic controls,
+/// row/page interaction modifiers, and pattern helpers.
+
+///|
+#derive(FromJson, ToJson)
+priv enum ExpressiveEvent {
+  Slide(Double)
+  PickDate(String)
+  Pin
+  Delete
+  Export
+  Refresh
+}
+
+///|
+test "scroll, wrap, weight, padding_edges, elevation, and patterns compose cleanly" {
+  let chips = @ui.scroll(
+    @ui.wrap(
+      [
+        @ui.text("c1", Literal("SwiftUI"), size=13)
+        .padding_edges(top=4, trailing=10, bottom=4, leading=10)
+        .background(@ui.paint(0xe6f3ba, dark=0x1b2827))
+        .radius(12)
+        .elevation(1),
+        @ui.text("c2", Literal("Compose"), size=13)
+        .padding_edges(top=4, trailing=10, bottom=4, leading=10)
+        .radius(12)
+        .elevation(2),
+      ],
+      gap=8,
+      run_gap=6,
+      align=Center,
+    ),
+    axis=Horizontal,
+  )
+  let weighted = @ui.row(
+    [
+      @ui.text("left", Literal("1/3")).weight(1),
+      @ui.text("right", Literal("2/3")).weight(2),
+    ],
+    gap=12,
+  )
+  let sheet : @ui.UiSheet = {
+    id: "details",
+    title: Literal("Details"),
+    sections: [
+      @ui.composed_section(
+        "sheet-empty",
+        @ui.empty_state(
+          "empty",
+          Literal("Nothing here"),
+          Literal("Add an item to begin."),
+          action=@ui.ui_button("pin", Literal("Pin"), @ui.ui_event(Pin)),
+        ),
+      ),
+    ],
+  }
+  let page = @ui.ui_page(
+    "expressive",
+    Literal("Expressive"),
+    [
+      @ui.grid(
+        [
+          @ui.composed_section(
+            "hero-sec",
+            @ui.column(
+              [
+                @ui.hero(
+                  "h1",
+                  Literal("Title"),
+                  subtitle=Literal("Subtitle"),
+                  mono_detail="#TAG",
+                  primary_action=@ui.ui_button(
+                    "export",
+                    Literal("Export"),
+                    @ui.ui_event(Export),
+                    role=Primary,
+                  ),
+                ),
+                @ui.metric_strip("m1", [
+                  { label: Literal("FPS"), value: Literal("120"), },
+                  { label: Literal("Drop"), value: Literal("0"), },
+                ]),
+              ],
+              gap=12,
+            ),
+          ),
+          @ui.composed_section("layout-sec", @ui.column([chips, weighted], gap=10)),
+        ],
+        columns=2,
+      ),
+    ],
+    sheets=[sheet],
+    on_refresh=@ui.ui_event(Refresh),
+    refreshing=false,
+  )
+  assert_eq(page.to_json_string(), page.to_json_value().stringify())
+  let session = @ui.UiSession::new()
+  assert_eq(session.present_layout(page), Ok(()))
+  assert_eq(session.present_json(page.to_json_value()), Ok(()))
+  // Sheet composition validates cleanly and is accepted by UiScreen::from_json_value.
+  assert_eq(
+    @ui.UiScreen::from_json_value(page.screen.to_json_value()),
+    Ok(page.screen),
+  )
+}
+
+///|
+test "slider, date_picker, menu, row actions, and refresh integrate with UiSession and app" {
+  let app : @core.Core[(Double, String, Bool), ExpressiveEvent] = @ui.app(
+    init=() => @core.pure((25.0, "2026-12-16", false)),
+    update=(ev, state) => {
+      let (vol, day, pinned) = state
+      @core.pure(
+        match ev {
+          Slide(v) => (v, day, pinned)
+          PickDate(d) => (vol, d, pinned)
+          Pin => (vol, day, !pinned)
+          Delete => (0.0, day, false)
+          Export | Refresh => state
+        },
+      )
+    },
+    on_input=(id, input) => {
+      match (id, input) {
+        ("volume", Number(v)) => Ok(Slide(v))
+        ("due", Date(d)) => Ok(PickDate(d))
+        _ => Err("unknown input: " + id)
+      }
+    },
+    view=(state, _) => {
+      let (vol, day, pinned) = state
+      @ui.ui_page(
+        "controls",
+        Literal("Controls"),
+        [
+          @ui.stack([
+            @ui.ui_section("items", [
+              @ui.slider(
+                "volume",
+                Literal("Volume"),
+                vol,
+                min=0.0,
+                max=100.0,
+                step=5.0,
+                label=Literal("\{vol.to_int()}%"),
+              ),
+              @ui.date_picker(
+                "due",
+                Literal("Due date"),
+                day,
+                mode=Date,
+                min="2026-01-01",
+                max="2026-12-31",
+              ),
+              @ui.menu(
+                "more",
+                Literal("More"),
+                [
+                  @ui.ui_button("export", Literal("Export"), @ui.ui_event(Export)),
+                  @ui.ui_button(
+                    "delete_all",
+                    Literal("Delete all"),
+                    @ui.ui_event(Delete, confirm={
+                      title: Literal("Delete?"),
+                      body: None,
+                      confirm_label: Literal("Delete"),
+                      cancel_label: None,
+                      destructive: true,
+                    }),
+                    role=Destructive,
+                  ),
+                ],
+                icon=Wrench,
+              ),
+              @ui.ui_row(
+                "task-1",
+                Literal(if pinned { "Pinned task" } else { "Task 1" }),
+                action=@ui.ui_event(Pin),
+                actions=[
+                  @ui.ui_button("pin-btn", Literal("Toggle pin"), @ui.ui_event(Pin)),
+                ],
+              ),
+            ]),
+          ]),
+        ],
+        on_refresh=@ui.ui_event(Refresh),
+        refreshing=false,
+      )
+    },
+  )
+  let snap = app.snapshot()
+  let session = @ui.UiSession::new()
+  assert_eq(session.present_json(snap.slices["main"]), Ok(()))
+  let inspected = session.inspect_ui()
+  assert_true(
+    inspected
+    is {
+      "controls": [
+        { "id": "volume", "role": "slider", .. },
+        { "id": "due", "role": "date_picker", .. },
+        { "id": "export", "role": "menu_item", .. },
+        { "id": "delete_all", "role": "menu_item", .. },
+        { "id": "task-1", "role": "row", .. },
+        { "id": "pin-btn", "role": "row_action", .. },
+        { "id": "$refresh", "role": "refresh", .. },
+      ],
+      ..
+    },
+    msg=inspected.stringify(),
+  )
+  assert_true(
+    session.command({ "cmd": "control", "id": "volume" })
+    is { "value": 25, .. },
+  )
+  assert_true(
+    session.command({ "cmd": "control", "id": "due" })
+    is { "value": "2026-12-16", .. },
+  )
+  // Out-of-bounds slider & date rejected
+  assert_true(
+    session.command({ "cmd": "edit", "rev": 1, "id": "volume", "value": 105 })
+    is { "ok": false, .. },
+  )
+  assert_true(
+    session.command({
+      "cmd": "edit",
+      "rev": 1,
+      "id": "due",
+      "value": "2025-12-31",
+    })
+    is { "ok": false, .. },
+  )
+  assert_true(
+    session.command({
+      "cmd": "edit",
+      "rev": 1,
+      "id": "due",
+      "value": "not-a-date",
+    })
+    is { "ok": false, .. },
+  )
+  // Valid slider edit
+  guard session.command({
+      "cmd": "edit",
+      "rev": 1,
+      "id": "volume",
+      "value": 60.0,
+    })
+    is { "event_json": slide_ev, "rev": 2, .. } else {
+    fail("expected slider event")
+  }
+  assert_true(app.dispatch_json(slide_ev.stringify()) is Ok(_))
+  assert_eq(app.model().0, 60.0)
+  // Valid date edit
+  guard session.command({
+      "cmd": "edit",
+      "rev": 2,
+      "id": "due",
+      "value": "2026-06-15",
+    })
+    is { "event_json": date_ev, "rev": 3, .. } else {
+    fail("expected date event")
+  }
+  assert_true(app.dispatch_json(date_ev.stringify()) is Ok(_))
+  assert_eq(app.model().1, "2026-06-15")
+  // Row secondary action & refresh activation
+  guard session.command({ "cmd": "activate", "rev": 3, "id": "pin-btn" })
+    is { "event_json": pin_ev, "rev": 4, .. } else {
+    fail("expected row action event")
+  }
+  assert_true(app.dispatch_json(pin_ev.stringify()) is Ok(_))
+  assert_eq(app.model().2, true)
+  guard session.command({ "cmd": "activate", "rev": 4, "id": "$refresh" })
+    is {
+      "event_json": { "event": "Refresh", .. },
+      "rev": 5,
+      ..
+    } else {
+    fail("expected refresh event")
+  }
+  // Destructive menu item triggers confirmation first
+  assert_true(
+    session.command({ "cmd": "activate", "rev": 5, "id": "delete_all" })
+    is { "confirm": { "destructive": true, .. }, "rev": 6, .. },
+  )
+  guard session.command({ "cmd": "confirm", "rev": 6 })
+    is { "event_json": del_ev, .. } else {
+    fail("expected confirm event")
+  }
+  assert_true(app.dispatch_json(del_ev.stringify()) is Ok(_))
+  assert_eq(app.model(), (0.0, "2026-06-15", false))
+}
+
+///|
+test "audit_safety rejects invalid slider, date_picker, empty menu, and unconfirmed destructive row action" {
+  let bad = @ui.ui_screen("bad", Literal("Bad"), [
+    @ui.ui_section("s", [
+      @ui.slider("sl", Literal("S"), 150.0, min=0.0, max=100.0),
+      @ui.date_picker("dp", Literal("D"), "2026-13-40", mode=Date),
+      @ui.menu("mn", Literal("M"), []),
+      @ui.ui_row(
+        "r",
+        Literal("R"),
+        actions=[
+          @ui.ui_button(
+            "rm",
+            Literal("Remove"),
+            @ui.ui_event(Delete),
+            role=Destructive,
+          ),
+        ],
+      ),
+    ]),
+  ])
+  assert_eq(@ui.audit_safety(bad).length(), 4)
+}

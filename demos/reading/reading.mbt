@@ -121,14 +121,11 @@ fn pages_option(pages : Pages, event : Event) -> @ui.UiOption {
 fn entry(history : @vector.Vector[Int32], i : Int32) -> @ui.UiItem {
   let n = history.length() - i
   let pages = history[n - 1]
-  Row(
-    id="entry-\{n}",
-    title=Literal("Entry \{n}"),
-    subtitle=None,
-    value=Some(Literal("+\{pages} pages")),
-    icon=Some(Check),
-    avatar_seed=None,
-    tone=Default,
+  @ui.ui_row(
+    "entry-\{n}",
+    Literal("Entry \{n}"),
+    value=Literal("+\{pages} pages"),
+    icon=Check,
   )
 }
 
@@ -140,51 +137,67 @@ fn bookmark_row(
 ) -> @ui.UiItem {
   let n = history.length() - i
   let marked = bookmark == Some(n)
-  ActionRow(
-    id="entry-\{n}",
-    title=Literal("Entry \{n}"),
-    subtitle=None,
-    value=Some(Literal("+\{history[n-1]} pages")),
-    icon=Some(if marked { Sparkles } else { Clock }),
-    avatar_seed=None,
+  @ui.ui_row(
+    "entry-\{n}",
+    Literal("Entry \{n}"),
+    value=Literal("+\{history[n-1]} pages"),
+    icon=if marked { Sparkles } else { Clock },
     tone=if marked { Accent } else { Default },
     accessory=if marked { Checkmark } else { Empty },
-    disabled=false,
     action=dispatch(Bookmark(n)),
   )
 }
 
 ///|
 fn history_sheet(m : Model, paged : Bool) -> @ui.UiSheet {
-  let rows : Array[@ui.UiItem] = []
   let count = m.entries
-  if count == 0 {
-    rows.push(
-      EmptyState(
-        id="empty",
-        title=Literal("No entries yet"),
-        body=Literal("Log your first pages to begin."),
-        icon=Some(Chat),
-        action=Some(
-          @ui.ui_button(
-            "first",
-            Literal("Log \{m.increment.count()} pages"),
-            @ui.ui_event(Event::Log, dismiss_sheet=true),
-            role=Primary,
-          ),
-        ),
+  let header : @ui.UiText? = if paged && count > 0 {
+    Some(
+      Literal(
+        match m.bookmark {
+          Some(n) => "Entry \{n} bookmarked · Tap again to remove"
+          None if count == 1 => "1 entry · Tap a row to bookmark"
+          None => "\{count} entries · Tap a row to bookmark"
+        },
       ),
     )
-    rows.push(
-      Button(
-        @ui.ui_button(
-          "example",
-          Literal("Try 3,000 sample entries"),
-          dispatch(LoadExample),
-        ),
+  } else if count > 20 {
+    Some(Literal("Most recent 20 entries"))
+  } else {
+    None
+  }
+  let section = if count == 0 {
+    @ui.composed_section(
+      "entries",
+      @ui.column(
+        [
+          @ui.empty_state(
+            "empty",
+            Literal("No entries yet"),
+            Literal("Log your first pages to begin."),
+            action=@ui.ui_button(
+              "first",
+              Literal("Log \{m.increment.count()} pages"),
+              @ui.ui_event(Event::Log, dismiss_sheet=true),
+              role=Primary,
+            ),
+          ),
+          @ui.item(
+            Button(
+              @ui.ui_button(
+                "example",
+                Literal("Try 3,000 sample entries"),
+                dispatch(LoadExample),
+              ),
+            ),
+          ),
+        ],
+        gap=12,
       ),
+      header~,
     )
   } else {
+    let rows : Array[@ui.UiItem] = []
     if !paged {
       for i in 0..<count.min(20) {
         rows.push(entry(m.history, i))
@@ -214,31 +227,12 @@ fn history_sheet(m : Model, paged : Bool) -> @ui.UiSheet {
         ),
       ),
     )
+    @ui.ui_section("entries", rows, header~)
   }
   {
     id: "history",
     title: Literal("Reading history"),
-    sections: [
-      @ui.ui_section(
-        "entries",
-        rows,
-        header=if paged && count > 0 {
-          Some(
-            Literal(
-              match m.bookmark {
-                Some(n) => "Entry \{n} bookmarked · Tap again to remove"
-                None if count == 1 => "1 entry · Tap a row to bookmark"
-                None => "\{count} entries · Tap a row to bookmark"
-              },
-            ),
-          )
-        } else if count > 20 {
-          Some(Literal("Most recent 20 entries"))
-        } else {
-          None
-        },
-      ),
-    ],
+    sections: [section],
   }
 }
 
@@ -253,33 +247,26 @@ pub fn layout(m : Model, paged~ : Bool = false) -> @ui.UiLayout {
     dispatch(Log),
     role=Primary,
   )
-  let lead : Array[@ui.UiItem] = [
-    Hero({
-      id: "reading",
-      title: Literal("\{m.total} pages"),
-      subtitle: Some(
-        if m.total >= goal {
-          Literal("Goal reached")
-        } else {
-          Literal("\{goal - m.total} pages to your goal")
-        },
+  let lead : Array[@ui.UiNode] = [
+    @ui.hero(
+      "reading",
+      Literal("\{m.total} pages"),
+      subtitle=if m.total >= goal {
+        Literal("Goal reached")
+      } else {
+        Literal("\{goal - m.total} pages to your goal")
+      },
+      primary_action=primary,
+      secondary_action=@ui.ui_button(
+        "show_history",
+        Literal("History"),
+        @ui.ui_open_sheet("history"),
       ),
-      mono_detail: None,
-      avatar_seed: None,
-      icon: Some(Sparkles),
-      primary_action: Some(primary),
-      secondary_action: Some(
-        @ui.ui_button(
-          "show_history",
-          Literal("History"),
-          @ui.ui_open_sheet("history"),
-        ),
-      ),
-    }),
+    ),
   ]
   if m.progress {
     lead.push(
-      MetricStrip(id="stats", items=[
+      @ui.metric_strip("stats", [
         { label: Literal("Goal"), value: Literal("\{goal} pages"), },
         { label: Literal("Entries"), value: Literal("\{count}"), },
         {
@@ -291,20 +278,22 @@ pub fn layout(m : Model, paged~ : Bool = false) -> @ui.UiLayout {
   }
   if m.history.peek() is Some(pages) {
     lead.push(
-      Banner({
-        id: "last",
-        text: Literal("Added \{pages} pages"),
-        tone: Positive,
-        icon: Some(Check),
-        retry_label: Some(Literal("Undo")),
-        retry_action: Some(dispatch(Undo)),
-      }),
+      @ui.item(
+        Banner({
+          id: "last",
+          text: Literal("Added \{pages} pages"),
+          tone: Positive,
+          icon: Some(Check),
+          retry_label: Some(Literal("Undo")),
+          retry_action: Some(dispatch(Undo)),
+        }),
+      ),
     )
   }
   let groups = [
     @ui.grid(
       [
-        @ui.ui_section("summary", lead),
+        @ui.composed_section("summary", @ui.column(lead, gap=12)),
         @ui.ui_section(
           "settings",
           [
@@ -337,16 +326,11 @@ pub fn layout(m : Model, paged~ : Bool = false) -> @ui.UiLayout {
               checked=m.progress,
               action=dispatch(ToggleProgress),
             ),
-            ActionRow(
-              id="entries",
-              title=Literal("Reading history"),
-              subtitle=None,
-              icon=Some(Clock),
-              avatar_seed=None,
-              value=None,
-              tone=Default,
+            @ui.ui_row(
+              "entries",
+              Literal("Reading history"),
+              icon=Clock,
               accessory=Badge(Literal(count.to_string())),
-              disabled=false,
               action=@ui.ui_open_sheet("history"),
             ),
           ],

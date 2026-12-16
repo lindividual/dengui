@@ -130,7 +130,10 @@ class DengInlineTest {
     assertTrue(actions.isEmpty())
     assertTrue(rows[2].disabled)
     (rows[1].kind as DengInlineControl.Field).edit("A\nB")
-    assertEquals("AB", actions.single().eventJson!!.getJSONObject("\$dengui_text").getString("value"))
+    val editPayload = actions.single().eventJson!!.getJSONObject("\$dengui_input")
+    assertEquals("name", editPayload.getString("id"))
+    assertEquals("text", editPayload.getString("kind"))
+    assertEquals("AB", editPayload.getString("value"))
     val clear = rows[3].kind as DengInlineControl.Button
     assertEquals("destructive", clear.role)
     clear.activate()

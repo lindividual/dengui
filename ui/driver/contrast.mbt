@@ -58,16 +58,6 @@ pub fn contrast_pairs(style : @ui.UiStyle) -> Array[ContrastPair] {
       check("muted", rgb(p.muted), name, fill)
       check("accent", rgb(p.accent), name, fill)
     }
-    // The same contrast covers primary text with the two colors reversed.
-    check("hero", rgb(p.hero), "highlight", rgb(p.highlight))
-    fn hero_checks(name : String, background : @tokens.Rgba) -> Unit {
-      check("on_hero", rgb(p.on_hero), name, background)
-      check("on_hero_82", rgb(p.on_hero, alpha=209), name, background)
-      let button = @tokens.composite_over(rgb(p.on_hero, alpha=36), background)
-      check("on_hero", rgb(p.on_hero), name + "_secondary", button)
-    }
-    let hero = rgb(p.hero)
-    hero_checks("hero", hero)
   }
   pairs
 }

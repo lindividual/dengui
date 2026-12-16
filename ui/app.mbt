@@ -20,8 +20,7 @@ pub fn[Model : Eq, Event : FromJson] app(
   init~ : () -> @core.UpdateResult[Model, Event],
   update~ : (Event, Model) -> @core.UpdateResult[Model, Event],
   view~ : (Model, @core.Environment) -> UiLayout,
-  on_edit? : (String, String) -> Result[Event, String],
-  on_edit_area? : (String, String) -> Result[Event, String],
+  on_input? : (String, UiInput) -> Result[Event, String],
   subscriptions~ : (Model, @core.Environment) -> Array[@core.Sub[Event]] = (
     _,
     _,
@@ -34,8 +33,7 @@ pub fn[Model : Eq, Event : FromJson] app(
     update~,
     select=(model, env) => (model, env),
     view=input => view(input.0, input.1).place_navigation(input.1),
-    on_edit?,
-    on_edit_area?,
+    on_input?,
     subscriptions~,
     key~,
     slices~,
@@ -73,8 +71,7 @@ pub fn[Model, Event : FromJson, Input : Eq] app_with_selector(
   update~ : (Event, Model) -> @core.UpdateResult[Model, Event],
   select~ : (Model, @core.Environment) -> Input,
   view~ : (Input) -> UiLayout,
-  on_edit? : (String, String) -> Result[Event, String],
-  on_edit_area? : (String, String) -> Result[Event, String],
+  on_input? : (String, UiInput) -> Result[Event, String],
   subscriptions~ : (Model, @core.Environment) -> Array[@core.Sub[Event]] = (
     _,
     _,
@@ -82,7 +79,7 @@ pub fn[Model, Event : FromJson, Input : Eq] app_with_selector(
   key~ : String = "main",
   slices~ : Map[String, @core.Slice[Model]] = {},
 ) -> @core.Core[Model, Event] {
-  let spec = ui_spec(init~, update~, on_edit?, on_edit_area?, subscriptions~)
+  let spec = ui_spec(init~, update~, on_input?, subscriptions~)
   let selectors = slices.copy()
   selectors[key] = @core.Slice::select_with_wire(
     select,
@@ -96,8 +93,7 @@ pub fn[Model, Event : FromJson, Input : Eq] app_with_selector(
 fn[Model, Event : FromJson] ui_spec(
   init~ : () -> @core.UpdateResult[Model, Event],
   update~ : (Event, Model) -> @core.UpdateResult[Model, Event],
-  on_edit? : (String, String) -> Result[Event, String],
-  on_edit_area? : (String, String) -> Result[Event, String],
+  on_input? : (String, UiInput) -> Result[Event, String],
   subscriptions~ : (Model, @core.Environment) -> Array[@core.Sub[Event]],
 ) -> @core.AppSpec[Model, Event] {
   @core.AppSpec::new(
@@ -106,14 +102,9 @@ fn[Model, Event : FromJson] ui_spec(
     subscriptions~,
     view_model=(_, _) => Json::object({}),
     decode_event=input => {
-      match (on_edit, on_edit_area) {
-        (None, None) => decode_event(input)
-        _ =>
-          decode_form_event(
-            input,
-            on_edit.unwrap_or((_, _) => Err("unexpected single-line edit")),
-            on_edit_area?,
-          )
+      match on_input {
+        None => decode_event(input)
+        Some(handler) => decode_input_event(input, handler)
       }
     },
   )
@@ -132,8 +123,7 @@ pub fn[Model : Eq, Event : FromJson, Data : Eq + FromJson + ToJson] stored_app(
   update~ : (Event, Model) -> @core.UpdateResult[Model, Event],
   view~ : (Model, @core.StorageStatus, @core.Environment) -> UiLayout,
   storage_action~ : (Event) -> @core.StorageAction? = _ => None,
-  on_edit? : (String, String) -> Result[Event, String],
-  on_edit_area? : (String, String) -> Result[Event, String],
+  on_input? : (String, UiInput) -> Result[Event, String],
   subscriptions~ : (Model, @core.Environment) -> Array[@core.Sub[Event]] = (
     _,
     _,
@@ -148,8 +138,7 @@ pub fn[Model : Eq, Event : FromJson, Data : Eq + FromJson + ToJson] stored_app(
     select=(model, status, env) => (model, status, env),
     view=input => view(input.0, input.1, input.2).place_navigation(input.2),
     storage_action~,
-    on_edit?,
-    on_edit_area?,
+    on_input?,
     subscriptions~,
     key~,
     slices~,
@@ -168,8 +157,7 @@ pub fn[Model, Event : FromJson, Data : Eq + FromJson + ToJson, Input : Eq] store
   select~ : (Model, @core.StorageStatus, @core.Environment) -> Input,
   view~ : (Input) -> UiLayout,
   storage_action~ : (Event) -> @core.StorageAction? = _ => None,
-  on_edit? : (String, String) -> Result[Event, String],
-  on_edit_area? : (String, String) -> Result[Event, String],
+  on_input? : (String, UiInput) -> Result[Event, String],
   subscriptions~ : (Model, @core.Environment) -> Array[@core.Sub[Event]] = (
     _,
     _,
@@ -177,7 +165,7 @@ pub fn[Model, Event : FromJson, Data : Eq + FromJson + ToJson, Input : Eq] store
   key~ : String = "main",
   slices~ : Map[String, @core.Slice[Model]] = {},
 ) -> @core.Core[@core.Stored[Model, Data], @core.StoredEvent[Event]] {
-  let app = ui_spec(init~, update~, on_edit?, on_edit_area?, subscriptions~)
+  let app = ui_spec(init~, update~, on_input?, subscriptions~)
   let spec = app.with_storage(store, storage_action~)
   let selectors : Map[String, @core.Slice[@core.Stored[Model, Data]]] = Map([])
   for name, slice in slices {

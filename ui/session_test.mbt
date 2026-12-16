@@ -188,13 +188,7 @@ test "identity audit rejects ambiguous nested actions and picker options" {
   }
   let section = @ui.ui_section("sec", [
     Button(button),
-    EmptyState(
-      id="empty",
-      title=Literal("Empty"),
-      body=Literal("Body"),
-      icon=None,
-      action=Some(button),
-    ),
+    @ui.ui_row("row_dup", Literal("Row"), actions=[button]),
     Picker(id="p", title=Literal("Pick"), style=Menu, selected="a", options=[
       option, option,
     ]),
@@ -359,7 +353,15 @@ test "editing templates never clear a field or expose a previous draft" {
   assert_true(
     s.command(Json::object(edit))
     is {
-      "event_json": { "$dengui_text_area": { "value": "line 1\n🌙", .. }, .. },
+      "event_json": {
+        "$dengui_input": {
+          "id": "body",
+          "kind": "text_area",
+          "value": "line 1\n🌙",
+          ..
+        },
+        ..
+      },
       ..
     },
   )

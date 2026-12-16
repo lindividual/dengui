@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
             screen = screen,
             resolveText = { key, _ -> key },
             dispatch = { event ->
-              val edit = event.optJSONObject("\$dengui_text")
+              val edit = event.optJSONObject("\$dengui_input")
               if (edit == null) {
                 received = received + event.getJSONObject("\$dengui_row").getString("id")
               } else {

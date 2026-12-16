@@ -81,10 +81,10 @@ pub fn runtime() -> @core.Core[Model, Event] {
     view~,
     slices={
       "messages": @rows.source((_, _) => 0, count=_ => 1000000, item=(_, i) => {
-        @ui.ui_action_row(
+        @ui.ui_row(
           "message-\{i}",
           Literal("Read \{i + 1}"),
-          @ui.ui_event(Open(i)),
+          action=@ui.ui_event(Open(i)),
         )
       }),
       "lines": @rows.source(

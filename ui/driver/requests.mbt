@@ -10,6 +10,25 @@ fn integer(raw : Json, low : Int32, high : Int32) -> Int32? {
 }
 
 ///|
+fn safe_http_method(payload : Json) -> String? {
+  guard payload is { "method": String(raw), .. } else { return None }
+  let upper = raw.trim().to_upper().to_owned()
+  match upper {
+    "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS" =>
+      Some(upper)
+    _ => None
+  }
+}
+
+///|
+fn safe_duration_ms(payload : Json) -> Double? {
+  guard payload is { "ms": Number(ms, ..), .. } && ms >= 0.0 && ms.is_finite() else {
+    return None
+  }
+  Some(ms)
+}
+
+///|
 // Merge the two ID-sorted streams. Never expose payloads, subscription
 // keys or result handlers to the UI inspector.
 fn[Model, Event] Driver::requests(
@@ -21,38 +40,80 @@ fn[Model, Event] Driver::requests(
     integer(fields.get("limit").unwrap_or(20), 1, 100) is Some(limit) else {
     return self.error("expected nonnegative offset and limit in 1..100")
   }
+  let type_filter = match fields.get("type") {
+    None => None
+    Some(String("effect" | "subscription" as t)) => Some(t)
+    _ => return self.error("expected request type 'effect' or 'subscription'")
+  }
+  let kind_filter = match fields.get("kind") {
+    None => None
+    Some(String(k)) if k.trim() != "" => Some(k)
+    _ => return self.error("expected a nonempty request kind")
+  }
   let effects = self.core.pending_effects()
   let subs = self.core.active_subscriptions()
-  let total = effects.length() + subs.length()
-  let items : Array[Json] = []
+  let filtered : Array[Json] = []
   let mut e = 0
   let mut s = 0
-  while e + s < total && items.length() < limit {
-    let visible = e + s >= offset
+  while e < effects.length() || s < subs.length() {
     if s == subs.length() ||
       (e < effects.length() && effects[e].id < subs[s].id) {
-      if visible {
-        let x = effects[e]
-        items.push({ "id": Json(x.id), "kind": Json(x.kind), "type": "effect" })
-      }
+      let x = effects[e]
       e += 1
-    } else {
-      if visible {
-        let x = subs[s]
-        items.push({
-          "id": Json(x.id),
-          "kind": Json(x.kind),
-          "type": "subscription",
-        })
+      if type_filter is Some("subscription") ||
+        (kind_filter is Some(k) && x.kind != k) {
+        continue
       }
+      let entry : Map[String, Json] = {
+        "id": Json(x.id),
+        "kind": Json(x.kind),
+        "type": "effect",
+      }
+      if self.core.request_timeout_id(x.id) is Some(tid) {
+        entry["timeout_id"] = Json(tid)
+      }
+      if self.core.request_parent_id(x.id) is Some(pid) {
+        entry["parent_id"] = Json(pid)
+      }
+      if x.kind == "timer.after" && safe_duration_ms(x.payload) is Some(ms) {
+        entry["ms"] = Json(ms)
+      }
+      if x.kind is ("http.request" | "http.upload" | "http.download") &&
+        safe_http_method(x.payload) is Some(http_method) {
+        entry["method"] = Json(http_method)
+      }
+      filtered.push(Json::object(entry))
+    } else {
+      let x = subs[s]
       s += 1
+      if type_filter is Some("effect") ||
+        (kind_filter is Some(k) && x.kind != k) {
+        continue
+      }
+      let entry : Map[String, Json] = {
+        "id": Json(x.id),
+        "kind": Json(x.kind),
+        "type": "subscription",
+      }
+      if x.kind == "interval" && safe_duration_ms(x.payload) is Some(ms) {
+        entry["ms"] = Json(ms)
+      }
+      filtered.push(Json::object(entry))
     }
+  }
+  let total = filtered.length()
+  let items : Array[Json] = []
+  let start = offset.min(total)
+  let end = (start + limit).min(total)
+  for idx in start..<end {
+    items.push(filtered[idx])
   }
   let state = self.session.command({ "cmd": "state" })
   if state is Object(out) {
     out["items"] = Json::array(items)
     out["offset"] = Json(offset)
     out["total"] = Json(total)
+    out["next_offset"] = if end < total { Json(end) } else { Json::null() }
   }
   state
 }

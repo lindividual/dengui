@@ -13,29 +13,32 @@ Release measurements on 2026-12-16 (`Darwin 27.0.0 arm64`, `moon 0.1.20261207` /
 
 | Workload | Mean ± σ | Range (min … max) | Runs |
 | --- | :--- | :--- | :--- |
-| `background_1_host` | `358.07 ns ± 2.15 ns` | `355.15 ns … 360.91 ns` | `10 × 100000` |
-| `visible_1_host` | `1.79 µs ± 14.61 ns` | `1.78 µs … 1.83 µs` | `10 × 55712` |
-| `background_32_host` | `359.22 ns ± 13.80 ns` | `351.78 ns … 398.05 ns` | `10 × 100000` |
-| `visible_32_host` | `6.78 µs ± 14.83 ns` | `6.76 µs … 6.81 µs` | `10 × 14808` |
-| `visible_32_detached` | `37.03 µs ± 138.36 ns` | `36.80 µs … 37.21 µs` | `10 × 2702` |
+| `background_1_host` | `335.36 ns ± 1.63 ns` | `333.53 ns … 338.70 ns` | `10 × 100000` |
+| `visible_1_host` | `1.73 µs ± 46.16 ns` | `1.71 µs … 1.86 µs` | `10 × 58565` |
+| `background_32_host` | `335.28 ns ± 1.16 ns` | `333.79 ns … 336.96 ns` | `10 × 100000` |
+| `visible_32_host` | `7.35 µs ± 44.85 ns` | `7.28 µs … 7.41 µs` | `10 × 13456` |
+| `visible_32_detached` | `45.55 µs ± 84.97 ns` | `45.43 µs … 45.69 µs` | `10 × 2198` |
 
 ### Measured rows, charts, session audit & Reader live steps
 
 | Fixture / Benchmark | Mean ± σ | Range (min … max) | Runs |
 | --- | :--- | :--- | :--- |
-| [MeasuredRows](../ui/measured_bench_test.mbt) `measure_10000_consecutive` | `896.38 µs ± 2.49 µs` | `892.20 µs … 899.49 µs` | `10 × 113` |
-| [MeasuredRows](../ui/measured_bench_test.mbt) `seek_measured_million` | `571.44 ns ± 27.10 ns` | `559.56 ns … 646.53 ns` | `10 × 100000` |
-| [Charts](../ui/chart_bench_test.mbt) `chart_monotone_256_2series` | `55.89 µs ± 131.36 ns` | `55.71 µs … 56.11 µs` | `10 × 1792` |
-| [Charts](../ui/chart_bench_test.mbt) `chart_monotone_wire_256` | `215.70 µs ± 10.78 µs` | `210.61 µs … 245.57 µs` | `10 × 360` |
-| [Semantic session](../ui/bench_test.mbt) `present_10` | `1.10 µs ± 31.05 ns` | `1.07 µs … 1.15 µs` | `10 × 86615` |
-| [Semantic session](../ui/bench_test.mbt) `present_5000` | `610.19 µs ± 4.34 µs` | `606.15 µs … 618.91 µs` | `10 × 163` |
-| [Reading live](../demos/reading/bench_test.mbt) `40 logs, 238116 UTF-16 units, peak 5971` (`select_with_wire`) | `1.36 ms ± 2.96 µs` | `1.36 ms … 1.36 ms` | `10 × 74` |
+| [MeasuredRows](../ui/measured_bench_test.mbt) `measure_10000_consecutive` | `1.10 ms ± 81.46 µs` | `1.03 ms … 1.27 ms` | `10 × 97` |
+| [MeasuredRows](../ui/measured_bench_test.mbt) `seek_measured_million` | `573.12 ns ± 12.88 ns` | `557.56 ns … 596.20 ns` | `10 × 100000` |
+| [Charts](../ui/chart_bench_test.mbt) `chart_monotone_256_2series` | `56.18 µs ± 449.57 ns` | `55.61 µs … 56.84 µs` | `10 × 1785` |
+| [Charts](../ui/chart_bench_test.mbt) `chart_monotone_wire_256` | `224.11 µs ± 25.74 µs` | `207.90 µs … 279.72 µs` | `10 × 483` |
+| [Semantic session](../ui/bench_test.mbt) `present_10` | `1.10 µs ± 2.33 ns` | `1.09 µs … 1.10 µs` | `10 × 80651` |
+| [Semantic session](../ui/bench_test.mbt) `present_5000` | `595.32 µs ± 18.72 µs` | `583.57 µs … 631.98 µs` | `10 × 167` |
+| [Paged rows](../ui/rows/rows_test.mbt) `lookup_last_1000000` | `2.56 µs ± 6.47 ns` | `2.55 µs … 2.57 µs` | `10 × 39207` |
+| [Paged rows](../ui/rows/rows_test.mbt) `activate_and_confirm_1000000` | `9.47 µs ± 15.98 ns` | `9.45 µs … 9.50 µs` | `10 × 10537` |
+| [Reading live](../demos/reading/bench_test.mbt) `40 logs, 498117 UTF-16 units, peak 12475` (`select_with_wire`) | `3.38 ms ± 402.56 µs` | `3.09 ms … 4.20 ms` | `10 × 32` |
 
 ```sh
 moon bench --target native --release ui/bench_app_test.mbt --no-parallelize
 moon bench --target native --release ui/measured_bench_test.mbt --no-parallelize
 moon bench --target native --release ui/chart_bench_test.mbt --no-parallelize
 moon bench --target native --release ui/bench_test.mbt --no-parallelize
+moon bench --target native --release ui/rows/rows_test.mbt --no-parallelize
 moon bench --target native --release demos/reading/bench_test.mbt --no-parallelize
 ```
 
@@ -50,32 +53,31 @@ it returned an event. It excludes the reducer, transport, layout and rendering.
 
 | Target | Buttons | Present | Read one | Read all | Activate last |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Native | 10 | 0.89 µs | 0.91 µs | 5.61 µs | 0.32 µs |
-| Native | 5,000 | 472.91 µs | 0.91 µs | 2.55 ms | 0.32 µs |
-| JS | 10 | 0.69 µs | 0.96 µs | 6.24 µs | 0.28 µs |
-| JS | 5,000 | 368.06 µs | 0.97 µs | 3.74 ms | 0.29 µs |
+| Native | 10 | 1.10 µs | 0.86 µs | 5.23 µs | 0.33 µs |
+| Native | 5,000 | 595.32 µs | 0.89 µs | 2.34 ms | 0.34 µs |
+| JS | 10 | 0.67 µs | 0.89 µs | 5.83 µs | 0.25 µs |
+| JS | 5,000 | 382.22 µs | 0.91 µs | 3.65 ms | 0.25 µs |
 
 Use `control` when the target is known and `inspect` for discovery.
-Each result averages ten timed groups. Reproduce with the following commands.
+Each result averages ten timed groups. Reproduce with the following commands (`--no-parallelize`).
 
 ```sh
-moon bench --target native --release ui
-moon bench --target js --release ui
+moon bench --target native --release ui/bench_test.mbt --no-parallelize
+moon bench --target js --release ui/bench_test.mbt --no-parallelize
 ```
 
-### Indexed text edits
+### Indexed `$dengui_input` edits
 
-On 2026-12-13 an additional case replaced the last button with a [controlled
-field](../ui/README.mbt.md). Each iteration builds an `edit` command for
-`月光🌙`, advances the session revision, checks the returned field and value,
+On 2026-12-16 the text edit benchmark uses unified `$dengui_input` (`kind: "text"`). Each iteration builds an `edit` command for
+`月光🌙`, advances the session revision, checks the returned `$dengui_input` envelope and value,
 and serializes the reply. The screen is indexed once outside the timed loop.
 The measurement excludes dispatch to the core, rebuilding the screen, input
 method processing, layout and rendering.
 
 | Release target | 10 controls | 5,000 controls |
 | --- | ---: | ---: |
-| Native | 805.91 ± 4.89 ns | 827.97 ± 4.99 ns |
-| JS | 870.97 ± 22.60 ns | 878.15 ± 12.59 ns |
+| Native | 876.26 ± 60.74 ns | 905.69 ± 72.30 ns |
+| JS | 869.89 ± 17.43 ns | 876.19 ± 2.17 ns |
 
 Values are mean and standard deviation over ten groups of 100,000 iterations
 on Darwin 27 arm64 with Moon 0.1.20261207, moonc v1.0.0-rc2+ca74ebe6d and

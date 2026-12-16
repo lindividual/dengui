@@ -493,6 +493,44 @@ pub fn UiPickerStyle::from_json_value(
 }
 
 ///|
+pub fn UiDateMode::to_wire(self : UiDateMode) -> String {
+  match self {
+    Date => "date"
+    Time => "time"
+    DateTime => "date_time"
+  }
+}
+
+///|
+pub fn UiDateMode::from_wire(s : String) -> UiDateMode? {
+  match s {
+    "date" => Some(Date)
+    "time" => Some(Time)
+    "date_time" => Some(DateTime)
+    _ => None
+  }
+}
+
+///|
+pub fn UiDateMode::to_json_value(self : UiDateMode) -> Json {
+  Json::string(self.to_wire())
+}
+
+///|
+pub fn UiDateMode::from_json_value(
+  json : Json,
+) -> Result[UiDateMode, String] {
+  match json {
+    String(s) =>
+      match UiDateMode::from_wire(s) {
+        Some(v) => Ok(v)
+        None => Err("unknown UiDateMode: " + s)
+      }
+    _ => Err("expected string for UiDateMode")
+  }
+}
+
+///|
 pub fn UiConfirm::to_json_value(self : UiConfirm) -> Json {
   Json::object({
     "title": self.title.to_json_value(),
@@ -738,119 +776,4 @@ pub fn UiOption::from_json_value(json : Json) -> Result[UiOption, String] {
     None => return Err("missing UiOption.action")
   }
   Ok({ value, label, action, })
-}
-
-///|
-pub fn UiHeroItem::to_json_value(self : UiHeroItem) -> Json {
-  Json::object({
-    "id": Json::string(self.id),
-    "title": self.title.to_json_value(),
-    "subtitle": opt_text_to_json(self.subtitle),
-    "mono_detail": opt_to_json(self.mono_detail),
-    "avatar_seed": opt_to_json(self.avatar_seed),
-    "icon": opt_icon_to_json(self.icon),
-    "primary_action": match self.primary_action {
-      Some(b) => b.to_json_value()
-      None => Json::null()
-    },
-    "secondary_action": match self.secondary_action {
-      Some(b) => b.to_json_value()
-      None => Json::null()
-    },
-  })
-}
-
-///|
-pub fn UiHeroItem::from_json_value(json : Json) -> Result[UiHeroItem, String] {
-  let obj = match req_obj(json, "UiHeroItem") {
-    Ok(m) => m
-    Err(e) => return Err(e)
-  }
-  let id = match req_str(obj, "id", "UiHeroItem") {
-    Ok(s) => s
-    Err(e) => return Err(e)
-  }
-  let title = match obj.get("title") {
-    Some(raw) =>
-      match UiText::from_json_value(raw) {
-        Ok(t) => t
-        Err(e) => return Err("UiHeroItem.title: " + e)
-      }
-    None => return Err("missing UiHeroItem.title")
-  }
-  let subtitle = match opt_text(obj, "subtitle", "UiHeroItem") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let mono_detail = match opt_str(obj, "mono_detail", "UiHeroItem") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let avatar_seed = match opt_str(obj, "avatar_seed", "UiHeroItem") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let icon = match opt_icon(obj, "icon", "UiHeroItem") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let primary_action = match obj.get("primary_action") {
-    None | Some(Null) => None
-    Some(raw) =>
-      match UiButton::from_json_value(raw) {
-        Ok(b) => Some(b)
-        Err(e) => return Err("UiHeroItem.primary_action: " + e)
-      }
-  }
-  let secondary_action = match obj.get("secondary_action") {
-    None | Some(Null) => None
-    Some(raw) =>
-      match UiButton::from_json_value(raw) {
-        Ok(b) => Some(b)
-        Err(e) => return Err("UiHeroItem.secondary_action: " + e)
-      }
-  }
-  Ok({
-    id,
-    title,
-    subtitle,
-    mono_detail,
-    avatar_seed,
-    icon,
-    primary_action,
-    secondary_action,
-  })
-}
-
-///|
-pub fn UiMetric::to_json_value(self : UiMetric) -> Json {
-  Json::object({
-    "label": self.label.to_json_value(),
-    "value": self.value.to_json_value(),
-  })
-}
-
-///|
-pub fn UiMetric::from_json_value(json : Json) -> Result[UiMetric, String] {
-  let obj = match req_obj(json, "UiMetric") {
-    Ok(m) => m
-    Err(e) => return Err(e)
-  }
-  let label = match obj.get("label") {
-    Some(raw) =>
-      match UiText::from_json_value(raw) {
-        Ok(t) => t
-        Err(e) => return Err("UiMetric.label: " + e)
-      }
-    None => return Err("missing UiMetric.label")
-  }
-  let value = match obj.get("value") {
-    Some(raw) =>
-      match UiText::from_json_value(raw) {
-        Ok(t) => t
-        Err(e) => return Err("UiMetric.value: " + e)
-      }
-    None => return Err("missing UiMetric.value")
-  }
-  Ok({ label, value, })
 }

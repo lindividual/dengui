@@ -16,9 +16,12 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -27,6 +30,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -47,8 +51,9 @@ import org.json.JSONObject
 @ConsistentCopyVisibility
 data class DengNode internal constructor(
   val kind: String, val slot: Int, val children: List<DengNode>,
-  val gap: Int, val align: String, val below: Int, val grow: Boolean,
-  val width: Int, val height: Int, val padX: Int, val padY: Int, val radius: Int,
+  val gap: Int, val runGap: Int, val align: String, val axis: String, val below: Int, val weight: Int,
+  val width: Int, val height: Int, val padTop: Int, val padTrailing: Int, val padBottom: Int,
+  val padLeading: Int, val radius: Int, val elevation: Int,
   val background: Paint?, val border: Paint?, val typography: Typography?, val image: Asset?,
   val control: Control?, val caption: DengUiText?,
 ) {
@@ -62,6 +67,7 @@ data class DengNode internal constructor(
   data class Asset(val src: String, val dark: String, val fit: String, val ratio: Float)
 
   companion object {
+    internal val remoteClient by lazy { okhttp3.OkHttpClient() }
     private fun JSONObject.number(key: String, min: Int, max: Int): Int {
       val n = get(key) as Number
       return n.toInt().also { require(it in min..max && it.toDouble() == n.toDouble()) }
@@ -70,7 +76,11 @@ data class DengNode internal constructor(
       Paint(number("light", 0, 0xffffff), number("dark", 0, 0xffffff), number("opacity", 0, 100))
     }
     private fun JSONObject.asset(key: String) = getString(key).also {
-      require(it.matches(Regex("[a-zA-Z0-9._/-]{1,512}")) && !it.startsWith('/') && ".." !in it && "//" !in it)
+      if (it.startsWith("https://")) {
+        require(it.length in 9..512 && it.all { c -> c.code in 33..126 })
+      } else {
+        require(it.matches(Regex("[a-zA-Z0-9._/-]{1,512}")) && !it.startsWith('/') && ".." !in it && "//" !in it)
+      }
     }
 
     internal fun fromJson(json: JSONObject, items: List<DengUiItem>): DengNode {
@@ -88,10 +98,12 @@ data class DengNode internal constructor(
           require(style in setOf("automatic", "plain", "outlined", "filled"))
           Control(style, get("vertical") as Boolean)
         }
+        val axis = getString("axis")
         require(control == null || kind == "item" && !passive)
         require((caption != null) == (passive && (kind == "text" || kind == "image")))
         when (kind) {
-          "row", "column", "overlay" -> require(slot == -1)
+          "row", "column", "overlay", "wrap" -> require(slot == -1)
+          "scroll" -> require(slot == -1 && (axis == "horizontal" || axis == "vertical") && nodes.length() == 1)
           "spacer" -> require(slot == -1 && nodes.length() == 0)
           "text", "image" -> {
             require(nodes.length() == 0)
@@ -106,7 +118,8 @@ data class DengNode internal constructor(
             if (control == null) require(nodes.length() == 0)
             else {
               val count = when (val item = items[slot]) {
-                is DengUiItem.Button, is DengUiItem.Toggle, is DengUiItem.ActionRow -> 1
+                is DengUiItem.Button, is DengUiItem.Toggle -> 1
+                is DengUiItem.Row -> 1.also { require(item.action != null) }
                 is DengUiItem.Picker -> item.options.size.also { require(it >= 2) }
                 else -> error("Unsupported control")
               }
@@ -129,10 +142,16 @@ data class DengNode internal constructor(
         require((kind == "text") == (type != null) && (kind == "image") == (image != null))
         val alignment = getString("align")
         require(alignment in setOf("start", "center", "end", "stretch"))
-        DengNode(kind, slot, List(nodes.length()) { read(nodes.getJSONObject(it), depth + 1, passive || control != null) },
-          number("gap", 0, 512), alignment, number("below", 0, 8192), getBoolean("grow"),
-          number("width", 0, 8192), number("height", 0, 8192), number("pad_x", 0, 512),
-          number("pad_y", 0, 512), number("radius", 0, 512), paint("background"), paint("border"), type, image, control, caption)
+        DengNode(
+          kind, slot, List(nodes.length()) { read(nodes.getJSONObject(it), depth + 1, passive || control != null) },
+          number("gap", 0, 512), number("run_gap", 0, 512), alignment, axis,
+          number("below", 0, 8192), number("weight", 0, 12),
+          number("width", 0, 8192), number("height", 0, 8192),
+          number("pad_top", 0, 512), number("pad_trailing", 0, 512),
+          number("pad_bottom", 0, 512), number("pad_leading", 0, 512),
+          number("radius", 0, 512), number("elevation", 0, 3),
+          paint("background"), paint("border"), type, image, control, caption,
+        )
       }
       return read(json, 1).also { require(next == items.size) }
     }
@@ -145,9 +164,20 @@ private fun LocalImage(asset: DengNode.Asset, night: Boolean, alt: String, modif
   val path = if (night) asset.dark else asset.src
   val bitmap by produceState<ImageBitmap?>(null, assets, path) {
     value = withContext(Dispatchers.IO) {
-      try {
-        assets.open(path).use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
-      } catch (_: IOException) { null }
+      if (path.startsWith("https://")) {
+        try {
+          val req = okhttp3.Request.Builder().url(path).build()
+          DengNode.remoteClient.newCall(req).execute().use { res ->
+            if (res.isSuccessful) res.body?.bytes()?.let { bytes ->
+              BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            } else null
+          }
+        } catch (_: IOException) { null }
+      } else {
+        try {
+          assets.open(path).use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+        } catch (_: IOException) { null }
+      }
     }
   }
   val frame = modifier.fillMaxWidth().aspectRatio(asset.ratio)
@@ -180,10 +210,11 @@ private fun NodeScope.Node(n: DengNode, modifier: Modifier = Modifier) {
   if (n.width > 0) box = box.width(n.width.dp)
   if (n.height > 0) box = box.height(n.height.dp)
   val shape = RoundedCornerShape(n.radius.dp)
+  if (n.elevation > 0) box = box.shadow((n.elevation * 3).dp, shape)
   if (n.radius > 0) box = box.clip(shape)
   n.background?.let { box = box.background(it.color(night)) }
   n.border?.let { box = box.border(1.dp, it.color(night), shape) }
-  box = box.padding(horizontal = n.padX.dp, vertical = n.padY.dp)
+  box = box.padding(start = n.padLeading.dp, top = n.padTop.dp, end = n.padTrailing.dp, bottom = n.padBottom.dp)
   when (n.kind) {
     "text" -> {
       val t = requireNotNull(n.typography)
@@ -203,6 +234,26 @@ private fun NodeScope.Node(n: DengNode, modifier: Modifier = Modifier) {
     }) {
       n.children.forEach { Node(it) }
     }
+    "wrap" -> FlowRow(
+      modifier = box,
+      horizontalArrangement = Arrangement.spacedBy(n.gap.dp),
+      verticalArrangement = Arrangement.spacedBy(n.runGap.dp),
+      itemVerticalAlignment = when (n.align) {
+        "center" -> Alignment.CenterVertically
+        "end" -> Alignment.Bottom
+        else -> Alignment.Top
+      },
+    ) {
+      n.children.forEach { Node(it) }
+    }
+    "scroll" -> {
+      val child = n.children.first()
+      if (n.axis == "vertical") {
+        Box(box.verticalScroll(rememberScrollState())) { Node(child) }
+      } else {
+        Box(box.horizontalScroll(rememberScrollState())) { Node(child) }
+      }
+    }
     "column" -> NodeColumn(n, n.align, box)
     // A nested row with no growing children uses its intrinsic width.
     // This leaves room for siblings such as a trailing theme control.
@@ -217,7 +268,7 @@ private fun NodeScope.Node(n: DengNode, modifier: Modifier = Modifier) {
             else -> Alignment.Top
           }) {
           n.children.forEach { child ->
-            val cell = if (child.grow) Modifier.weight(1f) else Modifier
+            val cell = if (child.weight > 0) Modifier.weight(child.weight.toFloat()) else Modifier
             Node(child, cell)
           }
         }
@@ -234,7 +285,8 @@ private fun NodeScope.NodeColumn(n: DengNode, align: String, modifier: Modifier)
     else -> Alignment.Start
   }) {
     n.children.forEach { child ->
-      val cell = if (align == "stretch" && child.width == 0) Modifier.fillMaxWidth() else Modifier
+      var cell: Modifier = if (align == "stretch" && child.width == 0) Modifier.fillMaxWidth() else Modifier
+      if (child.weight > 0) cell = cell.weight(child.weight.toFloat())
       Node(child, cell)
     }
   }
@@ -264,7 +316,7 @@ private fun NodeScope.StyledItem(n: DengNode, box: Modifier, appearance: DengNod
   } else if (item is DengUiItem.Toggle) {
     Target(n, 0, box, appearance.style, item.id, item.title.resolve(resolve),
       item.action, Role.Switch, item.checked)
-  } else if (item is DengUiItem.ActionRow) {
+  } else if (item is DengUiItem.Row && item.action != null) {
     Target(n, 0, box, appearance.style, item.id, item.title.resolve(resolve),
       item.action, Role.Button, false, item.disabled, item.tone == DengUiTone.Destructive)
   } else if (item is DengUiItem.Button) {

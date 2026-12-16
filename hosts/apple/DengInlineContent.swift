@@ -213,18 +213,16 @@ public struct DengInlineControl {
     public let label: String
     public let choose: () -> Void
   }
-  public struct Metric {
-    public let label: String
-    public let value: String
-  }
   public enum Kind {
     case label
-    case metrics([Metric])
     case button(role: String, activate: () -> Void)
     case actionRow(activate: () -> Void)
     case picker(options: [Option])
     case toggle(checked: Bool, change: () -> Void)
     case field(multiline: Bool, edit: (String) -> Void)
+    case slider(value: Double, min: Double, max: Double, step: Double, label: String?, edit: (Double) -> Void)
+    case datePicker(value: String, mode: DengUiDateMode, min: String?, max: String?, edit: (String) -> Void)
+    case menu(actions: [Option])
   }
   public let id: String
   public let variant: String
@@ -232,36 +230,24 @@ public struct DengInlineControl {
   public let kind: Kind
   public private(set) var subtitle: String?
   public private(set) var value: String?
-  public private(set) var avatarSeed: String?
   public private(set) var icon: String?
   public private(set) var disabled = false
 
   init?(_ item: DengUiItem, page: DengInlinePage,
         resolve: (String, [String: String]) -> String, trigger: @escaping (DengUiAction) -> Void) {
     switch item {
-    case let .metricStrip(name, metrics):
-      id = name
-      title = ""
-      kind = .metrics(metrics.map {
-        Metric(label: $0.label.resolve(resolve), value: $0.value.resolve(resolve))
-      })
-    case let .row(name, text, sub, detail, mark, seed, _):
+    case let .row(name, text, sub, detail, mark, _, _, off, action, _):
       id = name
       title = text.resolve(resolve)
       subtitle = sub?.resolve(resolve)
       value = detail?.resolve(resolve)
-      avatarSeed = seed
-      icon = mark?.rawValue
-      kind = .label
-    case let .actionRow(name, text, sub, detail, mark, seed, _, _, off, action):
-      id = name
-      title = text.resolve(resolve)
-      subtitle = sub?.resolve(resolve)
-      value = detail?.resolve(resolve)
-      avatarSeed = seed
       icon = mark?.rawValue
       disabled = off
-      kind = .actionRow { if !off { trigger(action) } }
+      if let action {
+        kind = .actionRow { if !off { trigger(action) } }
+      } else {
+        kind = .label
+      }
     case .button(let button):
       id = button.id
       title = button.label.resolve(resolve)
@@ -289,6 +275,30 @@ public struct DengInlineControl {
       kind = .field(multiline: maxLines > 1) { next in
         if let edit = item.edit(next) { trigger(edit) }
       }
+    case let .slider(name, text, current, minVal, maxVal, step, labelText, off):
+      id = name
+      title = text.resolve(resolve)
+      subtitle = labelText?.resolve(resolve)
+      disabled = off
+      kind = .slider(value: current, min: minVal, max: maxVal, step: step, label: subtitle) { next in
+        if let edit = item.sliderEdit(next) { trigger(edit) }
+      }
+    case let .datePicker(name, text, current, mode, minVal, maxVal, off):
+      id = name
+      title = text.resolve(resolve)
+      value = current
+      disabled = off
+      kind = .datePicker(value: current, mode: mode, min: minVal, max: maxVal) { next in
+        if let edit = item.dateEdit(next) { trigger(edit) }
+      }
+    case let .menu(name, text, mark, off, actions):
+      id = name
+      title = text.resolve(resolve)
+      icon = mark?.rawValue
+      disabled = off
+      kind = .menu(actions: actions.map { btn in
+        Option(id: btn.id, label: btn.label.resolve(resolve)) { if !off && !btn.disabled { trigger(btn.action) } }
+      })
     default: return nil
     }
     variant = page.names.items[id] ?? ""
@@ -341,7 +351,7 @@ public struct DengInlineContent: View {
       if let cell = DengInlineControl(item, page: page, resolve: resolve, trigger: trigger),
          let custom = control(cell) {
         switch cell.kind {
-        case .label, .metrics: custom
+        case .label: custom
         default: custom.disabled(cell.disabled).accessibilityIdentifier(cell.id)
         }
       } else if case .graphic(let g) = item, let graphicCaption {

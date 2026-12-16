@@ -83,6 +83,8 @@ pub(all) struct StringSpec {
   entries : Array[StringEntry]
 }
 pub fn StringSpec::find_entry(Self, String) -> StringEntry?
+pub fn StringSpec::format(Self, String, locale? : String, args? : Map[String, String]) -> String?
+pub fn StringSpec::resolve_locale(Self, String) -> String
 
 // Type aliases
 

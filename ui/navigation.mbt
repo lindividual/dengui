@@ -7,7 +7,7 @@ pub struct UiNavigation {
   priv buttons : Array[UiButton]
   priv spec : NavigationSpec
   priv env : @core.Environment
-  priv custom : UiGroup?
+  priv custom : UiSection?
 }
 
 ///|
@@ -163,7 +163,7 @@ pub fn UiNavigation::content(
   for entry in entries {
     originals[entry.id] = (entry.button, entry.selected)
   }
-  let group = build(entries).compose_group(
+  let section = build(entries).compose_section(
     self.spec.section,
     Some(self.title),
     None,
@@ -172,7 +172,7 @@ pub fn UiNavigation::content(
   {
     ..self,
     spec: { ..self.spec, destinations: Some(ids), },
-    custom: Some(group),
+    custom: Some(section),
   }
 }
 
@@ -216,7 +216,7 @@ fn UiLayout::check_navigation(self : UiLayout) -> Result[Unit, String] {
     return Err("invalid navigation section")
   }
   let custom = nav.destinations is Some(_)
-  guard custom == self.trees.contains(0) else {
+  guard custom == (section.composition is Some(_)) else {
     return Err("missing navigation content")
   }
   let expected : Map[String, Bool] = Map([])

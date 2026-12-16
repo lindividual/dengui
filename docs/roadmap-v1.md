@@ -10,7 +10,7 @@ covers the shared ABI, wire format, core/UI/navigation/motion/driver packages, a
 | Area | Evidence |
 | --- | --- |
 | Shared pages | [Reading Journal](./semantic-ui.md#run-one-screen-on-four-platforms), [Pulse showcase](../demos/pulse/pulse.mbt) (verified on Web, macOS, iOS Simulator & Android Emulator), [adaptive navigation](./semantic-ui.md#adaptive-navigation), [sheet and split layouts](./semantic-ui.md#open-details-from-any-row) |
-| Native interaction | [Forms and multiline editing](./semantic-ui.md#controlled-text-fields), [large text and motion preferences](./projects.md#text-size-motion-and-safe-areas), [translations](./i18n.md#typed-messages-in-one-shared-view) |
+| Native interaction | [Forms (`$dengui_input`: text, slider, date picker), menus, row actions & pull-to-refresh](./semantic-ui.md#controlled-text-fields), [large text and motion preferences](./projects.md#text-size-motion-and-safe-areas), [translations](./i18n.md#typed-messages-in-one-shared-view) |
 | Application state | [Incremental slices](../core/README.mbt.md), [typed local storage](../core/README.mbt.md#store-part-of-a-model), [reconnect logic](../realtime/), [checkpoint replay](./agent-native-v2.md#commands) |
 | Agent workflows | [Discover actions](./projects.md#discover-available-actions), [advance virtual time](./agent-native-v2.md#virtual-time), [test a restart](./agent-native-v2.md#cold-restart) |
 | Delivery | [Project builds](./projects.md#build-outputs), [rendered windows](./projects.md#verify-several-windows), [coverage gates](../.github/workflows/ci.yml), [FFI ownership audit](../scripts/verify_ffi_asan.sh) |

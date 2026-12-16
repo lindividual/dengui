@@ -507,3 +507,59 @@ test "generated locale matching respects script, region and explicit overrides" 
   assert_false(code.contains("\"zh-sg\" => return ZhHans\n"))
   assert_false(code.contains("\"zh-hans-hk\""))
 }
+
+///|
+test "StringSpec::resolve_locale and format handle fallbacks, escapes, and single-pass args" {
+  let spec = must_parse_strings(
+    (
+      #|{
+      #|  "name": "Demo",
+      #|  "default_locale": "en",
+      #|  "locales": ["en", "ja", "zh-Hans", "zh-HK"],
+      #|  "entries": [
+      #|    {
+      #|      "key": "app.title",
+      #|      "values": {
+      #|        "en": "Notes",
+      #|        "ja": "メモ",
+      #|        "zh-Hans": "笔记",
+      #|        "zh-HK": "筆記"
+      #|      }
+      #|    },
+      #|    {
+      #|      "key": "auth.welcome",
+      #|      "params": [
+      #|        { "name": "name", "type": "string" },
+      #|        { "name": "count", "type": "int" }
+      #|      ],
+      #|      "values": {
+      #|        "en": "{{ok}} {name}: {count} ({name})",
+      #|        "ja": "{count} {name}",
+      #|        "zh-Hans": "{name} 有 {count} 条",
+      #|        "zh-HK": "{name} 有 {count} 條"
+      #|      }
+      #|    }
+      #|  ]
+      #|}
+    ),
+  )
+  assert_eq(spec.resolve_locale(""), "en")
+  assert_eq(spec.resolve_locale("  JA_jp "), "ja")
+  assert_eq(spec.resolve_locale("zh_CN"), "zh-Hans")
+  assert_eq(spec.resolve_locale("zh-Hant-HK"), "zh-HK")
+  assert_eq(spec.resolve_locale("fr-FR"), "en")
+  assert_eq(spec.format("app.title"), Some("Notes"))
+  assert_eq(spec.format("app.title", locale="zh_CN"), Some("笔记"))
+  assert_eq(
+    spec.format("auth.welcome", locale="en", args={
+      "name": "{count}",
+      "count": "3",
+    }),
+    Some("{ok} {count}: 3 ({count})"),
+  )
+  assert_eq(
+    spec.format("auth.welcome", locale="ja", args={ "name": "Kai" }),
+    Some("{count} Kai"),
+  )
+  assert_eq(spec.format("missing.key"), None)
+}

@@ -159,14 +159,6 @@ fn write_ui_button(buf : StringBuilder, button : UiButton) -> Unit {
 }
 
 ///|
-fn write_opt_button(buf : StringBuilder, value : UiButton?) -> Unit {
-  match value {
-    Some(button) => write_ui_button(buf, button)
-    None => buf.write_string("null")
-  }
-}
-
-///|
 fn write_ui_banner(buf : StringBuilder, banner : UiBanner) -> Unit {
   buf.write_string("{\"id\":")
   write_json_string(buf, banner.id)
@@ -184,24 +176,20 @@ fn write_ui_banner(buf : StringBuilder, banner : UiBanner) -> Unit {
 }
 
 ///|
-fn write_ui_hero_item(buf : StringBuilder, hero : UiHeroItem) -> Unit {
-  buf.write_string("{\"id\":")
-  write_json_string(buf, hero.id)
-  buf.write_string(",\"title\":")
-  write_ui_text(buf, hero.title)
-  buf.write_string(",\"subtitle\":")
-  write_opt_text(buf, hero.subtitle)
-  buf.write_string(",\"mono_detail\":")
-  write_opt_string(buf, hero.mono_detail)
-  buf.write_string(",\"avatar_seed\":")
-  write_opt_string(buf, hero.avatar_seed)
-  buf.write_string(",\"icon\":")
-  write_opt_icon(buf, hero.icon)
-  buf.write_string(",\"primary_action\":")
-  write_opt_button(buf, hero.primary_action)
-  buf.write_string(",\"secondary_action\":")
-  write_opt_button(buf, hero.secondary_action)
-  buf.write_char('}')
+fn write_double(buf : StringBuilder, value : Double) -> Unit {
+  buf.write_string(Json::number(value).stringify())
+}
+
+///|
+fn write_ui_buttons(buf : StringBuilder, buttons : Array[UiButton]) -> Unit {
+  buf.write_char('[')
+  for i, button in buttons {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    write_ui_button(buf, button)
+  }
+  buf.write_char(']')
 }
 
 ///|
@@ -212,15 +200,6 @@ fn write_ui_option(buf : StringBuilder, option : UiOption) -> Unit {
   write_ui_text(buf, option.label)
   buf.write_string(",\"action\":")
   write_ui_action(buf, option.action)
-  buf.write_char('}')
-}
-
-///|
-fn write_ui_metric(buf : StringBuilder, metric : UiMetric) -> Unit {
-  buf.write_string("{\"label\":")
-  write_ui_text(buf, metric.label)
-  buf.write_string(",\"value\":")
-  write_ui_text(buf, metric.value)
   buf.write_char('}')
 }
 
@@ -242,12 +221,18 @@ fn write_ui_progress(buf : StringBuilder, progress : UiProgress) -> Unit {
 ///|
 fn write_ui_item(buf : StringBuilder, item : UiItem) -> Unit {
   match item {
-    Hero(hero) => {
-      buf.write_string("{\"kind\":\"hero\",\"hero\":")
-      write_ui_hero_item(buf, hero)
-      buf.write_char('}')
-    }
-    Row(id~, title~, subtitle~, value~, icon~, avatar_seed~, tone~) => {
+    Row(
+      id~,
+      title~,
+      subtitle~,
+      value~,
+      icon~,
+      tone~,
+      accessory~,
+      disabled~,
+      action~,
+      actions~,
+    ) => {
       buf.write_string("{\"kind\":\"row\",\"id\":")
       write_json_string(buf, id)
       buf.write_string(",\"title\":")
@@ -258,36 +243,6 @@ fn write_ui_item(buf : StringBuilder, item : UiItem) -> Unit {
       write_opt_text(buf, value)
       buf.write_string(",\"icon\":")
       write_opt_icon(buf, icon)
-      buf.write_string(",\"avatar_seed\":")
-      write_opt_string(buf, avatar_seed)
-      buf.write_string(",\"tone\":")
-      write_json_string(buf, tone.to_wire())
-      buf.write_char('}')
-    }
-    ActionRow(
-      id~,
-      title~,
-      subtitle~,
-      value~,
-      icon~,
-      avatar_seed~,
-      tone~,
-      accessory~,
-      disabled~,
-      action~,
-    ) => {
-      buf.write_string("{\"kind\":\"action_row\",\"id\":")
-      write_json_string(buf, id)
-      buf.write_string(",\"title\":")
-      write_ui_text(buf, title)
-      buf.write_string(",\"subtitle\":")
-      write_opt_text(buf, subtitle)
-      buf.write_string(",\"value\":")
-      write_opt_text(buf, value)
-      buf.write_string(",\"icon\":")
-      write_opt_icon(buf, icon)
-      buf.write_string(",\"avatar_seed\":")
-      write_opt_string(buf, avatar_seed)
       buf.write_string(",\"tone\":")
       write_json_string(buf, tone.to_wire())
       buf.write_string(",\"accessory\":")
@@ -295,7 +250,9 @@ fn write_ui_item(buf : StringBuilder, item : UiItem) -> Unit {
       buf.write_string(",\"disabled\":")
       write_bool(buf, disabled)
       buf.write_string(",\"action\":")
-      write_ui_action(buf, action)
+      write_opt_action(buf, action)
+      buf.write_string(",\"actions\":")
+      write_ui_buttons(buf, actions)
       buf.write_char('}')
     }
     TextField(id~, title~, value~, placeholder~, disabled~) => {
@@ -367,6 +324,55 @@ fn write_ui_item(buf : StringBuilder, item : UiItem) -> Unit {
       }
       buf.write_string("]}")
     }
+    Slider(id~, title~, value~, min~, max~, step~, label~, disabled~) => {
+      buf.write_string("{\"kind\":\"slider\",\"id\":")
+      write_json_string(buf, id)
+      buf.write_string(",\"title\":")
+      write_ui_text(buf, title)
+      buf.write_string(",\"value\":")
+      write_double(buf, value)
+      buf.write_string(",\"min\":")
+      write_double(buf, min)
+      buf.write_string(",\"max\":")
+      write_double(buf, max)
+      buf.write_string(",\"step\":")
+      write_double(buf, step)
+      buf.write_string(",\"label\":")
+      write_opt_text(buf, label)
+      buf.write_string(",\"disabled\":")
+      write_bool(buf, disabled)
+      buf.write_char('}')
+    }
+    DatePicker(id~, title~, value~, mode~, min~, max~, disabled~) => {
+      buf.write_string("{\"kind\":\"date_picker\",\"id\":")
+      write_json_string(buf, id)
+      buf.write_string(",\"title\":")
+      write_ui_text(buf, title)
+      buf.write_string(",\"value\":")
+      write_json_string(buf, value)
+      buf.write_string(",\"mode\":")
+      write_json_string(buf, mode.to_wire())
+      buf.write_string(",\"min\":")
+      write_opt_string(buf, min)
+      buf.write_string(",\"max\":")
+      write_opt_string(buf, max)
+      buf.write_string(",\"disabled\":")
+      write_bool(buf, disabled)
+      buf.write_char('}')
+    }
+    Menu(id~, title~, icon~, disabled~, actions~) => {
+      buf.write_string("{\"kind\":\"menu\",\"id\":")
+      write_json_string(buf, id)
+      buf.write_string(",\"title\":")
+      write_ui_text(buf, title)
+      buf.write_string(",\"icon\":")
+      write_opt_icon(buf, icon)
+      buf.write_string(",\"disabled\":")
+      write_bool(buf, disabled)
+      buf.write_string(",\"actions\":")
+      write_ui_buttons(buf, actions)
+      buf.write_char('}')
+    }
     Banner(banner) => {
       buf.write_string("{\"kind\":\"banner\",\"banner\":")
       write_ui_banner(buf, banner)
@@ -378,34 +384,9 @@ fn write_ui_item(buf : StringBuilder, item : UiItem) -> Unit {
       buf.write_string(graphic.to_json_value().stringify())
       buf.write_char('}')
     }
-    MetricStrip(id~, items~) => {
-      buf.write_string("{\"kind\":\"metric_strip\",\"id\":")
-      write_json_string(buf, id)
-      buf.write_string(",\"items\":[")
-      for i, metric in items {
-        if i > 0 {
-          buf.write_char(',')
-        }
-        write_ui_metric(buf, metric)
-      }
-      buf.write_string("]}")
-    }
     Button(button) => {
       buf.write_string("{\"kind\":\"button\",\"button\":")
       write_ui_button(buf, button)
-      buf.write_char('}')
-    }
-    EmptyState(id~, title~, body~, icon~, action~) => {
-      buf.write_string("{\"kind\":\"empty_state\",\"id\":")
-      write_json_string(buf, id)
-      buf.write_string(",\"title\":")
-      write_ui_text(buf, title)
-      buf.write_string(",\"body\":")
-      write_ui_text(buf, body)
-      buf.write_string(",\"icon\":")
-      write_opt_icon(buf, icon)
-      buf.write_string(",\"action\":")
-      write_opt_button(buf, action)
       buf.write_char('}')
     }
     Divider => buf.write_string("{\"kind\":\"divider\"}")
@@ -413,11 +394,7 @@ fn write_ui_item(buf : StringBuilder, item : UiItem) -> Unit {
 }
 
 ///|
-fn write_ui_section(
-  buf : StringBuilder,
-  section : UiSection,
-  composition : NodeSpec?,
-) -> Unit {
+fn write_ui_section(buf : StringBuilder, section : UiSection) -> Unit {
   buf.write_string("{\"id\":")
   write_json_string(buf, section.id)
   buf.write_string(",\"header\":")
@@ -432,7 +409,7 @@ fn write_ui_section(
     write_ui_item(buf, item)
   }
   buf.write_char(']')
-  if composition is Some(tree) {
+  if section.composition is Some(tree) {
     buf.write_string(",\"composition\":")
     buf.write_string(Json(tree).stringify())
   }
@@ -446,7 +423,7 @@ fn write_ui_sections(buf : StringBuilder, sections : Array[UiSection]) -> Unit {
     if i > 0 {
       buf.write_char(',')
     }
-    write_ui_section(buf, section, None)
+    write_ui_section(buf, section)
   }
   buf.write_char(']')
 }
@@ -481,12 +458,6 @@ fn write_ui_palette(buf : StringBuilder, palette : UiPalette) -> Unit {
   write_int(buf, palette.muted)
   buf.write_string(",\"accent\":")
   write_int(buf, palette.accent)
-  buf.write_string(",\"hero\":")
-  write_int(buf, palette.hero)
-  buf.write_string(",\"on_hero\":")
-  write_int(buf, palette.on_hero)
-  buf.write_string(",\"highlight\":")
-  write_int(buf, palette.highlight)
   buf.write_char('}')
 }
 
@@ -544,14 +515,9 @@ pub fn UiLayout::to_json_string(self : UiLayout) -> String {
   write_ui_text(buf, screen.title)
   buf.write_string(",\"title_mode\":")
   write_json_string(buf, screen.title_mode.to_wire())
-  buf.write_string(",\"sections\":[")
-  for i, section in screen.sections {
-    if i > 0 {
-      buf.write_char(',')
-    }
-    write_ui_section(buf, section, self.trees.get(i))
-  }
-  buf.write_string("],\"sheets\":")
+  buf.write_string(",\"sections\":")
+  write_ui_sections(buf, screen.sections)
+  buf.write_string(",\"sheets\":")
   write_ui_sheets(buf, screen.sheets)
   if self.style.valid() {
     buf.write_string(",\"style\":")
@@ -610,6 +576,13 @@ pub fn UiLayout::to_json_string(self : UiLayout) -> String {
   if !self.sheet_rows.is_empty() {
     buf.write_string(",\"sheet_rows\":")
     buf.write_string(Json(self.sheet_rows).stringify())
+  }
+  if self.refresh is Some(r) {
+    buf.write_string(",\"refresh\":{\"action\":")
+    write_ui_action(buf, r.action)
+    buf.write_string(",\"refreshing\":")
+    write_bool(buf, r.refreshing)
+    buf.write_char('}')
   }
   buf.write_char('}')
   buf.to_string()

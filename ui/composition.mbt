@@ -25,20 +25,25 @@ pub struct UiNode {
 }
 
 ///|
-#derive(FromJson, ToJson)
+#derive(Eq, Debug, FromJson, ToJson)
 priv struct NodeSpec {
   kind : String
   slot : Int32
   children : Array[NodeSpec]
   gap : Int32
+  run_gap : Int32
   align : String
+  axis : String
   below : Int32
-  grow : Bool
+  weight : Int32
   width : Int32
   height : Int32
-  pad_x : Int32
-  pad_y : Int32
+  pad_top : Int32
+  pad_trailing : Int32
+  pad_bottom : Int32
+  pad_leading : Int32
   radius : Int32
+  elevation : Int32
   background : UiPaint?
   border : UiPaint?
   typography : TypeSpec?
@@ -48,7 +53,7 @@ priv struct NodeSpec {
 }
 
 ///|
-#derive(FromJson, ToJson)
+#derive(Eq, Debug, FromJson, ToJson)
 priv struct TypeSpec {
   size : Int32
   weight : Int32
@@ -59,7 +64,7 @@ priv struct TypeSpec {
 }
 
 ///|
-#derive(FromJson, ToJson)
+#derive(Eq, Debug, FromJson, ToJson)
 priv struct ImageSpec {
   src : String
   dark : String
@@ -74,6 +79,8 @@ fn node(
   leaf? : UiItem,
   align~ : UiAlign = Stretch,
   gap~ : Int32 = 0,
+  run_gap~ : Int32 = 0,
+  axis~ : String = "",
   below~ : Int32 = 0,
   typography? : TypeSpec,
   image? : ImageSpec,
@@ -83,19 +90,24 @@ fn node(
     slot: -1,
     children: [],
     gap: gap.clamp(min=0, max=512),
+    run_gap: run_gap.clamp(min=0, max=512),
     align: match align {
       Start => "start"
       Center => "center"
       End => "end"
       Stretch => "stretch"
     },
+    axis,
     below: below.clamp(min=0, max=8192),
-    grow: false,
+    weight: 0,
     width: 0,
     height: 0,
-    pad_x: 0,
-    pad_y: 0,
+    pad_top: 0,
+    pad_trailing: 0,
+    pad_bottom: 0,
+    pad_leading: 0,
     radius: 0,
+    elevation: 0,
     background: None,
     border: None,
     typography,
@@ -140,6 +152,33 @@ pub fn overlay(children : Array[UiNode], align~ : UiAlign = Center) -> UiNode {
 }
 
 ///|
+/// Flow children horizontally and wrap onto subsequent lines when space runs out.
+pub fn wrap(
+  children : Array[UiNode],
+  gap~ : Int32 = 0,
+  run_gap? : Int32,
+  align~ : UiAlign = Start,
+) -> UiNode {
+  node(
+    "wrap",
+    children~,
+    gap~,
+    run_gap=run_gap.unwrap_or(gap),
+    align~,
+  )
+}
+
+///|
+/// Scroll a single child node along the given axis.
+pub fn scroll(child : UiNode, axis~ : UiScrollAxis = Horizontal) -> UiNode {
+  let wire = match axis {
+    Horizontal => "horizontal"
+    Vertical => "vertical"
+  }
+  node("scroll", children=[child], axis=wire)
+}
+
+///|
 pub fn spacer() -> UiNode {
   node("spacer").grow()
 }
@@ -168,8 +207,9 @@ pub fn text(
 }
 
 ///|
-/// Local application asset. Supply an accessible description, a width/height
-/// ratio, and optionally a second asset for dark appearance.
+/// Local application asset or HTTPS remote image URL. Supply an accessible
+/// description, a width/height ratio, and optionally a second source for dark
+/// appearance.
 pub fn image(
   id : String,
   src : String,
@@ -192,12 +232,26 @@ pub fn image(
 
 ///|
 pub fn UiNode::padding(self : UiNode, x~ : Int32 = 0, y~ : Int32 = 0) -> UiNode {
+  self.padding_edges(top=y, trailing=x, bottom=y, leading=x)
+}
+
+///|
+/// Logical edge padding (leading/trailing flip automatically in RTL).
+pub fn UiNode::padding_edges(
+  self : UiNode,
+  top~ : Int32 = 0,
+  trailing~ : Int32 = 0,
+  bottom~ : Int32 = 0,
+  leading~ : Int32 = 0,
+) -> UiNode {
   {
     ..self,
     spec: {
       ..self.spec,
-      pad_x: x.clamp(min=0, max=512),
-      pad_y: y.clamp(min=0, max=512),
+      pad_top: top.clamp(min=0, max=512),
+      pad_trailing: trailing.clamp(min=0, max=512),
+      pad_bottom: bottom.clamp(min=0, max=512),
+      pad_leading: leading.clamp(min=0, max=512),
     },
   }
 }
@@ -218,9 +272,21 @@ pub fn UiNode::radius(self : UiNode, radius : Int32) -> UiNode {
 }
 
 ///|
-/// Equal share of the remaining horizontal space in a row.
+/// Semantic elevation level (0..3) mapped to host surface shadows.
+pub fn UiNode::elevation(self : UiNode, level : Int32) -> UiNode {
+  { ..self, spec: { ..self.spec, elevation: level.clamp(min=0, max=3), }, }
+}
+
+///|
+/// Proportional share of the remaining horizontal space in a row (1..12).
+pub fn UiNode::weight(self : UiNode, weight : Int32) -> UiNode {
+  { ..self, spec: { ..self.spec, weight: weight.clamp(min=1, max=12), }, }
+}
+
+///|
+/// Equal share (`weight(1)`) of the remaining horizontal space in a row.
 pub fn UiNode::grow(self : UiNode) -> UiNode {
-  { ..self, spec: { ..self.spec, grow: true, }, }
+  self.weight(1)
 }
 
 ///|
@@ -276,7 +342,7 @@ fn UiNode::flatten(
     // propagates its own builder into the label it produces.
     let preset = n.preset.unwrap_or(inherited)
     let labels = if n.labels is Some(_) { n.labels } else { builder }
-    let n = if n.spec.kind is ("row" | "column" | "overlay") {
+    let n = if n.spec.kind is ("row" | "column" | "overlay" | "wrap" | "scroll") {
       n
     } else if !passive &&
       destinations is Some(routes) &&
@@ -328,6 +394,18 @@ fn UiNode::flatten(
 }
 
 ///|
+/// Build a section with an attached composition tree, usable in `grid`,
+/// `stack`, or `UiSheet`.
+pub fn composed_section(
+  id : String,
+  root : UiNode,
+  header~ : UiText? = None,
+  footer~ : UiText? = None,
+) -> UiSection {
+  root.compose_section(id, header, footer, None)
+}
+
+///|
 /// Place a composition alongside existing grid or stack groups in ui_page.
 pub fn compose(
   id : String,
@@ -335,20 +413,20 @@ pub fn compose(
   header~ : UiText? = None,
   footer~ : UiText? = None,
 ) -> UiGroup {
-  root.compose_group(id, header, footer, None)
+  stack([composed_section(id, root, header~, footer~)])
 }
 
 ///|
-fn UiNode::compose_group(
+fn UiNode::compose_section(
   self : UiNode,
   id : String,
   header : UiText?,
   footer : UiText?,
   destinations : Map[String, (UiButton, Bool)]?,
-) -> UiGroup {
+) -> UiSection {
   let items = []
   let tree = self.flatten(items, destinations)
-  { ..stack([ui_section(id, items, header~, footer~)]), tree: Some(tree), }
+  { id, header, footer, items, composition: Some(tree), }
 }
 
 ///|
@@ -369,6 +447,38 @@ fn local_asset(path : String) -> Bool {
 }
 
 ///|
+fn remote_https_url(url : String) -> Bool {
+  guard url.has_prefix("https://") && url.length() >= 9 && url.length() <= 2048
+  else {
+    return false
+  }
+  let host_start = url[8]
+  guard host_start > ' ' &&
+    host_start != '/' &&
+    host_start != '?' &&
+    host_start != '#' else {
+    return false
+  }
+  for c in url {
+    guard c > ' ' &&
+      c != '"' &&
+      c != '\'' &&
+      c != '<' &&
+      c != '>' &&
+      c != '`' &&
+      c != '\\' else {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn valid_image_src(path : String) -> Bool {
+  local_asset(path) || remote_https_url(path)
+}
+
+///|
 fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
   let mut count = 0
   let mut next = 0
@@ -381,29 +491,52 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
       n.align is ("start" | "center" | "end" | "stretch") &&
       n.gap >= 0 &&
       n.gap <= 512 &&
+      n.run_gap >= 0 &&
+      n.run_gap <= 512 &&
       n.below >= 0 &&
       n.below <= 8192 &&
-      n.pad_x >= 0 &&
-      n.pad_x <= 512 &&
-      n.pad_y >= 0 &&
-      n.pad_y <= 512 &&
+      n.weight >= 0 &&
+      n.weight <= 12 &&
+      n.pad_top >= 0 &&
+      n.pad_top <= 512 &&
+      n.pad_trailing >= 0 &&
+      n.pad_trailing <= 512 &&
+      n.pad_bottom >= 0 &&
+      n.pad_bottom <= 512 &&
+      n.pad_leading >= 0 &&
+      n.pad_leading <= 512 &&
       n.width >= 0 &&
       n.width <= 8192 &&
       n.height >= 0 &&
       n.height <= 8192 &&
       n.radius >= 0 &&
       n.radius <= 512 &&
+      n.elevation >= 0 &&
+      n.elevation <= 3 &&
       n.background.map(p => p.valid()).unwrap_or(true) &&
       n.border.map(p => p.valid()).unwrap_or(true) else {
       return false
     }
+    if n.kind != "scroll" && n.axis != "" {
+      return false
+    }
     match n.kind {
-      "column" | "row" | "overlay" => {
+      "column" | "row" | "overlay" | "wrap" => {
         guard n.slot == -1 else { return false }
         for child in n.children {
           if !visit(child, depth + 1, passive) {
             return false
           }
+        }
+      }
+      "scroll" => {
+        guard n.slot == -1 &&
+          n.axis is ("horizontal" | "vertical") &&
+          n.children.length() == 1 else {
+          return false
+        }
+        if !visit(n.children[0], depth + 1, passive) {
+          return false
         }
       }
       "spacer" => if n.slot != -1 || !n.children.is_empty() { return false }
@@ -416,7 +549,7 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
         } else {
           guard n.slot == next &&
             next < items.length() &&
-            items[next] is Row(..) else {
+            items[next] is Row(action=None, actions=[], ..) else {
             return false
           }
           next += 1
@@ -462,8 +595,8 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
       }
     }
     if n.image is Some(img) {
-      guard local_asset(img.src) &&
-        local_asset(img.dark) &&
+      guard valid_image_src(img.src) &&
+        valid_image_src(img.dark) &&
         img.fit is ("cover" | "contain") &&
         img.ratio >= 0.05 &&
         img.ratio <= 20.0 else {

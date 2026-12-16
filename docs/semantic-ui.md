@@ -181,8 +181,8 @@ style names.
 Declare `@ui.ui_page(..., rows="orders")` and register the same slice
 key with `@ui.app(..., slices={ "orders": @rows.source(...) })`. The
 [complete client](../demos/gui_bench/catalog/catalog.mbt) uses
-`@ui.ui_row` for read-only content and `@ui.ui_action_row` for selectable
-records. The screen stores the key and optional selected ID. The source describes its
+`@ui.ui_row` for read-only content and `@ui.ui_row(..., action=...)` for
+selectable records. The screen stores the key and optional selected ID. The source describes its
 count and generation separately. Keep the selected source key immutable
 and include everything its row labels, states and actions depend on.
 
@@ -306,7 +306,7 @@ let runtime = @core.Core::with_slices(spec, {
 })
 ```
 
-[`@rows.source`](../ui/rows/rows.mbt) accepts named `Row` and `ActionRow` items. Give each record a stable ID. Include all display and action dependencies in the immutable selection key. An action must dispatch an event and may require confirmation. Use a [selection event](#open-details-from-any-row) to open details. Direct sheet commands belong in ordinary sections. An invalid item rejects its page when first read. The library does not enumerate the entire source to check for duplicate IDs.
+[`@rows.source`](../ui/rows/rows.mbt) accepts named `Row` items (interactive when `action` is set). Give each record a stable ID. Include all display and action dependencies in the immutable selection key. An action must dispatch an event and may require confirmation. Use a [selection event](#open-details-from-any-row) to open details. Direct sheet commands belong in ordinary sections. An invalid item rejects its page when first read. The library does not enumerate the entire source to check for duplicate IDs.
 
 The source replaces the business event in every paged action with a reference containing the key, generation, zero-based index and ID. The core checks that reference against the current projection at dispatch, including the enabled state. Each action must be dispatched individually. A reference can remain valid while the data is unchanged. It is scoped to the runtime and does not serve as a one-use authorization. Use the session revision for one-use UI commands. Read commands leave both revisions unchanged.
 
@@ -314,7 +314,7 @@ Pass `rowProvider: core` to the [SwiftUI view](../hosts/apple/Examples/ReadingAp
 
 ### Confirming a paged action
 
-Declare the dialog on the MoonBit action. The [inventory projection](../ui/rows/confirmation_test.mbt) uses the same `ActionRow` on SwiftUI, Compose, Web and in a headless session. A destructive tone requires a destructive dialog. Both the title and accept label must contain text or a nonblank translation key.
+Declare the dialog on the MoonBit action. The [inventory projection](../ui/rows/confirmation_test.mbt) uses the same interactive `Row` on SwiftUI, Compose, Web and in a headless session. A destructive tone requires a destructive dialog. Both the title and accept label must contain text or a nonblank translation key.
 
 ```mbt
 let action = @ui.ui_event(RemovePart(part.id), confirm={
@@ -377,15 +377,15 @@ The app defines its sections, controls and visual decisions once. The [Reading J
 let base = @ui.UiStyle::default()
 let style = {
   ..base,
-  light: { ..base.light, hero: 0x133d38, highlight: 0xe6f3ba },
-  dark: { ..base.dark, hero: 0x133d38, highlight: 0xe6f3ba },
+  light: { ..base.light, accent: 0x133d38 },
+  dark: { ..base.dark, accent: 0x8fb8a8 },
   serif: true,
   motion_ms: 220,
 }
 let journal = screen(model).styled(style)
 ```
 
-The [shared contract](../ui/style.mbt) uses opaque RGB values and logical units. The renderer picks the light or dark palette locally. The page, cards, title, hero, buttons and metrics use the same hierarchy. Switches, pickers, modal sheets, keyboards, focus and confirmation dialogs still belong to the platform. Apps using `screen.to_json_value()` retain the original platform presentation. `UiStyle::read` decodes style separately, so semantic inspection can ignore appearance.
+The [shared contract](../ui/style.mbt) uses five semantic RGB colors (`page`, `surface`, `ink`, `muted`, `accent`) and logical units. The renderer picks the light or dark palette locally. Higher-level blocks such as [`hero`, `metric_strip`, and `empty_state`](../ui/patterns.mbt) compose directly on top of `NodeSpec` rather than requiring separate wire item kinds. Switches, pickers, sliders, date pickers, menus, modal sheets, keyboards, focus and confirmation dialogs belong to the platform. Apps using `screen.to_json_value()` retain the original platform presentation. `UiStyle::read` decodes style separately, so semantic inspection can ignore appearance.
 
 The layout caps total width at `max_width` (1040 by default). At normal text size, two sections fit when content width after both insets reaches `2 × min_column + gap`. With default values, 771 uses a single column and 772 admits two. Increasing text size raises the threshold. Rotation, split views and browser resizing reflow the same state, without a new reducer event.
 
@@ -551,7 +551,7 @@ Emit `journal` as a named slice. Empty groups disappear. The flat `page.screen` 
 
 Effects run together. `Rise(6)` starts six logical units below the resting position and `Scale(97)` starts at 97% size. Choose `Linear`, `EaseOut` (default) or `EaseInOut`. Durations are milliseconds, capped at 1000. The style's `motion_ms=0` overrides every group. A group can also opt out with `motion=@ui.motion(0, [])`.
 
-Each hero title, subtitle and metric value has its own animation. First presentation shows the current text immediately. If the same value changes again before the duration has elapsed, the new text appears at rest. An unrelated value can still animate. SwiftUI uses keyframes, Compose uses an animated graphics layer, and Web uses the Web Animations API. These updates keep one text element per value. The hosts respect Reduce Motion, Android animator duration scale or the browser motion preference. Native controls, sheet transitions and card resizing retain platform behavior.
+Each animated text node in a composition (`text("id", ...)`) or progress indicator tracks changes independently. First presentation shows the current text immediately. If the same value changes again before the duration has elapsed, the new text appears at rest. An unrelated value can still animate. SwiftUI uses keyframes, Compose uses an animated graphics layer, and Web uses the Web Animations API. These updates keep one text element per value. The hosts respect Reduce Motion, Android animator duration scale or the browser motion preference. Native controls, sheet transitions and card resizing retain platform behavior.
 
 Use stable item IDs when prepending to a section. In Reader, inserting Entry 4 moves Entries 3 and 2 down one slot. Compose keys the item subtree by its type and ID so both existing rows keep their animation state. Undo brings Entry 1 back with fresh state. Dividers and legacy items without IDs keep positional keys.
 
@@ -561,8 +561,8 @@ The [MoonBit timeline](../ui/__snapshot__/row_motion.json) checks a 180 ms effec
 
 ### Compose a responsive section
 
-Use [`@ui.compose`](../ui/composition.mbt) for one section of a page.
-Its children can mix text, local images, overlays and existing controls.
+Use [`@ui.compose`](../ui/composition.mbt) for one section of a page (or `@ui.composed_section` directly inside either a page or a `UiSheet`).
+Its children can mix text, local or `https://` images, overlays, wrap/scroll containers and existing controls.
 This example stacks the image above the caption on a narrow card.
 
 ```mbt
@@ -575,31 +575,34 @@ let details = @ui.column([
   @ui.item(Button(@ui.ui_button("visit", Literal("Visit"), @ui.ui_event(42)))),
 ], gap=12)
 let card = @ui.row(
-  [photo.grow(), details.grow()], gap=20, collapse_below=640,
-).padding(x=16, y=16).background(@ui.paint(0xfaf9f6, dark=0x121b28)).radius(18)
+  [photo.grow(), details.weight(2)], gap=20, collapse_below=640,
+).padding_edges(top=16, leading=16, trailing=16, bottom=16)
+ .background(@ui.paint(0xfaf9f6, dark=0x121b28))
+ .radius(18)
+ .elevation(1)
 let page = @ui.ui_page("home", Literal("Home"), [@ui.compose("card", card)])
 ```
 
-- `row` divides remaining horizontal space equally among `.grow()` children.
-  `spacer()` takes one share. `column` stacks children and `overlay` draws them
-  in order from back to front. Use `gap` and `align` for spacing and cross-axis
-  alignment. A row collapses below its **own content width** threshold, which
-  grows with the font scale. A zero threshold disables this behavior.
+- `row` divides remaining horizontal space proportionally using `.weight(n)` (`0..12`; `.grow()` is shorthand for `.weight(1)`).
+  `spacer()` fills space along the main axis. `column` stacks children, `overlay` layers them
+  in order from back to front, `wrap(children, gap~, run_gap~, align~)` flows tags/badges across lines,
+  and `scroll(child, axis=Horizontal|Vertical)` scrolls a child container independently. Use `gap` and `align`
+  for spacing and cross-axis alignment. A row collapses below its **own content width** threshold,
+  which grows with the font scale. A zero threshold disables this behavior.
 - `@ui.responsive(env, compact=12, medium=18, expanded=24)` chooses a value
   by safe viewport width divided by the font scale (minimum scale 1).
   Medium starts at 600 logical units and expanded at 1024. The existing
   `measure` API measures outer groups and tracks. Hosts lay out the inner nodes.
-- Nodes accept `.width()`, `.height()`, `.padding()`, `.background()`, `.border()`
-  and `.radius()`. Zero width or height means automatic sizing. Paints can
-  carry light and dark RGB colors and a percentage opacity.
+- Nodes accept `.width()`, `.height()`, `.padding(x~, y~)`, `.padding_edges(top~, trailing~, bottom~, leading~)`,
+  `.background()`, `.border()`, `.radius()`, and semantic `.elevation(0..3)`.
+  Zero width or height means automatic sizing. Paints can carry light and dark RGB colors and a percentage opacity.
 - Text accepts a localized `UiText`, logical font size, weight, line-height
   multiplier, tracking and color. Headings use levels 1–6. Native platforms
   apply their font metrics and accessibility settings.
 - Image descriptions are localized too. Supply a width-to-height ratio and
-  choose `Contain` or `Cover`. Package both variants under their declared names
-  alongside the Web page, in Android assets or in the Apple app's image
-  resources. Paths use ASCII letters, numbers, dots, hyphens, underscores and
-  single slashes. Absolute paths, parent traversal and remote URLs are rejected.
+  choose `Contain` or `Cover`. `NodeSpec` images accept either safe relative asset paths
+  (packaged alongside Web, Android assets, or Apple resources) or remote `https://` URLs.
+  `UiIcon::Asset` remains strictly local-only. Absolute filesystem paths, parent traversal, and non-`https://` URLs are rejected.
   Web follows system appearance by default. A host may call
   `setColorScheme("light")`, `setColorScheme("dark")` or `setColorScheme("auto")`
   on the handle returned by `mountSemantic`.
@@ -658,7 +661,7 @@ control ID, `c.disabled` for availability and `c.kind` to share one builder.
 | `Button` | The original button label. |
 | `Toggle` | The title, optional `subtitle` and checked state in `selected`. |
 | `Picker` | One call per option in order, with its title, string `value` and `selected` flag. |
-| `ActionRow` | The title, optional `subtitle` and localized row value in `detail`. |
+| `Row` (interactive) | The title, optional `subtitle` and localized row value in `detail`. |
 | `Destination` | The original navigation label and current selection. Accessory buttons keep kind `Button`. |
 
 To stack the options of a picker use
@@ -1003,7 +1006,15 @@ let field = @ui.text_field(
 
 Supply a nonempty accessible label even when a placeholder is present. Both accept translation keys. The field supports one line of plain text and an optional `disabled=true`. SwiftUI, Compose and the browser keep native focus, selection and keyboard handling. The browser waits for composition to finish before sending an edit. Native keyboards can also send intermediate values. Publish the new text immediately and debounce expensive effects separately.
 
-Use `@ui.decode_form_event(raw, on_edit)` in the app spec. It passes `{"$dengui_text":{"id":"query","value":"月光🌙"}}` to `on_edit` as two strings. Return a typed event or reject the edit. Ordinary `@ui.ui_event` actions still decode as before. Use a distinct field ID for each intent across screens and sheets. Validate IDs and model-dependent restrictions in the application. Keep sensitive data out of this control because events, debug traces, snapshots and individual field queries can include the text.
+Use `@ui.decode_input_event(raw, on_input)` (or `on_input` on `@ui.app`) in the app spec. Value-producing controls (`text_field`, `text_area`, `slider`, and `date_picker`) emit a single unified envelope `{"$dengui_input":{"id":"...","kind":"text"|"text_area"|"slider"|"date","value":...}}`, decoded to `(String, UiInput)` (`Text(String)`, `Number(Double)`, `Date(String)`). Return a typed event or reject the edit. Ordinary `@ui.ui_event` actions still decode as before. Use a distinct control ID for each intent across screens and sheets. Validate IDs and model-dependent restrictions in the application. Keep sensitive data out of these controls because events, debug traces, snapshots and individual control queries can include the value.
+
+### Sliders, date pickers, menus, row actions & pull-to-refresh
+
+- **Continuous or stepped values**: `@ui.slider(id, title, value, min~, max~, step~, label~, disabled~)` dispatches `UiInput::Number(Double)`.
+- **Calendar & time values**: `@ui.date_picker(id, title, value, mode=Date|Time|DateTime, min~, max~, disabled~)` dispatches `UiInput::Date(String)` using canonical ISO civil formats (`YYYY-MM-DD`, `HH:MM`, `YYYY-MM-DDTHH:MM`).
+- **Context/dropdown menus**: `@ui.menu(id, title, icon~, disabled~, actions~)` presents platform menu actions (`Array[UiButton]`) without cluttering the form.
+- **Row secondary actions**: `@ui.ui_row(..., actions=[...])` attaches swipe/context actions on Apple, long-press + overflow menu on Android, and inline action buttons on Web (`row_action` targets in `UiSession`).
+- **Page pull-to-refresh**: pass `on_refresh?` and `refreshing~` to `@ui.ui_page` (or `refresh` on `UiLayout`) to enable native pull-to-refresh (`$refresh` target in `UiSession`).
 
 The [shared fixture](../ui/rows/__snapshot__/inventory.json) includes editable and disabled fields and an expected edit generated by MoonBit. The host tests use this fixture for keyboard editing on iOS, cursor movement on Android, editing and refocusing on macOS, and composition events and focus in Chrome. The [session tests](../ui/text_field_test.mbt) cover hidden, disabled and stale targets. Upgrade the host before emitting `text_field` and handle `TextField` in exhaustive matches on `UiItem`.
 
@@ -1018,13 +1029,12 @@ let bio = @ui.text_area(
 )
 ```
 
-Supply `on_edit_area=(id, text) => ...` to `@ui.app`, `@ui.app_with_selector`
-or `@ui.decode_form_event`. The callback returns a typed event just like
-`on_edit`. The wire event `{"$dengui_text_area":{"id":"bio","value":"a\nb"}}`
-requires its own callback, so a multiline event cannot enter a single-line
-handler. Both the constructor and decoder convert CRLF and bare CR to LF.
+Supply `on_input=(id, input) => ...` to `@ui.app`, `@ui.app_with_selector`
+or `@ui.decode_input_event`. A multiline text area sends `kind: "text_area"` inside
+`{"$dengui_input":{"id":"bio","kind":"text_area","value":"a\nb"}}` and
+decodes as `UiInput::Text(text)`. Both the constructor and decoder convert CRLF and bare CR to LF.
 The [profile example](../ui/driver/fixtures/navigation/navigation.mbt)
-handles both kinds of edits in one reducer.
+handles text fields, text areas, sliders, and date pickers in one reducer.
 
 The default height range is 3–8 lines. `min_lines` is clamped to 1–64 and
 `max_lines` to 2–64, with the upper bound at least the lower bound. The
@@ -1075,12 +1085,12 @@ Read a fresh revision before each action. Presenting a new screen, clearing it o
 
 For paged commands in MoonBit use `@rows.command(session, core, input)`. Dispatch a returned `event_json` once and present the resulting screen slice if changed. In the Web host, open the sample history and use the mounted journal. Unmounted rows are still addressable. Closing the sheet or opening a confirmation makes them unavailable.
 
-Start with `rows` to discover the count and generation without reading core slices. Every item has an index, ID, role, label, subtitle and value. Action rows also expose the disabled flag and accessory. Only an enabled `action_row` accepts activation. To continue, pass the returned `next_offset` as `offset` and retain the key, revision and generation. A null cursor ends the list. On a stale result, inspect again before acting.
+Start with `rows` to discover the count and generation without reading core slices. Every item has an index, ID, role, label, subtitle and value. Interactive rows also expose the disabled flag, `action`, and secondary `actions`. Only an enabled interactive `row` accepts activation. To continue, pass the returned `next_offset` as `offset` and retain the key, revision and generation. A null cursor ends the list. On a stale result, inspect again before acting.
 
 ```js
 const {journal} = await import('./reading.js')
 const page = journal.command({cmd:'rows', limit: 5})
-const target = page.items?.find(row => row.role === 'action_row' && !row.disabled)
+const target = page.items?.find(row => row.role === 'row' && !row.disabled && row.clickable)
 if (target) {
   journal.command({
     cmd: 'activate_row', key: page.key ?? page.row_source, generation: page.generation,
@@ -1141,11 +1151,15 @@ The [dashboard](../hosts/web/dashboard.js) bundles the JS module and exports the
 
 | `dengui/ui` | Apple (`DengSemanticUI.swift`) | Android (`DengSemanticUI.kt`) |
 | --- | --- | --- |
-| `UiScreen` + `UiTitleMode` | `NavigationStack` + `List(.insetGrouped)` + `.navigationBarTitleDisplayMode` | `Column` + `TopAppBar` + `LazyColumn` |
-| `UiSection` | `Section(header:footer:)` | Grouped `Surface` with section header/footer |
-| `UiItem::Hero` | Avatar slot + title/subtitle + action pair | Avatar slot + title/subtitle + `Button`/`OutlinedButton` |
-| `UiItem::Row` / `ActionRow` | `LabeledContent` / `Button` row + `UiAccessory` | M3 list row + ripple click + chevron/badge/check |
+| `UiScreen` + `UiTitleMode` + `refresh` | `NavigationStack` + `List(.insetGrouped)` / `ScrollView` + `.refreshable` | `Column` + `TopAppBar` + `PullToRefreshBox` + `LazyColumn` |
+| `UiSection` (+ `composition`) | `Section(header:footer:)` or `DengNodeView` (page & sheet) | Grouped `Surface` or `DengComposition` (page & sheet) |
+| `NodeSpec` (`wrap` / `scroll` / `weight` / `elevation`) | `DengFlowLayout` / `ScrollView` / proportional `Layout` / `.shadow` | `FlowRow` / `horizontalScroll`–`verticalScroll` / `Modifier.weight` / `Modifier.shadow` |
+| `@ui.hero`, `@ui.metric_strip`, `@ui.empty_state` | Pure MoonBit helpers expanding to `NodeSpec` compositions | Pure MoonBit helpers expanding to `NodeSpec` compositions |
+| `UiItem::Row` (+ `action`, `actions`) | Display / `Button` row + `.swipeActions` & `.contextMenu` | M3 list row + `combinedClickable` long-press & overflow `DropdownMenu` |
 | `UiItem::Picker` | `Picker` (`.segmented` / `.menu`) | `SingleChoiceSegmentedButtonRow` (collapses vertically >= 1.3x font scale) |
+| `UiItem::Slider` | `Slider` (`$dengui_input` `"slider"`) | M3 `Slider` (`$dengui_input` `"slider"`) |
+| `UiItem::DatePicker` | `DatePicker` (`$dengui_input` `"date"`) | M3 `DatePickerDialog` / `TimePicker` (`$dengui_input` `"date"`) |
+| `UiItem::Menu` | `Menu` with action `Button`s | M3 `DropdownMenu` of `DropdownMenuItem`s |
 | `UiItem::Toggle` | `Toggle` | M3 `Switch` row |
 | `UiItem::Progress` | Linear `ProgressView` | `LinearProgressIndicator` with range and state description |
 | `UiItem::Graphic` | `Canvas` with an accessible label and value | Cached paths and image semantics |

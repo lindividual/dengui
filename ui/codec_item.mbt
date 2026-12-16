@@ -3,9 +3,18 @@
 ///|
 pub fn UiItem::to_json_value(self : UiItem) -> Json {
   match self {
-    Hero(h) =>
-      Json::object({ "kind": Json::string("hero"), "hero": h.to_json_value() })
-    Row(id~, title~, subtitle~, value~, icon~, avatar_seed~, tone~) =>
+    Row(
+      id~,
+      title~,
+      subtitle~,
+      value~,
+      icon~,
+      tone~,
+      accessory~,
+      disabled~,
+      action~,
+      actions~,
+    ) =>
       Json::object({
         "kind": Json::string("row"),
         "id": Json::string(id),
@@ -13,33 +22,14 @@ pub fn UiItem::to_json_value(self : UiItem) -> Json {
         "subtitle": opt_text_to_json(subtitle),
         "value": opt_text_to_json(value),
         "icon": opt_icon_to_json(icon),
-        "avatar_seed": opt_to_json(avatar_seed),
-        "tone": tone.to_json_value(),
-      })
-    ActionRow(
-      id~,
-      title~,
-      subtitle~,
-      value~,
-      icon~,
-      avatar_seed~,
-      tone~,
-      accessory~,
-      disabled~,
-      action~,
-    ) =>
-      Json::object({
-        "kind": Json::string("action_row"),
-        "id": Json::string(id),
-        "title": title.to_json_value(),
-        "subtitle": opt_text_to_json(subtitle),
-        "value": opt_text_to_json(value),
-        "icon": opt_icon_to_json(icon),
-        "avatar_seed": opt_to_json(avatar_seed),
         "tone": tone.to_json_value(),
         "accessory": accessory.to_json_value(),
         "disabled": Json::boolean(disabled),
-        "action": action.to_json_value(),
+        "action": match action {
+          Some(a) => a.to_json_value()
+          None => Json::null()
+        },
+        "actions": Json::array(actions.map(fn(b) { b.to_json_value() })),
       })
     TextField(id~, title~, value~, placeholder~, disabled~) =>
       Json::object({
@@ -87,6 +77,38 @@ pub fn UiItem::to_json_value(self : UiItem) -> Json {
         "selected": Json::string(selected),
         "options": Json::array(options.map(fn(o) { o.to_json_value() })),
       })
+    Slider(id~, title~, value~, min~, max~, step~, label~, disabled~) =>
+      Json::object({
+        "kind": Json::string("slider"),
+        "id": Json::string(id),
+        "title": title.to_json_value(),
+        "value": Json::number(value),
+        "min": Json::number(min),
+        "max": Json::number(max),
+        "step": Json::number(step),
+        "label": opt_text_to_json(label),
+        "disabled": Json::boolean(disabled),
+      })
+    DatePicker(id~, title~, value~, mode~, min~, max~, disabled~) =>
+      Json::object({
+        "kind": Json::string("date_picker"),
+        "id": Json::string(id),
+        "title": title.to_json_value(),
+        "value": Json::string(value),
+        "mode": mode.to_json_value(),
+        "min": opt_to_json(min),
+        "max": opt_to_json(max),
+        "disabled": Json::boolean(disabled),
+      })
+    Menu(id~, title~, icon~, disabled~, actions~) =>
+      Json::object({
+        "kind": Json::string("menu"),
+        "id": Json::string(id),
+        "title": title.to_json_value(),
+        "icon": opt_icon_to_json(icon),
+        "disabled": Json::boolean(disabled),
+        "actions": Json::array(actions.map(fn(b) { b.to_json_value() })),
+      })
     Banner(b) =>
       Json::object({
         "kind": Json::string("banner"),
@@ -94,30 +116,49 @@ pub fn UiItem::to_json_value(self : UiItem) -> Json {
       })
     Progress(p) => p.to_json_value()
     Graphic(g) => { "kind": "graphic", "graphic": g.to_json_value() }
-    MetricStrip(id~, items~) =>
-      Json::object({
-        "kind": Json::string("metric_strip"),
-        "id": Json::string(id),
-        "items": Json::array(items.map(fn(i) { i.to_json_value() })),
-      })
     Button(b) =>
       Json::object({
         "kind": Json::string("button"),
         "button": b.to_json_value(),
       })
-    EmptyState(id~, title~, body~, icon~, action~) =>
-      Json::object({
-        "kind": Json::string("empty_state"),
-        "id": Json::string(id),
-        "title": title.to_json_value(),
-        "body": body.to_json_value(),
-        "icon": opt_icon_to_json(icon),
-        "action": match action {
-          Some(b) => b.to_json_value()
-          None => Json::null()
-        },
-      })
     Divider => Json::object({ "kind": Json::string("divider") })
+  }
+}
+
+///|
+fn req_finite_number(
+  obj : Map[String, Json],
+  key : String,
+  ctx : String,
+) -> Result[Double, String] {
+  match obj.get(key) {
+    Some(Number(n, ..)) if n.is_finite() => Ok(n)
+    Some(_) => Err("expected finite number for " + ctx + "." + key)
+    None => Err("missing " + ctx + "." + key)
+  }
+}
+
+///|
+fn read_buttons(
+  obj : Map[String, Json],
+  key : String,
+  ctx : String,
+  required~ : Bool,
+) -> Result[Array[UiButton], String] {
+  let buttons : Array[UiButton] = []
+  match obj.get(key) {
+    None | Some(Null) if !required => Ok(buttons)
+    Some(Array(arr)) => {
+      for idx, raw in arr {
+        match UiButton::from_json_value(raw) {
+          Ok(b) => buttons.push(b)
+          Err(e) =>
+            return Err(ctx + "." + key + "[" + idx.to_string() + "]: " + e)
+        }
+      }
+      Ok(buttons)
+    }
+    _ => Err("expected array for " + ctx + "." + key)
   }
 }
 
@@ -132,15 +173,6 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
     Err(e) => return Err(e)
   }
   match kind {
-    "hero" =>
-      match obj.get("hero") {
-        Some(raw) =>
-          match UiHeroItem::from_json_value(raw) {
-            Ok(h) => Ok(Hero(h))
-            Err(e) => Err("UiItem.hero: " + e)
-          }
-        None => Err("missing UiItem.hero")
-      }
     "row" => {
       let id = match req_str(obj, "id", "UiItem") {
         Ok(s) => s
@@ -166,49 +198,6 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
         Ok(v) => v
         Err(e) => return Err(e)
       }
-      let avatar_seed = match opt_str(obj, "avatar_seed", "UiItem") {
-        Ok(v) => v
-        Err(e) => return Err(e)
-      }
-      let tone = match obj.get("tone") {
-        None | Some(Null) => UiTone::Default
-        Some(raw) =>
-          match UiTone::from_json_value(raw) {
-            Ok(t) => t
-            Err(e) => return Err("UiItem.tone: " + e)
-          }
-      }
-      Ok(Row(id~, title~, subtitle~, value~, icon~, avatar_seed~, tone~))
-    }
-    "action_row" => {
-      let id = match req_str(obj, "id", "UiItem") {
-        Ok(s) => s
-        Err(e) => return Err(e)
-      }
-      let title = match obj.get("title") {
-        Some(raw) =>
-          match UiText::from_json_value(raw) {
-            Ok(t) => t
-            Err(e) => return Err("UiItem.title: " + e)
-          }
-        None => return Err("missing UiItem.title")
-      }
-      let subtitle = match opt_text(obj, "subtitle", "UiItem") {
-        Ok(v) => v
-        Err(e) => return Err(e)
-      }
-      let value = match opt_text(obj, "value", "UiItem") {
-        Ok(v) => v
-        Err(e) => return Err(e)
-      }
-      let icon = match opt_icon(obj, "icon", "UiItem") {
-        Ok(v) => v
-        Err(e) => return Err(e)
-      }
-      let avatar_seed = match opt_str(obj, "avatar_seed", "UiItem") {
-        Ok(v) => v
-        Err(e) => return Err(e)
-      }
       let tone = match obj.get("tone") {
         None | Some(Null) => UiTone::Default
         Some(raw) =>
@@ -230,25 +219,29 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
         Err(e) => return Err(e)
       }
       let action = match obj.get("action") {
+        None | Some(Null) => None
         Some(raw) =>
           match UiAction::from_json_value(raw) {
-            Ok(a) => a
+            Ok(a) => Some(a)
             Err(e) => return Err("UiItem.action: " + e)
           }
-        None => return Err("missing UiItem.action")
+      }
+      let actions = match read_buttons(obj, "actions", "UiItem", required=false) {
+        Ok(list) => list
+        Err(e) => return Err(e)
       }
       Ok(
-        ActionRow(
+        Row(
           id~,
           title~,
           subtitle~,
           value~,
           icon~,
-          avatar_seed~,
           tone~,
           accessory~,
           disabled~,
           action~,
+          actions~,
         ),
       )
     }
@@ -363,46 +356,7 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
       }
       Ok(Picker(id~, title~, style~, selected~, options~))
     }
-    "banner" =>
-      match obj.get("banner") {
-        Some(raw) =>
-          match UiBanner::from_json_value(raw) {
-            Ok(b) => Ok(Banner(b))
-            Err(e) => Err("UiItem.banner: " + e)
-          }
-        None => Err("missing UiItem.banner")
-      }
-    "progress" => UiProgress::read(json).map(p => Progress(p))
-    "graphic" => UiGraphic::read(json)
-    "metric_strip" => {
-      let id = match req_str(obj, "id", "UiItem") {
-        Ok(s) => s
-        Err(e) => return Err(e)
-      }
-      let items : Array[UiMetric] = []
-      match obj.get("items") {
-        Some(Array(arr)) =>
-          for idx, raw in arr {
-            match UiMetric::from_json_value(raw) {
-              Ok(m) => items.push(m)
-              Err(e) =>
-                return Err("UiItem.items[" + idx.to_string() + "]: " + e)
-            }
-          }
-        _ => return Err("expected array for UiItem.items")
-      }
-      Ok(MetricStrip(id~, items~))
-    }
-    "button" =>
-      match obj.get("button") {
-        Some(raw) =>
-          match UiButton::from_json_value(raw) {
-            Ok(b) => Ok(Button(b))
-            Err(e) => Err("UiItem.button: " + e)
-          }
-        None => Err("missing UiItem.button")
-      }
-    "empty_state" => {
+    "slider" => {
       let id = match req_str(obj, "id", "UiItem") {
         Ok(s) => s
         Err(e) => return Err(e)
@@ -415,28 +369,118 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
           }
         None => return Err("missing UiItem.title")
       }
-      let body = match obj.get("body") {
+      let value = match req_finite_number(obj, "value", "UiItem") {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
+      let min = match req_finite_number(obj, "min", "UiItem") {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
+      let max = match req_finite_number(obj, "max", "UiItem") {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
+      let step = match req_finite_number(obj, "step", "UiItem") {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
+      let label = match opt_text(obj, "label", "UiItem") {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
+      let disabled = match opt_bool(obj, "disabled", false, "UiItem") {
+        Ok(b) => b
+        Err(e) => return Err(e)
+      }
+      Ok(Slider(id~, title~, value~, min~, max~, step~, label~, disabled~))
+    }
+    "date_picker" => {
+      let id = match req_str(obj, "id", "UiItem") {
+        Ok(s) => s
+        Err(e) => return Err(e)
+      }
+      let title = match obj.get("title") {
         Some(raw) =>
           match UiText::from_json_value(raw) {
             Ok(t) => t
-            Err(e) => return Err("UiItem.body: " + e)
+            Err(e) => return Err("UiItem.title: " + e)
           }
-        None => return Err("missing UiItem.body")
+        None => return Err("missing UiItem.title")
+      }
+      let value = match req_str(obj, "value", "UiItem") {
+        Ok(s) => s
+        Err(e) => return Err(e)
+      }
+      let mode = match obj.get("mode") {
+        Some(raw) =>
+          match UiDateMode::from_json_value(raw) {
+            Ok(m) => m
+            Err(e) => return Err("UiItem.mode: " + e)
+          }
+        None => return Err("missing UiItem.mode")
+      }
+      let min = match opt_str(obj, "min", "UiItem") {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
+      let max = match opt_str(obj, "max", "UiItem") {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
+      let disabled = match opt_bool(obj, "disabled", false, "UiItem") {
+        Ok(b) => b
+        Err(e) => return Err(e)
+      }
+      Ok(DatePicker(id~, title~, value~, mode~, min~, max~, disabled~))
+    }
+    "menu" => {
+      let id = match req_str(obj, "id", "UiItem") {
+        Ok(s) => s
+        Err(e) => return Err(e)
+      }
+      let title = match obj.get("title") {
+        Some(raw) =>
+          match UiText::from_json_value(raw) {
+            Ok(t) => t
+            Err(e) => return Err("UiItem.title: " + e)
+          }
+        None => return Err("missing UiItem.title")
       }
       let icon = match opt_icon(obj, "icon", "UiItem") {
         Ok(v) => v
         Err(e) => return Err(e)
       }
-      let action = match obj.get("action") {
-        None | Some(Null) => None
+      let disabled = match opt_bool(obj, "disabled", false, "UiItem") {
+        Ok(b) => b
+        Err(e) => return Err(e)
+      }
+      let actions = match read_buttons(obj, "actions", "UiItem", required=true) {
+        Ok(list) => list
+        Err(e) => return Err(e)
+      }
+      Ok(Menu(id~, title~, icon~, disabled~, actions~))
+    }
+    "banner" =>
+      match obj.get("banner") {
+        Some(raw) =>
+          match UiBanner::from_json_value(raw) {
+            Ok(b) => Ok(Banner(b))
+            Err(e) => Err("UiItem.banner: " + e)
+          }
+        None => Err("missing UiItem.banner")
+      }
+    "progress" => UiProgress::read(json).map(p => Progress(p))
+    "graphic" => UiGraphic::read(json)
+    "button" =>
+      match obj.get("button") {
         Some(raw) =>
           match UiButton::from_json_value(raw) {
-            Ok(b) => Some(b)
-            Err(e) => return Err("UiItem.action: " + e)
+            Ok(b) => Ok(Button(b))
+            Err(e) => Err("UiItem.button: " + e)
           }
+        None => Err("missing UiItem.button")
       }
-      Ok(EmptyState(id~, title~, body~, icon~, action~))
-    }
     "divider" => Ok(Divider)
     _ => Err("unknown UiItem.kind: " + kind)
   }
@@ -444,12 +488,16 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
 
 ///|
 pub fn UiSection::to_json_value(self : UiSection) -> Json {
-  Json::object({
+  let obj : Map[String, Json] = {
     "id": Json::string(self.id),
     "header": opt_text_to_json(self.header),
     "footer": opt_text_to_json(self.footer),
     "items": Json::array(self.items.map(fn(i) { i.to_json_value() })),
-  })
+  }
+  if self.composition is Some(tree) {
+    obj["composition"] = Json(tree)
+  }
+  Json::object(obj)
 }
 
 ///|
@@ -481,7 +529,20 @@ pub fn UiSection::from_json_value(json : Json) -> Result[UiSection, String] {
       }
     _ => return Err("expected array for UiSection.items")
   }
-  Ok({ id, header, footer, items, })
+  let composition = match obj.get("composition") {
+    None | Some(Null) => None
+    Some(raw) => {
+      let tree = match read_tree(raw) {
+        Ok(t) => t
+        Err(e) => return Err("UiSection.composition: " + e)
+      }
+      guard tree.valid(items) else {
+        return Err("UiSection.composition: invalid section composition")
+      }
+      Some(tree)
+    }
+  }
+  Ok({ id, header, footer, items, composition, })
 }
 
 ///|

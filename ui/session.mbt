@@ -28,9 +28,16 @@ priv struct PendingRow {
 }
 
 ///|
+priv enum InputSpec {
+  TextInput(String, multiline~ : Bool)
+  SliderInput(value~ : Double, min~ : Double, max~ : Double)
+  DateInput(value~ : String, mode~ : UiDateMode, min~ : String?, max~ : String?)
+}
+
+///|
 priv enum TargetBinding {
   Trigger(UiAction)
-  Edit(String, multiline~ : Bool)
+  Input(InputSpec)
 }
 
 ///|
@@ -53,6 +60,20 @@ pub fn UiSession::new() -> UiSession {
     targets: Map([]),
     layout: None,
     styled: false,
+  }
+}
+
+///|
+/// Fork an independent session copy for read-only exploration.
+pub fn UiSession::fork(self : UiSession) -> UiSession {
+  {
+    layout: self.layout,
+    styled: self.styled,
+    screen: self.screen,
+    sheet: self.sheet,
+    pending: self.pending,
+    revision: self.revision,
+    targets: self.targets.copy(),
   }
 }
 
@@ -115,14 +136,6 @@ fn UiSession::index(self : UiSession) -> Unit {
   for section_index, section in sections {
     for item in section.items {
       match item {
-        Hero(hero) => {
-          if hero.primary_action is Some(b) {
-            self.add_button_target(b)
-          }
-          if hero.secondary_action is Some(b) {
-            self.add_button_target(b)
-          }
-        }
         Button(b) if section_index == 0 &&
           navigation is Some(nav) &&
           nav.includes(b.id) =>
@@ -133,15 +146,27 @@ fn UiSession::index(self : UiSession) -> Unit {
             selected: Some(b.id == nav.selected),
             binding: Trigger(b.action),
           })
-        Button(b) | EmptyState(action=Some(b), ..) => self.add_button_target(b)
-        ActionRow(id~, title~, disabled~, action~, ..) =>
-          self.put_target(id, None, {
-            role: "action_row",
-            label: title,
-            disabled,
-            selected: None,
-            binding: Trigger(action),
-          })
+        Button(b) => self.add_button_target(b)
+        Row(id~, title~, disabled~, action~, actions~, ..) => {
+          if action is Some(a) {
+            self.put_target(id, None, {
+              role: "row",
+              label: title,
+              disabled,
+              selected: None,
+              binding: Trigger(a),
+            })
+          }
+          for b in actions {
+            self.put_target(b.id, None, {
+              role: "row_action",
+              label: b.label,
+              disabled: disabled || b.disabled,
+              selected: None,
+              binding: Trigger(b.action),
+            })
+          }
+        }
         TextField(id~, title~, value~, disabled~, ..)
         | TextArea(id~, title~, value~, disabled~, ..) => {
           let multiline = item is TextArea(..)
@@ -154,7 +179,7 @@ fn UiSession::index(self : UiSession) -> Unit {
             label: title,
             disabled,
             selected: None,
-            binding: Edit(value, multiline~),
+            binding: Input(TextInput(value, multiline~)),
           })
         }
         Toggle(id~, title~, checked~, action~, ..) =>
@@ -173,6 +198,32 @@ fn UiSession::index(self : UiSession) -> Unit {
               disabled: false,
               selected: Some(option.value == selected),
               binding: Trigger(option.action),
+            })
+          }
+        Slider(id~, title~, value~, min~, max~, disabled~, ..) =>
+          self.put_target(id, None, {
+            role: "slider",
+            label: title,
+            disabled,
+            selected: None,
+            binding: Input(SliderInput(value~, min~, max~)),
+          })
+        DatePicker(id~, title~, value~, mode~, min~, max~, disabled~) =>
+          self.put_target(id, None, {
+            role: "date_picker",
+            label: title,
+            disabled,
+            selected: None,
+            binding: Input(DateInput(value~, mode~, min~, max~)),
+          })
+        Menu(id=_, title=_, icon=_, disabled~, actions~) =>
+          for b in actions {
+            self.put_target(b.id, None, {
+              role: "menu_item",
+              label: b.label,
+              disabled: disabled || b.disabled,
+              selected: None,
+              binding: Trigger(b.action),
             })
           }
         Banner(b) =>
@@ -201,13 +252,19 @@ fn UiSession::index(self : UiSession) -> Unit {
               })
             }
           }
-        EmptyState(action=None, ..)
-        | Divider
-        | MetricStrip(..)
-        | Progress(_)
-        | Row(..) => ()
+        Divider | Progress(_) => ()
       }
     }
+  }
+  if self.sheet is None &&
+    self.layout is Some({ refresh: Some(r), .. }) {
+    self.put_target("$refresh", None, {
+      role: "refresh",
+      label: UiText::key("app.refresh"),
+      disabled: r.refreshing,
+      selected: None,
+      binding: Trigger(r.action),
+    })
   }
 }
 
@@ -454,7 +511,7 @@ fn UiSession::transition(
       }
       guard self.revision == before &&
         checked_row(raw, address.key, address.index, address.generation)
-        is Some(ActionRow(id~, disabled=false, action=current, ..)) &&
+        is Some(Row(id~, disabled=false, action=Some(current), ..)) &&
         id == address.id &&
         current == action else {
         return Err("confirmation target changed")
@@ -484,19 +541,51 @@ fn UiSession::transition(
         return Err(reason + id)
       }
       if cmd == "edit" {
-        guard target.binding is Edit(_, multiline~) else {
-          return Err("not a text field: " + id)
+        guard target.binding is Input(spec) else {
+          return Err("not an editable control: " + id)
         }
-        guard obj.get("value") is Some(String(value)) else {
-          return Err("expected text")
+        match spec {
+          TextInput(_, multiline~) => {
+            guard obj.get("value") is Some(String(value)) else {
+              return Err("expected text")
+            }
+            if !multiline && !single_line(value) {
+              return Err("expected single-line text")
+            }
+            return Ok(
+              Some(
+                input_envelope(
+                  id,
+                  if multiline { "text_area" } else { "text" },
+                  Json(if multiline { normalize_lines(value) } else { value }),
+                ),
+              ),
+            )
+          }
+          SliderInput(min~, max~, ..) => {
+            guard obj.get("value") is Some(Number(value, ..)) &&
+              value.is_finite() else {
+              return Err("expected finite slider number")
+            }
+            guard value >= min && value <= max else {
+              return Err("slider value out of bounds: " + id)
+            }
+            return Ok(Some(input_envelope(id, "slider", Json::number(value))))
+          }
+          DateInput(mode~, min~, max~, ..) => {
+            guard obj.get("value") is Some(String(value)) &&
+              valid_date_value(value, mode) else {
+              return Err("expected valid date value")
+            }
+            if (min is Some(lo) && value < lo) || (max is Some(hi) && value > hi) {
+              return Err("date value out of bounds: " + id)
+            }
+            return Ok(Some(input_envelope(id, "date", Json(value))))
+          }
         }
-        if !multiline && !single_line(value) {
-          return Err("expected single-line text")
-        }
-        return Ok(Some(text_edit(id, value, multiline~)))
       }
       guard target.binding is Trigger(action) else {
-        return Err("use edit for text field: " + id)
+        return Err("use edit for input control: " + id)
       }
       if action.confirm is Some(_) {
         self.pending = Some({ action, row: None, })
@@ -545,7 +634,7 @@ fn UiSession::row_control(
     return Err("UI changed during row read")
   }
   guard checked_row(row, key, index, generation)
-    is Some(ActionRow(id~, title~, disabled~, action~, ..)) &&
+    is Some(Row(id~, title~, disabled~, action=Some(action), ..)) &&
     action.event_json is Some(event) else {
     return Err("not an interactive row")
   }
@@ -567,7 +656,7 @@ fn UiSession::row_control(
     return Ok(Json::object(out))
   }
   let target : Target = {
-    role: "action_row",
+    role: "row",
     label: title,
     disabled,
     selected: self.row_selection(key, id),
@@ -643,8 +732,12 @@ pub fn UiSession::command(
             Ok((id, option, target)) => {
               let out = self.state()
               out["control"] = target.metadata(id, option)
-              if target.binding is Edit(value, ..) {
-                out["value"] = Json(value)
+              if target.binding is Input(spec) {
+                match spec {
+                  TextInput(value, ..) | DateInput(value~, ..) =>
+                    out["value"] = Json(value)
+                  SliderInput(value~, ..) => out["value"] = Json::number(value)
+                }
               }
               return Json::object(out)
             }
