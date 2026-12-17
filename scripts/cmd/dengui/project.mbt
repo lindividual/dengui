@@ -8,6 +8,7 @@ priv struct Project {
   entry : String
   slice : String
   linked_web : Bool?
+  web_slots : String?
 }
 
 ///|
@@ -56,6 +57,29 @@ fn Project::validate(self : Project) -> Unit raise {
     self.slice != "__proto__",
     "expected a slice name using letters, digits, dots, underscores or hyphens",
   )
+  if self.web_slots is Some(rel) {
+    require(
+      (rel.has_suffix(".js") || rel.has_suffix(".mjs")) &&
+      !rel.has_prefix("-") &&
+      rel
+      .split("/")
+      .all(part => {
+        part != "" &&
+        part != "." &&
+        part != ".." &&
+        part
+        .iter()
+        .all(c => {
+          c.is_ascii_alphabetic() ||
+          c.is_ascii_digit() ||
+          c == '_' ||
+          c == '-' ||
+          c == '.'
+        })
+      }),
+      "expected a relative .js or .mjs path inside the project for web_slots",
+    )
+  }
 }
 
 ///|
@@ -109,6 +133,7 @@ async fn new_project(matches : @argparse.Matches) -> Unit {
     entry: "app",
     slice: "main",
     linked_web: Some(true),
+    web_slots: None,
   }
   project.validate()
   check_empty_project(dir)
@@ -283,6 +308,7 @@ fn source_project(source : String) -> Project raise {
     entry: "app",
     slice: "main",
     linked_web: Some(true),
+    web_slots: None,
   }
   project.validate()
   project
@@ -388,6 +414,14 @@ async fn read_project(dir : String) -> Project {
     @lib.relative_subpath(@fs.realpath(dir), @fs.realpath(entry)) is Some(_),
     "entry must be inside " + dir,
   )
+  if project.web_slots is Some(rel) {
+    let slots = dir + "/" + rel
+    require(@fs.exists(slots), "missing web_slots file " + slots)
+    require(
+      @lib.relative_subpath(@fs.realpath(dir), @fs.realpath(slots)) is Some(_),
+      "web_slots must be inside " + dir,
+    )
+  }
   project
 }
 

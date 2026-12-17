@@ -976,11 +976,37 @@ async fn main {
     about="Audit localization completeness and emit Apple .lproj/xcstrings/Swift, Android strings.xml/Kotlin, MoonBit, and TypeScript i18n bindings",
     arg_required_else_help=true,
   )
+  let dev_cmd = @argparse.Command(
+    "dev",
+    flags=[
+      @argparse.FlagArg(
+        "open",
+        long="open",
+        about="Open the preview URL in the default browser once ready",
+      ),
+    ],
+    options=[
+      @argparse.OptionArg("project", long="project"),
+      @argparse.OptionArg("source", long="source"),
+      @argparse.OptionArg("dengui-dir", long="dengui-dir"),
+      @argparse.OptionArg(
+        "port",
+        long="port",
+        about="Port to listen on (default 4173, 0 for ephemeral)",
+      ),
+      @argparse.OptionArg(
+        "host",
+        long="host",
+        about="Host interface to bind (default 127.0.0.1)",
+      ),
+    ],
+    about="Run an incremental Web preview server with live reload and error overlay",
+  )
   let root_cmd = @argparse.Command(
     "dengui",
     subcommands=[
-      codegen_cmd, tokens_cmd, i18n_cmd, build_cmd, inspect_cmd, link_cmd, drive_cmd,
-      new_cmd, smoke_cmd, capture_cmd, verify_cmd,
+      codegen_cmd, tokens_cmd, i18n_cmd, build_cmd, dev_cmd, inspect_cmd, link_cmd,
+      drive_cmd, new_cmd, smoke_cmd, capture_cmd, verify_cmd,
     ],
     about="Build, inspect and drive cross-platform MoonBit applications",
     subcommand_required=true,
@@ -991,6 +1017,7 @@ async fn main {
     Some(("tokens", sub)) => run_tokens(sub)
     Some(("i18n", sub)) => run_i18n(sub)
     Some(("build", sub)) => run_build(sub)
+    Some(("dev", sub)) => run_dev(sub)
     Some(("inspect", sub)) => run_inspect(sub)
     Some(("capture", sub)) => run_capture(sub)
     Some(("verify", sub)) => run_verify(sub)

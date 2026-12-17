@@ -30,6 +30,7 @@ Dengui splits every application into three layers:
 | Keep a selection across rotation | [Sheet and split-pane detail](./semantic-ui.md#open-details-from-any-row) | [Inbox](../ui/driver/fixtures/detail.mbt) |
 | Edit and restore a draft | [Text, slider & date input](../ui/README.mbt.md) and [versioned records](../core/README.mbt.md#store-part-of-a-model) | [Editor](../ui/driver/fixtures/storage/storage.mbt) |
 | Build expressive layouts & menus | [Responsive composition](./semantic-ui.md#compose-a-responsive-section) (`wrap`, `scroll`, `weight`, `elevation`, `composed_section` in sheets) and [menus, row actions & pull-to-refresh](./semantic-ui.md#sliders-date-pickers-menus-row-actions--pull-to-refresh) | [Patterns](../ui/patterns.mbt) |
+| Embed native canvases (`CustomSlot` + `view_slices`) | [Hybrid CustomSlot guide](./hybrid-custom-slot.md) (`@ui.custom_slot`, `web_slots`, Apple/Android `DenguiView`, `dengui dev`) | [Hybrid Wave](../demos/hybrid_wave/wave.mbt) |
 | Browse large collections | [Paged lists](./semantic-ui.md#paged-lists-on-a-page) and [wrapping text](./semantic-ui.md#wrapping-content) | [Orders](../demos/gui_bench/catalog/catalog.mbt) |
 | Draw and animate data | [Progress, charts and paths](./semantic-ui.md#progress) | [Graphics](../ui/driver/fixtures/graphics/graphics.mbt) |
 | Translate and theme the UI | [Localization and right-to-left text](./i18n.md) and [design tokens](./design-tokens.md) | [Strings](../i18n/kitchen_sink_strings.json) and [palette](../tokens/kitchen_sink_tokens.json) |

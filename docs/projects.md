@@ -11,6 +11,7 @@ DENGUI="$PWD/_build/native/release/build/scripts/cmd/dengui/dengui.exe"
 cd ../Notes
 moon test client
 "$DENGUI" inspect --width 390
+"$DENGUI" dev --open
 "$DENGUI" build web
 ```
 
@@ -581,6 +582,21 @@ to pin a host language. Standalone builds additionally set `manageDocument`
 to supply missing HTML language and direction attributes, using the browser's
 language and `Intl.Locale` when available. Embedded mounts leave the
 surrounding document alone.
+
+## Live development server (`dengui dev`)
+
+`dengui dev` serves a Web preview with incremental rebuilds and automatic browser refresh:
+
+```sh
+dengui dev [--project <dir> | --source <file.mbt>] [--port 4173] [--host 127.0.0.1] [--open] [--dengui-dir <dir>]
+```
+
+- Performs a fast debug Web JS build (`moon build --target js`) into a dev cache directory and serves `preview.html`, `index.html`, and generated SDK/app assets over HTTP.
+- Watches the project or `--source` file directory and sends Server-Sent Events on `/__dengui/events` when a rebuild completes (with `/__dengui/status` exposing `{ ok, rev, building, duration_ms, error, app, slice }`).
+- Injects a floating status pill and a dismissible build-error overlay (`/__dengui/dev-client.js`) while preserving the last working bundle whenever a compile error occurs.
+- Supports `"web_slots"` in `dengui.json` (a relative `.js`/`.mjs` ES module exporting `renderCustomSlot(slot)`, wired into both `dengui dev` and `dengui build web`). Editing the `web_slots` file triggers a `SlotsOnly` fast-path copy and immediate reload without recompiling MoonBit.
+
+See [Hybrid CustomSlot + `view_slices` Guide](./hybrid-custom-slot.md) and [`demos/hybrid_wave/`](../demos/hybrid_wave/dengui.json) for a full multi-host example using `"web_slots"` and `dengui dev`.
 
 ### Link the Web runtime
 

@@ -53,10 +53,12 @@ fun DenguiView(
       "app.done" -> "Done"
       "app.cancel" -> "Cancel"
       "app.retry" -> "Retry"
+      "app.search" -> "Search"
       else -> name
     }
   },
   onScreenCommitted: ((DengUiScreen) -> Unit)? = null,
+  customSlot: ((DengCustomSlot) -> (@Composable () -> Unit)?)? = null,
 ) {
   val bounds = remember { mutableStateOf(IntSize.Zero) }
   BindEnvironment(core, bounds)
@@ -83,6 +85,7 @@ fun DenguiView(
       DengSemanticScreen(
         screen = screen, resolveText = resolveText, dispatch = core::dispatch,
         rowProvider = core, modifier = modifier.onSizeChanged { bounds.value = it },
+        customSlot = customSlot,
       )
     }
   }

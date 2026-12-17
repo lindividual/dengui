@@ -1233,10 +1233,10 @@ Structural or action changes transparently fall back to full `UiLayout` wire emi
 To place a bespoke native canvas, map, waveform, or gesture surface inside a shared composition tree while reading its data from an auxiliary `view_slices` entry, emit `@ui.custom_slot(id, slice, fallback, ratio~=1.8)` inside `@ui.composed_section`:
 
 - **Apple**: Pass `customSlot: { slot in ... }` to `DenguiView(app, customSlot:)`, returning an `AnyView?` subscribed to `app.slice(slot.slice, initial: ...)`.
-- **Android**: Pass `customSlot = { slot -> { ... } }` to `DengSemanticScreen(..., customSlot = ...)`, reading `rememberDengSlice(...)`.
-- **Web**: Pass `renderCustomSlot(slot)` to `mountSemantic(..., { renderCustomSlot })` (return a DOM `Element` or `{ element, destroy }`); unmounted slots automatically run `destroy()`.
+- **Android**: Pass `customSlot = { slot -> { ... } }` to `DenguiView(core, customSlot = ...)` or `DengSemanticScreen(..., customSlot = ...)`, reading `rememberDengSlice(...)`.
+- **Web**: Pass `renderCustomSlot(slot)` to `mountSemantic(..., { renderCustomSlot })` (return a DOM `Element` or `{ element, destroy }`), or declare `"web_slots": "web/slots.js"` in `dengui.json`; unmounted slots automatically run `destroy()`.
 
-When a host omits `customSlot` / `renderCustomSlot` or returns `nil` / `null`, every host renders the accessible `fallback` label cleanly.
+When a host omits `customSlot` / `renderCustomSlot` or returns `nil` / `null`, every host renders the accessible `fallback` label cleanly. See the [Hybrid CustomSlot + `view_slices` Guide](./hybrid-custom-slot.md) and [`demos/hybrid_wave/`](../demos/hybrid_wave/wave.mbt) for a complete runnable walkthrough.
 
 #### Transient feedback (`@ui.ui_toast`)
 

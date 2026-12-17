@@ -1,0 +1,52 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/demos/hybrid_wave"
+
+import {
+  "dengui/core",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn initial_model() -> Model
+
+pub fn reduce(Event, Model) -> Model
+
+pub fn runtime() -> @core.Core[Model, Event]
+
+// Errors
+
+// Types and methods
+#derive(@json.FromJson, @json.ToJson)
+pub(all) enum Event {
+  SetFreq(Double)
+  SetAmp(Double)
+  SetPhase(Double)
+  SetKind(WaveKind)
+  TogglePlay
+  ResetPhase
+  Tick
+  DismissToast
+}
+
+#derive(Eq)
+pub struct Model {
+  freq : Double
+  amp : Double
+  phase : Double
+  kind : WaveKind
+  playing : Bool
+  toast_seq : Int32
+  toast_msg : String?
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum WaveKind {
+  Sine
+  Square
+  Sawtooth
+}
+
+// Type aliases
+
+// Traits

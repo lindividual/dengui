@@ -1,10 +1,18 @@
 ///|
-async fn web_artifact(root : String, pkg : String) -> String {
-  let log = run_cmd_checked(
-    "moon",
-    ["build", "--release", "--target", "js", "--output-json", pkg],
-    root,
-  )
+async fn web_artifact(
+  root : String,
+  pkg : String,
+  release~ : Bool = true,
+) -> String {
+  let args : Array[String] = ["build"]
+  if release {
+    args.push("--release")
+  }
+  args.push("--target")
+  args.push("js")
+  args.push("--output-json")
+  args.push(pkg)
+  let log = run_cmd_checked("moon", args, root)
   for line in log.split("\n") {
     let item = @json.parse(line.to_owned()) catch { _ => continue }
     if item
@@ -89,6 +97,43 @@ fn inline_dependency(source : String, name : String) -> String {
 }
 
 ///|
+fn web_app_entry_script(has_slots : Bool) -> String {
+  if !has_slots {
+    return (
+      #|import * as bundle from './bundle.js';
+      #|import { createDengCore } from './deng-core.js';
+      #|import { mountSemantic } from './deng-semantic.js';
+      #|
+      #|const root = document.querySelector('main[data-slice]');
+      #|export const core = createDengCore(bundle);
+      #|export const screen = mountSemantic(root, core, root.dataset.slice);
+      #|const unbind = core.startBrowser(null, {manageDocument:true});
+      #|export function destroy() {
+      #|  unbind();
+      #|  screen.destroy();
+      #|}
+      #|
+    )
+  }
+  (
+    #|import * as bundle from './bundle.js';
+    #|import { createDengCore } from './deng-core.js';
+    #|import { mountSemantic } from './deng-semantic.js';
+    #|import { renderCustomSlot } from './slots.js';
+    #|
+    #|const root = document.querySelector('main[data-slice]');
+    #|export const core = createDengCore(bundle);
+    #|export const screen = mountSemantic(root, core, root.dataset.slice, { renderCustomSlot });
+    #|const unbind = core.startBrowser(null, {manageDocument:true});
+    #|export function destroy() {
+    #|  unbind();
+    #|  screen.destroy();
+    #|}
+    #|
+  )
+}
+
+///|
 async fn AppBuild::web(
   self : AppBuild,
   capture~ : String = "",
@@ -109,6 +154,13 @@ async fn AppBuild::web(
     "deng-composition.js": @fs.read_text(host + "deng-composition.js"),
     "deng-navigation.mjs": @fs.read_text(host + "deng-navigation.mjs"),
     "deng-semantic.js": @fs.read_text(host + "deng-semantic.js"),
+  }
+  let has_slots = match self.project.web_slots {
+    Some(rel) => {
+      modules["slots.js"] = @fs.read_text(self.root + "/" + rel)
+      true
+    }
+    None => false
   }
   if linked {
     require(
@@ -163,7 +215,11 @@ async fn AppBuild::web(
     }
     imports[key] = Json(data_url("text/javascript", inline))
   }
-  let script = @fs.read_text(host + "app.js")
+  let script = if has_slots {
+    web_app_entry_script(true)
+  } else {
+    @fs.read_text(host + "app.js")
+  }
   let inline_script = if linked {
     inline_dependency(script, "deng-core") |> inline_dependency("bundle")
   } else {
