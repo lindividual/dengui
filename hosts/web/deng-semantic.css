@@ -44,6 +44,24 @@ body > [data-du-viewport] > .du-screen > dialog:modal {
 .du-screen :where(h1,h2,h3,dl,dd,p,fieldset) { margin: 0; }
 .du-title { font-size: clamp(2rem, 6vw, 2.9rem); line-height: 1.18; margin: 0; }
 .du-page-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: 1.3rem; }
+.du-search {
+  display: flex; align-items: center; gap: .55rem; margin-bottom: 1rem;
+  padding: .35rem .75rem; min-height: 44px; border-radius: min(14px, var(--du-radius, 14px));
+  background: var(--du-bg); border: 1px solid var(--du-line);
+}
+.du-search[hidden], .du-search-clear[hidden] { display: none; }
+.du-search:focus-within { outline: 2px solid var(--du-accent); outline-offset: 1px; }
+.du-search > .du-icon { color: var(--du-muted); flex: none; }
+.du-search-input {
+  flex: 1 1 auto; min-width: 0; border: 0; background: transparent;
+  font: inherit; color: var(--du-ink); outline: none; caret-color: var(--du-accent);
+}
+.du-search-input::-webkit-search-cancel-button { display: none; }
+.du-search-clear {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 28px; min-height: 28px; width: 28px; height: 28px;
+  border-radius: 999px; color: var(--du-muted); font-size: 1.1rem; line-height: 1;
+}
 .du-refresh { flex: none; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; background: var(--du-fill); }
 .du-refreshing .du-icon { animation: du-spin 1s linear infinite; }
 @keyframes du-spin { to { transform: rotate(360deg); } }

@@ -440,6 +440,87 @@ pub fn ui_toast(
 }
 
 ///|
+/// Page-level search bar rendered above sections and cards.
+/// Edits emit `$dengui_input` (`kind: "text"`) under `id`, plus optional `on_submit`.
+#derive(Eq, Debug)
+pub struct UiSearch {
+  id : String
+  value : String
+  placeholder : UiText?
+  disabled : Bool
+  on_submit : UiAction?
+}
+
+///|
+/// Construct a page-level search bar (`@ui.ui_search`).
+pub fn ui_search(
+  id : String,
+  value : String,
+  placeholder? : UiText,
+  disabled~ : Bool = false,
+  on_submit? : UiAction,
+) -> UiSearch {
+  { id, value, placeholder, disabled, on_submit }
+}
+
+///|
+/// Programmatic focus target identified by control `id` and monotonic `seq` token.
+#derive(Eq, Debug)
+pub struct UiFocus {
+  id : String
+  seq : Int32
+}
+
+///|
+/// Construct a programmatic focus request (`seq >= 1`).
+pub fn ui_focus(id : String, seq : Int32) -> UiFocus {
+  { id, seq: if seq < 1 { 1 } else { seq } }
+}
+
+///|
+/// Platform-normalized keyboard shortcut modifier.
+/// `Primary` maps to Command (`⌘`) on Apple hosts and Ctrl (or Cmd in macOS browsers) elsewhere.
+#derive(Eq, Debug)
+pub(all) enum UiKeyModifier {
+  Primary
+  Shift
+  Alt
+}
+
+///|
+/// Page-level declarative keyboard shortcut bound to a typed `UiAction`.
+#derive(Eq, Debug)
+pub struct UiShortcut {
+  id : String
+  key : String
+  modifiers : Array[UiKeyModifier]
+  label : UiText?
+  action : UiAction
+  allow_in_input : Bool
+}
+
+///|
+/// Construct a page-level keyboard shortcut (`@ui.ui_shortcut`).
+pub fn ui_shortcut(
+  id : String,
+  key : String,
+  action : UiAction,
+  modifiers~ : Array[UiKeyModifier] = [Primary],
+  label? : UiText,
+  allow_in_input~ : Bool = false,
+) -> UiShortcut {
+  let normalized = key.trim().to_owned().to_lower()
+  {
+    id,
+    key: if normalized == "/" { "slash" } else { normalized },
+    modifiers: modifiers.copy(),
+    label,
+    action,
+    allow_in_input,
+  }
+}
+
+///|
 /// Top-level semantic screen definition serialized inside `view_slices`.
 #derive(Eq, Debug)
 pub(all) struct UiScreen {

@@ -16,9 +16,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import androidx.compose.ui.input.key.Key
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -1159,5 +1162,90 @@ class DengSemanticUITest {
     val patched = screen.applyValuesPatch(JSONObject("""{"${'$'}title":"Home *"}"""))
     assertEquals("t-1", patched.toast?.id)
     assertEquals(DengUiText.Literal("Home *"), patched.title)
+  }
+
+  @Test fun searchFocusAndShortcutsDecodeValidatePreserveValuesAndMatchKeys() {
+    val screen = DengUiScreen.fromJson(JSONObject("""
+      {
+        "id": "studio",
+        "title": {"kind": "literal", "text": "Studio"},
+        "title_mode": "large",
+        "sections": [],
+        "sheets": [],
+        "search": {
+          "id": "channel-search",
+          "value": "gpu",
+          "placeholder": {"kind": "literal", "text": "Search channels"},
+          "disabled": false,
+          "on_submit": {"event_json": {"event": "SubmitSearch"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
+        },
+        "focus": {"id": "channel-search", "seq": 1},
+        "shortcuts": [
+          {
+            "id": "sc-search",
+            "key": "k",
+            "modifiers": ["primary"],
+            "label": {"kind": "literal", "text": "Focus Search"},
+            "action": {"event_json": {"event": "FocusSearch"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null},
+            "allow_in_input": true
+          },
+          {
+            "id": "sc-slash",
+            "key": "slash",
+            "modifiers": [],
+            "label": null,
+            "action": {"event_json": {"event": "QuickFind"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null},
+            "allow_in_input": false
+          },
+          {
+            "id": "sc-enter",
+            "key": "enter",
+            "modifiers": ["shift", "alt"],
+            "label": null,
+            "action": {"event_json": {"event": "Run"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null},
+            "allow_in_input": false
+          }
+        ]
+      }
+    """.trimIndent()))
+    assertEquals("channel-search", screen.search?.id)
+    assertEquals("gpu", screen.search?.value)
+    assertEquals(DengUiFocus("channel-search", 1), screen.focus)
+    assertEquals(3, screen.shortcuts.size)
+
+    // $values patch preserves search, focus, and shortcuts.
+    val patched = screen.applyValuesPatch(JSONObject("""{"${'$'}title":"Studio *"}"""))
+    assertEquals(screen.search, patched.search)
+    assertEquals(screen.focus, patched.focus)
+    assertEquals(screen.shortcuts, patched.shortcuts)
+
+    // Search edit accepts single-line and rejects multiline.
+    assertNotNull(screen.search?.edit("audio"))
+    assertNull(screen.search?.edit("line1\nline2"))
+
+    // Reject malformed search, focus, and shortcuts.
+    assertTrue(runCatching {
+      DengUiSearch.fromJson(JSONObject("""{"id":"${'$'}bad","value":"","placeholder":null,"disabled":false,"on_submit":null}"""))
+    }.isFailure)
+    assertTrue(runCatching {
+      DengUiFocus.fromJson(JSONObject("""{"id":"f","seq":0}"""))
+    }.isFailure)
+    assertTrue(runCatching {
+      DengUiShortcut.fromJson(JSONObject("""{"id":"sc","key":"f13","modifiers":["primary"],"label":null,"action":{"event_json":{"event":"X"},"open_sheet":null,"dismiss_sheet":false,"confirm":null},"allow_in_input":false}"""))
+    }.isFailure)
+    assertTrue(runCatching {
+      DengUiShortcut.fromJson(JSONObject("""{"id":"sc","key":"k","modifiers":["primary","primary"],"label":null,"action":{"event_json":{"event":"X"},"open_sheet":null,"dismiss_sheet":false,"confirm":null},"allow_in_input":false}"""))
+    }.isFailure)
+
+    // matchesDengShortcut handles modifiers, named keys, and textInputFocused guard.
+    val primaryK = screen.shortcuts[0]
+    val bareSlash = screen.shortcuts[1]
+    val shiftAltEnter = screen.shortcuts[2]
+    assertTrue(matchesDengShortcut(primaryK, Key.K, isCtrl = true, isMeta = false, isShift = false, isAlt = false, textInputFocused = true))
+    assertTrue(matchesDengShortcut(primaryK, Key.K, isCtrl = false, isMeta = true, isShift = false, isAlt = false, textInputFocused = false))
+    assertFalse(matchesDengShortcut(primaryK, Key.K, isCtrl = true, isMeta = false, isShift = true, isAlt = false, textInputFocused = false))
+    assertTrue(matchesDengShortcut(bareSlash, Key.Slash, isCtrl = false, isMeta = false, isShift = false, isAlt = false, textInputFocused = false))
+    assertFalse(matchesDengShortcut(bareSlash, Key.Slash, isCtrl = false, isMeta = false, isShift = false, isAlt = false, textInputFocused = true))
+    assertTrue(matchesDengShortcut(shiftAltEnter, Key.Enter, isCtrl = false, isMeta = false, isShift = true, isAlt = true, textInputFocused = false))
   }
 }

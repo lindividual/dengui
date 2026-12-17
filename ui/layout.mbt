@@ -120,6 +120,9 @@ pub struct UiLayout {
   priv sheet_rows : Map[String, String]
   priv refresh : RefreshSpec?
   priv toast : UiToast?
+  priv search : UiSearch?
+  priv focus : UiFocus?
+  priv shortcuts : Array[UiShortcut]
   priv groups : Array[GroupSpec]
 }
 
@@ -158,6 +161,9 @@ pub fn ui_page(
   on_refresh? : UiAction,
   refreshing~ : Bool = false,
   toast? : UiToast,
+  search? : UiSearch,
+  focus? : UiFocus,
+  shortcuts~ : Array[UiShortcut] = [],
 ) -> UiLayout {
   let sections : Array[UiSection] = []
   let specs : Array[GroupSpec] = []
@@ -215,6 +221,9 @@ pub fn ui_page(
     sheet_rows: sheet_rows.copy(),
     refresh: on_refresh.map(action => { action, refreshing }),
     toast,
+    search,
+    focus,
+    shortcuts: shortcuts.copy(),
   }
 }
 
@@ -347,6 +356,15 @@ pub fn UiLayout::to_json_value(self : UiLayout) -> Json {
     }
     if self.toast is Some(t) {
       obj["toast"] = t.to_json_value()
+    }
+    if self.search is Some(s) {
+      obj["search"] = s.to_json_value()
+    }
+    if self.focus is Some(f) {
+      obj["focus"] = f.to_json_value()
+    }
+    if !self.shortcuts.is_empty() {
+      obj["shortcuts"] = Json::array(self.shortcuts.map(sc => sc.to_json_value()))
     }
   }
   json
@@ -567,6 +585,33 @@ pub fn UiSession::present_json(
       }
     _ => None
   }
+  let search : UiSearch? = match value {
+    { "search": Null, .. } => None
+    { "search": raw_search, .. } =>
+      match UiSearch::from_json_value(raw_search) {
+        Ok(s) => Some(s)
+        Err(msg) => return Err("invalid page search: " + msg)
+      }
+    _ => None
+  }
+  let focus : UiFocus? = match value {
+    { "focus": Null, .. } => None
+    { "focus": raw_focus, .. } =>
+      match UiFocus::from_json_value(raw_focus) {
+        Ok(f) => Some(f)
+        Err(msg) => return Err("invalid page focus: " + msg)
+      }
+    _ => None
+  }
+  let shortcuts : Array[UiShortcut] = match value {
+    { "shortcuts": Null, .. } => []
+    { "shortcuts": raw_shortcuts, .. } =>
+      match decode_shortcuts(raw_shortcuts) {
+        Ok(list) => list
+        Err(msg) => return Err("invalid page shortcuts: " + msg)
+      }
+    _ => []
+  }
   self.install_layout(
     {
       screen,
@@ -581,6 +626,9 @@ pub fn UiSession::present_json(
       sheet_rows,
       refresh,
       toast,
+      search,
+      focus,
+      shortcuts,
       style: style.unwrap_or(UiStyle::default()),
       groups,
     },
@@ -633,6 +681,54 @@ fn UiSession::install_layout(
       r.action.open_sheet is None &&
       !r.action.dismiss_sheet else {
       return Err("refresh action requires an event without navigation")
+    }
+  }
+  if page.search is Some(s) {
+    guard !s.id.is_empty() && !s.id.has_prefix("$") && !s.id.contains(".$") else {
+      return Err("invalid page search id")
+    }
+    guard single_line(s.value) else {
+      return Err("page search value must be single-line")
+    }
+    if s.on_submit is Some({ open_sheet: Some(sid), .. }) {
+      guard page.screen.sheets.iter().any(sh => sh.id == sid) else {
+        return Err("page search submit references unknown sheet")
+      }
+    }
+  }
+  if page.focus is Some(f) {
+    guard !f.id.is_empty() && !f.id.has_prefix("$") && !f.id.contains(".$") else {
+      return Err("invalid page focus id")
+    }
+    guard f.seq >= 1 else { return Err("page focus seq must be >= 1") }
+  }
+  if page.shortcuts.length() > 32 {
+    return Err("too many page shortcuts")
+  }
+  let seen_shortcut_ids : Map[String, Bool] = Map([])
+  for sc in page.shortcuts {
+    guard !sc.id.is_empty() && !sc.id.has_prefix("$") && !sc.id.contains(".$") else {
+      return Err("invalid page shortcut id")
+    }
+    guard !seen_shortcut_ids.contains(sc.id) else {
+      return Err("duplicate page shortcut id: " + sc.id)
+    }
+    seen_shortcut_ids[sc.id] = true
+    guard valid_shortcut_key(sc.key) else {
+      return Err("invalid page shortcut key: " + sc.key)
+    }
+    let seen_mods : Map[String, Bool] = Map([])
+    for m in sc.modifiers {
+      let wire = m.to_wire()
+      guard !seen_mods.contains(wire) else {
+        return Err("duplicate page shortcut modifier: " + wire)
+      }
+      seen_mods[wire] = true
+    }
+    if sc.action.open_sheet is Some(sid) {
+      guard page.screen.sheets.iter().any(sh => sh.id == sid) else {
+        return Err("page shortcut references unknown sheet")
+      }
     }
   }
   if page.check_navigation() is Err(error) {

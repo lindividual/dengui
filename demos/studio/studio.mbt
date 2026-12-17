@@ -42,6 +42,9 @@ pub struct Model {
   refresh_count : Int32
   toast_seq : Int32
   toast_msg : (String, @ui.UiTone, Bool)?
+  search_query : String
+  focus_seq : Int32
+  focus_target : String?
 }
 
 ///|
@@ -55,6 +58,9 @@ pub(all) enum Event {
   SetPresetName(String)
   SetSchedule(String)
   SetNotes(String)
+  SetSearch(String)
+  FocusSearch
+  SubmitSearch
   SelectDay(Int32)
   SetMotionPreset(MotionPreset)
   OpenStageDetail(Int32)
@@ -159,6 +165,9 @@ pub fn initial_model() -> Model {
     refresh_count: 0,
     toast_seq: 0,
     toast_msg: None,
+    search_query: "",
+    focus_seq: 0,
+    focus_target: None,
   }
 }
 
@@ -186,6 +195,24 @@ pub fn reduce(ev : Event, m : Model) -> Model {
     SetPresetName(name) => { ..m, preset: name }
     SetSchedule(date) => { ..m, schedule: date }
     SetNotes(text) => { ..m, notes: text }
+    SetSearch(q) => { ..m, search_query: q }
+    FocusSearch =>
+      {
+        ..m,
+        nav: m.nav.select(Live).reset(),
+        focus_seq: m.focus_seq + 1,
+        focus_target: Some("channel-search"),
+      }
+    SubmitSearch => {
+      let count = matching_channels(m.search_query).length()
+      let seq = m.toast_seq + 1
+      let msg = if m.search_query.trim() == "" {
+        "Showing all 16 channels"
+      } else {
+        "Matched \{count}/16 channels"
+      }
+      { ..m, toast_seq: seq, toast_msg: Some((msg, Positive, false)) }
+    }
     SelectDay(day) => { ..m, selected_day: day.clamp(min=1, max=7) }
     SetMotionPreset(p) => {
       let seq = m.toast_seq + 1
@@ -215,6 +242,24 @@ pub fn reduce(ev : Event, m : Model) -> Model {
       }
     }
   }
+}
+
+///|
+fn matching_channels(query : String) -> Array[Int32] {
+  let q = query.trim().to_owned().to_lower()
+  let out : Array[Int32] = []
+  for i in 0..<16 {
+    let ch = i + 1
+    if q == "" {
+      out.push(ch)
+    } else {
+      let hay = "channel \{ch} ch-\{ch}"
+      if hay.contains(q) {
+        out.push(ch)
+      }
+    }
+  }
+  out
 }
 
 ///|
@@ -265,9 +310,9 @@ fn live_sections(m : Model) -> Array[@ui.UiSection] {
   .elevation(2)
   .material(Regular)
   .background_gradient(hero_grad)
+  let matched_channels = matching_channels(m.search_query)
   let telemetry_rows : Array[@ui.UiItem] = []
-  for i in 0..<16 {
-    let ch = i + 1
+  for ch in matched_channels {
     let ch_load = ((gain_pct + ch * 3) % 100)
     telemetry_rows.push(
       @ui.ui_row(
@@ -279,6 +324,21 @@ fn live_sections(m : Model) -> Array[@ui.UiSection] {
         accessory=Chevron,
       ),
     )
+  }
+  if telemetry_rows.is_empty() {
+    telemetry_rows.push(
+      @ui.ui_row(
+        "no-channels",
+        Literal("No matching channels"),
+        subtitle=Literal("Clear search to see all 16 channels"),
+        icon=Info,
+      ),
+    )
+  }
+  let channels_header = if m.search_query.trim() == "" {
+    "16 Live Telemetry Channels"
+  } else {
+    "Filtered Channels (\{matched_channels.length()})"
   }
   [
     @ui.composed_section("live-banner", header_node),
@@ -376,7 +436,7 @@ fn live_sections(m : Model) -> Array[@ui.UiSection] {
     @ui.ui_section(
       "live-channels",
       telemetry_rows,
-      header=Some(Literal("16 Live Telemetry Channels")),
+      header=Some(Literal(channels_header)),
     ),
   ]
 }
@@ -590,6 +650,41 @@ pub fn layout(m : Model, env : @core.Environment) -> @ui.UiLayout {
       )
     None => None
   }
+  let search : @ui.UiSearch? = match (tab, m.nav.current().route) {
+    (Live, Home) =>
+      Some(
+        @ui.ui_search(
+          "channel-search",
+          m.search_query,
+          placeholder=Literal("Filter 16 channels (⌘K / Ctrl+K)..."),
+          on_submit=@ui.ui_event(SubmitSearch),
+        ),
+      )
+    _ => None
+  }
+  let focus : @ui.UiFocus? = match (tab, m.nav.current().route, m.focus_target) {
+    (Live, Home, Some(id)) if m.focus_seq > 0 =>
+      Some(@ui.ui_focus(id, m.focus_seq))
+    _ => None
+  }
+  let shortcuts : Array[@ui.UiShortcut] = [
+    @ui.ui_shortcut(
+      "shortcut-search",
+      "k",
+      @ui.ui_event(FocusSearch),
+      modifiers=[Primary],
+      label=Literal("Focus Search"),
+      allow_in_input=true,
+    ),
+    @ui.ui_shortcut(
+      "shortcut-refresh",
+      "r",
+      @ui.ui_event(Refresh),
+      modifiers=[Primary],
+      label=Literal("Refresh Telemetry"),
+      allow_in_input=true,
+    ),
+  ]
   let page = @ui.ui_page(
     page_id,
     title,
@@ -600,6 +695,9 @@ pub fn layout(m : Model, env : @core.Environment) -> @ui.UiLayout {
     motion_theme=motion_theme_for(m.motion_preset),
     on_refresh=@ui.ui_event(Refresh),
     toast?,
+    search?,
+    focus?,
+    shortcuts~,
   )
   match m.nav.sheet {
     Some(Summary) =>
@@ -621,6 +719,7 @@ pub fn runtime() -> @core.Core[Model, Event] {
         ("preset", Text(v)) => Ok(SetPresetName(v))
         ("schedule", Date(v)) => Ok(SetSchedule(v))
         ("notes", Text(v)) => Ok(SetNotes(v))
+        ("channel-search", Text(v)) => Ok(SetSearch(v))
         _ => Err("unknown control: " + id)
       }
     },

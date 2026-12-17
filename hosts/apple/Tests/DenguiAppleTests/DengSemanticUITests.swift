@@ -1044,4 +1044,101 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertEqual(patched.toast?.id, "t-1")
     XCTAssertEqual(patched.title, .literal("Home *"))
   }
+
+  @MainActor
+  func testSearchFocusAndShortcutsDecodeValidateAndDeduplicate() throws {
+    let screenJSON = """
+    {
+      "id": "studio",
+      "title": {"kind": "literal", "text": "Studio"},
+      "title_mode": "large",
+      "sections": [],
+      "sheets": [],
+      "search": {
+        "id": "channel-search",
+        "value": "gpu",
+        "placeholder": {"kind": "literal", "text": "Search channels"},
+        "disabled": false,
+        "on_submit": {"event_json": {"event": "SubmitSearch"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
+      },
+      "focus": {
+        "id": "channel-search",
+        "seq": 1
+      },
+      "shortcuts": [
+        {
+          "id": "sc-search",
+          "key": "k",
+          "modifiers": ["primary"],
+          "label": {"kind": "literal", "text": "Focus Search"},
+          "action": {"event_json": {"event": "FocusSearch"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null},
+          "allow_in_input": true
+        },
+        {
+          "id": "sc-slash",
+          "key": "slash",
+          "modifiers": ["shift"],
+          "label": null,
+          "action": {"event_json": {"event": "QuickFind"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null},
+          "allow_in_input": false
+        }
+      ]
+    }
+    """
+    let screen = try JSONDecoder().decode(DengUiScreen.self, from: Data(screenJSON.utf8))
+    XCTAssertEqual(screen.search?.id, "channel-search")
+    XCTAssertEqual(screen.search?.value, "gpu")
+    XCTAssertEqual(screen.focus, DengUiFocus(id: "channel-search", seq: 1))
+    XCTAssertEqual(screen.shortcuts.count, 2)
+    XCTAssertEqual(screen.shortcuts[0].modifiers, [.primary])
+    XCTAssertEqual(screen.shortcuts[1].key, "slash")
+
+    // $values patch preserves search, focus, and shortcuts.
+    let patched = screen.applyingValuesPatch(["$title": .string("Studio *")])
+    XCTAssertEqual(patched.search, screen.search)
+    XCTAssertEqual(patched.focus, screen.focus)
+    XCTAssertEqual(patched.shortcuts, screen.shortcuts)
+
+    // DengUiSearch.edit accepts single-line and rejects multiline.
+    let editAct = screen.search?.edit("audio")
+    XCTAssertNotNil(editAct)
+    XCTAssertNil(screen.search?.edit("line1\nline2"))
+
+    // Reject invalid search, focus, and shortcuts payloads.
+    XCTAssertThrowsError(
+      try JSONDecoder().decode(DengUiSearch.self, from: Data("""
+      {"id":"$bad","value":"","placeholder":null,"disabled":false,"on_submit":null}
+      """.utf8))
+    )
+    XCTAssertThrowsError(
+      try JSONDecoder().decode(DengUiFocus.self, from: Data("""
+      {"id":"f","seq":0}
+      """.utf8))
+    )
+    XCTAssertThrowsError(
+      try JSONDecoder().decode(DengUiShortcut.self, from: Data("""
+      {"id":"sc","key":"f13","modifiers":["primary"],"label":null,"action":{"event_json":{"event":"X"},"open_sheet":null,"dismiss_sheet":false,"confirm":null},"allow_in_input":false}
+      """.utf8))
+    )
+    XCTAssertThrowsError(
+      try JSONDecoder().decode(DengUiShortcut.self, from: Data("""
+      {"id":"sc","key":"k","modifiers":["primary","primary"],"label":null,"action":{"event_json":{"event":"X"},"open_sheet":null,"dismiss_sheet":false,"confirm":null},"allow_in_input":false}
+      """.utf8))
+    )
+
+    // DengFocusRelay triggers once per (id, seq), skips re-renders, and re-triggers on incremented seq.
+    let relay = DengFocusRelay()
+    relay.request(DengUiFocus(id: "channel-search", seq: 1))
+    XCTAssertTrue(relay.consumeIfMatching("channel-search"))
+    XCTAssertFalse(relay.consumeIfMatching("channel-search"))
+    relay.request(DengUiFocus(id: "channel-search", seq: 1))
+    XCTAssertFalse(relay.consumeIfMatching("channel-search"))
+    relay.request(DengUiFocus(id: "channel-search", seq: 2))
+    XCTAssertTrue(relay.consumeIfMatching("channel-search"))
+    XCTAssertFalse(relay.isAnyInputFocused)
+    relay.setFocused("channel-search", true)
+    XCTAssertTrue(relay.isAnyInputFocused)
+    relay.setFocused("channel-search", false)
+    XCTAssertFalse(relay.isAnyInputFocused)
+  }
 }

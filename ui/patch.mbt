@@ -86,6 +86,9 @@ fn collect_values_diff(
     prev.sheet_rows != next.sheet_rows ||
     prev.refresh != next.refresh ||
     prev.toast != next.toast ||
+    prev.search != next.search ||
+    prev.focus != next.focus ||
+    prev.shortcuts != next.shortcuts ||
     prev.groups != next.groups ||
     prev.screen.sections.length() != next.screen.sections.length() ||
     prev.screen.sheets.length() != next.screen.sheets.length() {
@@ -104,6 +107,14 @@ fn collect_values_diff(
     }
     seen[id] = true
     true
+  }
+  if next.search is Some(s) && !reserve_id(s.id) {
+    return (false, [], [])
+  }
+  for sc in next.shortcuts {
+    if !reserve_id(sc.id) {
+      return (false, [], [])
+    }
   }
   if prev.screen.title != next.screen.title {
     let buf = StringBuilder(capacity=48)

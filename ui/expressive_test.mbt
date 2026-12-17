@@ -606,3 +606,269 @@ test "custom_slot and ui_toast encode, validate, and integrate with UiSession an
   let bad_session = @ui.UiSession::new()
   assert_true(bad_session.present_json(bad_toast) is Err(_))
 }
+
+///|
+test "page search, programmatic focus, and shortcuts wire parity and validation" {
+  let plain = @ui.ui_page(
+    "plain",
+    Literal("Plain"),
+    [@ui.stack([@ui.ui_section("sec", [Divider])])],
+  )
+  let plain_wire = plain.to_json_string()
+  assert_eq(plain_wire, plain.to_json_value().stringify())
+  assert_true(!plain_wire.contains("\"search\":"))
+  assert_true(!plain_wire.contains("\"focus\":"))
+  assert_true(!plain_wire.contains("\"shortcuts\":"))
+
+  let search = @ui.ui_search(
+    "channel-search",
+    "gpu",
+    placeholder=Literal("Search channels"),
+    on_submit=@ui.ui_dispatch({ "event": "SubmitSearch" }),
+  )
+  let focus = @ui.ui_focus("channel-search", 1)
+  let sc1 = @ui.ui_shortcut(
+    "sc-search",
+    "K",
+    @ui.ui_dispatch({ "event": "FocusSearch" }),
+    modifiers=[Primary],
+    label=Literal("Focus Search"),
+    allow_in_input=true,
+  )
+  let sc2 = @ui.ui_shortcut(
+    "sc-slash",
+    "/",
+    @ui.ui_dispatch({ "event": "QuickFind" }),
+    modifiers=[Shift],
+  )
+  assert_eq(sc1.key, "k")
+  assert_eq(sc2.key, "slash")
+
+  let sec = @ui.ui_section("controls", [
+    @ui.slider("gain", Literal("Gain"), 42.0),
+    Divider,
+  ])
+  let page1 = @ui.ui_page(
+    "studio",
+    Literal("Studio · 42%"),
+    [@ui.stack([sec])],
+    search~,
+    focus~,
+    shortcuts=[sc1, sc2],
+  )
+  assert_eq(page1.to_json_string(), page1.to_json_value().stringify())
+  assert_true(page1.to_json_string().contains("\"search\":"))
+  assert_true(page1.to_json_string().contains("\"focus\":"))
+  assert_true(page1.to_json_string().contains("\"shortcuts\":"))
+
+  let session = @ui.UiSession::new()
+  assert_eq(session.present_layout(page1), Ok(()))
+  assert_eq(session.present_json(page1.to_json_value()), Ok(()))
+  let inspected = session.inspect_ui()
+  assert_true(
+    inspected
+    is {
+      "controls": [
+        { "id": "gain", "role": "slider", .. },
+        { "id": "channel-search", "role": "search", .. },
+        { "id": "$search_submit", "role": "search_submit", .. },
+        { "id": "sc-search", "role": "shortcut", .. },
+        { "id": "sc-slash", "role": "shortcut", .. },
+      ],
+      ..
+    },
+    msg=inspected.stringify(),
+  )
+  let edit_reply = session.command({
+    "cmd": "edit",
+    "rev": 2,
+    "id": "channel-search",
+    "value": "latency",
+  })
+  assert_true(
+    edit_reply
+    is {
+      "event_json": {
+        "$dengui_input": {
+          "id": "channel-search",
+          "kind": "text",
+          "value": "latency",
+          ..
+        },
+        ..
+      },
+      "rev": 3,
+      ..
+    },
+    msg=edit_reply.stringify(),
+  )
+  assert_true(
+    session.command({ "cmd": "activate", "rev": 3, "id": "$search_submit" })
+    is { "event_json": { "event": "SubmitSearch", .. }, "rev": 4, .. },
+  )
+  assert_true(
+    session.command({ "cmd": "activate", "rev": 4, "id": "sc-search" })
+    is { "event_json": { "event": "FocusSearch", .. }, "rev": 5, .. },
+  )
+
+  // Slider slot delta succeeds when search/focus/shortcuts remain unchanged.
+  let sec_slid = @ui.ui_section("controls", [
+    @ui.slider("gain", Literal("Gain"), 77.0),
+    Divider,
+  ])
+  let page_slid = @ui.ui_page(
+    "studio",
+    Literal("Studio · 77%"),
+    [@ui.stack([sec_slid])],
+    search~,
+    focus~,
+    shortcuts=[sc1, sc2],
+  )
+  assert_true(page1.diff_values_patch(page_slid) is Some(_))
+
+  // Incrementing focus.seq must bail out of $values diff and emit full layout.
+  let page_refocus = @ui.ui_page(
+    "studio",
+    Literal("Studio · 77%"),
+    [@ui.stack([sec_slid])],
+    search~,
+    focus=@ui.ui_focus("channel-search", 2),
+    shortcuts=[sc1, sc2],
+  )
+  assert_true(page_slid.diff_values_patch(page_refocus) is None)
+
+  // Validation rejections.
+  fn screen_with(key : String, val : Json) -> Json {
+    let m : Map[String, Json] = {
+      "id": "bad",
+      "title": { "kind": "literal", "text": "Bad" },
+      "title_mode": "large",
+      "sections": [],
+      "sheets": [],
+    }
+    m[key] = val
+    Json::object(m)
+  }
+  let bad_cases : Array[Json] = [
+    screen_with("search", {
+      "id": "",
+      "value": "",
+      "placeholder": null,
+      "disabled": false,
+      "on_submit": null,
+    }),
+    screen_with("search", {
+      "id": "$search",
+      "value": "",
+      "placeholder": null,
+      "disabled": false,
+      "on_submit": null,
+    }),
+    screen_with("search", {
+      "id": "s",
+      "value": "a\nb",
+      "placeholder": null,
+      "disabled": false,
+      "on_submit": null,
+    }),
+    screen_with("focus", { "id": "s", "seq": 0 }),
+    screen_with("shortcuts", [
+      {
+        "id": "sc",
+        "key": "f13",
+        "modifiers": ["primary"],
+        "label": null,
+        "action": {
+          "event_json": { "event": "X" },
+          "open_sheet": null,
+          "dismiss_sheet": false,
+          "confirm": null,
+        },
+        "allow_in_input": false,
+      },
+    ]),
+    screen_with("shortcuts", [
+      {
+        "id": "sc",
+        "key": "K",
+        "modifiers": ["primary"],
+        "label": null,
+        "action": {
+          "event_json": { "event": "X" },
+          "open_sheet": null,
+          "dismiss_sheet": false,
+          "confirm": null,
+        },
+        "allow_in_input": false,
+      },
+    ]),
+    screen_with("shortcuts", [
+      {
+        "id": "sc",
+        "key": "k",
+        "modifiers": ["primary", "primary"],
+        "label": null,
+        "action": {
+          "event_json": { "event": "X" },
+          "open_sheet": null,
+          "dismiss_sheet": false,
+          "confirm": null,
+        },
+        "allow_in_input": false,
+      },
+    ]),
+    screen_with("shortcuts", [
+      {
+        "id": "dup",
+        "key": "k",
+        "modifiers": ["primary"],
+        "label": null,
+        "action": {
+          "event_json": { "event": "X" },
+          "open_sheet": null,
+          "dismiss_sheet": false,
+          "confirm": null,
+        },
+        "allow_in_input": false,
+      },
+      {
+        "id": "dup",
+        "key": "r",
+        "modifiers": ["primary"],
+        "label": null,
+        "action": {
+          "event_json": { "event": "Y" },
+          "open_sheet": null,
+          "dismiss_sheet": false,
+          "confirm": null,
+        },
+        "allow_in_input": false,
+      },
+    ]),
+  ]
+  for bad in bad_cases {
+    let s = @ui.UiSession::new()
+    assert_true(s.present_json(bad) is Err(_), msg=bad.stringify())
+  }
+  let too_many : Array[Json] = []
+  for i in 0..<33 {
+    too_many.push({
+      "id": "sc-\{i}",
+      "key": "k",
+      "modifiers": ["primary"],
+      "label": null,
+      "action": {
+        "event_json": { "event": "X" },
+        "open_sheet": null,
+        "dismiss_sheet": false,
+        "confirm": null,
+      },
+      "allow_in_input": false,
+    })
+  }
+  let s_many = @ui.UiSession::new()
+  assert_true(
+    s_many.present_json(screen_with("shortcuts", Json::array(too_many)))
+    is Err(_),
+  )
+}

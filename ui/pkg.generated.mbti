@@ -114,15 +114,21 @@ pub fn ui_dispatch(@json.Json, confirm? : UiConfirm?, dismiss_sheet? : Bool) -> 
 
 pub fn[Event : @json.ToJson] ui_event(Event, confirm? : UiConfirm, dismiss_sheet? : Bool) -> UiAction
 
+pub fn ui_focus(String, Int32) -> UiFocus
+
 pub fn ui_open_sheet(String) -> UiAction
 
-pub fn ui_page(String, UiText, Array[UiGroup], style? : UiStyle, labels? : UiLabels, title_mode? : UiTitleMode, sheets? : Array[UiSheet], navigation? : UiNavigation, route? : @navigation.Projection, allows_exit? : Bool, motion_theme? : @motion.MotionTheme, rows? : String, selected_row? : String, sheet_rows? : Map[String, String], on_refresh? : UiAction, refreshing? : Bool, toast? : UiToast) -> UiLayout
+pub fn ui_page(String, UiText, Array[UiGroup], style? : UiStyle, labels? : UiLabels, title_mode? : UiTitleMode, sheets? : Array[UiSheet], navigation? : UiNavigation, route? : @navigation.Projection, allows_exit? : Bool, motion_theme? : @motion.MotionTheme, rows? : String, selected_row? : String, sheet_rows? : Map[String, String], on_refresh? : UiAction, refreshing? : Bool, toast? : UiToast, search? : UiSearch, focus? : UiFocus, shortcuts? : Array[UiShortcut]) -> UiLayout
 
 pub fn ui_row(String, UiText, subtitle? : UiText, value? : UiText, icon? : UiIcon, tone? : UiTone, accessory? : UiAccessory, disabled? : Bool, action? : UiAction, actions? : Array[UiButton]) -> UiItem
 
 pub fn ui_screen(String, UiText, Array[UiSection], title_mode? : UiTitleMode, sheets? : Array[UiSheet]) -> UiScreen
 
+pub fn ui_search(String, String, placeholder? : UiText, disabled? : Bool, on_submit? : UiAction) -> UiSearch
+
 pub fn ui_section(String, Array[UiItem], header? : UiText?, footer? : UiText?) -> UiSection
+
+pub fn ui_shortcut(String, String, UiAction, modifiers? : Array[UiKeyModifier], label? : UiText, allow_in_input? : Bool) -> UiShortcut
 
 pub fn ui_toast(String, UiText, tone? : UiTone, duration_ms? : Int32, action? : UiButton, on_dismiss? : UiAction) -> UiToast
 
@@ -344,6 +350,14 @@ pub(all) enum UiEffect {
 }
 
 #derive(Eq, @debug.Debug)
+pub struct UiFocus {
+  id : String
+  seq : Int32
+}
+pub fn UiFocus::from_json_value(@json.Json) -> Result[Self, String]
+pub fn UiFocus::to_json_value(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
 pub(all) enum UiGradient {
   Linear(angle~ : Int32, stops~ : Array[UiGradientStop])
   Radial(cx~ : Int32, cy~ : Int32, stops~ : Array[UiGradientStop])
@@ -440,6 +454,17 @@ pub(all) enum UiItem {
 }
 pub fn UiItem::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiItem::to_json_value(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UiKeyModifier {
+  Primary
+  Shift
+  Alt
+}
+pub fn UiKeyModifier::from_json_value(@json.Json) -> Result[Self, String]
+pub fn UiKeyModifier::from_wire(String) -> Self?
+pub fn UiKeyModifier::to_json_value(Self) -> @json.Json
+pub fn UiKeyModifier::to_wire(Self) -> String
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct UiLabels {
@@ -606,6 +631,17 @@ pub(all) enum UiScrollAxis {
 }
 
 #derive(Eq, @debug.Debug)
+pub struct UiSearch {
+  id : String
+  value : String
+  placeholder : UiText?
+  disabled : Bool
+  on_submit : UiAction?
+}
+pub fn UiSearch::from_json_value(@json.Json) -> Result[Self, String]
+pub fn UiSearch::to_json_value(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
 pub struct UiSection {
   id : String
   header : UiText?
@@ -651,6 +687,18 @@ pub(all) struct UiSheet {
 }
 pub fn UiSheet::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiSheet::to_json_value(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub struct UiShortcut {
+  id : String
+  key : String
+  modifiers : Array[UiKeyModifier]
+  label : UiText?
+  action : UiAction
+  allow_in_input : Bool
+}
+pub fn UiShortcut::from_json_value(@json.Json) -> Result[Self, String]
+pub fn UiShortcut::to_json_value(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct UiStyle {

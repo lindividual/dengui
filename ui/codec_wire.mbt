@@ -196,6 +196,64 @@ fn write_ui_toast(buf : StringBuilder, toast : UiToast) -> Unit {
 }
 
 ///|
+fn write_ui_search(buf : StringBuilder, search : UiSearch) -> Unit {
+  buf.write_string("{\"id\":")
+  write_json_string(buf, search.id)
+  buf.write_string(",\"value\":")
+  write_json_string(buf, search.value)
+  buf.write_string(",\"placeholder\":")
+  write_opt_text(buf, search.placeholder)
+  buf.write_string(",\"disabled\":")
+  write_bool(buf, search.disabled)
+  buf.write_string(",\"on_submit\":")
+  write_opt_action(buf, search.on_submit)
+  buf.write_char('}')
+}
+
+///|
+fn write_ui_focus(buf : StringBuilder, focus : UiFocus) -> Unit {
+  buf.write_string("{\"id\":")
+  write_json_string(buf, focus.id)
+  buf.write_string(",\"seq\":")
+  write_int32(buf, focus.seq)
+  buf.write_char('}')
+}
+
+///|
+fn write_ui_shortcut(buf : StringBuilder, shortcut : UiShortcut) -> Unit {
+  buf.write_string("{\"id\":")
+  write_json_string(buf, shortcut.id)
+  buf.write_string(",\"key\":")
+  write_json_string(buf, shortcut.key)
+  buf.write_string(",\"modifiers\":[")
+  for i, m in shortcut.modifiers {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    write_json_string(buf, m.to_wire())
+  }
+  buf.write_string("],\"label\":")
+  write_opt_text(buf, shortcut.label)
+  buf.write_string(",\"action\":")
+  write_ui_action(buf, shortcut.action)
+  buf.write_string(",\"allow_in_input\":")
+  write_bool(buf, shortcut.allow_in_input)
+  buf.write_char('}')
+}
+
+///|
+fn write_ui_shortcuts(buf : StringBuilder, shortcuts : Array[UiShortcut]) -> Unit {
+  buf.write_char('[')
+  for i, shortcut in shortcuts {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    write_ui_shortcut(buf, shortcut)
+  }
+  buf.write_char(']')
+}
+
+///|
 fn write_double(buf : StringBuilder, value : Double) -> Unit {
   buf.write_string(Json::number(value).stringify())
 }
@@ -607,6 +665,18 @@ pub fn UiLayout::to_json_string(self : UiLayout) -> String {
   if self.toast is Some(t) {
     buf.write_string(",\"toast\":")
     write_ui_toast(buf, t)
+  }
+  if self.search is Some(s) {
+    buf.write_string(",\"search\":")
+    write_ui_search(buf, s)
+  }
+  if self.focus is Some(f) {
+    buf.write_string(",\"focus\":")
+    write_ui_focus(buf, f)
+  }
+  if !self.shortcuts.is_empty() {
+    buf.write_string(",\"shortcuts\":")
+    write_ui_shortcuts(buf, self.shortcuts)
   }
   buf.write_char('}')
   buf.to_string()

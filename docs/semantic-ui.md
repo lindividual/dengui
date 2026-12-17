@@ -1190,6 +1190,9 @@ The [dashboard](../hosts/web/dashboard.js) bundles the JS module and exports the
 | `UiGradient` & `UiMaterial` (`Thin` / `Regular` / `Thick`) | `LinearGradient` / `EllipticalGradient` + `.thinMaterial`/`.regularMaterial`/`.thickMaterial` | Adaptive `ShaderBrush` + M3 tonal `surfaceColorAtElevation` surfaces (CSS gradients + `backdrop-filter` on Web) |
 | `@ui.custom_slot(id, slice, fallback, ratio~=)` | Embedded `DenguiView(..., customSlot:)` view with neutral fallback | Embedded `DengSemanticScreen(..., customSlot =)` composable with fallback (Web `renderCustomSlot`) |
 | `UiToast` (`@ui.ui_toast` / `ui_page(..., toast?=)`) | Bottom `.regularMaterial` floating toast overlay + `.task` auto-dismiss | Bottom M3 floating `Surface` toast + `LaunchedEffect` auto-dismiss (Web `.du-toast`) |
+| `UiSearch` (`@ui.ui_search` / `ui_page(..., search?=)`) | Top search input bar (`TextField` + clear button + `.onSubmit`) | Top M3 search `OutlinedTextField` (`ImeAction.Search` + clear icon; Web `.du-search`) |
+| `UiFocus` (`@ui.ui_focus` / `ui_page(..., focus?=)`) | `DengFocusRelay` + `@FocusState` keyed by `(id, seq)` | `DengFocusRegistry` (`LocalDengFocusRegistry` + `FocusRequester`) keyed by `(id, seq)` (Web `focus()`) |
+| `UiShortcut` (`@ui.ui_shortcut` / `ui_page(..., shortcuts?=)`) | Hidden zero-size `Button`s with `.keyboardShortcut(_:modifiers:)` | Root `.onPreviewKeyEvent` matching `Primary` (`Ctrl`/`Meta`), `Shift`, `Alt` (Web `window` `keydown`) |
 | `@ui.hero`, `@ui.metric_strip`, `@ui.empty_state` | Pure MoonBit helpers expanding to `NodeSpec` compositions | Pure MoonBit helpers expanding to `NodeSpec` compositions |
 | `UiItem::Row` (+ `action`, `actions`) | Display / `Button` row + `.swipeActions` & `.contextMenu` | M3 list row + `combinedClickable` long-press & overflow `DropdownMenu` |
 | `UiItem::Picker` | `Picker` (`.segmented` / `.menu`) | `SingleChoiceSegmentedButtonRow` (collapses vertically >= 1.3x font scale) |
@@ -1242,3 +1245,11 @@ Pass `toast=@ui.ui_toast(id, message, tone~=Default, duration_ms~=3000, action?=
 - Key auto-dismiss by `toast.id` (`duration_ms=0` keeps the toast visible until dismissed by the user or cleared by state).
 - Optional `action` (`UiButton`) and `on_dismiss` (`UiAction`) are indexed by `UiSession` under roles `"toast_action"` (`btn.id`) and `"toast_dismiss"` (`"$toast_dismiss"`).
 - Any change to `toast` bails out of `$values` slot patching cleanly so overlays appear immediately, while unrelated `$values` slider/text updates leave an active toast intact.
+
+#### Page search, programmatic focus & keyboard shortcuts
+
+Desktop and searchable mobile pages can declare page-level input ergonomics directly on `@ui.ui_page(...)`:
+
+- **Page Search Bar (`search? : UiSearch`)**: Construct with `@ui.ui_search(id, value, placeholder?=..., disabled~=false, on_submit?=...)`. Edits emit `$dengui_input` (`kind: "text"`, routed through `on_input` under `id`), render a native clear button when non-empty, and fire `on_submit` on Return / Search key (`"$search_submit"` in `UiSession`).
+- **Programmatic Focus (`focus? : UiFocus`)**: Construct with `@ui.ui_focus(id, seq)` (`seq >= 1`). Hosts deduplicate by `(id, seq)` so focus moves once when `seq` increments without stealing focus on unrelated re-renders.
+- **Keyboard Shortcuts (`shortcuts~ : Array[UiShortcut] = []`)**: Construct with `@ui.ui_shortcut(id, key, action, modifiers~=[Primary], label?=..., allow_in_input~=false)`. `UiKeyModifier::Primary` maps cleanly to `⌘` on Apple (`macOS`/`iPadOS`), `Ctrl` on Android, and `Meta || Ctrl` on Web; `key` accepts `"a".."z"`, `"0".."9"`, `"enter"`, `"escape"`, `"slash"` (`"/"`), `"backspace"`, and `"tab"` (max 32 per page). Hosts guard against IME composition, active confirmations, modal sheets, and bare-key collisions inside focused text inputs when `allow_in_input` is `false`.

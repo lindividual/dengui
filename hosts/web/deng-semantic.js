@@ -69,7 +69,7 @@ export function createSliderThrottle(intervalMs, onSend, now = () => performance
   };
 }
 
-const fallback = { 'app.cancel': 'Cancel', 'app.done': 'Done', 'app.retry': 'Retry' };
+const fallback = { 'app.cancel': 'Cancel', 'app.done': 'Done', 'app.retry': 'Retry', 'app.search': 'Search' };
 const defaultText = (key) => fallback[key] ?? key;
 
 function node(tag, cls, text) {
@@ -102,6 +102,8 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
   refreshBtn.hidden = true;
   refreshBtn.replaceChildren(symbol('refresh'));
   pageHeader.append(title, refreshBtn);
+  const searchWrap = node('div', 'du-search');
+  searchWrap.hidden = true;
   const content = node('div', 'du-sections');
   const sheet = node('dialog', 'du-sheet');
   const confirm = node('dialog', 'du-confirm');
@@ -109,7 +111,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
   toastEl.setAttribute('role', 'status');
   toastEl.setAttribute('aria-live', 'polite');
   toastEl.hidden = true;
-  pagePane.append(pageHeader, content);
+  pagePane.append(pageHeader, searchWrap, content);
   main.append(pagePane, sheet, confirm, toastEl);
   root.replaceChildren(main);
   let darkMedia = '(prefers-color-scheme: dark)';
@@ -144,6 +146,8 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
   let activeToastId = null;
   let dismissedToastId = null;
   let toastTimer = null;
+  let searchState = null;
+  let lastFocusKey = null;
 
   function clearToastTimer() {
     if (toastTimer != null) {
@@ -203,6 +207,75 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     parts.push(closeBtn);
     toastEl.replaceChildren(...parts);
     toastEl.hidden = false;
+  }
+
+  function paintSearch(search) {
+    if (!search) {
+      searchWrap.hidden = true;
+      searchWrap.replaceChildren();
+      searchState = null;
+      return;
+    }
+    if (!searchState || searchState.id !== search.id) {
+      const icon = symbol('search');
+      const input = bind(node('input', 'du-search-input'), search.id);
+      input.type = 'search';
+      const st = { id: search.id, input, clearBtn: null, composing: false, value: search.value };
+      const commit = () => {
+        if (!interactive(input) || input.disabled || st.composing) return;
+        const single = input.value.replace(/\r|\n/g, '');
+        if (single === st.value) return;
+        st.value = single;
+        press('edit', { id: st.id, value: single });
+      };
+      input.addEventListener('compositionstart', () => { st.composing = true; });
+      input.addEventListener('compositionend', () => { st.composing = false; commit(); });
+      input.addEventListener('input', (event) => { if (!event.isComposing) commit(); });
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && !event.isComposing && screen?.search?.on_submit &&
+            interactive(input) && !input.disabled) {
+          event.preventDefault?.();
+          press('activate', { id: '$search_submit' });
+        }
+      });
+      const clearBtn = button('\u00d7', () => {
+        if (!interactive(input) || input.disabled) return;
+        st.composing = false;
+        input.value = '';
+        if (st.value !== '') {
+          st.value = '';
+          press('edit', { id: st.id, value: '' });
+        }
+        input.focus();
+      }, 'du-search-clear');
+      clearBtn.setAttribute('aria-label', screen?.labels?.done || resolveText('app.done', {}) || 'Done');
+      st.clearBtn = clearBtn;
+      searchWrap.replaceChildren(icon, input, clearBtn);
+      searchState = st;
+    }
+    const { input, clearBtn } = searchState;
+    const placeholder = text(search.placeholder ?? { kind: 'key', key: 'app.search', args: {} });
+    input.placeholder = placeholder;
+    input.setAttribute('aria-label', placeholder);
+    input.disabled = !!search.disabled;
+    if (search.disabled) searchState.composing = false;
+    if (!searchState.composing) {
+      searchState.value = search.value;
+      if (input.value !== search.value) input.value = search.value;
+    }
+    clearBtn.hidden = !search.value || !!search.disabled;
+    searchWrap.hidden = false;
+  }
+
+  function applyFocus(focus) {
+    if (!focus || !focus.id) return;
+    const focusKey = focus.id + '\0' + focus.seq;
+    if (focusKey === lastFocusKey) return;
+    lastFocusKey = focusKey;
+    const target = [...main.querySelectorAll('[data-du-id]')].find((el) => el.dataset.duId === focus.id);
+    if (target && !target.disabled && typeof target.focus === 'function') {
+      target.focus();
+    }
   }
 
   function mountCustomSlot(container, spec, fallbackText) {
@@ -1523,6 +1596,8 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     slotScopes.clear();
     pruneCustomSlots(null);
     paintToast(null);
+    paintSearch(null);
+    lastFocusKey = null;
     content.replaceChildren();
     sheet.replaceChildren();
     confirm.replaceChildren();
@@ -1539,6 +1614,52 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       press('dismiss');
     }
   });
+  function normalizeShortcutKey(k) {
+    if (typeof k !== 'string' || k.length === 0) return null;
+    if (k === '/') return 'slash';
+    if (k === 'Enter') return 'enter';
+    if (k === 'Escape') return 'escape';
+    if (k === 'Backspace') return 'backspace';
+    if (k === 'Tab') return 'tab';
+    if (k.length === 1) {
+      const lower = k.toLowerCase();
+      if ((lower >= 'a' && lower <= 'z') || (lower >= '0' && lower <= '9')) return lower;
+    }
+    return null;
+  }
+  function isTextInputElement(el) {
+    if (!el || typeof el !== 'object') return false;
+    const tag = String(el.tagName || el.localName || '').toUpperCase();
+    if (tag === 'TEXTAREA') return true;
+    if (tag === 'INPUT') {
+      const t = String(el.type || 'text').toLowerCase();
+      return !['button', 'checkbox', 'radio', 'range', 'submit', 'reset'].includes(t);
+    }
+    return Boolean(el.isContentEditable);
+  }
+  const onShortcutKeyDown = (e) => {
+    if (disposed || !screen || !main.isConnected || e.isComposing || e.defaultPrevented ||
+        confirm.open || (sheet.open && !split())) return;
+    const list = screen.shortcuts;
+    if (!Array.isArray(list) || list.length === 0) return;
+    const norm = normalizeShortcutKey(e.key);
+    if (!norm) return;
+    const hasPrimary = !!(e.metaKey || e.ctrlKey);
+    const inInput = isTextInputElement(document.activeElement) || isTextInputElement(e.target);
+    for (const sc of list) {
+      const mods = Array.isArray(sc.modifiers) ? sc.modifiers : [];
+      const wantPrimary = mods.includes('primary');
+      if (inInput && !sc.allow_in_input && !wantPrimary) continue;
+      if (sc.key !== norm) continue;
+      if (hasPrimary !== wantPrimary || !!e.shiftKey !== mods.includes('shift') ||
+          !!e.altKey !== mods.includes('alt')) continue;
+      e.preventDefault?.();
+      press('activate', { id: sc.id });
+      return;
+    }
+  };
+  const keyTarget = (typeof window !== 'undefined' && typeof window.addEventListener === 'function') ? window : main;
+  keyTarget.addEventListener('keydown', onShortcutKeyDown);
   confirm.addEventListener('cancel', (e) => { e.preventDefault(); press('cancel'); });
   main.hidden = true;
   const unsubscribe = core.subscribeSlice(key, (next, meta) => {
@@ -1605,6 +1726,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       refreshBtn.disabled = false;
       refreshBtn.classList.remove('du-refreshing');
     }
+    paintSearch(next.search);
     paintRoot(initial);
     syncRoute(next, nextRoute, pendingMove, pendingSpec, restoreScroll);
     if (initial) detachRows(main);
@@ -1612,6 +1734,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     if (selectionChanged && !initial) sources.get(main)?.port.querySelectorAll('.du-row').forEach(markCurrent);
     paintDialogs(meta?.slices);
     paintToast(screen.toast);
+    applyFocus(screen.focus);
   });
   return {
     command,
@@ -1619,6 +1742,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     inspect: () => command({ cmd: 'inspect' }),
     destroy() {
       disposed = true;
+      keyTarget.removeEventListener('keydown', onShortcutKeyDown);
       reduced.removeEventListener('change', stopMotion);
       unsubscribe();
       clear();

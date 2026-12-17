@@ -981,3 +981,156 @@ test("mountSemantic manages renderCustomSlot lifecycle, fallback, and interactiv
     restore();
   }
 });
+
+test("mountSemantic renders search bar, applies programmatic focus once per seq, and handles keyboard shortcuts", () => {
+  const restore = installFakeDom();
+  try {
+    let queryValue = "ab";
+    let focusTarget = { id: "search-box", seq: 1 };
+    let seqPhase = 1;
+    const dispatched = [];
+    const lit = (text) => ({ kind: "literal", text });
+    const makeScreen = () => ({
+      id: "studio",
+      title: lit("Studio"),
+      title_mode: "large",
+      sections: [
+        {
+          id: "form",
+          header: null,
+          footer: null,
+          items: [
+            {
+              kind: "text_field",
+              id: "notes",
+              title: lit("Notes"),
+              value: "hello",
+              placeholder: lit(""),
+              disabled: false,
+            },
+          ],
+        },
+      ],
+      sheets: [],
+      search: {
+        id: "search-box",
+        value: queryValue,
+        placeholder: lit("Search"),
+        disabled: false,
+        on_submit: { event_json: { kind: "submit" }, open_sheet: null, dismiss_sheet: false, confirm: null },
+      },
+      focus: focusTarget,
+      shortcuts: [
+        {
+          id: "sc-search",
+          key: "k",
+          modifiers: ["primary"],
+          label: lit("Focus Search"),
+          action: { event_json: { kind: "focus_search" }, open_sheet: null, dismiss_sheet: false, confirm: null },
+          allow_in_input: true,
+        },
+        {
+          id: "sc-slash",
+          key: "slash",
+          modifiers: [],
+          label: lit("Quick"),
+          action: { event_json: { kind: "quick_slash" }, open_sheet: null, dismiss_sheet: false, confirm: null },
+          allow_in_input: false,
+        },
+      ],
+    });
+    const bundle = {
+      deng_snapshot() {
+        return JSON.stringify({
+          rev: 1,
+          view_model: {},
+          changed: true,
+          pending_effects: 0,
+          active_subscriptions: 0,
+          changed_slices: ["main"],
+          slices: { main: makeScreen() },
+          effects: [],
+        });
+      },
+      deng_dispatch(raw) {
+        const ev = JSON.parse(raw);
+        dispatched.push(ev);
+        seqPhase += 1;
+        if (ev.$dengui_input?.id === "search-box") {
+          queryValue = ev.$dengui_input.value;
+        } else if (ev.kind === "focus_search") {
+          focusTarget = { id: "search-box", seq: focusTarget.seq + 1 };
+        }
+        return JSON.stringify({
+          rev: seqPhase,
+          changed: true,
+          pending_effects: 0,
+          active_subscriptions: 0,
+          changed_slices: ["main"],
+          slices: { main: makeScreen() },
+          effects: [],
+        });
+      },
+    };
+    const core = createDengCore(bundle);
+    const root = document.createElement("div");
+    document.body.append(root);
+    const view = mountSemantic(root, core, "main");
+    core.start();
+
+    const searchWrap = root.querySelector(".du-search");
+    const searchInput = root.querySelector(".du-search-input");
+    const clearBtn = root.querySelector(".du-search-clear");
+    assert.equal(searchWrap.hidden, false);
+    assert.equal(searchInput.value, "ab");
+    assert.equal(document.activeElement, searchInput);
+
+    // Move focus elsewhere and trigger a screen update with identical (id, seq): must NOT steal focus!
+    const notesInput = [...root.querySelectorAll("[data-du-id]")].find((el) => el.dataset.duId === "notes");
+    notesInput.focus();
+    assert.equal(document.activeElement, notesInput);
+
+    searchInput.value = "gpu";
+    searchInput.dispatchEvent({ type: "input", isComposing: false });
+    assert.equal(dispatched.at(-1).$dengui_input.value, "gpu");
+    // Exact same <input> DOM node is retained, and focus stays on notesInput because focus.seq stayed 1.
+    assert.equal(root.querySelector(".du-search-input"), searchInput);
+    assert.equal(document.activeElement, notesInput);
+
+    // Submit search via Enter -> activate $search_submit
+    searchInput.dispatchEvent({ type: "keydown", key: "Enter", isComposing: false });
+    assert.deepEqual(dispatched.at(-1), { kind: "submit" });
+
+    // Bare "/" shortcut inside text input is ignored when allow_in_input: false.
+    const main = root.firstElementChild;
+    main.dispatchEvent({ type: "keydown", key: "/" });
+    assert.deepEqual(dispatched.at(-1), { kind: "submit" });
+
+    // Primary+K (Ctrl/Cmd) even inside text input fires sc-search and increments focus.seq -> moves focus to searchInput!
+    main.dispatchEvent({ type: "keydown", key: "k", metaKey: true });
+    assert.deepEqual(dispatched.at(-1), { kind: "focus_search" });
+    assert.equal(document.activeElement, searchInput);
+
+    // Clicking clear button clears value to "".
+    clearBtn.dispatchEvent({ type: "click" });
+    assert.equal(dispatched.at(-1).$dengui_input.value, "");
+    assert.equal(clearBtn.hidden, true);
+
+    // Outside inputs, bare "/" shortcut fires sc-slash.
+    document.activeElement = document.body;
+    main.dispatchEvent({ type: "keydown", key: "/" });
+    assert.deepEqual(dispatched.at(-1), { kind: "quick_slash" });
+
+    // IME composition must not fire shortcut.
+    const beforeIme = dispatched.length;
+    main.dispatchEvent({ type: "keydown", key: "/", isComposing: true });
+    assert.equal(dispatched.length, beforeIme);
+
+    // Destroy removes keydown listener.
+    view.destroy();
+    main.dispatchEvent({ type: "keydown", key: "k", metaKey: true });
+    assert.equal(dispatched.length, beforeIme);
+  } finally {
+    restore();
+  }
+});

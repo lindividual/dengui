@@ -661,6 +661,141 @@ struct DengUiToast: Codable, Equatable, Sendable {
   }
 }
 
+struct DengUiSearch: Codable, Equatable, Sendable {
+  let id: String
+  let value: String
+  let placeholder: DengUiText?
+  let disabled: Bool
+  let onSubmit: DengUiAction?
+
+  private enum CodingKeys: String, CodingKey {
+    case id, value, placeholder, disabled
+    case onSubmit = "on_submit"
+  }
+
+  init(
+    id: String,
+    value: String,
+    placeholder: DengUiText? = nil,
+    disabled: Bool = false,
+    onSubmit: DengUiAction? = nil
+  ) {
+    self.id = id
+    self.value = value
+    self.placeholder = placeholder
+    self.disabled = disabled
+    self.onSubmit = onSubmit
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    let id = try c.decode(String.self, forKey: .id)
+    let value = try c.decode(String.self, forKey: .value)
+    guard !id.isEmpty, !id.hasPrefix("$"), !id.contains(".$"),
+          !value.contains("\n"), !value.contains("\r") else {
+      throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "Invalid UiSearch")
+    }
+    self.id = id
+    self.value = value
+    self.placeholder = try c.decodeIfPresent(DengUiText.self, forKey: .placeholder)
+    self.disabled = try c.decodeIfPresent(Bool.self, forKey: .disabled) ?? false
+    self.onSubmit = try c.decodeIfPresent(DengUiAction.self, forKey: .onSubmit)
+  }
+
+  func edit(_ next: String) -> DengUiAction? {
+    guard !disabled, !next.contains("\n"), !next.contains("\r") else { return nil }
+    return DengUiAction(
+      eventJson: .object([
+        "$dengui_input": .object(["id": .string(id), "kind": .string("text"), "value": .string(next)])
+      ]),
+      openSheet: nil,
+      dismissSheet: false,
+      confirm: nil
+    )
+  }
+}
+
+struct DengUiFocus: Codable, Equatable, Sendable {
+  let id: String
+  let seq: Int
+
+  init(id: String, seq: Int) {
+    self.id = id
+    self.seq = seq
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    let id = try c.decode(String.self, forKey: .id)
+    let seq = try c.decode(Int.self, forKey: .seq)
+    guard !id.isEmpty, !id.hasPrefix("$"), !id.contains(".$"), seq >= 1 else {
+      throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "Invalid UiFocus")
+    }
+    self.id = id
+    self.seq = seq
+  }
+
+  private enum CodingKeys: String, CodingKey { case id, seq }
+}
+
+enum DengUiKeyModifier: String, Codable, Equatable, Hashable, Sendable {
+  case primary, shift, alt
+}
+
+struct DengUiShortcut: Codable, Equatable, Sendable, Identifiable {
+  let id: String
+  let key: String
+  let modifiers: [DengUiKeyModifier]
+  let label: DengUiText?
+  let action: DengUiAction
+  let allowInInput: Bool
+
+  private enum CodingKeys: String, CodingKey {
+    case id, key, modifiers, label, action
+    case allowInInput = "allow_in_input"
+  }
+
+  init(
+    id: String,
+    key: String,
+    modifiers: [DengUiKeyModifier] = [.primary],
+    label: DengUiText? = nil,
+    action: DengUiAction,
+    allowInInput: Bool = false
+  ) {
+    self.id = id
+    self.key = key
+    self.modifiers = modifiers
+    self.label = label
+    self.action = action
+    self.allowInInput = allowInInput
+  }
+
+  static func validKey(_ k: String) -> Bool {
+    if k.count == 1, let ch = k.unicodeScalars.first, k.unicodeScalars.count == 1 {
+      return (ch >= "a" && ch <= "z") || (ch >= "0" && ch <= "9")
+    }
+    return k == "enter" || k == "escape" || k == "slash" || k == "backspace" || k == "tab"
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    let id = try c.decode(String.self, forKey: .id)
+    let key = try c.decode(String.self, forKey: .key)
+    let modifiers = try c.decodeIfPresent([DengUiKeyModifier].self, forKey: .modifiers) ?? []
+    guard !id.isEmpty, !id.hasPrefix("$"), !id.contains(".$"),
+          Self.validKey(key), Set(modifiers).count == modifiers.count else {
+      throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "Invalid UiShortcut")
+    }
+    self.id = id
+    self.key = key
+    self.modifiers = modifiers
+    self.label = try c.decodeIfPresent(DengUiText.self, forKey: .label)
+    self.action = try c.decode(DengUiAction.self, forKey: .action)
+    self.allowInInput = try c.decodeIfPresent(Bool.self, forKey: .allowInInput) ?? false
+  }
+}
+
 public struct DengCustomSlot: Equatable, Sendable {
   public let id: String
   public let slice: String
@@ -1875,6 +2010,45 @@ private struct DengResolveTextKey: EnvironmentKey {
   static let defaultValue: DengResolveBox? = nil
 }
 
+@MainActor
+final class DengFocusRelay: ObservableObject {
+  static let noopRequests = PassthroughSubject<DengUiFocus, Never>()
+  let requests = PassthroughSubject<DengUiFocus, Never>()
+  private(set) var latest: DengUiFocus? = nil
+  private var consumed: DengUiFocus? = nil
+  @Published private(set) var focusedInputs: Set<String> = []
+
+  var isAnyInputFocused: Bool { !focusedInputs.isEmpty }
+
+  func request(_ focus: DengUiFocus?) {
+    guard let focus, focus != latest else { return }
+    latest = focus
+    requests.send(focus)
+  }
+
+  func consumeIfMatching(_ id: String) -> Bool {
+    guard let latest, latest.id == id, consumed != latest else { return false }
+    consumed = latest
+    return true
+  }
+
+  func markConsumed(_ focus: DengUiFocus) {
+    consumed = focus
+  }
+
+  func setFocused(_ id: String, _ isFocused: Bool) {
+    if isFocused {
+      focusedInputs.insert(id)
+    } else {
+      focusedInputs.remove(id)
+    }
+  }
+}
+
+private struct DengFocusRelayKey: EnvironmentKey {
+  static let defaultValue: DengFocusRelay? = nil
+}
+
 private extension EnvironmentValues {
   var dengLabels: DengUiLabels? {
     get { self[DengLabelsKey.self] }
@@ -1884,6 +2058,11 @@ private extension EnvironmentValues {
   var dengResolveText: DengResolveBox? {
     get { self[DengResolveTextKey.self] }
     set { self[DengResolveTextKey.self] = newValue }
+  }
+
+  var dengFocusRelay: DengFocusRelay? {
+    get { self[DengFocusRelayKey.self] }
+    set { self[DengFocusRelayKey.self] = newValue }
   }
 }
 
@@ -2213,15 +2392,95 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
   var labels: DengUiLabels? = nil
   var refresh: DengUiRefresh? = nil
   var toast: DengUiToast? = nil
+  var search: DengUiSearch? = nil
+  var focus: DengUiFocus? = nil
+  var shortcuts: [DengUiShortcut] = []
 
   private enum CodingKeys: String, CodingKey {
     case id, title, sections, sheets, style, layout, presentation, navigation, route, labels, refresh, toast
+    case search, focus, shortcuts
     case allowsExit = "allows_exit"
     case motionTheme = "motion_theme"
     case sheetRows = "sheet_rows"
     case rowSource = "row_source"
     case selectedRow = "selected_row"
     case titleMode = "title_mode"
+  }
+
+  init(
+    id: String,
+    title: DengUiText,
+    titleMode: DengUiTitleMode,
+    sections: [DengUiSection],
+    sheets: [DengUiSheet],
+    style: DengUiStyle? = nil,
+    layout: [DengUiGroup]? = nil,
+    sheetRows: [String: String]? = nil,
+    rowSource: String? = nil,
+    selectedRow: String? = nil,
+    presentation: DengUiPresentation? = nil,
+    navigation: DengUiNavigation? = nil,
+    route: DengRoutePath? = nil,
+    allowsExit: Bool? = nil,
+    motionTheme: DengMotionTheme? = nil,
+    labels: DengUiLabels? = nil,
+    refresh: DengUiRefresh? = nil,
+    toast: DengUiToast? = nil,
+    search: DengUiSearch? = nil,
+    focus: DengUiFocus? = nil,
+    shortcuts: [DengUiShortcut] = []
+  ) {
+    self.id = id
+    self.title = title
+    self.titleMode = titleMode
+    self.sections = sections
+    self.sheets = sheets
+    self.style = style
+    self.layout = layout
+    self.sheetRows = sheetRows
+    self.rowSource = rowSource
+    self.selectedRow = selectedRow
+    self.presentation = presentation
+    self.navigation = navigation
+    self.route = route
+    self.allowsExit = allowsExit
+    self.motionTheme = motionTheme
+    self.labels = labels
+    self.refresh = refresh
+    self.toast = toast
+    self.search = search
+    self.focus = focus
+    self.shortcuts = shortcuts
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    id = try c.decode(String.self, forKey: .id)
+    title = try c.decode(DengUiText.self, forKey: .title)
+    titleMode = try c.decodeIfPresent(DengUiTitleMode.self, forKey: .titleMode) ?? .large
+    sections = try c.decode([DengUiSection].self, forKey: .sections)
+    sheets = try c.decodeIfPresent([DengUiSheet].self, forKey: .sheets) ?? []
+    style = try c.decodeIfPresent(DengUiStyle.self, forKey: .style)
+    layout = try c.decodeIfPresent([DengUiGroup].self, forKey: .layout)
+    sheetRows = try c.decodeIfPresent([String: String].self, forKey: .sheetRows)
+    rowSource = try c.decodeIfPresent(String.self, forKey: .rowSource)
+    selectedRow = try c.decodeIfPresent(String.self, forKey: .selectedRow)
+    presentation = try c.decodeIfPresent(DengUiPresentation.self, forKey: .presentation)
+    navigation = try c.decodeIfPresent(DengUiNavigation.self, forKey: .navigation)
+    route = try c.decodeIfPresent(DengRoutePath.self, forKey: .route)
+    allowsExit = try c.decodeIfPresent(Bool.self, forKey: .allowsExit)
+    motionTheme = try c.decodeIfPresent(DengMotionTheme.self, forKey: .motionTheme)
+    labels = try c.decodeIfPresent(DengUiLabels.self, forKey: .labels)
+    refresh = try c.decodeIfPresent(DengUiRefresh.self, forKey: .refresh)
+    toast = try c.decodeIfPresent(DengUiToast.self, forKey: .toast)
+    search = try c.decodeIfPresent(DengUiSearch.self, forKey: .search)
+    focus = try c.decodeIfPresent(DengUiFocus.self, forKey: .focus)
+    let decodedShortcuts = try c.decodeIfPresent([DengUiShortcut].self, forKey: .shortcuts) ?? []
+    guard decodedShortcuts.count <= 32,
+          Set(decodedShortcuts.map(\.id)).count == decodedShortcuts.count else {
+      throw DecodingError.dataCorruptedError(forKey: .shortcuts, in: c, debugDescription: "Invalid page shortcuts")
+    }
+    shortcuts = decodedShortcuts
   }
 
   static let empty = DengUiScreen(
@@ -2316,7 +2575,8 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
       id: id, title: nextTitle, titleMode: titleMode, sections: nextSections, sheets: nextSheets,
       style: style, layout: layout, sheetRows: sheetRows, rowSource: rowSource, selectedRow: selectedRow,
       presentation: presentation, navigation: navigation, route: route, allowsExit: allowsExit,
-      motionTheme: motionTheme, labels: labels, refresh: refresh, toast: toast
+      motionTheme: motionTheme, labels: labels, refresh: refresh, toast: toast,
+      search: search, focus: focus, shortcuts: shortcuts
     )
   }
 
@@ -2705,6 +2965,7 @@ public struct DenguiView: View {
       case "app.done": "Done"
       case "app.retry": "Retry"
       case "app.cancel": "Cancel"
+      case "app.search": "Search"
       default: key
       }
     }
@@ -2783,6 +3044,7 @@ struct DengSemanticListView: View {
   @State private var gate = DengActionGate()
   @State private var showingConfirmation = false
   @State private var dismissedToastId: String? = nil
+  @StateObject private var focusRelay = DengFocusRelay()
   @Environment(\.dengLabels) private var labels
   #if (DENGUI_IOS_CAPTURE && targetEnvironment(simulator)) || (DENGUI_SEMANTIC_PROBE && os(macOS))
   @Environment(\.locale) private var captureLocale
@@ -2866,6 +3128,10 @@ struct DengSemanticListView: View {
           #endif
       }
     }
+      .environment(\.dengFocusRelay, focusRelay)
+      .onChange(of: screen.focus, initial: true) { _, next in
+        focusRelay.request(next)
+      }
       .onReceive(rowActions.events, perform: handleAction)
       #if (DENGUI_IOS_CAPTURE && targetEnvironment(simulator)) || (DENGUI_SEMANTIC_PROBE && os(macOS))
       .onChange(of: DengCapturePresentation(
@@ -2978,6 +3244,51 @@ struct DengSemanticListView: View {
         dismissedToastId = toast.id
         if let onDismiss = toast.onDismiss { handleAction(onDismiss) }
       }
+      .background { shortcutLayer }
+  }
+
+  private static func shortcutBinding(_ sc: DengUiShortcut) -> (KeyEquivalent, EventModifiers)? {
+    let equiv: KeyEquivalent? = switch sc.key {
+    case "enter": .return
+    case "escape": .escape
+    case "slash": KeyEquivalent("/")
+    case "backspace": .delete
+    case "tab": .tab
+    default:
+      sc.key.count == 1 ? sc.key.first.map { KeyEquivalent($0) } : nil
+    }
+    guard let equiv else { return nil }
+    var mods: EventModifiers = []
+    for m in sc.modifiers {
+      switch m {
+      case .primary: mods.insert(.command)
+      case .shift: mods.insert(.shift)
+      case .alt: mods.insert(.option)
+      }
+    }
+    return (equiv, mods)
+  }
+
+  @ViewBuilder
+  private var shortcutLayer: some View {
+    if !isModalSheet, presentedSheet == nil, !showingConfirmation, !screen.shortcuts.isEmpty {
+      ZStack {
+        ForEach(screen.shortcuts) { sc in
+          if let (equiv, mods) = Self.shortcutBinding(sc),
+             !(sc.modifiers.isEmpty && !sc.allowInInput && focusRelay.isAnyInputFocused) {
+            Button("") {
+              handleAction(sc.action)
+            }
+            .keyboardShortcut(equiv, modifiers: mods)
+            .opacity(0)
+            .frame(width: 0, height: 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+          }
+        }
+      }
+      .frame(width: 0, height: 0)
+    }
   }
 
   @ViewBuilder
@@ -3125,6 +3436,15 @@ struct DengSemanticListView: View {
                 .dengControlID("$refresh", disabled: refresh.refreshing)
               }
             }
+            if let search = screen.search {
+              DengSearchBar(
+                search: search,
+                palette: palette,
+                resolveText: resolveText,
+                onEdit: { next in if let act = search.edit(next) { handleAction(act) } },
+                onSubmit: { handleAction($0) }
+              )
+            }
           }
           ForEach(groups) { group in
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: gap, alignment: .top),
@@ -3244,6 +3564,17 @@ struct DengSemanticListView: View {
   private var listBody: some View {
     applyRefresh(
       List {
+        if !isModalSheet, let search = screen.search {
+          Section {
+            DengSearchBar(
+              search: search,
+              palette: nil,
+              resolveText: resolveText,
+              onEdit: { next in if let act = search.edit(next) { handleAction(act) } },
+              onSubmit: { handleAction($0) }
+            )
+          }
+        }
         ForEach(screen.sections) { section in
           Section {
             if let tree = section.checkedComposition {
@@ -3743,9 +4074,123 @@ private struct DengProgress: View {
   }
 }
 
+private struct DengFocusTargetModifier: ViewModifier {
+  let id: String
+  var focused: FocusState<Bool>.Binding
+  let onBlur: (() -> Void)?
+  @Environment(\.dengFocusRelay) private var focusRelay
+
+  private func scheduleFocus() {
+    Task { @MainActor in
+      await Task.yield()
+      focused.wrappedValue = true
+    }
+  }
+
+  func body(content: Content) -> some View {
+    content
+      .onAppear {
+        if focusRelay?.consumeIfMatching(id) == true {
+          scheduleFocus()
+        }
+      }
+      .onReceive(focusRelay?.requests ?? DengFocusRelay.noopRequests) { req in
+        if req.id == id {
+          focusRelay?.markConsumed(req)
+          scheduleFocus()
+        }
+      }
+      .onChange(of: focused.wrappedValue) { _, isFocused in
+        focusRelay?.setFocused(id, isFocused)
+        if !isFocused { onBlur?() }
+      }
+      .onDisappear {
+        focusRelay?.setFocused(id, false)
+      }
+  }
+}
+
+private struct DengSearchBar: View {
+  let search: DengUiSearch
+  let palette: DengUiPalette?
+  let resolveText: (String, [String: String]) -> String
+  let onEdit: @MainActor (String) -> Void
+  let onSubmit: @MainActor (DengUiAction) -> Void
+  @FocusState private var focused: Bool
+  @State private var draft: String?
+
+  private var textBinding: Binding<String> {
+    Binding(
+      get: { draft ?? search.value },
+      set: { next in
+        let single = next.replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "")
+        draft = single
+        if single != search.value {
+          onEdit(single)
+        }
+      }
+    )
+  }
+
+  var body: some View {
+    let prompt = (search.placeholder ?? .key("app.search", [:])).resolve(resolveText)
+    let visible = draft ?? search.value
+    let accent = palette.map { Color(rgb: $0.accent) } ?? .accentColor
+    HStack(spacing: 8) {
+      Image(systemName: "magnifyingglass")
+        .foregroundStyle(palette.map { Color(rgb: $0.muted) } ?? .secondary)
+        .accessibilityHidden(true)
+      TextField(prompt, text: textBinding, prompt: Text(prompt))
+        .labelsHidden()
+        .textFieldStyle(.plain)
+        .focused($focused)
+        .disabled(search.disabled)
+        .onSubmit {
+          if let action = search.onSubmit, !search.disabled {
+            onSubmit(action)
+          }
+        }
+        .accessibilityLabel(Text(prompt))
+        .dengControlID(search.id, disabled: search.disabled, takesTap: false)
+        .modifier(DengFocusTargetModifier(id: search.id, focused: $focused) {
+          draft = nil
+        })
+      if !visible.isEmpty && !search.disabled {
+        Button {
+          draft = ""
+          onEdit("")
+        } label: {
+          Image(systemName: "xmark.circle.fill")
+            .foregroundStyle(palette.map { Color(rgb: $0.muted) } ?? .secondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(resolveText("app.done", [:]))
+      }
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 9)
+    .background {
+      if let palette {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+          .fill(Color(rgb: palette.surface))
+      } else {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+          .fill(Color.primary.opacity(0.06))
+      }
+    }
+    .overlay {
+      RoundedRectangle(cornerRadius: 12, style: .continuous)
+        .strokeBorder(focused ? accent : Color.primary.opacity(0.12), lineWidth: focused ? 2 : 1)
+        .allowsHitTesting(false)
+    }
+    .onChange(of: search.value) { _, _ in draft = nil }
+  }
+}
+
 // Keep the native editor for selection, dictation and marked text. The
 // surrounding fill also accepts a tap, including outside the text line.
 private struct DengEditor: View {
+  let id: String
   let label: String
   let placeholder: String?
   let minLines: Int
@@ -3851,7 +4296,9 @@ private struct DengEditor: View {
   var body: some View {
     field
       .onChange(of: value) { draft = nil }
-      .onChange(of: focused) { if !focused { draft = nil } }
+      .modifier(DengFocusTargetModifier(id: id, focused: $focused) {
+        draft = nil
+      })
   }
 }
 
@@ -4225,6 +4672,7 @@ private struct DengSlotTextFieldLeaf: View {
     VStack(alignment: .leading, spacing: 6) {
       Text(label).font(.subheadline).accessibilityHidden(true)
       DengEditor(
+        id: id,
         label: label,
         placeholder: placeholder?.resolve(resolveText),
         minLines: minLines,

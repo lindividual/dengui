@@ -34,6 +34,22 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -609,6 +625,122 @@ data class DengUiToast(
 }
 
 @Immutable
+data class DengUiSearch(
+  val id: String,
+  val value: String,
+  val placeholder: DengUiText?,
+  val disabled: Boolean,
+  val onSubmit: DengUiAction?,
+) {
+  init {
+    require(id.isNotEmpty() && !id.startsWith("\$") && !id.contains(".\$") &&
+      !value.contains('\n') && !value.contains('\r'))
+  }
+
+  internal fun edit(next: String): DengUiAction? {
+    if (disabled || next.contains('\n') || next.contains('\r')) return null
+    return inputEventAction(id, "text", next)
+  }
+
+  companion object {
+    fun fromJson(obj: JSONObject): DengUiSearch {
+      val id = obj.opt("id") as? String ?: throw IllegalArgumentException("Missing UiSearch.id")
+      val value = obj.opt("value") as? String ?: throw IllegalArgumentException("Missing UiSearch.value")
+      val placeholder = if (obj.isNull("placeholder")) null
+        else obj.optJSONObject("placeholder")?.let(DengUiText::fromJson)
+          ?: throw IllegalArgumentException("Invalid UiSearch.placeholder")
+      val disabled = when (val raw = obj.opt("disabled")) {
+        null -> false
+        is Boolean -> raw
+        else -> throw IllegalArgumentException("Invalid UiSearch.disabled")
+      }
+      val onSubmit = if (obj.isNull("on_submit")) null
+        else obj.optJSONObject("on_submit")?.let(DengUiAction::fromJson)
+          ?: throw IllegalArgumentException("Invalid UiSearch.on_submit")
+      return DengUiSearch(id, value, placeholder, disabled, onSubmit)
+    }
+  }
+}
+
+@Immutable
+data class DengUiFocus(val id: String, val seq: Int) {
+  init {
+    require(id.isNotEmpty() && !id.startsWith("\$") && !id.contains(".\$") && seq >= 1)
+  }
+
+  companion object {
+    fun fromJson(obj: JSONObject): DengUiFocus {
+      val id = obj.opt("id") as? String ?: throw IllegalArgumentException("Missing UiFocus.id")
+      val seq = obj.exactInt("seq") ?: throw IllegalArgumentException("Invalid UiFocus.seq")
+      return DengUiFocus(id, seq)
+    }
+  }
+}
+
+enum class DengUiKeyModifier(val wire: String) {
+  Primary("primary"),
+  Shift("shift"),
+  Alt("alt"),
+  ;
+
+  companion object {
+    fun fromWire(value: String): DengUiKeyModifier =
+      entries.firstOrNull { it.wire == value } ?: throw IllegalArgumentException("Invalid shortcut modifier: $value")
+  }
+}
+
+@Immutable
+data class DengUiShortcut(
+  val id: String,
+  val key: String,
+  val modifiers: List<DengUiKeyModifier>,
+  val label: DengUiText?,
+  val action: DengUiAction,
+  val allowInInput: Boolean,
+) {
+  init {
+    require(id.isNotEmpty() && !id.startsWith("\$") && !id.contains(".\$") &&
+      validKey(key) && modifiers.toSet().size == modifiers.size)
+  }
+
+  companion object {
+    fun validKey(k: String): Boolean {
+      if (k.length == 1) {
+        val ch = k[0]
+        return (ch in 'a'..'z') || (ch in '0'..'9')
+      }
+      return k == "enter" || k == "escape" || k == "slash" || k == "backspace" || k == "tab"
+    }
+
+    fun fromJson(obj: JSONObject): DengUiShortcut {
+      val id = obj.opt("id") as? String ?: throw IllegalArgumentException("Missing UiShortcut.id")
+      val key = obj.opt("key") as? String ?: throw IllegalArgumentException("Missing UiShortcut.key")
+      val modifiers = when {
+        !obj.has("modifiers") || obj.isNull("modifiers") -> emptyList()
+        else -> {
+          val arr = obj.optJSONArray("modifiers") ?: throw IllegalArgumentException("Invalid UiShortcut.modifiers")
+          List(arr.length()) { i ->
+            val rawMod = arr.opt(i) as? String ?: throw IllegalArgumentException("Invalid shortcut modifier")
+            DengUiKeyModifier.fromWire(rawMod)
+          }
+        }
+      }
+      val label = if (obj.isNull("label")) null
+        else obj.optJSONObject("label")?.let(DengUiText::fromJson)
+          ?: throw IllegalArgumentException("Invalid UiShortcut.label")
+      val action = obj.optJSONObject("action")?.let(DengUiAction::fromJson)
+        ?: throw IllegalArgumentException("Invalid UiShortcut.action")
+      val allowInInput = when (val raw = obj.opt("allow_in_input")) {
+        null -> false
+        is Boolean -> raw
+        else -> throw IllegalArgumentException("Invalid UiShortcut.allow_in_input")
+      }
+      return DengUiShortcut(id, key, modifiers, label, action, allowInInput)
+    }
+  }
+}
+
+@Immutable
 data class DengUiOption(
   val value: String,
   val label: DengUiText,
@@ -1167,6 +1299,9 @@ data class DengUiScreen(
   val labels: DengUiLabels? = null,
   val refresh: DengUiRefresh? = null,
   val toast: DengUiToast? = null,
+  val search: DengUiSearch? = null,
+  val focus: DengUiFocus? = null,
+  val shortcuts: List<DengUiShortcut> = emptyList(),
 ) {
   internal val requestedSheet: String?
     get() = presentation?.id?.takeIf { id -> sheets.any { it.id == id } }
@@ -1240,6 +1375,36 @@ data class DengUiScreen(
       motionTheme = obj.optJSONObject("motion_theme")?.let(::DengMotionTheme),
       refresh = obj.optJSONObject("refresh")?.let { DengUiRefresh.fromJson(it) },
       toast = obj.optJSONObject("toast")?.let { DengUiToast.fromJson(it) },
+      search = when {
+        !obj.has("search") || obj.isNull("search") -> null
+        else -> {
+          val raw = obj.optJSONObject("search") ?: throw IllegalArgumentException("Invalid UiScreen.search")
+          DengUiSearch.fromJson(raw)
+        }
+      },
+      focus = when {
+        !obj.has("focus") || obj.isNull("focus") -> null
+        else -> {
+          val raw = obj.optJSONObject("focus") ?: throw IllegalArgumentException("Invalid UiScreen.focus")
+          DengUiFocus.fromJson(raw)
+        }
+      },
+      shortcuts = when {
+        !obj.has("shortcuts") || obj.isNull("shortcuts") -> emptyList()
+        else -> {
+          val arr = obj.optJSONArray("shortcuts") ?: throw IllegalArgumentException("Invalid UiScreen.shortcuts")
+          if (arr.length() > 32) throw IllegalArgumentException("Too many page shortcuts")
+          val out = ArrayList<DengUiShortcut>(arr.length())
+          val seen = HashSet<String>(arr.length())
+          for (i in 0 until arr.length()) {
+            val raw = arr.optJSONObject(i) ?: throw IllegalArgumentException("Invalid shortcut item")
+            val sc = DengUiShortcut.fromJson(raw)
+            if (!seen.add(sc.id)) throw IllegalArgumentException("Duplicate shortcut id: ${sc.id}")
+            out.add(sc)
+          }
+          out
+        }
+      },
     )
   }
 
@@ -1432,6 +1597,118 @@ class DengSlotStore {
 
 internal val LocalDengSlots = staticCompositionLocalOf<DengSlotStore?> { null }
 internal val LocalDengCustomSlot = staticCompositionLocalOf<((DengCustomSlot) -> (@Composable () -> Unit)?)?> { null }
+
+internal class DengFocusRegistry {
+  private val requesters = mutableMapOf<String, FocusRequester>()
+  private var pending: DengUiFocus? = null
+  private var lastConsumed: DengUiFocus? = null
+  private val focusedIds = mutableSetOf<String>()
+
+  val isTextInputFocused: Boolean get() = focusedIds.isNotEmpty()
+
+  fun register(id: String, requester: FocusRequester) {
+    requesters[id] = requester
+  }
+
+  fun unregister(id: String, requester: FocusRequester) {
+    if (requesters[id] === requester) {
+      requesters.remove(id)
+    }
+    focusedIds.remove(id)
+  }
+
+  fun setFocused(id: String, focused: Boolean) {
+    if (focused) focusedIds.add(id) else focusedIds.remove(id)
+  }
+
+  fun dispatch(focus: DengUiFocus?) {
+    if (focus == null || focus == lastConsumed) return
+    val requester = requesters[focus.id]
+    if (requester != null) {
+      lastConsumed = focus
+      pending = null
+      runCatching { requester.requestFocus() }
+    } else {
+      pending = focus
+    }
+  }
+
+  fun flushPending(id: String, requester: FocusRequester) {
+    val target = pending ?: return
+    if (target.id == id && target != lastConsumed && requesters[id] === requester) {
+      lastConsumed = target
+      pending = null
+      runCatching { requester.requestFocus() }
+    }
+  }
+}
+
+private val LocalDengFocusRegistry = compositionLocalOf<DengFocusRegistry?> { null }
+
+internal fun shortcutKeyMatches(wireKey: String, key: Key): Boolean = when (wireKey) {
+  "a" -> key == Key.A
+  "b" -> key == Key.B
+  "c" -> key == Key.C
+  "d" -> key == Key.D
+  "e" -> key == Key.E
+  "f" -> key == Key.F
+  "g" -> key == Key.G
+  "h" -> key == Key.H
+  "i" -> key == Key.I
+  "j" -> key == Key.J
+  "k" -> key == Key.K
+  "l" -> key == Key.L
+  "m" -> key == Key.M
+  "n" -> key == Key.N
+  "o" -> key == Key.O
+  "p" -> key == Key.P
+  "q" -> key == Key.Q
+  "r" -> key == Key.R
+  "s" -> key == Key.S
+  "t" -> key == Key.T
+  "u" -> key == Key.U
+  "v" -> key == Key.V
+  "w" -> key == Key.W
+  "x" -> key == Key.X
+  "y" -> key == Key.Y
+  "z" -> key == Key.Z
+  "0" -> key == Key.Zero
+  "1" -> key == Key.One
+  "2" -> key == Key.Two
+  "3" -> key == Key.Three
+  "4" -> key == Key.Four
+  "5" -> key == Key.Five
+  "6" -> key == Key.Six
+  "7" -> key == Key.Seven
+  "8" -> key == Key.Eight
+  "9" -> key == Key.Nine
+  "enter" -> key == Key.Enter || key == Key.NumPadEnter
+  "escape" -> key == Key.Escape
+  "slash" -> key == Key.Slash
+  "backspace" -> key == Key.Backspace
+  "tab" -> key == Key.Tab
+  else -> false
+}
+
+internal fun matchesDengShortcut(
+  shortcut: DengUiShortcut,
+  key: Key,
+  isCtrl: Boolean,
+  isMeta: Boolean,
+  isShift: Boolean,
+  isAlt: Boolean,
+  textInputFocused: Boolean,
+): Boolean {
+  val wantPrimary = DengUiKeyModifier.Primary in shortcut.modifiers
+  val wantShift = DengUiKeyModifier.Shift in shortcut.modifiers
+  val wantAlt = DengUiKeyModifier.Alt in shortcut.modifiers
+  if (textInputFocused && !shortcut.allowInInput && !wantPrimary) return false
+  val hasPrimary = isCtrl || isMeta
+  return hasPrimary == wantPrimary &&
+    isShift == wantShift &&
+    isAlt == wantAlt &&
+    shortcutKeyMatches(shortcut.key, key)
+}
 
 internal class DengSliderThrottle(
   private val intervalNanos: Long = 32_000_000L,
@@ -1889,6 +2166,11 @@ private fun DengStyledPane(
           }
         }
       }
+      if (onDismiss == null && screen.search != null) {
+        item(key = "\$deng-search") {
+          DengSearchBar(screen.search, resolveText, executeOrConfirm)
+        }
+      }
       groups.forEach { group ->
         items(group.sections.chunked(group.columns), key = { it.first().id }) { line ->
           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(style.gap.dp)) {
@@ -1984,7 +2266,39 @@ private fun DengScreenContent(
   val detail = if (sheet != null && style != null) remember(sheet, style) {
     DengUiScreen(sheet.id, sheet.title, DengUiTitleMode.Inline, sheet.sections, emptyList(), style)
   } else null
-  Box(modifier.then(controlIDs).fillMaxSize()) {
+  val focusRegistry = remember(screen.id) { DengFocusRegistry() }
+  LaunchedEffect(screen.focus) {
+    focusRegistry.dispatch(screen.focus)
+  }
+  CompositionLocalProvider(LocalDengFocusRegistry provides focusRegistry) {
+  Box(
+    modifier
+      .then(controlIDs)
+      .fillMaxSize()
+      .onPreviewKeyEvent { ev ->
+        if (ev.type != KeyEventType.KeyDown || pending != null || (sheet != null && !split) || screen.shortcuts.isEmpty()) {
+          false
+        } else {
+          val matched = screen.shortcuts.firstOrNull { sc ->
+            matchesDengShortcut(
+              shortcut = sc,
+              key = ev.key,
+              isCtrl = ev.isCtrlPressed,
+              isMeta = ev.isMetaPressed,
+              isShift = ev.isShiftPressed,
+              isAlt = ev.isAltPressed,
+              textInputFocused = focusRegistry.isTextInputFocused,
+            )
+          }
+          if (matched != null) {
+            executeOrConfirm(matched.action)
+            true
+          } else {
+            false
+          }
+        }
+      },
+  ) {
   if (style != null) {
     DengStyledWindow(
       modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding(),
@@ -2061,6 +2375,11 @@ private fun DengScreenContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize(),
       ) {
+        if (screen.search != null) {
+          item(key = "\$deng-search") {
+            DengSearchBar(screen.search, resolveText, executeOrConfirm)
+          }
+        }
         itemsIndexed(screen.sections, key = { _, s -> s.id }) { _, section ->
           DengSemanticSectionView(
             section = section,
@@ -2134,6 +2453,7 @@ private fun DengScreenContent(
         }
       }
     }
+  }
   }
   }
 
@@ -2694,6 +3014,62 @@ private fun formatSliderNumber(value: Double): String =
   if (value % 1.0 == 0.0) value.toLong().toString() else String.format(Locale.US, "%g", value)
 
 @Composable
+private fun DengSearchBar(
+  search: DengUiSearch,
+  resolveText: (String, Map<String, String>) -> String,
+  onTrigger: (DengUiAction) -> Unit,
+) {
+  val focusRegistry = LocalDengFocusRegistry.current
+  val focusRequester = remember(search.id) { FocusRequester() }
+  DisposableEffect(focusRegistry, search.id, focusRequester) {
+    focusRegistry?.register(search.id, focusRequester)
+    onDispose { focusRegistry?.unregister(search.id, focusRequester) }
+  }
+  LaunchedEffect(focusRegistry, search.id, focusRequester) {
+    focusRegistry?.flushPending(search.id, focusRequester)
+  }
+  var draft by remember(search.id) { mutableStateOf<String?>(null) }
+  LaunchedEffect(search.value) { draft = null }
+  val activeValue = draft ?: search.value
+  val prompt = (search.placeholder ?: DengUiText.Key("app.search", emptyMap())).resolve(resolveText)
+  OutlinedTextField(
+    value = activeValue,
+    onValueChange = { raw ->
+      val single = raw.replace("\r", "").replace("\n", "")
+      draft = single
+      if (single != search.value) search.edit(single)?.let(onTrigger)
+    },
+    enabled = !search.disabled,
+    singleLine = true,
+    shape = RoundedCornerShape(14.dp),
+    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+    trailingIcon = if (activeValue.isNotEmpty() && !search.disabled) {
+      {
+        IconButton(onClick = {
+          draft = ""
+          search.edit("")?.let(onTrigger)
+        }) {
+          Icon(
+            Icons.Rounded.Close,
+            contentDescription = LocalLabels.current?.done ?: resolveText("app.done", emptyMap()),
+          )
+        }
+      }
+    } else null,
+    placeholder = { Text(prompt) },
+    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+    keyboardActions = KeyboardActions(onSearch = {
+      if (!search.disabled) search.onSubmit?.let(onTrigger)
+    }),
+    modifier = Modifier
+      .fillMaxWidth()
+      .focusRequester(focusRequester)
+      .onFocusChanged { focusRegistry?.setFocused(search.id, it.isFocused) }
+      .testTag(search.id),
+  )
+}
+
+@Composable
 private fun DengSlotTextFieldLeaf(
   item: DengUiItem.TextField,
   resolveText: (String, Map<String, String>) -> String,
@@ -2701,6 +3077,15 @@ private fun DengSlotTextFieldLeaf(
 ) {
   val slots = LocalDengSlots.current
   val cell = remember(slots, item.id) { slots?.cell(item.id) }
+  val focusRegistry = LocalDengFocusRegistry.current
+  val focusRequester = remember(item.id) { FocusRequester() }
+  DisposableEffect(focusRegistry, item.id, focusRequester) {
+    focusRegistry?.register(item.id, focusRequester)
+    onDispose { focusRegistry?.unregister(item.id, focusRequester) }
+  }
+  LaunchedEffect(focusRegistry, item.id, focusRequester) {
+    focusRegistry?.flushPending(item.id, focusRequester)
+  }
   val activeValue = cell?.stringValue ?: item.value
   OutlinedTextField(
     value = activeValue,
@@ -2711,7 +3096,12 @@ private fun DengSlotTextFieldLeaf(
     maxLines = item.maxLines,
     label = { Text(item.title.resolve(resolveText)) },
     placeholder = item.placeholder?.let { hint -> { Text(hint.resolve(resolveText)) } },
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(item.id),
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(horizontal = 16.dp, vertical = 8.dp)
+      .focusRequester(focusRequester)
+      .onFocusChanged { focusRegistry?.setFocused(item.id, it.isFocused) }
+      .testTag(item.id),
   )
 }
 

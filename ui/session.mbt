@@ -286,6 +286,36 @@ fn UiSession::index(self : UiSession) -> Unit {
       })
     }
   }
+  if (self.sheet is None || self.is_split()) && self.layout is Some(page) {
+    if page.search is Some(s) {
+      let search_label = s.placeholder.unwrap_or(UiText::key("app.search"))
+      self.put_target(s.id, None, {
+        role: "search",
+        label: search_label,
+        disabled: s.disabled,
+        selected: None,
+        binding: Input(TextInput(s.value, multiline=false)),
+      })
+      if s.on_submit is Some(submit_act) {
+        self.put_target("$search_submit", None, {
+          role: "search_submit",
+          label: search_label,
+          disabled: s.disabled,
+          selected: None,
+          binding: Trigger(submit_act),
+        })
+      }
+    }
+    for sc in page.shortcuts {
+      self.put_target(sc.id, None, {
+        role: "shortcut",
+        label: sc.label.unwrap_or(Literal(sc.key)),
+        disabled: false,
+        selected: None,
+        binding: Trigger(sc.action),
+      })
+    }
+  }
 }
 
 ///|

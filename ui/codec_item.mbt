@@ -723,3 +723,242 @@ pub fn UiToast::from_json_value(json : Json) -> Result[UiToast, String] {
   }
   Ok({ id, message, tone, duration_ms, action, on_dismiss, })
 }
+
+///|
+pub fn UiSearch::to_json_value(self : UiSearch) -> Json {
+  Json::object({
+    "id": Json::string(self.id),
+    "value": Json::string(self.value),
+    "placeholder": opt_text_to_json(self.placeholder),
+    "disabled": Json::boolean(self.disabled),
+    "on_submit": match self.on_submit {
+      Some(act) => act.to_json_value()
+      None => Json::null()
+    },
+  })
+}
+
+///|
+pub fn UiSearch::from_json_value(json : Json) -> Result[UiSearch, String] {
+  let obj = match req_obj(json, "UiSearch") {
+    Ok(m) => m
+    Err(e) => return Err(e)
+  }
+  let id = match req_str(obj, "id", "UiSearch") {
+    Ok(s) => {
+      guard !s.is_empty() && !s.has_prefix("$") && !s.contains(".$") else {
+        return Err("invalid UiSearch.id")
+      }
+      s
+    }
+    Err(e) => return Err(e)
+  }
+  let value = match req_str(obj, "value", "UiSearch") {
+    Ok(s) => {
+      guard single_line(s) else { return Err("UiSearch.value must be single-line") }
+      s
+    }
+    Err(e) => return Err(e)
+  }
+  let placeholder = match opt_text(obj, "placeholder", "UiSearch") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let disabled = match opt_bool(obj, "disabled", false, "UiSearch") {
+    Ok(b) => b
+    Err(e) => return Err(e)
+  }
+  let on_submit = match obj.get("on_submit") {
+    None | Some(Null) => None
+    Some(raw) =>
+      match UiAction::from_json_value(raw) {
+        Ok(act) => Some(act)
+        Err(e) => return Err("UiSearch.on_submit: " + e)
+      }
+  }
+  Ok({ id, value, placeholder, disabled, on_submit, })
+}
+
+///|
+pub fn UiFocus::to_json_value(self : UiFocus) -> Json {
+  Json::object({
+    "id": Json::string(self.id),
+    "seq": Json::number(self.seq.to_double()),
+  })
+}
+
+///|
+pub fn UiFocus::from_json_value(json : Json) -> Result[UiFocus, String] {
+  let obj = match req_obj(json, "UiFocus") {
+    Ok(m) => m
+    Err(e) => return Err(e)
+  }
+  let id = match req_str(obj, "id", "UiFocus") {
+    Ok(s) => {
+      guard !s.is_empty() && !s.has_prefix("$") && !s.contains(".$") else {
+        return Err("invalid UiFocus.id")
+      }
+      s
+    }
+    Err(e) => return Err(e)
+  }
+  let seq : Int32 = match obj.get("seq") {
+    Some(Number(n, ..)) if n >= 1.0 &&
+      n <= 2147483647.0 &&
+      n.to_int().to_double() == n => n.to_int()
+    Some(_) => return Err("invalid UiFocus.seq")
+    None => return Err("missing UiFocus.seq")
+  }
+  Ok({ id, seq, })
+}
+
+///|
+pub fn UiKeyModifier::to_wire(self : UiKeyModifier) -> String {
+  match self {
+    Primary => "primary"
+    Shift => "shift"
+    Alt => "alt"
+  }
+}
+
+///|
+pub fn UiKeyModifier::from_wire(s : String) -> UiKeyModifier? {
+  match s {
+    "primary" => Some(Primary)
+    "shift" => Some(Shift)
+    "alt" => Some(Alt)
+    _ => None
+  }
+}
+
+///|
+pub fn UiKeyModifier::to_json_value(self : UiKeyModifier) -> Json {
+  Json::string(self.to_wire())
+}
+
+///|
+pub fn UiKeyModifier::from_json_value(
+  json : Json,
+) -> Result[UiKeyModifier, String] {
+  match json {
+    String(s) =>
+      match UiKeyModifier::from_wire(s) {
+        Some(v) => Ok(v)
+        None => Err("invalid shortcut modifier: " + s)
+      }
+    _ => Err("expected string for UiKeyModifier")
+  }
+}
+
+///|
+fn valid_shortcut_key(k : String) -> Bool {
+  if k.length() == 1 {
+    let ch = k[0]
+    return (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')
+  }
+  k == "enter" ||
+  k == "escape" ||
+  k == "slash" ||
+  k == "backspace" ||
+  k == "tab"
+}
+
+///|
+pub fn UiShortcut::to_json_value(self : UiShortcut) -> Json {
+  Json::object({
+    "id": Json::string(self.id),
+    "key": Json::string(self.key),
+    "modifiers": Json::array(self.modifiers.map(m => m.to_json_value())),
+    "label": opt_text_to_json(self.label),
+    "action": self.action.to_json_value(),
+    "allow_in_input": Json::boolean(self.allow_in_input),
+  })
+}
+
+///|
+pub fn UiShortcut::from_json_value(json : Json) -> Result[UiShortcut, String] {
+  let obj = match req_obj(json, "UiShortcut") {
+    Ok(m) => m
+    Err(e) => return Err(e)
+  }
+  let id = match req_str(obj, "id", "UiShortcut") {
+    Ok(s) => {
+      guard !s.is_empty() && !s.has_prefix("$") && !s.contains(".$") else {
+        return Err("invalid UiShortcut.id")
+      }
+      s
+    }
+    Err(e) => return Err(e)
+  }
+  let key = match req_str(obj, "key", "UiShortcut") {
+    Ok(s) => {
+      guard valid_shortcut_key(s) else { return Err("invalid UiShortcut.key") }
+      s
+    }
+    Err(e) => return Err(e)
+  }
+  let modifiers : Array[UiKeyModifier] = []
+  let seen_mods : Map[String, Bool] = Map([])
+  match obj.get("modifiers") {
+    None | Some(Null) => ()
+    Some(Array(arr)) =>
+      for idx, raw in arr {
+        match UiKeyModifier::from_json_value(raw) {
+          Ok(m) => {
+            let wire = m.to_wire()
+            guard !seen_mods.contains(wire) else {
+              return Err("duplicate UiShortcut.modifiers: " + wire)
+            }
+            seen_mods[wire] = true
+            modifiers.push(m)
+          }
+          Err(e) =>
+            return Err(
+              "UiShortcut.modifiers[" + idx.to_string() + "]: " + e,
+            )
+        }
+      }
+    Some(_) => return Err("expected array for UiShortcut.modifiers")
+  }
+  let label = match opt_text(obj, "label", "UiShortcut") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let action = match obj.get("action") {
+    Some(raw) =>
+      match UiAction::from_json_value(raw) {
+        Ok(act) => act
+        Err(e) => return Err("UiShortcut.action: " + e)
+      }
+    None => return Err("missing UiShortcut.action")
+  }
+  let allow_in_input = match
+    opt_bool(obj, "allow_in_input", false, "UiShortcut") {
+    Ok(b) => b
+    Err(e) => return Err(e)
+  }
+  Ok({ id, key, modifiers, label, action, allow_in_input, })
+}
+
+///|
+fn decode_shortcuts(raw : Json) -> Result[Array[UiShortcut], String] {
+  guard raw is Array(arr) else {
+    return Err("expected array for page shortcuts")
+  }
+  guard arr.length() <= 32 else { return Err("too many page shortcuts") }
+  let out : Array[UiShortcut] = []
+  let seen : Map[String, Bool] = Map([])
+  for idx, item in arr {
+    match UiShortcut::from_json_value(item) {
+      Ok(sc) => {
+        guard !seen.contains(sc.id) else {
+          return Err("duplicate shortcut id: " + sc.id)
+        }
+        seen[sc.id] = true
+        out.push(sc)
+      }
+      Err(e) => return Err("shortcuts[" + idx.to_string() + "]: " + e)
+    }
+  }
+  Ok(out)
+}

@@ -31,6 +31,9 @@ pub(all) enum Event {
   SetPresetName(String)
   SetSchedule(String)
   SetNotes(String)
+  SetSearch(String)
+  FocusSearch
+  SubmitSearch
   SelectDay(Int32)
   SetMotionPreset(MotionPreset)
   OpenStageDetail(Int32)
@@ -55,6 +58,9 @@ pub struct Model {
   refresh_count : Int32
   toast_seq : Int32
   toast_msg : (String, @ui.UiTone, Bool)?
+  search_query : String
+  focus_seq : Int32
+  focus_target : String?
 }
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
