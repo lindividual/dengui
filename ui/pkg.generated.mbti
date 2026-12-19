@@ -10,13 +10,15 @@ import {
 }
 
 // Values
-pub fn[Model : Eq, Event : @json.FromJson] app(init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], view~ : (Model, @core.Environment) -> UiLayout, on_input? : (String, UiInput) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]]) -> @core.Core[Model, Event]
+pub fn[Model : Eq, Event : @json.FromJson] app(init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], view~ : (Model, @core.Environment) -> UiLayout, on_input? : (String, UiInput) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]], theme? : UiTheme) -> @core.Core[Model, Event]
 
-pub fn[Model, Event : @json.FromJson, Input : Eq] app_with_selector(init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], select~ : (Model, @core.Environment) -> Input, view~ : (Input) -> UiLayout, on_input? : (String, UiInput) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]]) -> @core.Core[Model, Event]
+pub fn[Model, Event : @json.FromJson, Input : Eq] app_with_selector(init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], select~ : (Model, @core.Environment) -> Input, view~ : (Input) -> UiLayout, on_input? : (String, UiInput) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]], theme? : UiTheme) -> @core.Core[Model, Event]
 
 pub fn asset_icon(String) -> UiIcon
 
 pub fn audit_safety(UiScreen) -> Array[String]
+
+pub fn button_style(preset? : UiControlStyle, material? : UiButtonMaterial, radius? : Int32, min_height? : Int32) -> UiButtonStyle
 
 pub fn[T : @json.ToJson] chart(String, UiText, UiText, Array[T], kind? : UiChartKind, height? : Int32, range? : (Int32, Int32), style? : UiStyle, color? : UiPaint, x? : (T) -> Double, series? : Array[Series[T]], x_range? : (Double, Double), y_range? : (Double, Double), right_range? : (Double, Double), layers? : Array[UiChartLayer], zoom? : Bool, pan? : Bool, zoom_y? : Bool, max_zoom? : Double, axes? : Bool, intervals? : Int32, grid? : Bool, legend? : UiChartLegend, tooltip? : Bool, on_select? : (T) -> UiAction, labels? : Bool, x_format? : (Double) -> String, y_format? : (Double) -> String, right_format? : (Double) -> String) -> Result[UiItem, String]
 
@@ -78,6 +80,8 @@ pub fn overlay(Array[UiNode], align? : UiAlign) -> UiNode
 
 pub fn paint(Int32, dark? : Int32, opacity? : Int32) -> UiPaint
 
+pub fn[T] platform_style(T) -> UiPlatformStyle[T]
+
 pub fn progress(String, UiText, completed? : Int32, total? : Int32, label? : UiText) -> UiItem
 
 pub fn radial_gradient(Array[UiGradientStop], cx? : Int32, cy? : Int32) -> UiGradient
@@ -100,9 +104,9 @@ pub fn square_marker(Int32, Int32, UiPaint, radius? : Int32) -> UiShape
 
 pub fn stack(Array[UiSection], motion? : UiMotion) -> UiGroup
 
-pub fn[Model : Eq, Event : @json.FromJson, Data : Eq + @json.FromJson + @json.ToJson] stored_app(@core.Storage[Model, Data], init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], view~ : (Model, @core.StorageStatus, @core.Environment) -> UiLayout, storage_action? : (Event) -> @core.StorageAction?, on_input? : (String, UiInput) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]]) -> @core.Core[@core.Stored[Model, Data], @core.StoredEvent[Event]]
+pub fn[Model : Eq, Event : @json.FromJson, Data : Eq + @json.FromJson + @json.ToJson] stored_app(@core.Storage[Model, Data], init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], view~ : (Model, @core.StorageStatus, @core.Environment) -> UiLayout, storage_action? : (Event) -> @core.StorageAction?, on_input? : (String, UiInput) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]], theme? : UiTheme) -> @core.Core[@core.Stored[Model, Data], @core.StoredEvent[Event]]
 
-pub fn[Model, Event : @json.FromJson, Data : Eq + @json.FromJson + @json.ToJson, Input : Eq] stored_app_with_selector(@core.Storage[Model, Data], init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], select~ : (Model, @core.StorageStatus, @core.Environment) -> Input, view~ : (Input) -> UiLayout, storage_action? : (Event) -> @core.StorageAction?, on_input? : (String, UiInput) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]]) -> @core.Core[@core.Stored[Model, Data], @core.StoredEvent[Event]]
+pub fn[Model, Event : @json.FromJson, Data : Eq + @json.FromJson + @json.ToJson, Input : Eq] stored_app_with_selector(@core.Storage[Model, Data], init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], select~ : (Model, @core.StorageStatus, @core.Environment) -> Input, view~ : (Input) -> UiLayout, storage_action? : (Event) -> @core.StorageAction?, on_input? : (String, UiInput) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]], theme? : UiTheme) -> @core.Core[@core.Stored[Model, Data], @core.StoredEvent[Event]]
 
 pub fn stroke(Array[(Int32, Int32)], UiPaint, width? : Int32) -> UiShape
 
@@ -119,6 +123,8 @@ pub fn text(String, UiText, size? : Int32, weight? : Int32, line_height? : Doubl
 pub fn text_area(String, UiText, String, placeholder? : UiText, disabled? : Bool, min_lines? : Int32, max_lines? : Int32, error? : UiText) -> UiItem
 
 pub fn text_field(String, UiText, String, placeholder? : UiText, disabled? : Bool, secure? : Bool, keyboard? : UiKeyboard, submit_label? : UiSubmitLabel, on_submit? : UiAction, error? : UiText) -> UiItem
+
+pub fn theme() -> UiTheme
 
 pub fn ui_button(String, UiText, UiAction, icon? : UiIcon?, role? : UiButtonRole, disabled? : Bool) -> UiButton
 
@@ -235,6 +241,11 @@ pub(all) struct UiButton {
 pub fn UiButton::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiButton::to_json_value(Self) -> @json.Json
 
+pub(all) enum UiButtonMaterial {
+  Solid
+  Glass
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum UiButtonRole {
   Primary
@@ -246,6 +257,12 @@ pub fn UiButtonRole::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiButtonRole::from_wire(String) -> Self?
 pub fn UiButtonRole::to_json_value(Self) -> @json.Json
 pub fn UiButtonRole::to_wire(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct UiButtonStyle {
+  // private fields
+}
+pub fn UiButtonStyle::on(Self, UiPlatform, preset? : UiControlStyle, material? : UiButtonMaterial, radius? : Int32, min_height? : Int32) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum UiChartCurve {
@@ -532,6 +549,7 @@ pub fn[Event : @json.ToJson] UiLayout::present_detail(Self, UiSheet, env~ : @cor
 pub fn[Event : @json.ToJson] UiLayout::present_sheet(Self, UiSheet, on_dismiss~ : Event, rows? : String) -> Self
 pub fn UiLayout::to_json_string(Self) -> String
 pub fn UiLayout::to_json_value(Self) -> @json.Json
+pub fn UiLayout::with_theme(Self, UiTheme) -> Self
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub struct UiLayoutMetrics {
@@ -600,6 +618,7 @@ pub struct UiNode {
 pub fn UiNode::background(Self, UiPaint) -> Self
 pub fn UiNode::background_gradient(Self, UiGradient) -> Self
 pub fn UiNode::border(Self, UiPaint) -> Self
+pub fn UiNode::button_style(Self, UiButtonStyle) -> Self
 pub fn UiNode::content(Self, (UiControlLabel) -> Self, vertical? : Bool, gap? : Int32) -> Self
 pub fn UiNode::elevation(Self, Int32) -> Self
 pub fn UiNode::grow(Self) -> Self
@@ -646,6 +665,21 @@ pub fn UiPickerStyle::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiPickerStyle::from_wire(String) -> Self?
 pub fn UiPickerStyle::to_json_value(Self) -> @json.Json
 pub fn UiPickerStyle::to_wire(Self) -> String
+
+pub(all) enum UiPlatform {
+  Apple
+  IOS
+  MacOS
+  Android
+  Web
+}
+
+#derive(Eq, @debug.Debug)
+pub struct UiPlatformStyle[T] {
+  // private fields
+}
+pub fn[T] UiPlatformStyle::on(Self[T], UiPlatform, (T) -> T) -> Self[T]
+pub fn[T] UiPlatformStyle::resolve(Self[T], @core.Environment) -> T
 
 #derive(Eq, @debug.Debug)
 pub struct UiProgress {
@@ -822,6 +856,12 @@ pub fn UiText::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiText::key(String, args? : Map[String, String]) -> Self
 pub fn UiText::literal(String) -> Self
 pub fn UiText::to_json_value(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub struct UiTheme {
+  // private fields
+}
+pub fn UiTheme::button(Self, UiButtonRole, UiButtonStyle) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum UiTitleMode {

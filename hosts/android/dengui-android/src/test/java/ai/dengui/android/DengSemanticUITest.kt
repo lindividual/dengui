@@ -26,6 +26,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DengSemanticUITest {
+  @Test fun buttonThemeUsesAndroidOverrideWithInheritedDimensionsAndSolidFallback() {
+    val raw = JSONObject(java.io.File("../../../ui/__snapshot__/button_theme.json").readText())
+    val sections = DengUiScreen.fromJson(raw).sections
+    val save = (sections[0].items[0] as DengUiItem.Button).button
+    assertEquals(DengButtonLook("filled", 20, 52), save.look)
+    assertEquals(DengButtonLook("filled", 8, 60), (sections[1].items[0] as DengUiItem.Button).button.look)
+    assertEquals(DengButtonLook("outlined", 20, 60), (sections[1].items[1] as DengUiItem.Button).button.look)
+    val base = JSONObject("""{"base":{"preset":"filled","material":"glass","radius":12}}""")
+    assertEquals(DengButtonLook("filled", 12, null), DengButtonLook.read(base))
+  }
+
   @Test fun customLabelsKeepTheOriginalControlsAndRequireOneLabelPerOption() {
     val raw = JSONObject(java.io.File("../../../ui/__snapshot__/control_content.json").readText())
     val section = DengUiScreen.fromJson(raw).sections.first()

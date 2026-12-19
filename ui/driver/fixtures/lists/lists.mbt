@@ -38,15 +38,23 @@ fn view(model : Model, _env : @core.Environment) -> @ui.UiLayout {
       "editor",
       Literal("Edit entry"),
       [
-        @ui.stack([
-          @ui.ui_section("entry", [
+        @ui.compose(
+          "actions",
+          @ui.item(
             Button(
               @ui.ui_button(
                 "back",
                 Literal("Return to log"),
                 @ui.ui_event(Back),
+                role=Primary,
               ),
             ),
+          )
+          .button_style(@ui.button_style(radius=16))
+          .content(c => c.label()),
+        ),
+        @ui.stack([
+          @ui.ui_section("entry", [
             @ui.search_picker(
               "country",
               Literal("Country"),
@@ -152,7 +160,12 @@ fn view(model : Model, _env : @core.Environment) -> @ui.UiLayout {
           Array::makei(18, i => {
             if i == 14 {
               return Button(
-                @ui.ui_button("edit", Literal("Edit entry"), @ui.ui_event(Edit)),
+                @ui.ui_button(
+                  "edit",
+                  Literal("Edit entry"),
+                  @ui.ui_event(Edit),
+                  role=Primary,
+                ),
               )
             }
             @ui.ui_row("log-" + i.to_string(), Literal("Log " + i.to_string()))
@@ -167,7 +180,12 @@ fn view(model : Model, _env : @core.Environment) -> @ui.UiLayout {
 
 ///|
 pub fn runtime() -> @core.Core[Model, Event] {
+  let primary = @ui.button_style(preset=Filled, radius=24, min_height=52).on(
+    Apple,
+    material=Glass,
+  )
   @ui.app(
+    theme=@ui.theme().button(Primary, primary),
     init=() => {
       @core.pure({
         queue: ["Plan", "Build", "Review", "Ship"],

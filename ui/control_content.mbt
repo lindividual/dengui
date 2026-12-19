@@ -141,6 +141,16 @@ pub fn UiNode::content(
 }
 
 ///|
+fn UiControlStyle::wire(self : UiControlStyle) -> String {
+  match self {
+    Automatic => "automatic"
+    Plain => "plain"
+    Outlined => "outlined"
+    Filled => "filled"
+  }
+}
+
+///|
 /// Resolve inherited presentation once, before encoding. Hosts only see
 /// ordinary per-control nodes. No callback or scope enters the wire format.
 fn UiNode::resolve_control(
@@ -161,12 +171,7 @@ fn UiNode::resolve_control(
     }
     return self
   }
-  let style = match preset {
-    Automatic => "automatic"
-    Plain => "plain"
-    Outlined => "outlined"
-    Filled => "filled"
-  }
+  let style = preset.wire()
   let control : ControlSpec = {
     style,
     vertical: labels.map(c => c.vertical).unwrap_or(false),

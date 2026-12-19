@@ -47,6 +47,7 @@ The [host serializer](../core/wire.mbt) and `StepResult::to_json_value` share th
 ### Semantic Layout v1 Fields (`UiLayout` / `UiScreen`)
 - **Screen identity & body**: `id`, `title`, `title_mode`, `sections`, `sheets`, optional `refresh` (`action`, `refreshing`), `toast`, `search`, `focus`, `shortcuts`
 - **Shared appearance & copy**: `style` (`UiStyle` with 5-color `UiPalette`: `page`, `surface`, `ink`, `muted`, `accent`), `labels` (`UiLabels`)
+- **Button themes**: A section's button item can include optional `button.appearance`. Select the complete record for `ios`, `macos`, `android` or `web`, falling back to `base`. Optional properties are `preset` (automatic, plain, outlined, filled), `material` (solid, glass), `radius` and `min_height` (0–512). Hosts that ignore appearance retain the role and original action. Appearance changes require a full snapshot. See [platform styles](semantic-ui.md#reuse-styles-and-specialize-by-platform).
 - **Adaptive layout & nav**: `layout` (`UiGroup` metrics + optional `UiSection.composition` supported in screens and sheets), `navigation` (`section`, `selected`, `rail_width`, optional `style`/`content`)
 - **Paired route & motion**: `route` (`Projection`: `tab`, `path`, `retained`, `version`, `presented`), `allows_exit` (`Bool`), `motion_theme` (`MotionTheme`)
 - **Sheet & paged row state**: `presentation` (`id`, `on_dismiss`, `split`), `row_source`, `selected_row`, `sheet_rows`

@@ -67,6 +67,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -538,6 +539,18 @@ data class DengUiAction(
 }
 
 @Immutable
+data class DengButtonLook(val preset: String?, val radius: Int?, val minHeight: Int?) {
+  companion object {
+    fun read(appearance: JSONObject?): DengButtonLook? {
+      val look = appearance?.optJSONObject("android") ?: appearance?.optJSONObject("base") ?: return null
+      fun dimension(key: String) = if (look.isNull(key)) null else look.optInt(key).coerceIn(0, 512)
+      return DengButtonLook(look.optString("preset").takeIf { it in setOf("filled", "outlined", "plain") },
+        dimension("radius"), dimension("min_height"))
+    }
+  }
+}
+
+@Immutable
 data class DengUiButton(
   val id: String,
   val label: DengUiText,
@@ -545,6 +558,7 @@ data class DengUiButton(
   val role: DengUiButtonRole,
   val disabled: Boolean,
   val action: DengUiAction,
+  val look: DengButtonLook? = null,
 ) {
   companion object {
     fun fromJson(obj: JSONObject): DengUiButton = DengUiButton(
@@ -552,6 +566,7 @@ data class DengUiButton(
       label = DengUiText.fromJson(obj.getJSONObject("label")),
       icon = if (obj.isNull("icon")) null else DengUiIcon.fromWire(obj.optString("icon", "")),
       role = DengUiButtonRole.fromWire(obj.optString("role", "secondary")),
+      look = DengButtonLook.read(obj.optJSONObject("appearance")),
       disabled = obj.optBoolean("disabled", false),
       action = DengUiAction.fromJson(obj.getJSONObject("action")),
     )
@@ -3205,11 +3220,12 @@ private fun DengSemanticSectionView(
 }
 
 @Composable
-private fun DengSemanticButtonRow(
+internal fun DengSemanticButtonRow(
   button: DengUiButton,
   resolveText: (String, Map<String, String>) -> String,
   onTrigger: (DengUiAction) -> Unit,
   modifier: Modifier = Modifier,
+  customLabel: (@Composable () -> Unit)? = null,
 ) {
   val label = button.label.resolve(resolveText)
   val tagged = modifier.testTag(button.id)
@@ -3219,6 +3235,34 @@ private fun DengSemanticButtonRow(
       Spacer(Modifier.size(6.dp))
     }
     Text(label, textAlign = TextAlign.Center)
+  }
+  val look = button.look
+  if (look != null) {
+    val colors = MaterialTheme.colorScheme
+    val danger = button.role == DengUiButtonRole.Destructive
+    val accent = if (danger) colors.error else colors.primary
+    val preset = look.preset ?: when (button.role) {
+      DengUiButtonRole.Primary -> "filled"
+      DengUiButtonRole.Secondary -> "outlined"
+      else -> "plain"
+    }
+    val filled = preset == "filled"
+    Button(
+      onClick = { onTrigger(button.action) }, enabled = !button.disabled,
+      modifier = tagged.fillMaxWidth().heightIn(min = maxOf(48, look.minHeight ?: 0).dp)
+        .then(if (customLabel != null) Modifier.semantics { contentDescription = label } else Modifier),
+      shape = look.radius?.let { RoundedCornerShape(it.dp) } ?: CircleShape,
+      border = if (preset == "outlined") BorderStroke(1.dp, accent) else null,
+      colors = ButtonDefaults.buttonColors(
+        containerColor = if (filled) accent else Color.Transparent,
+        contentColor = if (!filled) accent else if (danger) colors.onError else colors.onPrimary,
+        disabledContainerColor = if (filled) colors.onSurface.copy(alpha = .12f) else Color.Transparent,
+      ),
+    ) {
+      if (customLabel == null) caption()
+      else Box(Modifier.clearAndSetSemantics {}) { customLabel() }
+    }
+    return
   }
   when (button.role) {
     DengUiButtonRole.Primary -> Button(

@@ -538,6 +538,11 @@ private fun NodeScope.StyledItem(n: DengNode, box: Modifier, appearance: DengNod
       item.action, Role.Button, false, item.disabled, item.tone == DengUiTone.Destructive)
   } else if (item is DengUiItem.Button) {
     val b = item.button
+    if (b.look != null && navigation?.destinations?.contains(b.id) != true) {
+      DengSemanticButtonRow(b, resolve, activate, box,
+        customLabel = n.children.firstOrNull()?.let { label -> @Composable { Node(label) } })
+      return
+    }
     val role = if (navigation?.destinations?.contains(b.id) == true) Role.Tab else Role.Button
     Target(n, 0, box, appearance.style, b.id, b.label.resolve(resolve), b.action,
       role, b.id == navigation?.selected, b.disabled, b.role == DengUiButtonRole.Destructive)

@@ -130,6 +130,7 @@ pub struct UiNode {
   priv leaf : UiItem?
   priv children : Array[UiNode]
   priv preset : UiControlStyle?
+  priv buttons : UiButtonStyle?
   priv labels : ControlContent?
 }
 
@@ -240,7 +241,14 @@ fn node(
     control: None,
     caption: None,
   }
-  { spec, leaf, children: children.copy(), preset: None, labels: None, }
+  {
+    spec,
+    leaf,
+    children: children.copy(),
+    preset: None,
+    buttons: None,
+    labels: None,
+  }
 }
 
 ///|
@@ -492,6 +500,7 @@ pub fn[T] responsive(
 fn UiNode::flatten(
   self : UiNode,
   items : Array[UiItem],
+  button_styles : Map[String, UiButtonStyle],
   destinations : Map[String, (UiButton, Bool)]?,
 ) -> NodeSpec {
   // Bound expansion before serialization too. Repeated references to the
@@ -502,6 +511,7 @@ fn UiNode::flatten(
     depth : Int32,
     passive : Bool,
     inherited : UiControlStyle,
+    button_defaults : UiButtonStyle?,
     builder : ControlContent?,
   ) -> NodeSpec {
     remaining -= 1
@@ -512,6 +522,17 @@ fn UiNode::flatten(
     // Resolve scopes within the bounded traversal. A control never
     // propagates its own builder into the label it produces.
     let preset = n.preset.unwrap_or(inherited)
+    let buttons = match (n.buttons, button_defaults) {
+      (Some(rule), None) if inherited is (Filled | Plain | Outlined) =>
+        Some(rule.over(Some(button_style(preset=inherited))))
+      (Some(rule), parent) => Some(rule.over(parent))
+      (None, parent) => parent
+    }
+    let buttons = match (n.preset, buttons) {
+      (Some(style), Some(parent)) =>
+        Some(button_style(preset=style).over(Some(parent)))
+      _ => buttons
+    }
     let labels = if n.labels is Some(_) { n.labels } else { builder }
     let n = if n.spec.kind is ("row" | "column" | "overlay" | "wrap" | "scroll") {
       n
@@ -539,6 +560,9 @@ fn UiNode::flatten(
     }
     let slot = match n.leaf {
       Some(value) => {
+        if value is Button(b) && buttons is Some(rule) && destinations is None {
+          button_styles[b.id] = rule
+        }
         items.push(value)
         items.length() - 1
       }
@@ -552,6 +576,7 @@ fn UiNode::flatten(
           depth + 1,
           passive || n.spec.control is Some(_),
           preset,
+          buttons,
           labels,
         ),
       )
@@ -561,7 +586,7 @@ fn UiNode::flatten(
     }
     { ..n.spec, slot, children, }
   }
-  visit(self, 1, false, Automatic, None)
+  visit(self, 1, false, Automatic, None, None)
 }
 
 ///|
@@ -598,7 +623,8 @@ fn UiNode::compose_section(
   sticky_header~ : Bool = false,
 ) -> UiSection {
   let items = []
-  let tree = self.flatten(items, destinations)
+  let button_styles = Map([])
+  let tree = self.flatten(items, button_styles, destinations)
   {
     id,
     header,
@@ -607,6 +633,7 @@ fn UiNode::compose_section(
     sticky_header,
     reorderable: false,
     composition: Some(tree),
+    button_styles,
   }
 }
 

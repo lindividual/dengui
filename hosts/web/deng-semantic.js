@@ -545,8 +545,24 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     return bind(el, id, option);
   }
 
+  // The core has resolved the scope chain. Web uses the solid preset even
+  // when another host can provide an interactive glass surface.
+  function applyButtonStyle(el, b, fallback) {
+    const look = b.appearance?.web ?? b.appearance?.base;
+    const preset = look?.preset;
+    if (look) {
+      el.dataset.appearance = ['plain', 'outlined', 'filled'].includes(preset) ? preset
+        : b.role === 'primary' ? 'filled' : b.role === 'secondary' ? 'outlined' : 'plain';
+    } else if (fallback) el.dataset.appearance = fallback;
+    else delete el.dataset.appearance;
+    const dimension = n => Number.isInteger(n) && n >= 0 && n <= 512;
+    el.style.borderRadius = dimension(look?.radius) ? look.radius + 'px' : '';
+    el.style.minHeight = dimension(look?.min_height) ? 'max(44px, 3rem, ' + look.min_height + 'px)' : '';
+  }
+
   function action(b) {
     const el = control(b.id, text(b.label), undefined, 'du-button du-' + b.role);
+    if (b.appearance) applyButtonStyle(el, b);
     el.disabled = b.disabled;
     if (b.icon) el.prepend(symbol(b.icon));
     return el;
@@ -1184,6 +1200,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
   function paintSections(container, sections, scope, motion, routes) {
     slotScopes.set(scope, new Map());
     const compositionCtx = {
+      applyButtonStyle,
       node,
       text,
       control,

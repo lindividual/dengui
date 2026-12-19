@@ -611,6 +611,27 @@ struct DengUiAction: Codable, Equatable, Sendable {
   }
 }
 
+struct DengButtonLook: Codable, Equatable, Sendable {
+  let preset: String?
+  let material: String?
+  let radius: Int?
+  let min_height: Int?
+
+  enum Surface { case glassProminent, glass, filled, outlined, plain }
+
+  func surface(role: DengUiButtonRole, supportsGlass: Bool, reduceTransparency: Bool) -> Surface {
+    let filled = preset == "filled" || ((preset == nil || preset == "automatic") && role == .primary)
+    if material == "glass" && supportsGlass && !reduceTransparency {
+      return filled ? .glassProminent : .glass
+    }
+    if filled { return .filled }
+    if preset == "outlined" || ((preset == nil || preset == "automatic") && role == .secondary) {
+      return .outlined
+    }
+    return .plain
+  }
+}
+
 struct DengUiButton: Codable, Equatable, Sendable {
   let id: String
   let label: DengUiText
@@ -618,6 +639,15 @@ struct DengUiButton: Codable, Equatable, Sendable {
   let role: DengUiButtonRole
   let disabled: Bool
   let action: DengUiAction
+  var appearance: [String: DengButtonLook]? = nil
+
+  var look: DengButtonLook? {
+    #if os(macOS)
+    return appearance?["macos"] ?? appearance?["base"]
+    #else
+    return appearance?["ios"] ?? appearance?["base"]
+    #endif
+  }
 }
 
 struct DengUiBanner: Codable, Equatable, Sendable {
@@ -1743,8 +1773,13 @@ private struct DengNodeView: View {
   @ViewBuilder private func styledControl(_ control: DengNode.Control) -> some View {
     switch items[node.slot] {
     case .button(let button):
-      styledAction(control, id: button.id, label: button.label, action: button.action,
-                   disabled: button.disabled, destructive: button.role == .destructive)
+      if let look = button.look {
+        DengThemedButton(button: button, look: look, resolve: resolve, activate: activate,
+                         customLabel: node.children.isEmpty ? nil : AnyView(child(0)))
+      } else {
+        styledAction(control, id: button.id, label: button.label, action: button.action,
+                     disabled: button.disabled, destructive: button.role == .destructive)
+      }
     case .row(let id, let title, _, _, _, let tone, _, let disabled, let action, _):
       if let action {
         styledAction(control, id: id, label: title, action: action, disabled: disabled,
@@ -2240,6 +2275,10 @@ struct DengUiLabels: Codable, Equatable, Sendable {
   let retry: String
 }
 
+private struct DengButtonPaletteKey: EnvironmentKey {
+  static let defaultValue: DengUiPalette? = nil
+}
+
 private struct DengLabelsKey: EnvironmentKey {
   static let defaultValue: DengUiLabels? = nil
 }
@@ -2298,6 +2337,11 @@ private struct DengFocusRelayKey: EnvironmentKey {
 }
 
 private extension EnvironmentValues {
+  var dengButtonPalette: DengUiPalette? {
+    get { self[DengButtonPaletteKey.self] }
+    set { self[DengButtonPaletteKey.self] = newValue }
+  }
+
   var dengLabels: DengUiLabels? {
     get { self[DengLabelsKey.self] }
     set { self[DengLabelsKey.self] = newValue }
@@ -3416,6 +3460,7 @@ struct DengSemanticListView: View {
       if let style = screen.style {
         let palette = scheme == .dark ? style.dark : style.light
         styledBody(style, palette)
+          .environment(\.dengButtonPalette, palette)
           .foregroundStyle(Color(rgb: palette.ink))
           .background(Color(rgb: palette.page).ignoresSafeArea())
           .tint(Color(rgb: palette.accent))
@@ -4176,6 +4221,77 @@ private struct DengPrimaryButtonStyle: ButtonStyle {
 }
 #endif
 
+// Keep the original action, accessibility name and hit target even when
+// a composition supplies a passive label or transparency is disabled.
+private struct DengThemedButton: View {
+  let button: DengUiButton
+  let look: DengButtonLook
+  let resolve: (String, [String: String]) -> String
+  let activate: (DengUiAction) -> Void
+  var customLabel: AnyView? = nil
+  @Environment(\.dengButtonPalette) private var palette
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+  private var supportsGlass: Bool {
+    #if compiler(>=6.2)
+    if #available(iOS 26.0, macOS 26.0, *) { return true }
+    #endif
+    return false
+  }
+
+  var body: some View {
+    let surface = look.surface(role: button.role, supportsGlass: supportsGlass,
+                               reduceTransparency: reduceTransparency)
+    let title = button.label.resolve(resolve)
+    let radius = CGFloat(min(512, max(0, look.radius ?? 512)))
+    let height = CGFloat(min(512, max(44, look.min_height ?? 44)))
+    let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+    let accent = button.role == .destructive ? Color.red : palette.map { Color(rgb: $0.accent) } ?? Color.accentColor
+    let onAccent = button.role == .destructive ? Color.white : palette.map { Color(rgb: $0.surface) } ?? Color.white
+    let control = DengSemanticActionControl(action: button.action,
+      role: button.role == .destructive ? .destructive : nil,
+      disabled: button.disabled, onTrigger: activate) {
+      Group {
+        if let customLabel {
+          customLabel
+        } else {
+          HStack(spacing: 6) {
+            if let icon = button.icon { DengIconView(icon: icon, size: 16) }
+            Text(verbatim: title)
+          }
+        }
+      }
+      .foregroundStyle(surface == .filled || surface == .glassProminent ? onAccent : accent)
+      .frame(minWidth: 44, maxWidth: .infinity, minHeight: height)
+      .contentShape(Rectangle())
+    }
+    .accessibilityLabel(Text(verbatim: title))
+    .dengControlID(button.id, disabled: button.disabled)
+    Group {
+      #if compiler(>=6.2)
+      if #available(iOS 26.0, macOS 26.0, *), surface == .glassProminent {
+        control.buttonStyle(.glassProminent).buttonBorderShape(.roundedRectangle(radius: radius))
+      } else if #available(iOS 26.0, macOS 26.0, *), surface == .glass {
+        control.buttonStyle(.glass).buttonBorderShape(.roundedRectangle(radius: radius))
+      } else {
+        solid(control, surface, shape, accent)
+      }
+      #else
+      solid(control, surface, shape, accent)
+      #endif
+    }
+    .tint(accent)
+  }
+
+  private func solid(_ control: some View, _ surface: DengButtonLook.Surface,
+                     _ shape: RoundedRectangle, _ accent: Color) -> some View {
+    control.buttonStyle(.plain)
+      .background(surface == .filled ? accent : Color.clear, in: shape)
+      .overlay { shape.strokeBorder(surface == .outlined ? accent : Color.clear) }
+      .opacity(button.disabled ? 0.45 : 1)
+  }
+}
+
 private struct DengSemanticButtonView: View {
   let button: DengUiButton
   let fullWidth: Bool
@@ -4923,13 +5039,17 @@ struct DengSemanticItemRow: View {
       .dengControlID(id, disabled: disabled)
 
     case .button(let btn):
-      DengSemanticButtonView(
-        button: btn,
-        fullWidth: palette != nil,
-        resolveText: resolveText,
-        onTrigger: onTrigger,
-        palette: palette
-      )
+      if let look = btn.look {
+        DengThemedButton(button: btn, look: look, resolve: resolveText, activate: onTrigger)
+      } else {
+        DengSemanticButtonView(
+          button: btn,
+          fullWidth: palette != nil,
+          resolveText: resolveText,
+          onTrigger: onTrigger,
+          palette: palette
+        )
+      }
 
     case .divider:
       Divider()

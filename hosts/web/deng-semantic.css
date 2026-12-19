@@ -301,7 +301,7 @@ body > [data-du-viewport] > .du-screen > dialog:modal {
 :is(.du-sheet-rows, .du-page-rows) .du-copy strong { font-weight: 500; }
 .du-sheet .du-link { padding: .3rem .7rem; border-radius: 1.5rem; background: var(--du-fill); }
 .du-sheet .du-list > .du-button { border-radius: 1.5rem; }
-.du-sheet .du-list > .du-button:not(.du-destructive,.du-primary) { color: var(--du-accent); }
+.du-sheet .du-list > .du-button:not(.du-destructive,.du-primary,[data-appearance]) { color: var(--du-accent); }
 .du-toolbar { justify-content: space-between; margin-bottom: .8rem; }
 .du-screen .du-toolbar h2, .du-screen .du-confirm h2 { font-size: 1.15rem; }
 .du-confirm p { margin: .6rem 0 1rem; color: var(--du-muted); }
@@ -423,8 +423,8 @@ body > main:only-of-type > .du-styled:not(.du-split,[data-du-navigation]) > .du-
   border-radius: 999px; min-height: max(44px, 3rem);
 }
 .du-styled .du-list > .du-button + .du-button { margin-top: 16px; }
-.du-styled .du-list > .du-destructive { background: transparent; }
-.du-styled .du-list > .du-button.du-secondary { color: var(--du-ink); }
+.du-styled .du-list > .du-destructive:not([data-appearance]) { background: transparent; }
+.du-styled .du-list > .du-button.du-secondary:not([data-appearance]) { color: var(--du-ink); }
 .du-styled .du-list > .du-button:first-child { margin-block-start: 16px; }
 .du-styled .du-list > .du-button:last-child { margin-block-end: 16px; }
 .du-styled > .du-page > .du-layout { grid-template-columns: minmax(0, 1fr); }
@@ -575,6 +575,14 @@ body > main:only-of-type > .du-styled:not(.du-split,[data-du-navigation]) > .du-
 .du-node > .du-custom-control[data-appearance=filled]:not(.du-selected,[data-kind=button],[data-kind=row]) {
   color: var(--du-ink); background: var(--du-fill);
 }
+.du-screen .du-button.du-destructive[data-appearance] { --du-accent: var(--du-danger); }
+.du-screen .du-button[data-appearance=filled] {
+  background: var(--du-accent); color: var(--du-active);
+}
+.du-screen .du-button:is([data-appearance=plain],[data-appearance=outlined]) {
+  background: transparent; color: var(--du-accent);
+}
+.du-screen .du-button[data-appearance=outlined] { border: 1px solid currentColor; }
 .du-custom-control:focus-visible { outline: 3px solid currentColor; outline-offset: -4px; }
 .du-custom-control:enabled:active { opacity: .72; }
 @media (forced-colors: active) {

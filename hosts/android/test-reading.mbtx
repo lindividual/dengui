@@ -51,9 +51,11 @@ fn center(
   xml : String,
   label : String,
   editable~ : Bool = false,
+  described_button~ : Bool = false,
   control? : String,
 ) -> (String, String) raise {
-  for block in xml.split("<node ") {
+  let nodes = xml.split("<node ")
+  for block in nodes {
     let node = block.split(">").next().unwrap()
     if !node.contains("package=\"" + app_id() + "\"") {
       continue
@@ -65,6 +67,23 @@ fn center(
       if !node.contains("class=\"android.widget.EditText\"") ||
         !node.contains("enabled=\"true\"") {
         continue
+      }
+    } else if described_button {
+      // Compose may expose a merging button's description as its first
+      // virtual child. Keep the click, tag and bounds on the button itself.
+      if !node.contains("clickable=\"true\"") ||
+        !node.contains("enabled=\"true\"") {
+        continue
+      }
+      let name = "content-desc=\"" + label + "\""
+      if !node.contains(name) {
+        guard !node.has_suffix("/") &&
+          nodes.next() is Some(child) &&
+          child.split(">").next() is Some(description) &&
+          description.contains("index=\"0\"") &&
+          description.contains(name) else {
+          fail("Missing accessible label " + label)
+        }
       }
     } else if !node.contains("text=\"" + label + "\"") {
       continue
@@ -354,7 +373,13 @@ async fn check_lists(serial : String) -> Unit {
   ignore(adb(serial, ["shell", "input", "text", "7"]))
   ignore(layout(serial, "427", hidden="Enter three digits"))
   ignore(adb(serial, ["shell", "input", "keyevent", "KEYCODE_ENTER"]))
-  tap(layout(serial, "Saved 427 jp"), "Return to log")
+  let (bx, by) = center(
+    layout(serial, "Saved 427 jp"),
+    "Return to log",
+    control="back",
+    described_button=true,
+  )
+  ignore(adb(serial, ["shell", "input", "tap", bx, by]))
   let restored = layout(serial, "Log 17", hidden="Queue")
   guard (y(restored, "Log 13") - anchor).abs() <= 6 else {
     fail("Returning from editor changed the log scroll offset")

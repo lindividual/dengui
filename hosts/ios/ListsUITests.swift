@@ -72,6 +72,7 @@ final class ListsUITests: XCTestCase {
     XCTAssertTrue(anchor.isHittable)
     let offset = anchor.frame.midY
     let edit = app.buttons["edit"].firstMatch
+    XCTAssertGreaterThanOrEqual(edit.frame.height, 52)
     edit.tap()
     let picker = app.buttons["country"].firstMatch
     XCTAssertTrue(picker.wait(for: \.isHittable, toEqual: true, timeout: 5))
@@ -96,7 +97,10 @@ final class ListsUITests: XCTestCase {
     XCTAssertTrue(text("Saved 427 jp").waitForExistence(timeout: 3))
     record("saved")
 
-    app.buttons["back"].firstMatch.tap()
+    let back = app.buttons["back"].firstMatch
+    XCTAssertEqual(back.label, "Return to log")
+    XCTAssertGreaterThanOrEqual(back.frame.height, 52)
+    back.tap()
     XCTAssertTrue(anchor.wait(for: \.isHittable, toEqual: true, timeout: 5))
     XCTAssertEqual(anchor.frame.midY, offset, accuracy: 3)
     XCTAssertTrue(text("Log 17").isHittable)

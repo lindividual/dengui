@@ -146,6 +146,9 @@ async fn check_page(conn : @websocket.Conn) -> Unit {
     #|window.headers = () => all('.du-sticky-header > h2');
     #|window.pinned = h => Math.abs(rect(h).top - parseFloat(getComputedStyle(one('.du-page')).paddingTop)) < 1;
     #|window.anchor = () => all('strong').find(n => n.textContent === 'Log 13');
+    #|window.filled = (el, radius) => el && el.dataset.appearance === 'filled' &&
+    #|  getComputedStyle(el).borderRadius === radius + 'px' && rect(el).height >= 52 &&
+    #|  getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)' && getComputedStyle(el).backdropFilter === 'none';
     #|true
   ignore(evaluate(queries))
   drag("Plan", "Review")
@@ -183,7 +186,9 @@ async fn check_page(conn : @websocket.Conn) -> Unit {
     "rect(headers()[1]).bottom <= 0 && rect(anchor()).bottom < innerHeight",
   )
   ignore(evaluate("window.offsetY = rect(anchor()).top"))
+  expect("filled(one('[data-du-id=edit]'), 24)")
   click("[data-du-id=edit]")
+  expect("filled(one('[data-du-id=back]'), 16)")
   click("[data-du-id=country]")
   click(".du-search-picker-input")
   expect("all('.du-search-picker-option').length === 2")

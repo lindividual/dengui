@@ -199,6 +199,41 @@ function checkSharedGrid() {
   }
 }
 
+function checkButtonTheme() {
+  const app = get('#app');
+  const page = structuredClone(fixtures.button_theme);
+  const events = [];
+  let send;
+  const host = mountSemantic(app, {
+    subscribeSlice(_, cb) {
+      send = () => cb(structuredClone(page));
+      send();
+      return () => {};
+    },
+    dispatch(value) { events.push(value.event); }
+  }, 'buttons');
+  const save = () => app.querySelector('[data-du-id=save]');
+  const copy = app.querySelector('[data-du-id=copy]');
+  const cancel = app.querySelector('[data-du-id=cancel]');
+  check(save().style.minHeight.includes('50px') && getComputedStyle(save()).borderRadius === '24px',
+    'web override inherits radius');
+  check(copy.dataset.appearance === 'filled' && copy.style.borderRadius === '8px' &&
+    copy.style.minHeight.includes('60px') && cancel.dataset.appearance === 'outlined', 'scoped button theme');
+  const ink = getComputedStyle(save()).color;
+  const background = getComputedStyle(save()).backgroundColor;
+  copy.focus();
+  page.sections[0].items[0].button.role = 'secondary';
+  delete page.sections[1].items[0].button.appearance;
+  send();
+  check(getComputedStyle(save()).color === ink && getComputedStyle(save()).backgroundColor === background,
+    'explicit fill takes precedence over secondary role');
+  check(document.activeElement === copy && !copy.style.borderRadius && !copy.style.minHeight &&
+    copy.dataset.appearance === 'automatic' && events.length === 0, 'clear button theme without losing focus');
+  copy.click();
+  check(events.join() === '42', 'restyled button dispatches once');
+  host.destroy();
+}
+
 function checkControlContent() {
   const app = get('#app');
   const page = structuredClone(fixtures.control_content);
@@ -1187,6 +1222,7 @@ try {
   check(!journal.inspect().ok && !get('.du-screen'), 'unmount');
   checkTextField();
   checkProgress();
+  checkButtonTheme();
   checkControlContent();
   checkNavigationContent();
   checkComposition();

@@ -534,6 +534,7 @@ pub struct UiSection {
   sticky_header : Bool
   reorderable : Bool
   priv composition : NodeSpec?
+  priv button_styles : Map[String, UiButtonStyle]
 }
 
 ///|
@@ -548,7 +549,16 @@ pub fn ui_section(
   sticky_header~ : Bool = false,
   reorderable~ : Bool = false,
 ) -> UiSection {
-  { id, header, footer, items, sticky_header, reorderable, composition: None, }
+  {
+    id,
+    header,
+    footer,
+    items,
+    sticky_header,
+    reorderable,
+    composition: None,
+    button_styles: {},
+  }
 }
 
 ///|

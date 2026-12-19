@@ -4,6 +4,37 @@ import XCTest
 @testable import DenguiApple
 
 final class DengSemanticUITests: XCTestCase {
+  @MainActor
+  func testButtonThemeSelectsNativeGlassAndRespectsTransparency() throws {
+    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appendingPathComponent("../../../../ui/__snapshot__/button_theme.json")
+    let screen = try JSONDecoder().decode(DengUiScreen.self, from: Data(contentsOf: url))
+    guard case .button(let save) = screen.sections[0].items[0],
+          case .button(let copy) = screen.sections[1].items[0],
+          case .button(let cancel) = screen.sections[1].items[1] else { return XCTFail("buttons") }
+    let look = try XCTUnwrap(save.look)
+    XCTAssertEqual(look.min_height, 52)
+    XCTAssertEqual(look.surface(role: save.role, supportsGlass: true, reduceTransparency: false), .glassProminent)
+    XCTAssertEqual(look.surface(role: save.role, supportsGlass: false, reduceTransparency: false), .filled)
+    XCTAssertEqual(look.surface(role: save.role, supportsGlass: true, reduceTransparency: true), .filled)
+    XCTAssertEqual(cancel.look?.surface(role: cancel.role, supportsGlass: true, reduceTransparency: false), .glass)
+    XCTAssertEqual(copy.look?.radius, 8)
+    XCTAssertEqual(copy.look?.min_height, 60)
+    #if os(macOS)
+    XCTAssertEqual(look.radius, 18)
+    XCTAssertEqual(copy.look?.material, "glass")
+    let _ = NSApplication.shared
+    let view = DengSemanticScreenView(screen: screen, resolveText: { key, _ in key },
+                                      dispatchJSON: { _ in XCTFail("style dispatched an action") })
+    let host = NSHostingView(rootView: view.frame(width: 430, height: 600))
+    host.layoutSubtreeIfNeeded()
+    XCTAssertEqual(host.fittingSize.width, 430, accuracy: 1)
+    #else
+    XCTAssertEqual(look.radius, 24)
+    XCTAssertEqual(copy.look?.material, "solid")
+    #endif
+  }
+
   func testStyledTonesRespectTheActivePalette() {
     let p = DengUiPalette(page: 0, surface: 1, ink: 0x151637, muted: 0x424551, accent: 0x56112c)
     XCTAssertEqual(DengUiTone.default.color(in: p), Color(rgb: p.ink))

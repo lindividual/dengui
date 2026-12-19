@@ -63,7 +63,8 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
       const selected = picker ? value === item.selected : toggle ? item.checked : !!route?.hasAttribute('aria-current');
       const btn = route ?? previous.get(value) ?? control(id, '', value, 'du-custom-control');
       btn.dataset.kind = item.kind;
-      btn.dataset.appearance = n.control.style;
+      if (item.button && !route) ctx.applyButtonStyle(btn, source, n.control.style);
+      else btn.dataset.appearance = n.control.style;
       btn.classList.add('du-custom-control');
       btn.classList.toggle('du-selected', selected);
       btn.classList.toggle('du-danger-control', source.role === 'destructive' || source.tone === 'destructive');

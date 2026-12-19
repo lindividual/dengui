@@ -730,7 +730,17 @@ pub fn UiSection::to_json_value(self : UiSection) -> Json {
     "id": Json::string(self.id),
     "header": opt_text_to_json(self.header),
     "footer": opt_text_to_json(self.footer),
-    "items": Json::array(self.items.map(fn(i) { i.to_json_value() })),
+    "items": Json::array(
+      self.items.map(i => {
+        let value = i.to_json_value()
+        if i is Button(b) &&
+          self.button_styles.get(b.id) is Some(style) &&
+          value is { "button": Object(button), .. } {
+          button["appearance"] = Json(style.looks.variants)
+        }
+        value
+      }),
+    ),
   }
   if self.sticky_header {
     obj["sticky_header"] = Json::boolean(true)
@@ -763,11 +773,21 @@ pub fn UiSection::from_json_value(json : Json) -> Result[UiSection, String] {
     Err(e) => return Err(e)
   }
   let items : Array[UiItem] = []
+  let button_styles = Map([])
   match obj.get("items") {
     Some(Array(arr)) =>
       for idx, raw in arr {
         match UiItem::from_json_value(raw) {
-          Ok(item) => items.push(item)
+          Ok(item) => {
+            if item is Button(b) &&
+              raw is { "button": { "appearance": appearance, .. }, .. } {
+              guard read_button_style(appearance) is Some(style) else {
+                return Err("invalid button appearance")
+              }
+              button_styles[b.id] = style
+            }
+            items.push(item)
+          }
           Err(e) => return Err("UiSection.items[" + idx.to_string() + "]: " + e)
         }
       }
@@ -794,7 +814,16 @@ pub fn UiSection::from_json_value(json : Json) -> Result[UiSection, String] {
     Ok(b) => b
     Err(e) => return Err(e)
   }
-  Ok({ id, header, footer, items, sticky_header, reorderable, composition, })
+  Ok({
+    id,
+    header,
+    footer,
+    items,
+    sticky_header,
+    reorderable,
+    composition,
+    button_styles,
+  })
 }
 
 ///|

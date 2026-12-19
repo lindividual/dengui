@@ -142,7 +142,11 @@ fn write_opt_action(buf : StringBuilder, value : UiAction?) -> Unit {
 }
 
 ///|
-fn write_ui_button(buf : StringBuilder, button : UiButton) -> Unit {
+fn write_ui_button(
+  buf : StringBuilder,
+  button : UiButton,
+  appearance? : UiButtonStyle,
+) -> Unit {
   buf.write_string("{\"id\":")
   write_json_string(buf, button.id)
   buf.write_string(",\"label\":")
@@ -155,6 +159,10 @@ fn write_ui_button(buf : StringBuilder, button : UiButton) -> Unit {
   write_bool(buf, button.disabled)
   buf.write_string(",\"action\":")
   write_ui_action(buf, button.action)
+  if appearance is Some(style) {
+    buf.write_string(",\"appearance\":")
+    buf.write_string(Json(style.looks.variants).stringify())
+  }
   buf.write_char('}')
 }
 
@@ -300,7 +308,11 @@ fn write_ui_progress(buf : StringBuilder, progress : UiProgress) -> Unit {
 }
 
 ///|
-fn write_ui_item(buf : StringBuilder, item : UiItem) -> Unit {
+fn write_ui_item(
+  buf : StringBuilder,
+  item : UiItem,
+  styles : Map[String, UiButtonStyle],
+) -> Unit {
   match item {
     Row(
       id~,
@@ -605,7 +617,7 @@ fn write_ui_item(buf : StringBuilder, item : UiItem) -> Unit {
     }
     Button(button) => {
       buf.write_string("{\"kind\":\"button\",\"button\":")
-      write_ui_button(buf, button)
+      write_ui_button(buf, button, appearance?=styles.get(button.id))
       buf.write_char('}')
     }
     Divider => buf.write_string("{\"kind\":\"divider\"}")
@@ -625,7 +637,7 @@ fn write_ui_section(buf : StringBuilder, section : UiSection) -> Unit {
     if i > 0 {
       buf.write_char(',')
     }
-    write_ui_item(buf, item)
+    write_ui_item(buf, item, section.button_styles)
   }
   buf.write_char(']')
   if section.sticky_header {

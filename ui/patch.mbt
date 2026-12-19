@@ -507,6 +507,7 @@ fn collect_values_diff(
         p_sec.footer != n_sec.footer ||
         p_sec.sticky_header != n_sec.sticky_header ||
         p_sec.reorderable != n_sec.reorderable ||
+        p_sec.button_styles != n_sec.button_styles ||
         p_sec.composition != n_sec.composition {
         return false
       }

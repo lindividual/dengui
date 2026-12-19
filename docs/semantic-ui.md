@@ -684,6 +684,63 @@ Try the [reading example](../website/public/samples.js) in the Playground.
 The [shared tests](../ui/control_content_test.mbt) compare the original
 screen and its styled version and exercise the same semantic commands.
 
+### Reuse styles and specialize by platform
+
+Use `platform_style` with existing `UiStyle` values or control presets.
+Changes apply in declaration order to the current value for each target.
+`Apple` covers both `IOS` and `MacOS`. An unknown host receives the base value.
+When using a custom selector, include `env.os` in its key if the view resolves
+a platform style.
+
+```mbt
+let cards = @ui.platform_style(@ui.UiStyle::default())
+  .on(Apple, s => { ..s, radius: 24, })
+  .on(MacOS, s => { ..s, gap: 12, })
+let page = @ui.ui_page("home", Literal("Home"), groups, style=cards.resolve(env))
+```
+
+For buttons, define a reusable rule once. Each native or browser renderer can
+select its own resolved appearance from the same page JSON. No platform check
+is needed in the view.
+
+```mbt
+let primary = @ui.button_style(preset=Filled, radius=24, min_height=52)
+  .on(Apple, material=Glass)
+let theme = @ui.theme().button(Primary, primary)
+let save = @ui.ui_button("save", Literal("Save"), @ui.ui_event(1), role=Primary)
+let compact = @ui.item(Button(save))
+  .button_style(@ui.button_style(radius=16))
+  .content(c => c.label())
+let page = @ui.ui_page("editor", Literal("Editor"), [@ui.compose("actions", compact)])
+  .with_theme(theme)
+```
+
+| Scope | How to apply |
+| --- | --- |
+| Application | Pass `theme=theme` to `app`, `stored_app` or their selector variants. |
+| Page | Apply `.with_theme(theme)` after adding sheets or details. |
+| Container | Use `.button_style(rule)` on a row, column, wrap, scroll or overlay. |
+| Button | Use `.button_style(rule)` on the item. Existing `.style(...)` sets the preset independently of `.content(...)`. |
+
+Each nearer scope wins **per property**. The example changes only the corner
+radius. The 52-unit minimum height and the Apple material survive. On the
+same node, an explicit `.style(...)` takes precedence for the preset. Use
+`material=Solid` to cancel inherited glass. Button dimensions accept 0–512
+logical units, subject to each host's minimum hit target.
+
+On iOS and macOS 26 or later, with a supporting SDK, SwiftUI renders filled
+glass buttons with `.glassProminent` and other glass buttons with `.glass`.
+Older systems and Reduce Transparency use the solid preset. Android uses
+Material 3 and Web uses CSS. The existing `.material(Regular)` decorates a
+node's backdrop independently. Without a matching rule, existing controls
+retain their original rendering. Role themes apply to standalone and composed
+button items, leaving navigation destinations, menu entries and row actions
+under their existing host policies.
+
+The [interaction example](../ui/driver/fixtures/lists/lists.mbt) uses this
+theme for **Edit entry** at the end of the activity log and **Return to log**
+in the editor. See the [test commands](#cross-platform-interaction-regression).
+
 ### Measure responsive tracks
 
 Use [`page.measure(env)`](../ui/README.mbt.md#measure-a-grid) for section

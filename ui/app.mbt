@@ -27,6 +27,7 @@ pub fn[Model : Eq, Event : FromJson] app(
   ) => [],
   key~ : String = "main",
   slices~ : Map[String, @core.Slice[Model]] = {},
+  theme? : UiTheme,
 ) -> @core.Core[Model, Event] {
   app_with_selector(
     init~,
@@ -37,6 +38,7 @@ pub fn[Model : Eq, Event : FromJson] app(
     subscriptions~,
     key~,
     slices~,
+    theme?,
   )
 }
 
@@ -78,17 +80,29 @@ pub fn[Model, Event : FromJson, Input : Eq] app_with_selector(
   ) => [],
   key~ : String = "main",
   slices~ : Map[String, @core.Slice[Model]] = {},
+  theme? : UiTheme,
 ) -> @core.Core[Model, Event] {
   let spec = ui_spec(init~, update~, on_input?, subscriptions~)
   let selectors = slices.copy()
   selectors[key] = @core.Slice::select_with_patch(
     select,
-    view,
+    themed_view(view, theme),
     layout => layout.to_json_value(),
     layout => layout.to_json_string(),
     diff_layout_patch,
   )
   @core.Core::with_slices(spec, selectors)
+}
+
+///|
+fn[Input] themed_view(
+  view : (Input) -> UiLayout,
+  theme : UiTheme?,
+) -> (Input) -> UiLayout {
+  match theme {
+    None => view
+    Some(t) => input => view(input).with_theme(t)
+  }
 }
 
 ///|
@@ -132,6 +146,7 @@ pub fn[Model : Eq, Event : FromJson, Data : Eq + FromJson + ToJson] stored_app(
   ) => [],
   key~ : String = "main",
   slices~ : Map[String, @core.Slice[Model]] = {},
+  theme? : UiTheme,
 ) -> @core.Core[@core.Stored[Model, Data], @core.StoredEvent[Event]] {
   stored_app_with_selector(
     store,
@@ -144,6 +159,7 @@ pub fn[Model : Eq, Event : FromJson, Data : Eq + FromJson + ToJson] stored_app(
     subscriptions~,
     key~,
     slices~,
+    theme?,
   )
 }
 
@@ -166,6 +182,7 @@ pub fn[Model, Event : FromJson, Data : Eq + FromJson + ToJson, Input : Eq] store
   ) => [],
   key~ : String = "main",
   slices~ : Map[String, @core.Slice[Model]] = {},
+  theme? : UiTheme,
 ) -> @core.Core[@core.Stored[Model, Data], @core.StoredEvent[Event]] {
   let app = ui_spec(init~, update~, on_input?, subscriptions~)
   let spec = app.with_storage(store, storage_action~)
@@ -175,7 +192,7 @@ pub fn[Model, Event : FromJson, Data : Eq + FromJson + ToJson, Input : Eq] store
   }
   selectors[key] = @core.Slice::select_with_patch(
     (state, env) => select(state.model, state.status, env),
-    view,
+    themed_view(view, theme),
     layout => layout.to_json_value(),
     layout => layout.to_json_string(),
     diff_layout_patch,
