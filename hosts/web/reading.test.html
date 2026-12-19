@@ -88,6 +88,49 @@ function keyedCases() {
   }
   box.remove();
 }
+function checkAdvancedLists() {
+  const panel = document.createElement('div');
+  panel.style.cssText = 'position:fixed;top:0;left:0;width:300px;height:150px;overflow:auto';
+  document.body.append(panel);
+  const events = [];
+  let update;
+  const host = mountSemantic(panel, {
+    subscribeSlice(_, cb) { update = cb; return () => {}; },
+    dispatch(event) { events.push(event.$dengui_input); },
+  }, 'lists');
+  const lit = text => ({kind:'literal',text});
+  const tasks = Array.from({length:6}, (_, i) => ({
+    id:'t'+i, kind:'row', title:lit('Task '+i), tone:'default',
+  }));
+  const columns = ['name', 'region', 'ms'].map(id => ({id,title:lit(id),sortable:true,width:180}));
+  const table = {kind:'table',id:'metrics',title:lit('Metrics'),columns,rows:[
+    {id:'api',cells:[lit('API'),lit('West'),lit('18')]},
+  ]};
+  try {
+    update({id:'ops',title:lit('Ops'),title_mode:'large',sheets:[],sections:[
+      {id:'queue',header:lit('Queue'),sticky_header:true,reorderable:true,items:tasks},
+      {id:'services',items:[table]},
+    ]});
+    const header = panel.querySelector('h2');
+    panel.scrollTop = header.getBoundingClientRect().top + 40;
+    check(Math.abs(header.getBoundingClientRect().top) < 1, 'section header did not stick');
+    const handles = panel.querySelectorAll('.du-drag-handle');
+    const dataTransfer = new DataTransfer();
+    handles[0].dispatchEvent(new DragEvent('dragstart', {bubbles:true,dataTransfer}));
+    handles[2].dispatchEvent(new DragEvent('drop', {bubbles:true,dataTransfer}));
+    handles[0].dispatchEvent(new DragEvent('dragend', {bubbles:true,dataTransfer}));
+    check(events[0]?.id === 'queue' && events[0].value.join() === 't1,t2,t0,t3,t4,t5', 'drag order');
+    const wrap = panel.querySelector('.du-table-wrap');
+    check(wrap.scrollWidth > wrap.clientWidth && panel.scrollWidth === panel.clientWidth, 'table scroll containment');
+    wrap.querySelector('button').click();
+    check(events[1]?.id === 'metrics' && events[1].value.column === 'name' &&
+      events[1].value.direction === 'asc', 'table sort');
+  } finally {
+    host.destroy();
+    panel.remove();
+  }
+}
+
 function checkRowTransitions() {
   let update;
   const panel = document.createElement('div');
@@ -1154,6 +1197,7 @@ try {
   checkModelSheet();
   checkSplitDetail();
   checkPagedConfirmation();
+  checkAdvancedLists();
   checkRowTransitions();
   document.body.textContent = 'First history read requested '+initialRead+' rows';
   document.documentElement.dataset.result = 'pass';

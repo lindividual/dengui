@@ -162,6 +162,22 @@ pub fn UiItem::to_json_value(self : UiItem) -> Json {
         "disabled": Json::boolean(disabled),
         "options": Json::array(options.map(c => c.to_json_value())),
       })
+    Table(id~, title~, columns~, rows~, sort~, striped~) => {
+      let obj : Map[String, Json] = {
+        "kind": Json::string("table"),
+        "id": Json::string(id),
+        "title": title.to_json_value(),
+        "columns": Json::array(columns.map(c => c.to_json_value())),
+        "rows": Json::array(rows.map(r => r.to_json_value())),
+      }
+      if sort is Some(s) {
+        obj["sort"] = s.to_json_value()
+      }
+      if striped {
+        obj["striped"] = Json::boolean(true)
+      }
+      Json::object(obj)
+    }
     Banner(b) =>
       Json::object({
         "kind": Json::string("banner"),
@@ -621,6 +637,68 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
         ),
       )
     }
+    "table" => {
+      let id = match req_str(obj, "id", "UiItem") {
+        Ok(s) => s
+        Err(e) => return Err(e)
+      }
+      let title = match obj.get("title") {
+        Some(raw) =>
+          match UiText::from_json_value(raw) {
+            Ok(t) => t
+            Err(e) => return Err("UiItem.title: " + e)
+          }
+        None => return Err("missing UiItem.title")
+      }
+      let columns : Array[UiTableColumn] = []
+      match obj.get("columns") {
+        Some(Array(arr)) => {
+          guard arr.length() >= 1 && arr.length() <= table_max_columns else {
+            return Err("invalid UiItem.columns count")
+          }
+          for idx, raw in arr {
+            match UiTableColumn::from_json_value(raw) {
+              Ok(c) => columns.push(c)
+              Err(e) =>
+                return Err("UiItem.columns[" + idx.to_string() + "]: " + e)
+            }
+          }
+        }
+        _ => return Err("expected array for UiItem.columns")
+      }
+      let rows : Array[UiTableRow] = []
+      match obj.get("rows") {
+        Some(Array(arr)) => {
+          guard arr.length() <= table_max_rows else {
+            return Err("too many UiItem.rows")
+          }
+          for idx, raw in arr {
+            match UiTableRow::from_json_value(raw) {
+              Ok(r) => rows.push(r)
+              Err(e) => return Err("UiItem.rows[" + idx.to_string() + "]: " + e)
+            }
+          }
+        }
+        _ => return Err("expected array for UiItem.rows")
+      }
+      let sort = match obj.get("sort") {
+        None | Some(Null) => None
+        Some(raw) =>
+          match UiTableSort::from_json_value(raw) {
+            Ok(s) => Some(s)
+            Err(e) => return Err("UiItem.sort: " + e)
+          }
+      }
+      let striped = match opt_bool(obj, "striped", false, "UiItem") {
+        Ok(b) => b
+        Err(e) => return Err(e)
+      }
+      guard id.trim() != "" else { return Err("empty table identifier") }
+      let errors = []
+      audit_table_shape(title, columns, rows, sort, "UiItem.table", errors)
+      guard errors.is_empty() else { return Err(errors[0]) }
+      Ok(Table(id~, title~, columns~, rows~, sort~, striped~))
+    }
     "banner" =>
       match obj.get("banner") {
         Some(raw) =>
@@ -653,6 +731,12 @@ pub fn UiSection::to_json_value(self : UiSection) -> Json {
     "header": opt_text_to_json(self.header),
     "footer": opt_text_to_json(self.footer),
     "items": Json::array(self.items.map(fn(i) { i.to_json_value() })),
+  }
+  if self.sticky_header {
+    obj["sticky_header"] = Json::boolean(true)
+  }
+  if self.reorderable {
+    obj["reorderable"] = Json::boolean(true)
   }
   if self.composition is Some(tree) {
     obj["composition"] = Json(tree)
@@ -702,7 +786,15 @@ pub fn UiSection::from_json_value(json : Json) -> Result[UiSection, String] {
       Some(tree)
     }
   }
-  Ok({ id, header, footer, items, composition, })
+  let sticky_header = match opt_bool(obj, "sticky_header", false, "UiSection") {
+    Ok(b) => b
+    Err(e) => return Err(e)
+  }
+  let reorderable = match opt_bool(obj, "reorderable", false, "UiSection") {
+    Ok(b) => b
+    Err(e) => return Err(e)
+  }
+  Ok({ id, header, footer, items, sticky_header, reorderable, composition, })
 }
 
 ///|

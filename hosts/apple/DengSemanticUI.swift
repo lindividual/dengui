@@ -659,6 +659,39 @@ enum DengUiSubmitLabel: String, Codable, Equatable, Sendable {
   case send
 }
 
+enum DengUiColumnAlign: String, Codable, Equatable, Sendable {
+  case start
+  case center
+  case end
+}
+
+enum DengUiSortDirection: String, Codable, Equatable, Sendable {
+  case asc
+  case desc
+}
+
+struct DengUiTableColumn: Codable, Equatable, Sendable {
+  let id: String
+  let title: DengUiText
+  var align: DengUiColumnAlign? = nil
+  var sortable: Bool? = nil
+  var width: Int? = nil
+
+  var resolvedAlign: DengUiColumnAlign { align ?? .start }
+  var isSortable: Bool { sortable ?? false }
+}
+
+struct DengUiTableRow: Codable, Equatable, Sendable {
+  let id: String
+  let cells: [DengUiText]
+  var action: DengUiAction? = nil
+}
+
+struct DengUiTableSort: Codable, Equatable, Sendable {
+  let column: String
+  let direction: DengUiSortDirection
+}
+
 struct DengUiChoice: Codable, Equatable, Sendable {
   let value: String
   let label: DengUiText
@@ -888,6 +921,8 @@ enum DengUiItem: Codable, Equatable, Sendable {
   case menu(id: String, title: DengUiText, icon: DengUiIcon?, disabled: Bool, actions: [DengUiButton])
   case searchPicker(id: String, title: DengUiText, selected: String?, options: [DengUiChoice],
                     placeholder: DengUiText?, clearable: Bool, disabled: Bool)
+  case table(id: String, title: DengUiText, columns: [DengUiTableColumn], rows: [DengUiTableRow],
+             sort: DengUiTableSort?, striped: Bool)
   case banner(DengUiBanner)
   case graphic(DengUiGraphic)
   case progress(id: String, title: DengUiText, label: DengUiText, completed: Int32?, total: Int32)
@@ -922,6 +957,36 @@ enum DengUiItem: Codable, Equatable, Sendable {
     }
     guard options.contains(where: { $0.value == value }) else { return nil }
     return Self.inputAction(id: id, kind: "choice", value: .string(value))
+  }
+
+  func sortEdit(column: String, direction: DengUiSortDirection) -> DengUiAction? {
+    guard case .table(let id, _, let columns, _, _, _) = self,
+          columns.contains(where: { $0.id == column && $0.isSortable }) else { return nil }
+    return Self.inputAction(
+      id: id,
+      kind: "sort",
+      value: .object(["column": .string(column), "direction": .string(direction.rawValue)])
+    )
+  }
+
+  var itemID: String? {
+    switch self {
+    case .row(let id, _, _, _, _, _, _, _, _, _),
+         .textField(let id, _, _, _, _, _, _, _, _, _, _, _),
+         .toggle(let id, _, _, _, _),
+         .picker(let id, _, _, _, _),
+         .slider(let id, _, _, _, _, _, _, _),
+         .datePicker(let id, _, _, _, _, _, _),
+         .menu(let id, _, _, _, _),
+         .searchPicker(let id, _, _, _, _, _, _),
+         .table(let id, _, _, _, _, _),
+         .progress(let id, _, _, _, _):
+      return id
+    case .banner(let b): return b.id
+    case .graphic(let g): return g.id
+    case .button(let b): return b.id
+    case .divider: return nil
+    }
   }
 
   func sliderEdit(_ value: Double) -> DengUiAction? {
@@ -976,6 +1041,7 @@ enum DengUiItem: Codable, Equatable, Sendable {
     case checked, style, selected, options, banner, button
     case min, max, step, mode
     case secure, keyboard, submitLabel = "submit_label", onSubmit = "on_submit", error, clearable
+    case columns, rows, sort, striped
   }
 
   var listIdentity: String {
@@ -989,6 +1055,7 @@ enum DengUiItem: Codable, Equatable, Sendable {
     case .datePicker(let id, _, _, _, _, _, _): return "date_picker_\(id)"
     case .menu(let id, _, _, _, _): return "menu_\(id)"
     case .searchPicker(let id, _, _, _, _, _, _): return "search_picker_\(id)"
+    case .table(let id, _, _, _, _, _): return "table_\(id)"
     case .banner(let b): return "banner_\(b.id)"
     case .graphic(let g): return "graphic_\(g.id)"
     case .progress(let id, _, _, _, _): return "progress_\(id)"
@@ -1133,6 +1200,42 @@ enum DengUiItem: Codable, Equatable, Sendable {
         clearable: try c.decodeIfPresent(Bool.self, forKey: .clearable) ?? false,
         disabled: try c.decodeIfPresent(Bool.self, forKey: .disabled) ?? false
       )
+    case "table":
+      let id = try c.decode(String.self, forKey: .id)
+      let columns = try c.decode([DengUiTableColumn].self, forKey: .columns)
+      let rows = try c.decode([DengUiTableRow].self, forKey: .rows)
+      let sort = try c.decodeIfPresent(DengUiTableSort.self, forKey: .sort)
+      guard !id.isEmpty, (1...24).contains(columns.count), rows.count <= 500 else {
+        throw DecodingError.dataCorruptedError(forKey: .columns, in: c, debugDescription: "Invalid table bounds")
+      }
+      var colIds = Set<String>()
+      var sortableIds = Set<String>()
+      for col in columns {
+        guard !col.id.isEmpty, colIds.insert(col.id).inserted else {
+          throw DecodingError.dataCorruptedError(forKey: .columns, in: c, debugDescription: "Invalid table column")
+        }
+        if let w = col.width, !(40...600).contains(w) {
+          throw DecodingError.dataCorruptedError(forKey: .columns, in: c, debugDescription: "Invalid table column width")
+        }
+        if col.isSortable { sortableIds.insert(col.id) }
+      }
+      var rowIds = Set<String>()
+      for row in rows {
+        guard !row.id.isEmpty, rowIds.insert(row.id).inserted, row.cells.count == columns.count else {
+          throw DecodingError.dataCorruptedError(forKey: .rows, in: c, debugDescription: "Invalid table row")
+        }
+      }
+      if let sort, !sortableIds.contains(sort.column) {
+        throw DecodingError.dataCorruptedError(forKey: .sort, in: c, debugDescription: "Invalid table sort column")
+      }
+      self = .table(
+        id: id,
+        title: try c.decode(DengUiText.self, forKey: .title),
+        columns: columns,
+        rows: rows,
+        sort: sort,
+        striped: try c.decodeIfPresent(Bool.self, forKey: .striped) ?? false
+      )
     case "banner":
       self = .banner(try c.decode(DengUiBanner.self, forKey: .banner))
     case "graphic":
@@ -1242,6 +1345,14 @@ enum DengUiItem: Codable, Equatable, Sendable {
       try c.encode(clearable, forKey: .clearable)
       try c.encode(disabled, forKey: .disabled)
       try c.encode(options, forKey: .options)
+    case .table(let id, let title, let columns, let rows, let sort, let striped):
+      try c.encode("table", forKey: .kind)
+      try c.encode(id, forKey: .id)
+      try c.encode(title, forKey: .title)
+      try c.encode(columns, forKey: .columns)
+      try c.encode(rows, forKey: .rows)
+      try c.encodeIfPresent(sort, forKey: .sort)
+      if striped { try c.encode(true, forKey: .striped) }
     case .banner(let b):
       try c.encode("banner", forKey: .kind)
       try c.encode(b, forKey: .banner)
@@ -1845,8 +1956,48 @@ struct DengUiSection: Codable, Equatable, Sendable, Identifiable {
   let header: DengUiText?
   let footer: DengUiText?
   let items: [DengUiItem]
-
+  var stickyHeader: Bool? = nil
+  var reorderable: Bool? = nil
   var composition: DengNode? = nil
+
+  enum CodingKeys: String, CodingKey {
+    case id, header, footer, items, composition
+    case stickyHeader = "sticky_header"
+    case reorderable
+  }
+
+  var isStickyHeader: Bool { stickyHeader ?? false }
+  var isReorderable: Bool { reorderable ?? false }
+
+  func moveAction(from source: String, to destination: String) -> DengUiAction? {
+    var ids = items.compactMap(\.itemID)
+    guard source != destination, let from = ids.firstIndex(of: source),
+          let to = ids.firstIndex(of: destination) else { return nil }
+    ids.remove(at: from)
+    ids.insert(source, at: to)
+    return reorderAction(ids)
+  }
+
+  func reorderAction(_ nextIds: [String]) -> DengUiAction? {
+    guard isReorderable, composition == nil else { return nil }
+    let current = items.compactMap(\.itemID)
+    guard !current.isEmpty, current.count == items.count, Set(current).count == current.count,
+          nextIds.count == current.count,
+          Set(nextIds) == Set(current) else { return nil }
+    return DengUiAction(
+      eventJson: .object([
+        "$dengui_input": .object([
+          "id": .string(id),
+          "kind": .string("reorder"),
+          "value": .array(nextIds.map { .string($0) }),
+        ])
+      ]),
+      openSheet: nil,
+      dismissSheet: false,
+      confirm: nil
+    )
+  }
+
   var checkedComposition: DengNode? {
     guard let composition, composition.valid(for: items) else { return nil }
     return composition
@@ -2710,14 +2861,16 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
       }
     }
     let nextSections = sections.map {
-      DengUiSection(id: $0.id, header: $0.header, footer: $0.footer, items: patchItems($0.items), composition: $0.composition)
+      DengUiSection(id: $0.id, header: $0.header, footer: $0.footer, items: patchItems($0.items),
+                    stickyHeader: $0.stickyHeader, reorderable: $0.reorderable, composition: $0.composition)
     }
     let nextSheets = sheets.map { sheet in
       DengUiSheet(
         id: sheet.id,
         title: sheet.title,
         sections: sheet.sections.map {
-          DengUiSection(id: $0.id, header: $0.header, footer: $0.footer, items: patchItems($0.items), composition: $0.composition)
+          DengUiSection(id: $0.id, header: $0.header, footer: $0.footer, items: patchItems($0.items),
+                        stickyHeader: $0.stickyHeader, reorderable: $0.reorderable, composition: $0.composition)
         }
       )
     }
@@ -3270,11 +3423,10 @@ struct DengSemanticListView: View {
           .toolbar(isModalSheet ? .visible : .hidden, for: .navigationBar)
           #endif
       } else {
-        listBody
+        styledListBody
           .modifier(DengSlotNavigationTitleModifier(fallback: screen.title, resolveText: resolveText))
           #if os(iOS)
           .navigationBarTitleDisplayMode(screen.titleMode == .large ? .large : .inline)
-          .listStyle(.insetGrouped)
           #endif
       }
     }
@@ -3597,13 +3749,37 @@ struct DengSemanticListView: View {
             }
           }
           ForEach(groups) { group in
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: gap, alignment: .top),
-                                     count: group.columns), alignment: .leading, spacing: gap) {
-              ForEach(group.sections) { section in
-                card(section, style: style, palette: palette, motion: group.motion)
+            if group.columns == 1 && group.sections.contains(where: { $0.isStickyHeader && $0.header != nil }) {
+              LazyVStack(alignment: .leading, spacing: gap, pinnedViews: [.sectionHeaders]) {
+                ForEach(group.sections) { section in
+                  if section.isStickyHeader, let hdr = section.header {
+                    Section {
+                      card(section, style: style, palette: palette, motion: group.motion, showHeader: false)
+                    } header: {
+                      Text(hdr.resolve(resolveText))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color(rgb: palette.muted))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 6)
+                        .background(Color(rgb: palette.page).opacity(0.95))
+                        .accessibilityAddTraits(.isHeader)
+                    }
+                  } else {
+                    card(section, style: style, palette: palette, motion: group.motion)
+                  }
+                }
               }
+              .transition(group.motion.map { $0.effect.animation($0.animation) } ?? .identity)
+            } else {
+              LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: gap, alignment: .top),
+                                       count: group.columns), alignment: .leading, spacing: gap) {
+                ForEach(group.sections) { section in
+                  card(section, style: style, palette: palette, motion: group.motion)
+                }
+              }
+              .transition(group.motion.map { $0.effect.animation($0.animation) } ?? .identity)
             }
-            .transition(group.motion.map { $0.effect.animation($0.animation) } ?? .identity)
           }
         }
         // The grid and all indexed rows share the native scroll view.
@@ -3655,16 +3831,25 @@ struct DengSemanticListView: View {
   }
 
   private func card(_ section: DengUiSection, style: DengUiStyle,
-                    palette: DengUiPalette, motion: DengUiMotion?) -> some View {
+                    palette: DengUiPalette, motion: DengUiMotion?, showHeader: Bool = true) -> some View {
     let rows = section.rows
     return VStack(alignment: .leading, spacing: 8) {
-      if let header = section.header {
+      if showHeader, let header = section.header {
         Text(header.resolve(resolveText)).font(.subheadline.weight(.semibold))
           .foregroundStyle(Color(rgb: palette.muted)).padding(.horizontal, 6)
           .accessibilityAddTraits(.isHeader)
       }
       if let tree = section.checkedComposition {
         DengNodeView(node: tree, items: section.items, resolve: resolveText, activate: handleAction) { item in
+          AnyView(semanticRow(item, palette: palette, motion: motion))
+        }
+      } else if section.isReorderable {
+        DengReorderableSectionList(
+          section: section,
+          palette: palette,
+          radius: CGFloat(style.radius),
+          onReorder: handleAction
+        ) { item in
           AnyView(semanticRow(item, palette: palette, motion: motion))
         }
       } else {
@@ -3711,8 +3896,21 @@ struct DengSemanticListView: View {
       .id(ObjectIdentifier(rows))
   }
 
+  @ViewBuilder
+  private var styledListBody: some View {
+    if screen.sections.contains(where: { $0.isStickyHeader }) {
+      listBody.listStyle(.plain)
+    } else {
+      listBody
+        #if os(iOS)
+        .listStyle(.insetGrouped)
+        #endif
+    }
+  }
+
   private var listBody: some View {
-    applyRefresh(
+    let pinHeaders = screen.sections.contains(where: { $0.isStickyHeader })
+    return applyRefresh(
       List {
         if !isModalSheet, let search = screen.search {
           Section {
@@ -3727,8 +3925,16 @@ struct DengSemanticListView: View {
         }
         ForEach(screen.sections) { section in
           Section {
+            if pinHeaders, !section.isStickyHeader, let hdr = section.header {
+              Text(hdr.resolve(resolveText)).font(.subheadline.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            }
             if let tree = section.checkedComposition {
               DengNodeView(node: tree, items: section.items, resolve: resolveText, activate: handleAction) { item in
+                AnyView(semanticRow(item, palette: nil, motion: nil))
+              }
+            } else if section.isReorderable {
+              DengReorderableSectionList(section: section, palette: nil, radius: 0, onReorder: handleAction) { item in
                 AnyView(semanticRow(item, palette: nil, motion: nil))
               }
             } else {
@@ -3737,7 +3943,7 @@ struct DengSemanticListView: View {
               }
             }
           } header: {
-            if let hdr = section.header {
+            if !pinHeaders || section.isStickyHeader, let hdr = section.header {
               Text(hdr.resolve(resolveText))
             }
           } footer: {
@@ -4111,6 +4317,12 @@ struct DengRowInput: Equatable {
       for opt in options {
         include(opt.label)
         include(opt.detail)
+      }
+    case .table(_, let title, let columns, let rows, _, _):
+      include(title)
+      for col in columns { include(col.title) }
+      for row in rows {
+        for cell in row.cells { include(cell) }
       }
     case .banner(let banner):
       include(banner.text)
@@ -4561,6 +4773,18 @@ struct DengSemanticItemRow: View {
         resolveText: resolveText,
         onSelect: { value in if let action = item.choiceEdit(value) { onTrigger(action) } }
       )
+    case .table(let id, let title, let columns, let rows, let sort, let striped):
+      DengDataTableView(
+        id: id,
+        title: title,
+        columns: columns,
+        rows: rows,
+        sort: sort,
+        striped: striped,
+        resolveText: resolveText,
+        onSort: { col, dir in if let act = item.sortEdit(column: col, direction: dir) { onTrigger(act) } },
+        onRow: onTrigger
+      )
     case .toggle(let id, let title, let subtitle, let checked, let action):
       DengSlotToggleLeaf(
         id: id,
@@ -4916,6 +5140,11 @@ private struct DengSlotTextFieldLeaf: View {
   let onSubmit: (@MainActor () -> Void)?
   @Environment(\.dengSlots) private var slots
 
+  private var enabledSubmit: (@MainActor () -> Void)? {
+    guard !disabled else { return nil }
+    return self.onSubmit
+  }
+
   var body: some View {
     let cell = slots?.cell(for: id)
     let activeValue = cell?.stringValue ?? fallbackValue
@@ -4934,7 +5163,7 @@ private struct DengSlotTextFieldLeaf: View {
         keyboard: keyboard,
         submitLabel: submitLabel,
         hasError: activeError != nil,
-        onSubmit: disabled ? nil : onSubmit,
+        onSubmit: enabledSubmit,
         value: Binding(get: { activeValue }, set: { next in onCommit(next) })
       )
       .disabled(disabled)
@@ -5081,6 +5310,130 @@ private struct DengSearchPickerSheet: View {
     #if os(macOS)
     .frame(minWidth: 360, minHeight: 420)
     #endif
+  }
+}
+
+private struct DengReorderableSectionList: View {
+  let section: DengUiSection
+  let palette: DengUiPalette?
+  let radius: CGFloat
+  let onReorder: (DengUiAction) -> Void
+  let renderItem: (DengUiItem) -> AnyView
+
+  var body: some View {
+    VStack(spacing: 0) {
+      ForEach(section.rows, id: \.key) { _, index, item in
+        let itemId = item.itemID ?? "idx_\(index)"
+        if index > 0 { Divider().padding(.horizontal, 16) }
+        HStack(spacing: 8) {
+          renderItem(item)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          Image(systemName: "line.3.horizontal")
+            .foregroundStyle(palette.map { Color(rgb: $0.muted) } ?? .secondary)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .draggable(itemId)
+            .accessibilityHidden(true)
+        }
+        .padding(.horizontal, item.drawsRowInsets ? 0 : 16)
+        .padding(.vertical, item.drawsRowInsets ? 0 : 14)
+        .dropDestination(for: String.self) { dropped, _ in
+          guard dropped.count == 1, let source = dropped.first,
+                let action = section.moveAction(from: source, to: itemId) else { return false }
+          onReorder(action)
+          return true
+        }
+      }
+    }
+    .background(palette.map { Color(rgb: $0.surface) } ?? .clear)
+    .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+  }
+}
+
+private struct DengDataTableView: View {
+  let id: String
+  let title: DengUiText
+  let columns: [DengUiTableColumn]
+  let rows: [DengUiTableRow]
+  let sort: DengUiTableSort?
+  let striped: Bool
+  let resolveText: (String, [String: String]) -> String
+  let onSort: (String, DengUiSortDirection) -> Void
+  let onRow: (DengUiAction) -> Void
+
+  private func alignment(_ col: DengUiTableColumn) -> Alignment {
+    switch col.resolvedAlign {
+    case .start: return .leading
+    case .center: return .center
+    case .end: return .trailing
+    }
+  }
+
+  var body: some View {
+    ScrollView(.horizontal, showsIndicators: true) {
+      VStack(alignment: .leading, spacing: 0) {
+        HStack(spacing: 0) {
+          ForEach(columns, id: \.id) { col in
+            let isActive = sort?.column == col.id
+            let curDir = isActive ? sort?.direction : nil
+            let nextDir: DengUiSortDirection = (curDir == .asc) ? .desc : .asc
+            Group {
+              if col.isSortable {
+                Button {
+                  onSort(col.id, nextDir)
+                } label: {
+                  HStack(spacing: 4) {
+                    Text(col.title.resolve(resolveText))
+                    Image(systemName: curDir == .asc ? "chevron.up" : curDir == .desc ? "chevron.down" : "arrow.up.arrow.down")
+                      .font(.caption2)
+                  }
+                  .font(.caption.weight(.semibold))
+                  .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+              } else {
+                Text(col.title.resolve(resolveText))
+                  .font(.caption.weight(.semibold))
+                  .foregroundStyle(.secondary)
+              }
+            }
+            .frame(width: CGFloat(col.width ?? 100), alignment: alignment(col))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+          }
+        }
+        .background(Color.primary.opacity(0.04))
+        Divider()
+        ForEach(Array(rows.enumerated()), id: \.element.id) { idx, row in
+          let rowContent = HStack(spacing: 0) {
+            ForEach(Array(columns.enumerated()), id: \.element.id) { ci, col in
+              Text(row.cells[ci].resolve(resolveText))
+                .font(.subheadline)
+                .monospacedDigit()
+                .frame(width: CGFloat(col.width ?? 100), alignment: alignment(col))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+            }
+          }
+          .background(striped && idx % 2 == 1 ? Color.primary.opacity(0.025) : Color.clear)
+          if let action = row.action {
+            Button {
+              onRow(action)
+            } label: {
+              rowContent.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .dengControlID(row.id, disabled: false)
+          } else {
+            rowContent
+          }
+          if idx + 1 < rows.count { Divider() }
+        }
+      }
+    }
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(Text(title.resolve(resolveText)))
+    .dengControlID(id, disabled: false, takesTap: false)
   }
 }
 

@@ -624,6 +624,177 @@ pub fn UiChoice::from_json_value(json : Json) -> Result[UiChoice, String] {
 }
 
 ///|
+pub fn UiColumnAlign::to_wire(self : UiColumnAlign) -> String {
+  match self {
+    Start => "start"
+    Center => "center"
+    End => "end"
+  }
+}
+
+///|
+pub fn UiColumnAlign::from_wire(s : String) -> UiColumnAlign? {
+  match s {
+    "start" => Some(Start)
+    "center" => Some(Center)
+    "end" => Some(End)
+    _ => None
+  }
+}
+
+///|
+pub fn UiSortDirection::to_wire(self : UiSortDirection) -> String {
+  match self {
+    Ascending => "asc"
+    Descending => "desc"
+  }
+}
+
+///|
+pub fn UiSortDirection::from_wire(s : String) -> UiSortDirection? {
+  match s {
+    "asc" => Some(Ascending)
+    "desc" => Some(Descending)
+    _ => None
+  }
+}
+
+///|
+pub fn UiTableColumn::to_json_value(self : UiTableColumn) -> Json {
+  let obj : Map[String, Json] = {
+    "id": Json::string(self.id),
+    "title": self.title.to_json_value(),
+  }
+  if self.align != Start {
+    obj["align"] = Json::string(self.align.to_wire())
+  }
+  if self.sortable {
+    obj["sortable"] = Json::boolean(true)
+  }
+  if self.width is Some(w) {
+    obj["width"] = Json::number(w.to_double())
+  }
+  Json::object(obj)
+}
+
+///|
+pub fn UiTableColumn::from_json_value(
+  json : Json,
+) -> Result[UiTableColumn, String] {
+  let obj = match req_obj(json, "UiTableColumn") {
+    Ok(m) => m
+    Err(e) => return Err(e)
+  }
+  let id = match req_str(obj, "id", "UiTableColumn") {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  let title = match obj.get("title") {
+    Some(raw) =>
+      match UiText::from_json_value(raw) {
+        Ok(t) => t
+        Err(e) => return Err("UiTableColumn.title: " + e)
+      }
+    None => return Err("missing UiTableColumn.title")
+  }
+  let align : UiColumnAlign = match obj.get("align") {
+    None | Some(Null) => Start
+    Some(String(s)) =>
+      match UiColumnAlign::from_wire(s) {
+        Some(a) => a
+        None => return Err("unknown UiTableColumn.align: " + s)
+      }
+    Some(_) => return Err("expected string for UiTableColumn.align")
+  }
+  let sortable = match opt_bool(obj, "sortable", false, "UiTableColumn") {
+    Ok(b) => b
+    Err(e) => return Err(e)
+  }
+  let width : Int32? = match obj.get("width") {
+    None | Some(Null) => None
+    Some(Number(n, ..)) if n >= table_min_col_width.to_double() &&
+      n <= table_max_col_width.to_double() &&
+      n.to_int().to_double() == n => Some(n.to_int())
+    Some(_) => return Err("invalid UiTableColumn.width")
+  }
+  Ok({ id, title, align, sortable, width, })
+}
+
+///|
+pub fn UiTableRow::to_json_value(self : UiTableRow) -> Json {
+  let obj : Map[String, Json] = {
+    "id": Json::string(self.id),
+    "cells": Json::array(self.cells.map(c => c.to_json_value())),
+  }
+  if self.action is Some(a) {
+    obj["action"] = a.to_json_value()
+  }
+  Json::object(obj)
+}
+
+///|
+pub fn UiTableRow::from_json_value(json : Json) -> Result[UiTableRow, String] {
+  let obj = match req_obj(json, "UiTableRow") {
+    Ok(m) => m
+    Err(e) => return Err(e)
+  }
+  let id = match req_str(obj, "id", "UiTableRow") {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  let cells : Array[UiText] = []
+  match obj.get("cells") {
+    Some(Array(arr)) =>
+      for idx, raw in arr {
+        match UiText::from_json_value(raw) {
+          Ok(t) => cells.push(t)
+          Err(e) =>
+            return Err("UiTableRow.cells[" + idx.to_string() + "]: " + e)
+        }
+      }
+    _ => return Err("expected array for UiTableRow.cells")
+  }
+  let action = match obj.get("action") {
+    None | Some(Null) => None
+    Some(raw) =>
+      match UiAction::from_json_value(raw) {
+        Ok(a) => Some(a)
+        Err(e) => return Err("UiTableRow.action: " + e)
+      }
+  }
+  Ok({ id, cells, action, })
+}
+
+///|
+pub fn UiTableSort::to_json_value(self : UiTableSort) -> Json {
+  Json::object({
+    "column": Json::string(self.column),
+    "direction": Json::string(self.direction.to_wire()),
+  })
+}
+
+///|
+pub fn UiTableSort::from_json_value(json : Json) -> Result[UiTableSort, String] {
+  let obj = match req_obj(json, "UiTableSort") {
+    Ok(m) => m
+    Err(e) => return Err(e)
+  }
+  let column = match req_str(obj, "column", "UiTableSort") {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  let direction = match obj.get("direction") {
+    Some(String(s)) =>
+      match UiSortDirection::from_wire(s) {
+        Some(d) => d
+        None => return Err("unknown UiTableSort.direction: " + s)
+      }
+    _ => return Err("missing or invalid UiTableSort.direction")
+  }
+  Ok({ column, direction, })
+}
+
+///|
 pub fn UiConfirm::to_json_value(self : UiConfirm) -> Json {
   Json::object({
     "title": self.title.to_json_value(),

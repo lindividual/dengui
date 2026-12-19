@@ -572,8 +572,9 @@ pub fn composed_section(
   root : UiNode,
   header~ : UiText? = None,
   footer~ : UiText? = None,
+  sticky_header~ : Bool = false,
 ) -> UiSection {
-  root.compose_section(id, header, footer, None)
+  root.compose_section(id, header, footer, None, sticky_header~)
 }
 
 ///|
@@ -594,10 +595,19 @@ fn UiNode::compose_section(
   header : UiText?,
   footer : UiText?,
   destinations : Map[String, (UiButton, Bool)]?,
+  sticky_header~ : Bool = false,
 ) -> UiSection {
   let items = []
   let tree = self.flatten(items, destinations)
-  { id, header, footer, items, composition: Some(tree), }
+  {
+    id,
+    header,
+    footer,
+    items,
+    sticky_header,
+    reorderable: false,
+    composition: Some(tree),
+  }
 }
 
 ///|

@@ -1094,6 +1094,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       }
       case 'picker': return picker(item);
       case 'search_picker': return searchPicker(item);
+      case 'table': return dataTable(item);
       case 'menu': return menuItem(item);
       case 'toggle': {
         const row = control(item.id, '', undefined, 'du-row');
@@ -1212,6 +1213,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
         if (header.textContent !== label) header.textContent = label;
         parts.push(header);
       }
+      group.classList.toggle('du-sticky-header', Boolean(!routes && section.sticky_header && section.header));
       const tree = section.composition;
       const passive = new Set();
       function collect(n) {
@@ -1274,7 +1276,10 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
         rows.set(id, entry);
       }
       list.classList.toggle('du-composition',!!tree);
+      const isReorderable = Boolean(section.reorderable && !tree);
+      list.classList.toggle('du-reorderable', isReorderable);
       if (tree) renderComposition(list, tree, section.items, [...rows.values()], compositionCtx, motion, now);
+      else if (isReorderable) renderReorderableList(list, section, rows);
       else reconcile(list, Array.from(rows.values(), (r) => r.el));
       // The clock follows structural changes, including removals and reorders.
       // Settle retained rows without interrupting independent text effects.
@@ -1308,6 +1313,138 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       );
       match?.focus({ preventScroll: true });
     }
+  }
+
+  function dataTable(item) {
+    const wrap = node('div', 'du-table-wrap');
+    const table = node('table', 'du-table');
+    table.dataset.duId = item.id;
+    table.setAttribute('aria-label', text(item.title));
+    if (item.striped) table.dataset.striped = 'true';
+    const thead = node('thead');
+    const headRow = node('tr');
+    for (const col of item.columns) {
+      const th = node('th');
+      th.dataset.align = col.align ?? 'start';
+      if (col.width != null) th.style.minWidth = `${col.width}px`;
+      const isActiveSort = item.sort?.column === col.id;
+      const curDir = isActiveSort ? item.sort.direction : null;
+      if (col.sortable) {
+        th.setAttribute('aria-sort', curDir === 'asc' ? 'ascending' : curDir === 'desc' ? 'descending' : 'none');
+        const nextDir = curDir === 'asc' ? 'desc' : 'asc';
+        const btn = node('button', 'du-table-sort');
+        btn.type = 'button';
+        btn.dataset.column = col.id;
+        bind(btn, item.id, col.id);
+        const indicator = curDir === 'asc' ? ' ▲' : curDir === 'desc' ? ' ▼' : ' ⇅';
+        btn.textContent = text(col.title) + indicator;
+        btn.addEventListener('click', () => {
+          if (interactive(btn)) {
+            press('edit', { id: item.id, value: { column: col.id, direction: nextDir } });
+          }
+        });
+        th.append(btn);
+      } else {
+        th.textContent = text(col.title);
+      }
+      headRow.append(th);
+    }
+    thead.append(headRow);
+    const tbody = node('tbody');
+    for (const r of item.rows) {
+      const tr = node('tr');
+      tr.dataset.rowId = r.id;
+      if (r.action) {
+        tr.className = 'du-table-row-action';
+        tr.dataset.duId = r.id;
+        tr.tabIndex = 0;
+        const triggerRow = () => {
+          if (interactive(tr)) press('activate', { id: r.id });
+        };
+        tr.addEventListener('click', triggerRow);
+        tr.addEventListener('keydown', (e) => {
+          if ((e.key === 'Enter' || e.key === ' ') && !e.isComposing) {
+            e.preventDefault?.();
+            triggerRow();
+          }
+        });
+      }
+      for (const [ci, cellText] of r.cells.entries()) {
+        const td = node('td', '', text(cellText));
+        td.dataset.align = item.columns[ci]?.align ?? 'start';
+        tr.append(td);
+      }
+      tbody.append(tr);
+    }
+    table.append(thead, tbody);
+    wrap.append(table);
+    return wrap;
+  }
+
+  // Keep drag controls outside buttons, labels and editors. Reuse wrappers by
+  // row identity, but detach them entirely when the section stops reordering.
+  const reorderRows = new WeakMap();
+  const reorderState = new WeakMap();
+  function renderReorderableList(list, section, rows) {
+    const state = reorderState.get(list) ?? { dragging: null };
+    state.ids = Array.from(rows.keys());
+    reorderState.set(list, state);
+    const wrappers = [];
+    for (const [id, { el }] of rows) {
+      let wrap = reorderRows.get(el);
+      if (!wrap) {
+        wrap = node('div', 'du-reorder-row');
+        wrap.dataset.duReorderId = id;
+        const handle = node('span', 'du-drag-handle', '⋮⋮');
+        handle.tabIndex = 0;
+        handle.draggable = true;
+        handle.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
+        handle.setAttribute('role', 'group');
+        handle.dataset.duId = section.id;
+        handle.dataset.duOption = id;
+        wrap.append(el, handle);
+        reorderRows.set(el, wrap);
+        const move = (from, to) => {
+          if (!interactive(wrap) || from < 0 || to < 0 || to >= state.ids.length || from === to) return;
+          const next = [...state.ids];
+          next.splice(to, 0, next.splice(from, 1)[0]);
+          press('edit', { id: section.id, value: next });
+        };
+        handle.addEventListener('dragstart', e => {
+          state.dragging = id;
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', id);
+          }
+          wrap.classList.add('du-dragging');
+        });
+        handle.addEventListener('dragend', () => {
+          wrap.classList.remove('du-dragging');
+          state.dragging = null;
+        });
+        wrap.addEventListener('dragover', e => {
+          if (state.dragging != null) e.preventDefault();
+        });
+        wrap.addEventListener('drop', e => {
+          if (state.dragging == null) return;
+          e.preventDefault();
+          const from = state.ids.indexOf(state.dragging);
+          state.dragging = null;
+          move(from, state.ids.indexOf(id));
+        });
+        handle.addEventListener('keydown', e => {
+          if (!e.altKey || e.isComposing || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+          e.preventDefault();
+          const from = state.ids.indexOf(id);
+          move(from, from + (e.key === 'ArrowUp' ? -1 : 1));
+        });
+      }
+      if (wrap.firstElementChild !== el) wrap.prepend(el);
+      const item = section.items[wrappers.length];
+      wrap.lastElementChild.setAttribute('aria-label', text(item.title ?? item.button?.label) || id);
+      wrappers.push(wrap);
+    }
+    reconcile(list, wrappers);
   }
 
   // Keep editable page contents mounted when the same destinations move

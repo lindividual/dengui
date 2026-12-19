@@ -470,6 +470,16 @@ fn collect_values_diff(
               if !reserve_id(id) {
                 return false
               }
+            Table(id~, rows~, ..) => {
+              if !reserve_id(id) {
+                return false
+              }
+              for r in rows {
+                if r.action is Some(_) && !reserve_id(r.id) {
+                  return false
+                }
+              }
+            }
             Banner(b) => if !reserve_id(b.id) { return false }
             Graphic(g) => if !reserve_id(g.id) { return false }
             Divider => ()
@@ -495,7 +505,12 @@ fn collect_values_diff(
       if p_sec.id != n_sec.id ||
         p_sec.header != n_sec.header ||
         p_sec.footer != n_sec.footer ||
+        p_sec.sticky_header != n_sec.sticky_header ||
+        p_sec.reorderable != n_sec.reorderable ||
         p_sec.composition != n_sec.composition {
+        return false
+      }
+      if n_sec.reorderable && !reserve_id(n_sec.id) {
         return false
       }
       if !diff_items(p_sec.items, n_sec.items) {

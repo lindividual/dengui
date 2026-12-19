@@ -127,6 +127,20 @@ fn collect_keys_section(
           collect_keys_button(b, out, seen)
         }
       }
+      Table(title~, columns~, rows~, ..) => {
+        push_key_from_text(title, out, seen)
+        for col in columns {
+          push_key_from_text(col.title, out, seen)
+        }
+        for row in rows {
+          for cell in row.cells {
+            push_key_from_text(cell, out, seen)
+          }
+          if row.action is Some(a) {
+            collect_keys_action(a, out, seen)
+          }
+        }
+      }
       Banner(b) => {
         push_key_from_text(b.text, out, seen)
         collect_keys_opt_text(b.retry_label, out, seen)
@@ -223,6 +237,12 @@ fn find_action_in_sections(
           for b in actions {
             if action_matches_event(b.action, event_type) {
               return Some(b.action)
+            }
+          }
+        Table(rows~, ..) =>
+          for row in rows {
+            if row.action is Some(a) && action_matches_event(a, event_type) {
+              return Some(a)
             }
           }
         Banner(b) =>
@@ -324,6 +344,55 @@ fn audit_button(
 }
 
 ///|
+fn audit_table_shape(
+  title : UiText,
+  columns : Array[UiTableColumn],
+  rows : Array[UiTableRow],
+  sort : UiTableSort?,
+  tctx : String,
+  errors : Array[String],
+) -> Unit {
+  if text_is_empty(title) {
+    errors.push(tctx + ": missing accessible label")
+  }
+  if columns.is_empty() || columns.length() > table_max_columns {
+    errors.push(tctx + ": invalid column count")
+  }
+  let col_ids : Map[String, Bool] = Map([])
+  let sortable_cols : Map[String, Bool] = Map([])
+  for col in columns {
+    audit_id(col.id, col_ids, tctx + ".columns", errors)
+    if col.sortable {
+      if !single_line(col.id) {
+        errors.push(tctx + ": sortable column IDs must be single-line")
+      }
+      sortable_cols[col.id] = true
+    }
+    if col.width is Some(w) &&
+      (w < table_min_col_width || w > table_max_col_width) {
+      errors.push(tctx + ".column(" + col.id + "): invalid width")
+    }
+  }
+  if rows.length() > table_max_rows {
+    errors.push(tctx + ": too many rows")
+  }
+  let row_ids : Map[String, Bool] = Map([])
+  for row in rows {
+    audit_id(row.id, row_ids, tctx + ".rows", errors)
+    if row.cells.length() != columns.length() {
+      errors.push(
+        tctx + ".row(" + row.id + "): cell count does not match column count",
+      )
+    }
+  }
+  if sort is Some(s) && !sortable_cols.contains(s.column) {
+    errors.push(
+      tctx + ": sort column '" + s.column + "' is missing or not sortable",
+    )
+  }
+}
+
+///|
 fn audit_sections(
   sections : Array[UiSection],
   sheet_ids : Map[String, Bool],
@@ -337,6 +406,26 @@ fn audit_sections(
     audit_id(sec.id, section_ids, scope + ".sections", errors)
     if sec.items.is_empty() {
       errors.push(sctx + ": empty section is disallowed")
+    }
+    if sec.sticky_header && sec.header is None {
+      errors.push(sctx + ": sticky header requires a header")
+    }
+    if sec.reorderable {
+      // A reorder command addresses the section in the same namespace as controls.
+      audit_id(sec.id, ids, sctx, errors)
+      if sec.composition is Some(_) {
+        errors.push(sctx + ": reorderable section cannot use composition")
+      }
+      for item in sec.items {
+        match item_id(item) {
+          None =>
+            errors.push(sctx + ": reorderable section items must have IDs")
+          Some(id) =>
+            if !single_line(id) {
+              errors.push(sctx + ": reorderable item IDs must be single-line")
+            }
+        }
+      }
     }
     for item in sec.items {
       match item {
@@ -531,6 +620,22 @@ fn audit_sections(
           for b in actions {
             audit_id(b.id, ids, mctx, errors)
             audit_button(b, sheet_ids, mctx, errors)
+          }
+        }
+        Table(id~, title~, columns~, rows~, sort~, ..) => {
+          audit_id(id, ids, sctx, errors)
+          let tctx = sctx + ".table(" + id + ")"
+          audit_table_shape(title, columns, rows, sort, tctx, errors)
+          for row in rows {
+            if row.action is Some(a) {
+              audit_id(row.id, ids, tctx + ".rows", errors)
+              audit_action_valid(
+                a,
+                sheet_ids,
+                () => tctx + ".row(" + row.id + ")",
+                errors,
+              )
+            }
           }
         }
         Progress(p) => audit_id(p.id, ids, sctx, errors)

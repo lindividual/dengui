@@ -299,13 +299,89 @@ pub(all) enum UiScrollAxis {
 }
 
 ///|
+/// Cell alignment for a column inside `DataTable`.
+#derive(Eq, Debug)
+pub(all) enum UiColumnAlign {
+  Start
+  Center
+  End
+}
+
+///|
+/// Sort direction for `DataTable`.
+#derive(Eq, Debug)
+pub(all) enum UiSortDirection {
+  Ascending
+  Descending
+}
+
+///|
+/// Column definition for `@ui.data_table`.
+#derive(Eq, Debug)
+pub(all) struct UiTableColumn {
+  id : String
+  title : UiText
+  align : UiColumnAlign
+  sortable : Bool
+  width : Int32?
+}
+
+///|
+/// Construct a `UiTableColumn`.
+pub fn table_column(
+  id : String,
+  title : UiText,
+  align~ : UiColumnAlign = Start,
+  sortable~ : Bool = false,
+  width? : Int32,
+) -> UiTableColumn {
+  { id, title, align, sortable, width, }
+}
+
+///|
+/// Row entry for `@ui.data_table`. `cells.length()` must match `columns.length()`.
+#derive(Eq, Debug)
+pub(all) struct UiTableRow {
+  id : String
+  cells : Array[UiText]
+  action : UiAction?
+}
+
+///|
+/// Construct a `UiTableRow`.
+pub fn table_row(
+  id : String,
+  cells : Array[UiText],
+  action? : UiAction,
+) -> UiTableRow {
+  { id, cells: cells.copy(), action, }
+}
+
+///|
+/// Active sort state for `@ui.data_table`.
+#derive(Eq, Debug)
+pub(all) struct UiTableSort {
+  column : String
+  direction : UiSortDirection
+}
+
+///|
+/// Construct a `UiTableSort`.
+pub fn table_sort(column : String, direction : UiSortDirection) -> UiTableSort {
+  { column, direction, }
+}
+
+///|
 /// Unified value payload emitted by interactive input controls (`TextField`,
-/// `TextArea`, `Slider`, `DatePicker`).
+/// `TextArea`, `Slider`, `DatePicker`, `SearchPicker`, reorderable `UiSection`,
+/// and sortable `DataTable`).
 #derive(Eq, Debug)
 pub(all) enum UiInput {
   Text(String)
   Number(Double)
   Date(String)
+  Reorder(Array[String])
+  Sort(String, UiSortDirection)
 }
 
 ///|
@@ -403,6 +479,14 @@ pub(all) enum UiItem {
     clearable~ : Bool,
     disabled~ : Bool,
   )
+  Table(
+    id~ : String,
+    title~ : UiText,
+    columns~ : Array[UiTableColumn],
+    rows~ : Array[UiTableRow],
+    sort~ : UiTableSort?,
+    striped~ : Bool,
+  )
   Banner(UiBanner)
   Progress(UiProgress)
   Graphic(UiGraphic)
@@ -447,18 +531,24 @@ pub struct UiSection {
   header : UiText?
   footer : UiText?
   items : Array[UiItem]
+  sticky_header : Bool
+  reorderable : Bool
   priv composition : NodeSpec?
 }
 
 ///|
 /// Construct a `UiSection`.
+/// A sticky section needs a header. A reorderable section needs stable item
+/// IDs and a section ID distinct from the control IDs on the same surface.
 pub fn ui_section(
   id : String,
   items : Array[UiItem],
   header~ : UiText? = None,
   footer~ : UiText? = None,
+  sticky_header~ : Bool = false,
+  reorderable~ : Bool = false,
 ) -> UiSection {
-  { id, header, footer, items, composition: None, }
+  { id, header, footer, items, sticky_header, reorderable, composition: None, }
 }
 
 ///|

@@ -225,6 +225,7 @@ jobs:
           node hosts/web/conformance.test.mjs ./dist/web/todo/bundle.js ./dist/web/chat/bundle.js
           node --test hosts/web/deng-navigation.test.mjs hosts/web/deng-icons.test.mjs
           moon run hosts/web/build-reading.mbtx
+          node --test hosts/web/deng-slots.test.mjs
           moon run hosts/web/test-reading.mbtx
           moon run hosts/web/gui-bench.mbtx
           moon run hosts/web/gui-bench.mbtx live

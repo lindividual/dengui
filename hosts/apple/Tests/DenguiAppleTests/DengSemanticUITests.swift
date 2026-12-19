@@ -1271,4 +1271,89 @@ final class DengSemanticUITests: XCTestCase {
       """.utf8))
     )
   }
+
+  func testStickyHeadersReorderableSectionsAndDataTable() throws {
+    let raw = """
+    {
+      "id": "ops",
+      "title": {"kind": "literal", "text": "Ops"},
+      "title_mode": "large",
+      "sections": [
+        {
+          "id": "tasks",
+          "header": {"kind": "literal", "text": "Queue"},
+          "footer": null,
+          "sticky_header": true,
+          "reorderable": true,
+          "items": [
+            {"kind":"row","id":"t1","title":{"kind":"literal","text":"First"},"subtitle":null,"value":null,"icon":null,"tone":"default","accessory":{"kind":"none"},"disabled":false,"action":null,"actions":[]},
+            {"kind":"row","id":"t2","title":{"kind":"literal","text":"Second"},"subtitle":null,"value":null,"icon":null,"tone":"default","accessory":{"kind":"none"},"disabled":false,"action":null,"actions":[]}
+          ]
+        },
+        {
+          "id": "tbl",
+          "header": {"kind": "literal", "text": "Services"},
+          "footer": null,
+          "sticky_header": true,
+          "items": [
+            {
+              "kind": "table",
+              "id": "metrics",
+              "title": {"kind": "literal", "text": "Latency"},
+              "columns": [
+                {"id": "name", "title": {"kind": "literal", "text": "Service"}, "sortable": true, "width": 160},
+                {"id": "ms", "title": {"kind": "literal", "text": "p95"}, "align": "end", "sortable": true}
+              ],
+              "rows": [
+                {"id": "svc-api", "cells": [{"kind": "literal", "text": "API"}, {"kind": "literal", "text": "18"}], "action": {"event_json": {"event": "OpenApi"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}},
+                {"id": "svc-worker", "cells": [{"kind": "literal", "text": "Worker"}, {"kind": "literal", "text": "42"}]}
+              ],
+              "sort": {"column": "ms", "direction": "asc"},
+              "striped": true
+            }
+          ]
+        }
+      ],
+      "sheets": []
+    }
+    """
+    let screen = try JSONDecoder().decode(DengUiScreen.self, from: Data(raw.utf8))
+    let roundTripped = try JSONDecoder().decode(DengUiScreen.self, from: JSONEncoder().encode(screen))
+    XCTAssertEqual(screen, roundTripped)
+
+    let reorderSec = screen.sections[0]
+    XCTAssertTrue(reorderSec.isStickyHeader)
+    XCTAssertTrue(reorderSec.isReorderable)
+    XCTAssertEqual(reorderSec.moveAction(from: "t1", to: "t2"), reorderSec.reorderAction(["t2", "t1"]))
+    XCTAssertNil(reorderSec.moveAction(from: "t1", to: "t1"))
+    XCTAssertNil(reorderSec.moveAction(from: "unknown", to: "t2"))
+    XCTAssertNotNil(reorderSec.reorderAction(["t2", "t1"]))
+    XCTAssertNil(reorderSec.reorderAction(["t1", "t1"]))
+    XCTAssertNil(reorderSec.reorderAction(["t1"]))
+
+    let patched = screen.applyingValuesPatch(["$title": .string("Ops *")])
+    XCTAssertTrue(patched.sections[0].isStickyHeader)
+    XCTAssertTrue(patched.sections[0].isReorderable)
+
+    let tableItem = screen.sections[1].items[0]
+    XCTAssertNotNil(tableItem.sortEdit(column: "name", direction: .desc))
+    XCTAssertNil(tableItem.sortEdit(column: "missing", direction: .asc))
+
+    // Reject invalid width, cell mismatch, and unsortable sort column.
+    XCTAssertThrowsError(
+      try JSONDecoder().decode(DengUiItem.self, from: Data("""
+      {"kind":"table","id":"t","title":{"kind":"literal","text":"T"},"columns":[{"id":"c","title":{"kind":"literal","text":"C"},"width":10}],"rows":[]}
+      """.utf8))
+    )
+    XCTAssertThrowsError(
+      try JSONDecoder().decode(DengUiItem.self, from: Data("""
+      {"kind":"table","id":"t","title":{"kind":"literal","text":"T"},"columns":[{"id":"c1","title":{"kind":"literal","text":"C1"}},{"id":"c2","title":{"kind":"literal","text":"C2"}}],"rows":[{"id":"r","cells":[{"kind":"literal","text":"Only"}]}]}
+      """.utf8))
+    )
+    XCTAssertThrowsError(
+      try JSONDecoder().decode(DengUiItem.self, from: Data("""
+      {"kind":"table","id":"t","title":{"kind":"literal","text":"T"},"columns":[{"id":"c1","title":{"kind":"literal","text":"C1"}}],"rows":[],"sort":{"column":"c1","direction":"asc"}}
+      """.utf8))
+    )
+  }
 }

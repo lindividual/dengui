@@ -13,7 +13,17 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -157,6 +167,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.Stable
@@ -610,6 +621,81 @@ enum class DengUiSubmitLabel(val wire: String) {
   }
 }
 
+enum class DengUiColumnAlign(val wire: String) {
+  Start("start"),
+  Center("center"),
+  End("end"),
+  ;
+
+  companion object {
+    fun fromWire(value: String): DengUiColumnAlign =
+      entries.firstOrNull { it.wire == value } ?: throw IllegalArgumentException("Unknown UiColumnAlign: $value")
+  }
+}
+
+enum class DengUiSortDirection(val wire: String) {
+  Asc("asc"),
+  Desc("desc"),
+  ;
+
+  companion object {
+    fun fromWire(value: String): DengUiSortDirection =
+      entries.firstOrNull { it.wire == value } ?: throw IllegalArgumentException("Unknown UiSortDirection: $value")
+  }
+}
+
+@Immutable
+data class DengUiTableColumn(
+  val id: String,
+  val title: DengUiText,
+  val align: DengUiColumnAlign = DengUiColumnAlign.Start,
+  val sortable: Boolean = false,
+  val width: Int? = null,
+) {
+  companion object {
+    fun fromJson(obj: JSONObject): DengUiTableColumn = DengUiTableColumn(
+      id = obj.getString("id"),
+      title = DengUiText.fromJson(obj.getJSONObject("title")),
+      align = if (obj.isNull("align") || !obj.has("align")) DengUiColumnAlign.Start
+        else DengUiColumnAlign.fromWire(obj.getString("align")),
+      sortable = obj.optBoolean("sortable", false),
+      width = if (obj.isNull("width")) null else {
+        val width = obj.get("width")
+        require(width is Number && width.toDouble() == width.toInt().toDouble())
+        width.toInt()
+      },
+    )
+  }
+}
+
+@Immutable
+data class DengUiTableRow(
+  val id: String,
+  val cells: List<DengUiText>,
+  val action: DengUiAction? = null,
+) {
+  companion object {
+    fun fromJson(obj: JSONObject): DengUiTableRow = DengUiTableRow(
+      id = obj.getString("id"),
+      cells = obj.getJSONArray("cells").toList { DengUiText.fromJson(it) },
+      action = if (obj.isNull("action")) null else obj.optJSONObject("action")?.let { DengUiAction.fromJson(it) },
+    )
+  }
+}
+
+@Immutable
+data class DengUiTableSort(
+  val column: String,
+  val direction: DengUiSortDirection,
+) {
+  companion object {
+    fun fromJson(obj: JSONObject): DengUiTableSort = DengUiTableSort(
+      column = obj.getString("column"),
+      direction = DengUiSortDirection.fromWire(obj.getString("direction")),
+    )
+  }
+}
+
 @Immutable
 data class DengUiChoice(
   val value: String,
@@ -985,6 +1071,40 @@ sealed interface DengUiItem {
     }
   }
 
+  data class Table(
+    val id: String,
+    val title: DengUiText,
+    val columns: List<DengUiTableColumn>,
+    val rows: List<DengUiTableRow>,
+    val sort: DengUiTableSort? = null,
+    val striped: Boolean = false,
+  ) : DengUiItem {
+    init {
+      require(id.isNotEmpty() && columns.size in 1..24 && rows.size <= 500)
+      val colIds = mutableSetOf<String>()
+      val sortableIds = mutableSetOf<String>()
+      for (col in columns) {
+        require(col.id.isNotEmpty() && colIds.add(col.id))
+        if (col.width != null) require(col.width in 40..600)
+        if (col.sortable) sortableIds.add(col.id)
+      }
+      val rowIds = mutableSetOf<String>()
+      for (row in rows) {
+        require(row.id.isNotEmpty() && rowIds.add(row.id) && row.cells.size == columns.size)
+      }
+      if (sort != null) require(sort.column in sortableIds)
+    }
+
+    internal fun sortAction(column: String, direction: DengUiSortDirection): DengUiAction? {
+      if (columns.none { it.id == column && it.sortable }) return null
+      return inputEventAction(
+        id,
+        "sort",
+        JSONObject().put("column", column).put("direction", direction.wire),
+      )
+    }
+  }
+
   data class Banner(val banner: DengUiBanner) : DengUiItem
   data class Graphic(val graphic: DengUiGraphic) : DengUiItem
   data class Progress(
@@ -1085,6 +1205,14 @@ sealed interface DengUiItem {
         clearable = obj.optBoolean("clearable", false),
         disabled = obj.optBoolean("disabled", false),
       )
+      "table" -> Table(
+        id = obj.getString("id"),
+        title = DengUiText.fromJson(obj.getJSONObject("title")),
+        columns = obj.getJSONArray("columns").toList { DengUiTableColumn.fromJson(it) },
+        rows = obj.getJSONArray("rows").toList { DengUiTableRow.fromJson(it) },
+        sort = if (obj.isNull("sort")) null else DengUiTableSort.fromJson(obj.getJSONObject("sort")),
+        striped = obj.optBoolean("striped", false),
+      )
       "banner" -> Banner(DengUiBanner.fromJson(obj.getJSONObject("banner")))
       "graphic" -> Graphic(DengUiGraphic.fromJson(obj.getJSONObject("graphic")))
       "progress" -> {
@@ -1116,7 +1244,19 @@ data class DengUiSection(
   val footer: DengUiText?,
   val items: List<DengUiItem>,
   val composition: DengNode? = null,
+  val stickyHeader: Boolean = false,
+  val reorderable: Boolean = false,
 ) {
+  internal fun reorderAction(nextIds: List<String>): DengUiAction? {
+    if (!reorderable || composition != null) return null
+    val current = items.mapNotNull { it.rawItemId() }
+    if (current.isEmpty() || current.size != items.size || current.toSet().size != current.size ||
+        nextIds.size != current.size || nextIds.toSet() != current.toSet()) {
+      return null
+    }
+    return inputEventAction(id, "reorder", JSONArray(nextIds))
+  }
+
   companion object {
     fun fromJson(obj: JSONObject): DengUiSection {
       val items = obj.optJSONArray("items").toList { DengUiItem.fromJson(it) }
@@ -1125,10 +1265,29 @@ data class DengUiSection(
         header = obj.optJSONObject("header")?.let { DengUiText.fromJson(it) },
         footer = obj.optJSONObject("footer")?.let { DengUiText.fromJson(it) },
         items = items,
+        stickyHeader = obj.optBoolean("sticky_header", false),
+        reorderable = obj.optBoolean("reorderable", false),
         composition = obj.optJSONObject("composition")?.let { DengNode.fromJson(it, items) },
       )
     }
   }
+}
+
+internal fun DengUiItem.rawItemId(): String? = when (this) {
+  is DengUiItem.Row -> id
+  is DengUiItem.Toggle -> id
+  is DengUiItem.TextField -> id
+  is DengUiItem.Picker -> id
+  is DengUiItem.Slider -> id
+  is DengUiItem.DatePicker -> id
+  is DengUiItem.Menu -> id
+  is DengUiItem.SearchPicker -> id
+  is DengUiItem.Table -> id
+  is DengUiItem.Banner -> banner.id
+  is DengUiItem.Progress -> id
+  is DengUiItem.Graphic -> graphic.id
+  is DengUiItem.Button -> button.id
+  DengUiItem.Divider -> null
 }
 
 @Immutable
@@ -1222,24 +1381,7 @@ internal data class DengUiSectionGroup(
 
 // The enclosing section scopes IDs. Keep positional keys for dividers and
 // legacy unnamed items, separate from string IDs such as "0".
-internal fun DengUiItem.slotKey(index: Int): Any {
-  val name = when (this) {
-    is DengUiItem.Row -> id
-    is DengUiItem.Toggle -> id
-    is DengUiItem.TextField -> id
-    is DengUiItem.Picker -> id
-    is DengUiItem.Slider -> id
-    is DengUiItem.DatePicker -> id
-    is DengUiItem.Menu -> id
-    is DengUiItem.SearchPicker -> id
-    is DengUiItem.Banner -> banner.id
-    is DengUiItem.Progress -> id
-    is DengUiItem.Graphic -> graphic.id
-    is DengUiItem.Button -> button.id
-    DengUiItem.Divider -> return index
-  }
-  return name.takeIf { it.isNotEmpty() } ?: index
-}
+internal fun DengUiItem.slotKey(index: Int): Any = rawItemId()?.takeIf { it.isNotEmpty() } ?: index
 
 @Composable
 internal inline fun DengUiItem.WithItemKey(index: Int, content: @Composable () -> Unit) {
@@ -2261,6 +2403,217 @@ private fun DengRowContent(
   }
 }
 
+// Measure from the original position so reversing a drag never accumulates rounding errors.
+internal fun reorderPreview(
+  ids: List<String>, id: String, distance: Float, heights: Map<String, Int>,
+): Pair<List<String>, Float> {
+  val start = ids.indexOf(id)
+  if (start < 0) return ids to 0f
+  val step = if (distance > 0) 1 else -1
+  var target = start
+  var offset = distance
+  while (target + step in ids.indices) {
+    val height = heights[ids[target + step]] ?: break
+    if (height <= 0 || step * offset < height / 2f) break
+    target += step
+    offset -= step * height
+  }
+  if (target == start) return ids to offset
+  val next = ids.toMutableList()
+  next.removeAt(start)
+  next.add(target, id)
+  return next to offset
+}
+
+@Composable
+private fun DengReorderableSection(
+  section: DengUiSection,
+  resolveText: (String, Map<String, String>) -> String,
+  avatarContent: (@Composable (String, DengUiIcon?) -> Unit)?,
+  onTrigger: (DengUiAction) -> Unit,
+) {
+  val baseIds = remember(section.items) { section.items.mapNotNull { it.rawItemId() } }
+  val itemById = remember(section.items) { section.items.mapNotNull { item -> item.rawItemId()?.let { it to item } }.toMap() }
+  var order by remember(section.id, baseIds) { mutableStateOf(baseIds) }
+  var draggingId by remember(section.id, baseIds) { mutableStateOf<String?>(null) }
+  var dragOffsetY by remember(section.id, baseIds) { mutableStateOf(0f) }
+  val heights = remember(section.id) { mutableMapOf<String, Int>() }
+  val currentOnTrigger by rememberUpdatedState(onTrigger)
+
+  Surface(
+    shape = RoundedCornerShape((LocalStyle.current?.radius ?: 18).dp),
+    color = MaterialTheme.colorScheme.surfaceContainerLow,
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+      order.forEachIndexed { idx, id ->
+        val item = itemById[id] ?: return@forEachIndexed
+        key(id) {
+          val isDragging = draggingId == id
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+              .fillMaxWidth()
+              .onSizeChanged { heights[id] = it.height }
+              .zIndex(if (isDragging) 1f else 0f)
+              .graphicsLayer {
+                translationY = if (isDragging) dragOffsetY else 0f
+                shadowElevation = if (isDragging) 8f else 0f
+              },
+          ) {
+            Box(modifier = Modifier.weight(1f)) {
+              DengSemanticItemView(item, resolveText, avatarContent, onTrigger = onTrigger)
+            }
+            Icon(
+              imageVector = Icons.Rounded.DragHandle,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier
+                .padding(end = 12.dp)
+                .size(44.dp)
+                .pointerInput(section.id, baseIds, id) {
+                  var distance = 0f
+                  detectDragGestures(
+                    onDragStart = {
+                      distance = 0f
+                      draggingId = id
+                      dragOffsetY = 0f
+                    },
+                    onDragCancel = {
+                      draggingId = null
+                      dragOffsetY = 0f
+                      order = baseIds
+                    },
+                    onDragEnd = {
+                      val finalOrder = order
+                      draggingId = null
+                      dragOffsetY = 0f
+                      order = baseIds
+                      if (finalOrder != baseIds) {
+                        section.reorderAction(finalOrder)?.let(currentOnTrigger)
+                      }
+                    },
+                    onDrag = { change, dragAmount ->
+                      change.consume()
+                      distance += dragAmount.y
+                      val (preview, offset) = reorderPreview(baseIds, id, distance, heights)
+                      if (preview != order) order = preview
+                      dragOffsetY = offset
+                    },
+                  )
+                },
+            )
+          }
+          if (idx + 1 < order.size) {
+            HorizontalDivider(
+              color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+              modifier = Modifier.padding(horizontal = 16.dp),
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun DengDataTable(
+  item: DengUiItem.Table,
+  resolveText: (String, Map<String, String>) -> String,
+  onTrigger: (DengUiAction) -> Unit,
+) {
+  fun textAlign(align: DengUiColumnAlign): TextAlign = when (align) {
+    DengUiColumnAlign.Start -> TextAlign.Start
+    DengUiColumnAlign.Center -> TextAlign.Center
+    DengUiColumnAlign.End -> TextAlign.End
+  }
+  fun rowAlign(align: DengUiColumnAlign): Arrangement.Horizontal = when (align) {
+    DengUiColumnAlign.Start -> Arrangement.Start
+    DengUiColumnAlign.Center -> Arrangement.Center
+    DengUiColumnAlign.End -> Arrangement.End
+  }
+
+  val label = item.title.resolve(resolveText)
+  Column(
+    modifier = Modifier
+      .fillMaxWidth()
+      .horizontalScroll(rememberScrollState())
+      .semantics { contentDescription = label }
+      .testTag(item.id),
+  ) {
+    Row(
+      modifier = Modifier
+        .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)),
+    ) {
+      item.columns.forEach { col ->
+        val isActive = item.sort?.column == col.id
+        val curDir = if (isActive) item.sort?.direction else null
+        val nextDir = if (curDir == DengUiSortDirection.Asc) DengUiSortDirection.Desc else DengUiSortDirection.Asc
+        val colWidth = (col.width ?: 110).dp
+        Row(
+          horizontalArrangement = rowAlign(col.align),
+          verticalAlignment = Alignment.CenterVertically,
+          modifier = Modifier
+            .width(colWidth)
+            .let { mod ->
+              if (col.sortable) mod.clickable { item.sortAction(col.id, nextDir)?.let(onTrigger) } else mod
+            }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+          Text(
+            text = col.title.resolve(resolveText),
+            modifier = Modifier.weight(1f, fill = false),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = textAlign(col.align),
+          )
+          if (col.sortable) {
+            Icon(
+              imageVector = when (curDir) {
+                DengUiSortDirection.Asc -> Icons.Rounded.KeyboardArrowUp
+                DengUiSortDirection.Desc -> Icons.Rounded.KeyboardArrowDown
+                null -> Icons.Rounded.UnfoldMore
+              },
+              contentDescription = null,
+              modifier = Modifier.size(14.dp),
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+      }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    item.rows.forEachIndexed { idx, row ->
+      val bg = if (item.striped && idx % 2 == 1) {
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.35f)
+      } else Color.Transparent
+      Row(
+        modifier = Modifier
+          .background(bg)
+          .let { mod ->
+            val act = row.action
+            if (act != null) mod.testTag(row.id).clickable { onTrigger(act) } else mod
+          },
+      ) {
+        item.columns.forEachIndexed { ci, col ->
+          Text(
+            text = row.cells[ci].resolve(resolveText),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = textAlign(col.align),
+            modifier = Modifier
+              .width((col.width ?: 110).dp)
+              .padding(horizontal = 12.dp, vertical = 10.dp),
+          )
+        }
+      }
+      if (idx + 1 < item.rows.size) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+      }
+    }
+  }
+}
+
 @Composable
 private fun DengStyledPane(
   screen: DengUiScreen,
@@ -2314,17 +2667,38 @@ private fun DengStyledPane(
         }
       }
       groups.forEach { group ->
-        items(group.sections.chunked(group.columns), key = { it.first().id }) { line ->
-          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(style.gap.dp)) {
-            CompositionLocalProvider(LocalMotion provides group.motion, LocalDurationScale provides durationScale) {
-              line.forEach { section ->
-                key(section.id) {
-                  Box(Modifier.weight(1f)) {
-                    DengSemanticSectionView(section, resolveText, avatarContent, executeOrConfirm)
-                  }
+        if (group.columns == 1 && group.sections.any { it.stickyHeader && it.header != null }) {
+          group.sections.forEach { section ->
+            if (section.stickyHeader && section.header != null) {
+              stickyHeader(key = "${section.id}.\$header") {
+                DengStickySectionHeader(section.header, resolveText)
+              }
+              item(key = section.id) {
+                CompositionLocalProvider(LocalMotion provides group.motion, LocalDurationScale provides durationScale) {
+                  DengSemanticSectionView(section, resolveText, avatarContent, executeOrConfirm, showHeader = false)
                 }
               }
-              repeat(group.columns - line.size) { Spacer(Modifier.weight(1f)) }
+            } else {
+              item(key = section.id) {
+                CompositionLocalProvider(LocalMotion provides group.motion, LocalDurationScale provides durationScale) {
+                  DengSemanticSectionView(section, resolveText, avatarContent, executeOrConfirm)
+                }
+              }
+            }
+          }
+        } else {
+          items(group.sections.chunked(group.columns), key = { it.first().id }) { line ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(style.gap.dp)) {
+              CompositionLocalProvider(LocalMotion provides group.motion, LocalDurationScale provides durationScale) {
+                line.forEach { section ->
+                  key(section.id) {
+                    Box(Modifier.weight(1f)) {
+                      DengSemanticSectionView(section, resolveText, avatarContent, executeOrConfirm)
+                    }
+                  }
+                }
+                repeat(group.columns - line.size) { Spacer(Modifier.weight(1f)) }
+              }
             }
           }
         }
@@ -2334,7 +2708,7 @@ private fun DengStyledPane(
   }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun DengScreenContent(
   screen: DengUiScreen,
@@ -2522,13 +2896,30 @@ private fun DengScreenContent(
             DengSearchBar(screen.search, resolveText, executeOrConfirm)
           }
         }
-        itemsIndexed(screen.sections, key = { _, s -> s.id }) { _, section ->
-          DengSemanticSectionView(
-            section = section,
-            resolveText = resolveText,
-            avatarContent = avatarContent,
-            onTrigger = executeOrConfirm,
-          )
+        screen.sections.forEach { section ->
+          if (section.stickyHeader && section.header != null) {
+            stickyHeader(key = "${section.id}.\$header") {
+              DengStickySectionHeader(section.header, resolveText)
+            }
+            item(key = section.id) {
+              DengSemanticSectionView(
+                section = section,
+                resolveText = resolveText,
+                avatarContent = avatarContent,
+                onTrigger = executeOrConfirm,
+                showHeader = false,
+              )
+            }
+          } else {
+            item(key = section.id) {
+              DengSemanticSectionView(
+                section = section,
+                resolveText = resolveText,
+                avatarContent = avatarContent,
+                onTrigger = executeOrConfirm,
+              )
+            }
+          }
         }
         dengRows(pageRows, style, resolveText, avatarContent) { action, cache, index ->
           if (activeSheetId == null) request(action, cache, index)
@@ -2701,23 +3092,44 @@ private fun DengRefreshContainer(
 }
 
 @Composable
+private fun DengStickySectionHeader(
+  header: DengUiText,
+  resolveText: (String, Map<String, String>) -> String,
+) {
+  Surface(
+    color = MaterialTheme.colorScheme.background.copy(alpha = 0.96f),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Text(
+      text = header.resolve(resolveText),
+      style = MaterialTheme.typography.labelLarge,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+    )
+  }
+}
+
+@Composable
 private fun DengSemanticSectionView(
   section: DengUiSection,
   resolveText: (String, Map<String, String>) -> String,
   avatarContent: (@Composable (String, DengUiIcon?) -> Unit)?,
   onTrigger: (DengUiAction) -> Unit,
+  showHeader: Boolean = true,
 ) {
   Column(
     verticalArrangement = Arrangement.spacedBy(6.dp),
     modifier = Modifier.fillMaxWidth(),
   ) {
-    section.header?.let { hdr ->
-      Text(
-        text = hdr.resolve(resolveText),
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 4.dp),
-      )
+    if (showHeader) {
+      section.header?.let { hdr ->
+        Text(
+          text = hdr.resolve(resolveText),
+          style = MaterialTheme.typography.labelLarge,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(horizontal = 4.dp),
+        )
+      }
     }
 
     val isStandaloneButtonSection = section.items.size == 1 &&
@@ -2729,6 +3141,8 @@ private fun DengSemanticSectionView(
           DengSemanticItemView(item, resolveText, avatarContent, onTrigger = onTrigger)
         }
       }
+    } else if (section.reorderable) {
+      DengReorderableSection(section, resolveText, avatarContent, onTrigger)
     } else if (isStandaloneButtonSection && LocalStyle.current == null) {
       val btn = (section.items[0] as DengUiItem.Button).button
       DengSemanticButtonRow(button = btn, resolveText = resolveText, onTrigger = onTrigger)
@@ -3103,6 +3517,8 @@ internal fun DengSemanticItemView(
     is DengUiItem.DatePicker -> DengSemanticDatePickerRow(item, resolveText, onTrigger)
 
     is DengUiItem.SearchPicker -> DengSlotSearchPickerLeaf(item, resolveText, onTrigger)
+
+    is DengUiItem.Table -> DengDataTable(item, resolveText, onTrigger)
 
     is DengUiItem.Menu -> {
       var expanded by remember(item.id) { mutableStateOf(false) }

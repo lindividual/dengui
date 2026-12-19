@@ -67,6 +67,14 @@ pub fn UiScreen::inline_content(
             remaining.remove(b.id)
           }
         }
+        Table(id~, rows~, ..) => {
+          remaining.remove(id)
+          for r in rows {
+            if r.action is Some(_) {
+              remaining.remove(r.id)
+            }
+          }
+        }
         Graphic(g) => remaining.remove(g.id)
         Banner(b) => remaining.remove(b.id)
         Progress(p) => remaining.remove(p.id)
@@ -112,6 +120,10 @@ fn inline_actions(item : UiItem) -> Bool {
     TextField(on_submit=Some(a), ..) => valid(a)
     Button(b) => valid(b.action)
     Menu(actions~, ..) => actions.iter().all(b => valid(b.action))
+    Table(rows~, ..) =>
+      rows
+      .iter()
+      .all(r => r.action is None || (r.action is Some(a) && valid(a)))
     Picker(options~, ..) => options.iter().all(opt => valid(opt.action))
     Banner(b) =>
       b.retry_action is None ||

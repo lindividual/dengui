@@ -1298,3 +1298,146 @@ test("mountSemantic supports secure/keyboard/submit/error text fields and Search
     restore();
   }
 });
+
+test("mountSemantic renders sticky headers, reorderable sections, and sortable DataTable", () => {
+  const restore = installFakeDom();
+  try {
+    const lit = (text) => ({ kind: "literal", text });
+    const dispatched = [];
+    let rev = 1;
+    const screen = {
+      id: "ops",
+      title: lit("Ops"),
+      title_mode: "large",
+      sections: [
+        {
+          id: "tasks",
+          header: lit("Queue"),
+          footer: null,
+          sticky_header: true,
+          reorderable: true,
+          items: [
+            { kind: "row", id: "t1", title: lit("First"), subtitle: null, value: null, icon: null, tone: "default", accessory: { kind: "none" }, disabled: false, action: null, actions: [] },
+            { kind: "row", id: "t2", title: lit("Second"), subtitle: null, value: null, icon: null, tone: "default", accessory: { kind: "none" }, disabled: false, action: null, actions: [] },
+          ],
+        },
+        {
+          id: "tbl-sec",
+          header: lit("Services"),
+          footer: null,
+          sticky_header: true,
+          items: [
+            {
+              kind: "table",
+              id: "metrics",
+              title: lit("Latency"),
+              columns: [
+                { id: "name", title: lit("Service"), sortable: true, width: 160 },
+                { id: "ms", title: lit("p95"), align: "end", sortable: true },
+              ],
+              rows: [
+                { id: "svc-api", cells: [lit("API"), lit("18")], action: { event_json: { kind: "open_api" }, open_sheet: null, dismiss_sheet: false, confirm: null } },
+                { id: "svc-worker", cells: [lit("Worker"), lit("42")] },
+              ],
+              sort: { column: "ms", direction: "asc" },
+              striped: true,
+            },
+          ],
+        },
+      ],
+      sheets: [],
+    };
+    const bundle = {
+      deng_setup() {},
+      deng_snapshot() {
+        return JSON.stringify({
+          rev: 1,
+          view_model: {},
+          changed: true,
+          pending_effects: 0,
+          active_subscriptions: 0,
+          changed_slices: ["main"],
+          slices: { main: screen },
+          effects: [],
+        });
+      },
+      deng_dispatch(raw) {
+        dispatched.push(JSON.parse(raw));
+        rev += 1;
+        if (dispatched.at(-1).kind === "toggle_reorder") {
+          screen.sections[0].reorderable = !screen.sections[0].reorderable;
+          return JSON.stringify({
+            rev, changed: true, pending_effects: 0, active_subscriptions: 0,
+            changed_slices: ["main"], slices: { main: screen }, effects: [],
+          });
+        }
+        return JSON.stringify({
+          rev,
+          changed: false,
+          pending_effects: 0,
+          active_subscriptions: 0,
+          changed_slices: [],
+          slices: {},
+          effects: [],
+        });
+      },
+    };
+    const core = createDengCore(bundle);
+    const root = document.createElement("div");
+    document.body.append(root);
+    const view = mountSemantic(root, core, "main");
+    core.start();
+
+    const groups = root.querySelectorAll(".du-group");
+    assert.equal(groups.length, 2);
+    assert.equal(groups[0].classList.contains("du-sticky-header"), true);
+    assert.equal(groups[1].classList.contains("du-sticky-header"), true);
+
+    const list = groups[0].querySelector(".du-list");
+    assert.equal(list.classList.contains("du-reorderable"), true);
+    assert.equal(list.children.length, 2);
+    assert.equal(list.children[0].dataset.duReorderId, "t1");
+    assert.equal(list.children[1].dataset.duReorderId, "t2");
+
+    // Keyboard Alt+ArrowDown on first item emits reorder ["t2", "t1"]
+    const handle = list.children[0].querySelector(".du-drag-handle");
+    assert.equal(handle.tabIndex, 0);
+    const down = { type: "keydown", key: "ArrowDown", altKey: true, preventDefault() {} };
+    handle.dispatchEvent(down);
+    assert.deepEqual(dispatched.at(-1), {
+      $dengui_input: { id: "tasks", kind: "reorder", value: ["t2", "t1"] },
+    });
+    handle.dispatchEvent({ type: "dragstart" });
+    list.children[1].dispatchEvent({ type: "drop", preventDefault() {} });
+    handle.dispatchEvent({ type: "dragend" });
+    assert.equal(dispatched.length, 2);
+    assert.deepEqual(dispatched[1], dispatched[0]);
+
+    core.dispatch({ kind: "toggle_reorder" });
+    assert.equal(list.querySelector(".du-drag-handle"), null);
+    handle.dispatchEvent(down);
+    assert.equal(dispatched.length, 3);
+    core.dispatch({ kind: "toggle_reorder" });
+    assert.equal(list.querySelectorAll(".du-drag-handle").length, 2);
+    list.querySelector(".du-drag-handle").dispatchEvent(down);
+    assert.equal(dispatched.length, 5);
+    assert.deepEqual(dispatched.at(-1), dispatched[0]);
+
+    // DataTable renders striped table, toggles active asc sort -> desc, and activates interactive row
+    const table = root.querySelector(".du-table");
+    assert.equal(table.dataset.striped, "true");
+    const sortButtons = table.querySelectorAll(".du-table-sort");
+    assert.equal(sortButtons.length, 2);
+    sortButtons[1].dispatchEvent({ type: "click" });
+    assert.deepEqual(dispatched.at(-1), {
+      $dengui_input: { id: "metrics", kind: "sort", value: { column: "ms", direction: "desc" } },
+    });
+    const actionRow = table.querySelector(".du-table-row-action");
+    actionRow.dispatchEvent({ type: "click" });
+    assert.deepEqual(dispatched.at(-1), { kind: "open_api" });
+
+    view.destroy();
+  } finally {
+    restore();
+  }
+});

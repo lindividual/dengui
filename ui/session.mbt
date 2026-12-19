@@ -33,6 +33,29 @@ priv enum InputSpec {
   SliderInput(value~ : Double, min~ : Double, max~ : Double)
   DateInput(value~ : String, mode~ : UiDateMode, min~ : String?, max~ : String?)
   ChoiceInput(selected~ : String?, values~ : Array[String], clearable~ : Bool)
+  ReorderInput(ids~ : Array[String])
+  SortInput(columns~ : Array[String])
+}
+
+///|
+fn item_id(item : UiItem) -> String? {
+  match item {
+    Row(id~, ..)
+    | TextField(id~, ..)
+    | TextArea(id~, ..)
+    | Toggle(id~, ..)
+    | Picker(id~, ..)
+    | Slider(id~, ..)
+    | DatePicker(id~, ..)
+    | Menu(id~, ..)
+    | SearchPicker(id~, ..)
+    | Table(id~, ..) => Some(id)
+    Banner(b) => Some(b.id)
+    Progress(p) => Some(p.id)
+    Graphic(g) => Some(g.id)
+    Button(b) => Some(b.id)
+    Divider => None
+  }
 }
 
 ///|
@@ -135,6 +158,23 @@ fn UiSession::index(self : UiSession) -> Unit {
   }
   let navigation = self.active_navigation()
   for section_index, section in sections {
+    if section.reorderable && section.composition is None {
+      let ids : Array[String] = []
+      for item in section.items {
+        if item_id(item) is Some(item_id_val) {
+          ids.push(item_id_val)
+        }
+      }
+      if !ids.is_empty() {
+        self.put_target(section.id, None, {
+          role: "reorder_list",
+          label: section.header.unwrap_or(Literal(section.id)),
+          disabled: false,
+          selected: None,
+          binding: Input(ReorderInput(ids~)),
+        })
+      }
+    }
     for item in section.items {
       match item {
         Button(b) if section_index == 0 &&
@@ -260,6 +300,39 @@ fn UiSession::index(self : UiSession) -> Unit {
               binding: Trigger(b.action),
             })
           }
+        Table(id~, title~, columns~, rows~, ..) => {
+          let sortable : Array[String] = []
+          for col in columns {
+            if col.sortable {
+              sortable.push(col.id)
+            }
+          }
+          if !sortable.is_empty() {
+            self.put_target(id, None, {
+              role: "table_sort",
+              label: title,
+              disabled: false,
+              selected: None,
+              binding: Input(SortInput(columns=sortable)),
+            })
+          }
+          for row in rows {
+            if row.action is Some(act) {
+              let row_label = if !row.cells.is_empty() {
+                row.cells[0]
+              } else {
+                Literal(row.id)
+              }
+              self.put_target(row.id, None, {
+                role: "table_row",
+                label: row_label,
+                disabled: false,
+                selected: None,
+                binding: Trigger(act),
+              })
+            }
+          }
+        }
         Banner(b) =>
           if b.retry_action is Some(action) {
             self.put_target(b.id, None, {
@@ -679,6 +752,34 @@ fn UiSession::transition(
             }
             return Ok(Some(input_envelope(id, "choice", Json(value))))
           }
+          ReorderInput(ids~) => {
+            guard obj.get("value") is Some(Array(arr)) &&
+              arr.length() == ids.length() else {
+              return Err("reorder must supply every item id for " + id)
+            }
+            let remaining : Map[String, Bool] = Map([])
+            for item_id in ids {
+              remaining[item_id] = true
+            }
+            for raw in arr {
+              guard raw is String(s) && remaining.contains(s) else {
+                return Err("invalid reorder permutation for " + id)
+              }
+              remaining.remove(s)
+            }
+            return Ok(Some(input_envelope(id, "reorder", Json::array(arr))))
+          }
+          SortInput(columns~) => {
+            guard obj.get("value") is Some(Object(s)) &&
+              s.length() == 2 &&
+              s.get("column") is Some(String(col)) &&
+              columns.contains(col) &&
+              s.get("direction") is Some(String(dir_wire)) &&
+              UiSortDirection::from_wire(dir_wire) is Some(_) else {
+              return Err("invalid sort payload for " + id)
+            }
+            return Ok(Some(input_envelope(id, "sort", Json::object(s))))
+          }
         }
       }
       guard target.binding is Trigger(action) else {
@@ -837,6 +938,12 @@ pub fn UiSession::command(
                   SliderInput(value~, ..) => out["value"] = Json::number(value)
                   ChoiceInput(selected~, ..) =>
                     out["value"] = opt_to_json(selected)
+                  ReorderInput(ids~) =>
+                    out["value"] = Json::array(ids.map(s => Json::string(s)))
+                  SortInput(columns~) =>
+                    out["value"] = Json::array(
+                      columns.map(s => Json::string(s)),
+                    )
                 }
               }
               return Json::object(out)

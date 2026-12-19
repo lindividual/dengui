@@ -125,9 +125,43 @@ body > [data-du-viewport] > .du-screen > dialog:modal {
   padding: .6rem .75rem; border-radius: .6rem;
 }
 .du-search-picker-option[aria-selected=true] { background: color-mix(in srgb, var(--du-accent) 12%, transparent); }
-.du-list > :where(.du-row,.du-row-wrap,.du-picker,.du-banner,.du-field,.du-progress,.du-slider,.du-action-menu) + :where(.du-row,.du-row-wrap,.du-picker,.du-banner,.du-field,.du-progress,.du-slider,.du-action-menu) {
+.du-list > :where(.du-row,.du-row-wrap,.du-picker,.du-banner,.du-field,.du-progress,.du-slider,.du-action-menu,.du-table-wrap) + :where(.du-row,.du-row-wrap,.du-picker,.du-banner,.du-field,.du-progress,.du-slider,.du-action-menu,.du-table-wrap) {
   border-top: 1px solid var(--du-line);
 }
+.du-group.du-sticky-header > h2 {
+  position: sticky; top: 0; z-index: 8;
+  background: var(--du-page, light-dark(#f3f5f4, #10161c));
+  padding-block: .5rem;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.du-reorder-row { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; }
+.du-reorder-row + .du-reorder-row { border-top: 1px solid var(--du-line); }
+.du-reorder-row > .du-button { margin: .65rem; }
+.du-drag-handle {
+  display: grid; place-items: center; min-height: 44px;
+  color: var(--du-muted); cursor: grab; user-select: none;
+  font-size: 1rem; line-height: 1;
+}
+.du-drag-handle:focus-visible { outline: 3px solid #409cfa; outline-offset: -3px; }
+.du-dragging { opacity: .55; }
+.du-table-wrap { width: 100%; overflow-x: auto; }
+.du-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.du-table th, .du-table td {
+  padding: .65rem .85rem; border-bottom: 1px solid var(--du-line);
+  white-space: nowrap;
+}
+.du-table th { font-weight: 600; color: var(--du-muted); background: var(--du-fill); }
+.du-table [data-align=start] { text-align: start; }
+.du-table [data-align=center] { text-align: center; }
+.du-table [data-align=end] { text-align: end; font-variant-numeric: tabular-nums; }
+.du-table-sort {
+  display: inline-flex; align-items: center; gap: .25rem;
+  min-height: auto; font-weight: 600; color: inherit; cursor: pointer;
+}
+.du-table-row-action { cursor: pointer; }
+.du-table-row-action:hover, .du-table-row-action:focus-visible { background: var(--du-fill); }
+.du-table[data-striped=true] tbody tr:nth-child(even) { background: color-mix(in srgb, var(--du-fill) 55%, transparent); }
 .du-list > hr { border: 0; border-top: 1px solid var(--du-line); margin: 0 1rem; }
 .du-screen :where(button,select) {
   font: inherit; color: inherit; border: 0; background: none;

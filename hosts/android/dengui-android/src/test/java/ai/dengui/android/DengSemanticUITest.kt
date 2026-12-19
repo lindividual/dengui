@@ -1365,4 +1365,92 @@ class DengSemanticUITest {
       DengUiItem.fromJson(JSONObject("""{"kind":"search_picker","id":"p","title":{"kind":"literal","text":"P"},"selected":"missing","options":[{"value":"a","label":{"kind":"literal","text":"A"}}]}"""))
     }.isFailure)
   }
+
+  @Test
+  fun reorderPreviewUsesMeasuredHeightsAcrossMultipleRows() {
+    val ids = listOf("a", "b", "c")
+    val heights = mapOf("a" to 40, "b" to 120, "c" to 60)
+    assertEquals(ids to 59f, reorderPreview(ids, "a", 59f, heights))
+    assertEquals(listOf("b", "a", "c") to -59f, reorderPreview(ids, "a", 61f, heights))
+    assertEquals(listOf("b", "c", "a") to -20f, reorderPreview(ids, "a", 160f, heights))
+    assertEquals(listOf("c", "a", "b") to 0f, reorderPreview(ids, "c", -160f, heights))
+    assertEquals(ids to 0f, reorderPreview(ids, "a", 0f, heights))
+  }
+
+  @Test
+  fun stickyHeadersReorderableSectionsAndDataTable() {
+    val screen = DengUiScreen.fromJson(JSONObject("""
+      {
+        "id": "ops",
+        "title": {"kind": "literal", "text": "Ops"},
+        "title_mode": "large",
+        "sections": [
+          {
+            "id": "tasks",
+            "header": {"kind": "literal", "text": "Queue"},
+            "footer": null,
+            "sticky_header": true,
+            "reorderable": true,
+            "items": [
+              {"kind":"row","id":"t1","title":{"kind":"literal","text":"First"},"subtitle":null,"value":null,"icon":null,"tone":"default","accessory":{"kind":"none"},"disabled":false,"action":null,"actions":[]},
+              {"kind":"row","id":"t2","title":{"kind":"literal","text":"Second"},"subtitle":null,"value":null,"icon":null,"tone":"default","accessory":{"kind":"none"},"disabled":false,"action":null,"actions":[]}
+            ]
+          },
+          {
+            "id": "tbl",
+            "header": {"kind": "literal", "text": "Services"},
+            "footer": null,
+            "sticky_header": true,
+            "items": [
+              {
+                "kind": "table",
+                "id": "metrics",
+                "title": {"kind": "literal", "text": "Latency"},
+                "columns": [
+                  {"id": "name", "title": {"kind": "literal", "text": "Service"}, "sortable": true, "width": 160},
+                  {"id": "ms", "title": {"kind": "literal", "text": "p95"}, "align": "end", "sortable": true}
+                ],
+                "rows": [
+                  {"id": "svc-api", "cells": [{"kind": "literal", "text": "API"}, {"kind": "literal", "text": "18"}], "action": {"event_json": {"event": "OpenApi"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}},
+                  {"id": "svc-worker", "cells": [{"kind": "literal", "text": "Worker"}, {"kind": "literal", "text": "42"}]}
+                ],
+                "sort": {"column": "ms", "direction": "asc"},
+                "striped": true
+              }
+            ]
+          }
+        ],
+        "sheets": []
+      }
+    """.trimIndent()))
+
+    val reorderSec = screen.sections[0]
+    assertTrue(reorderSec.stickyHeader)
+    assertTrue(reorderSec.reorderable)
+    assertNotNull(reorderSec.reorderAction(listOf("t2", "t1")))
+    assertNull(reorderSec.reorderAction(listOf("t1", "t1")))
+    assertNull(reorderSec.reorderAction(listOf("t1")))
+
+    val patched = screen.applyValuesPatch(JSONObject("""{"${'$'}title":"Ops *"}"""))
+    assertTrue(patched.sections[0].stickyHeader)
+    assertTrue(patched.sections[0].reorderable)
+
+    val table = screen.sections[1].items[0] as DengUiItem.Table
+    assertEquals(true, table.striped)
+    assertNotNull(table.sortAction("name", DengUiSortDirection.Desc))
+    assertNull(table.sortAction("missing", DengUiSortDirection.Asc))
+    assertTrue(runCatching {
+      DengUiItem.fromJson(JSONObject("""{"kind":"table","id":"t","title":{"kind":"literal","text":"T"},"columns":[{"id":"c","title":{"kind":"literal","text":"C"},"width":80.5}],"rows":[]}"""))
+    }.isFailure)
+
+    assertTrue(runCatching {
+      DengUiItem.fromJson(JSONObject("""{"kind":"table","id":"t","title":{"kind":"literal","text":"T"},"columns":[{"id":"c","title":{"kind":"literal","text":"C"},"width":10}],"rows":[]}"""))
+    }.isFailure)
+    assertTrue(runCatching {
+      DengUiItem.fromJson(JSONObject("""{"kind":"table","id":"t","title":{"kind":"literal","text":"T"},"columns":[{"id":"c1","title":{"kind":"literal","text":"C1"}},{"id":"c2","title":{"kind":"literal","text":"C2"}}],"rows":[{"id":"r","cells":[{"kind":"literal","text":"Only"}]}]}"""))
+    }.isFailure)
+    assertTrue(runCatching {
+      DengUiItem.fromJson(JSONObject("""{"kind":"table","id":"t","title":{"kind":"literal","text":"T"},"columns":[{"id":"c1","title":{"kind":"literal","text":"C1"}}],"rows":[],"sort":{"column":"c1","direction":"asc"}}"""))
+    }.isFailure)
+  }
 }

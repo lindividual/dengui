@@ -531,6 +531,67 @@ fn write_ui_item(buf : StringBuilder, item : UiItem) -> Unit {
       }
       buf.write_string("]}")
     }
+    Table(id~, title~, columns~, rows~, sort~, striped~) => {
+      buf.write_string("{\"kind\":\"table\",\"id\":")
+      write_json_string(buf, id)
+      buf.write_string(",\"title\":")
+      write_ui_text(buf, title)
+      buf.write_string(",\"columns\":[")
+      for i, c in columns {
+        if i > 0 {
+          buf.write_char(',')
+        }
+        buf.write_string("{\"id\":")
+        write_json_string(buf, c.id)
+        buf.write_string(",\"title\":")
+        write_ui_text(buf, c.title)
+        if c.align != Start {
+          buf.write_string(",\"align\":")
+          write_json_string(buf, c.align.to_wire())
+        }
+        if c.sortable {
+          buf.write_string(",\"sortable\":true")
+        }
+        if c.width is Some(w) {
+          buf.write_string(",\"width\":")
+          write_int32(buf, w)
+        }
+        buf.write_char('}')
+      }
+      buf.write_string("],\"rows\":[")
+      for i, r in rows {
+        if i > 0 {
+          buf.write_char(',')
+        }
+        buf.write_string("{\"id\":")
+        write_json_string(buf, r.id)
+        buf.write_string(",\"cells\":[")
+        for j, cell in r.cells {
+          if j > 0 {
+            buf.write_char(',')
+          }
+          write_ui_text(buf, cell)
+        }
+        buf.write_char(']')
+        if r.action is Some(a) {
+          buf.write_string(",\"action\":")
+          write_ui_action(buf, a)
+        }
+        buf.write_char('}')
+      }
+      buf.write_char(']')
+      if sort is Some(s) {
+        buf.write_string(",\"sort\":{\"column\":")
+        write_json_string(buf, s.column)
+        buf.write_string(",\"direction\":")
+        write_json_string(buf, s.direction.to_wire())
+        buf.write_char('}')
+      }
+      if striped {
+        buf.write_string(",\"striped\":true")
+      }
+      buf.write_char('}')
+    }
     Banner(banner) => {
       buf.write_string("{\"kind\":\"banner\",\"banner\":")
       write_ui_banner(buf, banner)
@@ -567,6 +628,12 @@ fn write_ui_section(buf : StringBuilder, section : UiSection) -> Unit {
     write_ui_item(buf, item)
   }
   buf.write_char(']')
+  if section.sticky_header {
+    buf.write_string(",\"sticky_header\":true")
+  }
+  if section.reorderable {
+    buf.write_string(",\"reorderable\":true")
+  }
   if section.composition is Some(tree) {
     buf.write_string(",\"composition\":")
     buf.write_string(Json(tree).stringify())

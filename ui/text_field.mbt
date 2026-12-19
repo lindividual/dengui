@@ -136,6 +136,58 @@ pub fn search_picker(
 let search_picker_max_options : Int32 = 2000
 
 ///|
+/// Maximum column and row counts accepted by a `DataTable`.
+let table_max_columns : Int32 = 24
+
+///|
+let table_max_rows : Int32 = 500
+
+///|
+let table_min_col_width : Int32 = 40
+
+///|
+let table_max_col_width : Int32 = 600
+
+///|
+/// A structured data table with aligned columns, optional sorting, horizontal
+/// scroll, zebra striping, and tappable rows.
+/// Sorting emits `$dengui_input` with `kind: "sort"` and
+/// `value: { "column": col_id, "direction": "asc" | "desc" }`,
+/// decoded as `UiInput::Sort(col_id, direction)`.
+///
+/// ```mbt check
+/// test {
+///   let table = @ui.data_table(
+///     "metrics",
+///     Literal("Metrics"),
+///     [@ui.table_column("ms", Literal("Latency"), align=End, sortable=true)],
+///     [@ui.table_row("api", [Literal("18")])],
+///     sort=@ui.table_sort("ms", Ascending),
+///   )
+///   let section = @ui.ui_section(
+///     "services",
+///     [table],
+///     header=Some(Literal("Services")),
+///     sticky_header=true,
+///   )
+///   assert_eq(
+///     @ui.UiSection::from_json_value(section.to_json_value()),
+///     Ok(section),
+///   )
+/// }
+/// ```
+pub fn data_table(
+  id : String,
+  title : UiText,
+  columns : Array[UiTableColumn],
+  rows : Array[UiTableRow],
+  sort? : UiTableSort,
+  striped~ : Bool = false,
+) -> UiItem {
+  Table(id~, title~, columns=columns.copy(), rows=rows.copy(), sort~, striped~)
+}
+
+///|
 fn normalize_lines(value : String) -> String {
   guard value.contains("\r") else { return value }
   value.replace_all(old="\r\n", new="\n").replace_all(old="\r", new="\n")
@@ -249,6 +301,33 @@ pub fn[Event : FromJson] decode_input_event(
       on_input(id, Number(value))
     ("date", String(value)) if value.trim() != "" => on_input(id, Date(value))
     ("choice", String(value)) if single_line(value) => on_input(id, Text(value))
+    ("reorder", Array(arr)) => {
+      guard !arr.is_empty() else { return Err("empty reorder event") }
+      let ids : Array[String] = []
+      let seen : Map[String, Bool] = Map([])
+      for raw in arr {
+        guard raw is String(item_id) &&
+          item_id.trim() != "" &&
+          single_line(item_id) &&
+          !seen.contains(item_id) else {
+          return Err("invalid reorder event")
+        }
+        seen[item_id] = true
+        ids.push(item_id)
+      }
+      on_input(id, Reorder(ids))
+    }
+    ("sort", Object(s)) => {
+      guard s.length() == 2 &&
+        s.get("column") is Some(String(col)) &&
+        col.trim() != "" &&
+        single_line(col) &&
+        s.get("direction") is Some(String(dir_wire)) &&
+        UiSortDirection::from_wire(dir_wire) is Some(direction) else {
+        return Err("invalid sort event")
+      }
+      on_input(id, Sort(col, direction))
+    }
     _ => Err("invalid input event")
   }
 }

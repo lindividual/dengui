@@ -2,7 +2,8 @@
 import {
   "moonbitlang/core/async",
   "moonbitlang/core/async/fs",
-  "moonbitlang/core/async/io",
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/async/socket",
   "moonbitlang/core/async/process" @shell,
   "moonbitlang/core/env",
   "moonbitlang/core/json",
@@ -28,11 +29,6 @@ async fn main {
     fail("offline reading.html did not mount")
   }
   println("Offline HTML mounted")
-  @fs.write_text(
-    out + "/composition-test.svg",
-    "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='10'/>",
-  )
-  defer @fs.remove(out + "/composition-test.svg", allow_missing=true)
   let fixtures = Json::object({
     "inventory": @json.parse(
       @fs.read_text("ui/rows/__snapshot__/inventory.json"),
@@ -51,7 +47,9 @@ async fn main {
     "navigation_content": @json.parse(
       @fs.read_text("ui/__snapshot__/navigation_content.json"),
     ),
-    "composition": @json.parse(@fs.read_text("ui/__snapshot__/composition.json")),
+    "composition": @json.parse(
+      @fs.read_text("ui/__snapshot__/composition.json"),
+    ),
     "chart": @json.parse(@fs.read_text("ui/__snapshot__/chart.json")),
     "graphics": @json.parse(
       @fs.read_text("ui/driver/fixtures/graphics/__snapshot__/graphics.json"),
@@ -60,29 +58,51 @@ async fn main {
       @fs.read_text("ui/driver/fixtures/progress/__snapshot__/progress.json"),
     ),
   })
-  @fs.write_text(out + "/fixtures.json", fixtures.stringify())
-  defer @fs.remove(out + "/fixtures.json", allow_missing=true)
-  @fs.write_text(
-    out + "/test.html",
-    @fs.read_text("hosts/web/reading.test.html"),
-  )
-  defer @fs.remove(out + "/test.html", allow_missing=true)
-  @fs.write_text(
-    out + "/viewport.html",
-    @fs.read_text("hosts/web/reading.viewport.html"),
-  )
-  defer @fs.remove(out + "/viewport.html", allow_missing=true)
+  // Serve the module graph concurrently without writing test fixtures into dist.
+  let assets : Map[String, (String, String)] = {
+    "/test.html": ("text/html", @fs.read_text("hosts/web/reading.test.html")),
+    "/viewport.html": (
+      "text/html",
+      @fs.read_text("hosts/web/reading.viewport.html"),
+    ),
+    "/fixtures.json": ("application/json", fixtures.stringify()),
+    "/composition-test.svg": (
+      "image/svg+xml", "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='10'/>",
+    ),
+    "/deng-semantic.css": (
+      "text/css",
+      @fs.read_text(out + "/deng-semantic.css"),
+    ),
+  }
+  for
+    name in [
+      "reading.js", "bundle.js", "semantic.js", "measured.js", "deng-core.js", "deng-semantic.js",
+      "deng-keyed.js", "deng-icons.js", "deng-graphic.js", "deng-composition.js",
+      "deng-navigation.mjs",
+    ] {
+    assets["/" + name] = ("text/javascript", @fs.read_text(out + "/" + name))
+  }
+  let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let base = "http://" + server.local_addr().to_string()
   @async.with_task_group(group => {
-    let server = @shell.Cmd("python3", [
-      "-u", "-m", "http.server", "0", "--bind", "127.0.0.1", "--directory", out,
-    ]).spawn(group, stdout=Collect, no_wait=true)
-    defer server.cancel()
-    let line = @io.Utf8Reader(server.stdout).read_line()
-    guard line is Some(status) &&
-      status.split(" ").map(v => v.to_owned()).to_array()
-      is ["Serving", "HTTP", "on", _, "port", port, ..] else {
-      fail("could not start the test server")
-    }
+    group.spawn_bg(no_wait=true, () => {
+      server.run_forever((req, conn) => {
+        let path = match req.path.split_once("?") {
+          Some((path, _)) => path.to_owned()
+          None => req.path
+        }
+        match (req.meth, assets.get(path)) {
+          (Get, Some((mime, body))) => {
+            conn.send_response(200, "OK", extra_headers={
+              "Content-Type": mime + "; charset=utf-8",
+            })
+            conn.text.write(body)
+          }
+          _ => conn.send_response(404, "Not Found")
+        }
+      })
+    })
     for width in ["320", "360", "771", "772", "1024"] {
       let result = @shell.Cmd(
         chrome,
@@ -97,7 +117,7 @@ async fn main {
           "--disable-background-networking",
           "--window-size=1200,1000",
           "--dump-dom",
-          "http://127.0.0.1:" + port + "/viewport.html?width=" + width,
+          base + "/viewport.html?width=" + width,
         ],
         accepted_exit_code=code => code == 0,
       ).run(stdout=Collect)

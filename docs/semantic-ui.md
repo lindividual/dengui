@@ -1268,3 +1268,30 @@ For long single-choice lists (countries, time zones, members), use `@ui.search_p
 - Hosts present a native searchable picker (SwiftUI `.sheet`, Compose `AlertDialog` with `LazyColumn`, Web `<dialog>`) and filter locally by `label`, `detail`, and `value` with zero round trips per keystroke (1–2,000 unique non-empty single-line choices).
 - Selecting a choice emits `$dengui_input` with `kind: "choice"` decoded as `UiInput::Text(value)`; clearing a `clearable` picker emits `Text("")`.
 - Updating `selected` (including clearing to `null`) patches in-place via `$values` without rebuilding the surrounding section.
+
+#### Sticky section headers, drag-to-reorder & data tables (`@ui.data_table`)
+
+**Sticky headers** require a `header`. Pass `sticky_header=true` to `@ui.ui_section` or `@ui.composed_section`. Use a single-column group for consistent pinning across hosts.
+
+**Reordering** is available on a non-composed `@ui.ui_section` with `reorderable=true`. Give each item a stable ID and omit dividers. The section ID is itself an input target, so keep it distinct from all control IDs on the same surface. Drag a handle or, on Web, focus it and press `Alt+ArrowUp` or `Alt+ArrowDown`. The resulting `$dengui_input` event has kind `"reorder"` and carries the complete ordered list of item IDs. Handle `UiInput::Reorder(ids)` by updating the model and rendering the items in that order.
+
+**Tables** support horizontal scrolling, optional striping, column alignment and row actions. Supply 1–24 columns and up to 500 rows, with one cell per column. Optional column widths range from 40 to 600. Column IDs and row IDs must each be unique within the table. An actionable row also needs a unique control ID on its surface.
+
+```mbt
+let table = @ui.data_table(
+  "metrics",
+  Literal("Services"),
+  [
+    @ui.table_column("name", Literal("Service"), width=160),
+    @ui.table_column("ms", Literal("Latency"), align=End, sortable=true),
+  ],
+  [
+    @ui.table_row("api", [Literal("API"), Literal("18")]),
+    @ui.table_row("worker", [Literal("Worker"), Literal("42")]),
+  ],
+  sort=@ui.table_sort("ms", Ascending),
+  striped=true,
+)
+```
+
+Selecting a sortable header emits a `$dengui_input` event of kind `"sort"`. Handle `UiInput::Sort(column, direction)` by sorting the underlying data and passing the new rows and `sort` state back to the table. The host uses `sort` to display the indicator and choose the next direction.

@@ -176,6 +176,24 @@ test "UiScreen and UiLayout to_json_string match to_json_value().stringify() byt
     @ui.search_picker("sp_2", Literal("Zone"), [
       @ui.choice("utc", Literal("UTC")),
     ]),
+    @ui.data_table(
+      "tbl_1",
+      Literal("Services"),
+      [
+        @ui.table_column("name", Literal("Name"), sortable=true, width=140),
+        @ui.table_column("ms", Literal("Latency"), align=End),
+      ],
+      [
+        @ui.table_row(
+          "r1",
+          [Literal("API"), Literal("18")],
+          action=action_plain,
+        ),
+        @ui.table_row("r2", [Literal("Worker"), Literal("42")]),
+      ],
+      sort=@ui.table_sort("name", Descending),
+      striped=true,
+    ),
     Toggle(
       id="tg_1",
       title=Literal("Sync"),
