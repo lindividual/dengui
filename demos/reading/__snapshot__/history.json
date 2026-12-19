@@ -292,7 +292,7 @@
                   }
                 },
                 {
-                  "kind": "wrap",
+                  "kind": "row",
                   "slot": -1,
                   "children": [
                     {
@@ -304,7 +304,7 @@
                       "align": "stretch",
                       "axis": "",
                       "below": 0,
-                      "weight": 0,
+                      "weight": 1,
                       "width": 0,
                       "height": 0,
                       "pad_top": 0,
@@ -323,7 +323,7 @@
                       "align": "stretch",
                       "axis": "",
                       "below": 0,
-                      "weight": 0,
+                      "weight": 1,
                       "width": 0,
                       "height": 0,
                       "pad_top": 0,
@@ -335,10 +335,10 @@
                     }
                   ],
                   "gap": 10,
-                  "run_gap": 8,
-                  "align": "start",
+                  "run_gap": 0,
+                  "align": "stretch",
                   "axis": "",
-                  "below": 0,
+                  "below": 240,
                   "weight": 0,
                   "width": 0,
                   "height": 0,
@@ -359,9 +359,9 @@
               "width": 0,
               "height": 0,
               "pad_top": 18,
-              "pad_trailing": 18,
+              "pad_trailing": 15,
               "pad_bottom": 18,
-              "pad_leading": 18,
+              "pad_leading": 15,
               "radius": 18,
               "elevation": 1,
               "background": {
@@ -455,9 +455,9 @@
                   "width": 0,
                   "height": 0,
                   "pad_top": 10,
-                  "pad_trailing": 12,
+                  "pad_trailing": 8,
                   "pad_bottom": 10,
-                  "pad_leading": 12,
+                  "pad_leading": 8,
                   "radius": 12,
                   "elevation": 0,
                   "background": {
@@ -542,9 +542,9 @@
                   "width": 0,
                   "height": 0,
                   "pad_top": 10,
-                  "pad_trailing": 12,
+                  "pad_trailing": 8,
                   "pad_bottom": 10,
-                  "pad_leading": 12,
+                  "pad_leading": 8,
                   "radius": 12,
                   "elevation": 0,
                   "background": {
@@ -629,9 +629,9 @@
                   "width": 0,
                   "height": 0,
                   "pad_top": 10,
-                  "pad_trailing": 12,
+                  "pad_trailing": 8,
                   "pad_bottom": 10,
-                  "pad_leading": 12,
+                  "pad_leading": 8,
                   "radius": 12,
                   "elevation": 0,
                   "background": {
@@ -641,11 +641,11 @@
                   }
                 }
               ],
-              "gap": 10,
+              "gap": 8,
               "run_gap": 0,
               "align": "stretch",
               "axis": "",
-              "below": 340,
+              "below": 240,
               "weight": 0,
               "width": 0,
               "height": 0,

@@ -108,7 +108,7 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
     reconcile(el, controls);
   }
 
-  function visit(n, old) {
+  function visit(n, old, basis = '0%') {
     const t = n.typography;
     const tag = t?.heading ? 'h' + t.heading : n.kind === 'text' ? 'p' : 'div';
     const kind = n.control ? items[n.slot].kind : n.kind;
@@ -128,8 +128,14 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
     else delete el.dataset.axis;
     el.classList.remove('du-text-gradient');
     const px = v => v ? v + 'px' : '';
+    // Weighted rows can switch synchronously when the root font changes.
+    // Above the breakpoint each child grows from zero. Below it each
+    // starts at full width, forcing one child per flex line.
+    const adaptive = n.kind === 'row' && n.below > 0;
+    const wrapRow = adaptive && n.align === 'stretch' && n.children.every(c => c.weight > 0 && !c.width);
     Object.assign(el.style, {
-      flex: n.weight ? n.weight + ' 1 0%' : '',
+      flex: n.weight ? n.weight + ' 1 ' + basis : '',
+      flexWrap: wrapRow ? 'wrap' : '',
       width: px(n.width), height: px(n.height),
       paddingTop: px(n.pad_top), paddingBottom: px(n.pad_bottom),
       paddingInlineStart: px(n.pad_leading), paddingInlineEnd: px(n.pad_trailing),
@@ -137,12 +143,11 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
       backgroundImage: n.gradient ? gradientCss(n.gradient) : '',
       backgroundColor: n.gradient ? '' : paint(n.background),
       border: n.border ? '1px solid ' + paint(n.border) : '',
-      gap: n.kind === 'wrap' ? '' : px(n.gap),
-      columnGap: n.kind === 'wrap' ? px(n.gap) : '',
-      rowGap: n.kind === 'wrap' ? px(n.run_gap) : '',
+      columnGap: px(n.gap),
+      rowGap: px(n.kind === 'wrap' ? n.run_gap : n.gap),
       alignItems: n.align, justifyItems: n.kind === 'overlay' ? n.align : '',
     });
-    if (n.kind === 'row' && n.below) {
+    if (adaptive && !wrapRow) {
       if (+el.dataset.below !== n.below) {
         el.dataset.below = n.below;
         el.duResize?.disconnect();
@@ -233,7 +238,10 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
         reconcile(el, [fb]);
       }
     } else {
-      reconcile(el, n.children.map((child, i) => visit(child, el.children[i])));
+      const childBasis = wrapRow
+        ? `clamp(0px, (max(${n.below}px, ${n.below / 16}rem) - 100%) * 10000, 100%)`
+        : '0%';
+      reconcile(el, n.children.map((child, i) => visit(child, el.children[i], childBasis)));
     }
     return el;
   }

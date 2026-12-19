@@ -48,16 +48,16 @@ pub fn hero(
   }
   let actions : Array[UiNode] = []
   if primary_action is Some(btn) {
-    actions.push(item(Button(btn)))
+    actions.push(item(Button(btn)).grow())
   }
   if secondary_action is Some(btn) {
-    actions.push(item(Button(btn)))
+    actions.push(item(Button(btn)).grow())
   }
   if !actions.is_empty() {
-    children.push(wrap(actions, gap=10, run_gap=8))
+    children.push(row(actions, gap=10, align=Stretch, collapse_below=240))
   }
   column(children, gap=8)
-  .padding(x=18, y=18)
+  .padding(x=15, y=18)
   .background(paint(0xffffff, dark=0x1b2827))
   .border(paint(0xd7e1dd, dark=0x2a3d3a))
   .radius(18)
@@ -91,13 +91,13 @@ pub fn metric_strip(id : String, items : Array[UiMetric]) -> UiNode {
         gap=4,
         align=Start,
       )
-      .padding(x=12, y=10)
+      .padding(x=8, y=10)
       .background(paint(0xf3f2ed, dark=0x14201f))
       .radius(12)
       .grow(),
     )
   }
-  row(cells, gap=10, align=Stretch, collapse_below=340)
+  row(cells, gap=8, align=Stretch, collapse_below=80 * cells.length())
 }
 
 ///|

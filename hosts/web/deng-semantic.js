@@ -329,11 +329,16 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     list.push(fn);
   }
 
-  function bindScopeItemSlots(scope, el, item, motion) {
-    const bindings = elementSlots.get(el);
+  function bindScopeItemSlots(scope, row, item, motion) {
+    const bindings = elementSlots.get(row.el);
     if (!bindings) return;
     for (const entry of bindings) {
-      registerScopeSlot(scope, entry.key, (rawVal, now) => entry.apply(item, rawVal, motion, now));
+      registerScopeSlot(scope, entry.key, (rawVal, now) => {
+        // The DOM no longer matches the last full render, even if the
+        // next full screen restores exactly that original item.
+        row.signature = null;
+        return entry.apply(item, rawVal, motion, now);
+      });
     }
   }
 
@@ -1243,7 +1248,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
         const liveInput = field || item.kind === 'slider' || item.kind === 'date_picker' || item.kind === 'search_picker';
         if (prior?.signature === signature && !liveInput &&
             (item.kind !== 'progress' || (prior.ms === motion?.ms && prior.curve === motion?.curve))) {
-          bindScopeItemSlots(scope, prior.el, { ...item }, motion);
+          bindScopeItemSlots(scope, prior, { ...item }, motion);
           rows.set(id, prior);
           continue;
         }
@@ -1272,7 +1277,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
           entry.ms = motion?.ms;
           entry.curve = motion?.curve;
         }
-        bindScopeItemSlots(scope, el, { ...item }, motion);
+        bindScopeItemSlots(scope, entry, { ...item }, motion);
         rows.set(id, entry);
       }
       list.classList.toggle('du-composition',!!tree);
@@ -2027,6 +2032,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       }
       screen = meta?.slices?.[key] ?? applyValuesPatchToScreen(screen, next.$values);
       state = response;
+      if (confirm.open && !state.confirm) confirm.close();
       if (main.hidden) main.hidden = false;
       if (!applyValuesSlots(next.$values)) {
         paintRoot(false);

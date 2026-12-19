@@ -276,6 +276,7 @@ function sampleScreen({
   note = "first",
   due = "2026-12-16",
   alerts = false,
+  confirmAlerts = false,
   completed = 2,
   progressLabel = "20%",
   statTitle = "10 ms",
@@ -356,7 +357,9 @@ function sampleScreen({
       title: lit("Alerts"),
       subtitle: null,
       checked: alerts,
-      action: { event_json: { type: "toggle_alerts" }, open_sheet: null, dismiss_sheet: false, confirm: null },
+      action: { event_json: { type: "toggle_alerts" }, open_sheet: null, dismiss_sheet: false,
+        confirm: confirmAlerts ? { title: lit("Change alerts?"), body: null,
+          confirm_label: lit("OK"), cancel_label: null, destructive: false } : null },
     },
     {
       kind: "progress",
@@ -537,7 +540,7 @@ test("mountSemantic applies $values patches in-place preserving DOM nodes and fa
           pending_effects: 0,
           active_subscriptions: 0,
           changed_slices: ["main"],
-          slices: { main: sampleScreen() },
+          slices: { main: sampleScreen({ confirmAlerts: true }) },
           effects: [],
         });
       },
@@ -551,7 +554,7 @@ test("mountSemantic applies $values patches in-place preserving DOM nodes and fa
             changed: true,
             pending_effects: 0,
             changed_slices: ["main"],
-            slices: { main: sampleScreen({ extra: true, statTitle: "20 ms" }) },
+            slices: { main: sampleScreen({ extra: true, statTitle: "20 ms", confirmAlerts: true }) },
             effects: [],
           });
         }
@@ -601,7 +604,11 @@ test("mountSemantic applies $values patches in-place preserving DOM nodes and fa
     assert.equal(h1.textContent, "Home");
     assert.equal(statNode.textContent, "10 ms");
 
+    const confirm = root.querySelector(".du-confirm");
+    assert.ok(view.command({ cmd: "activate", id: "alerts", rev: view.inspect().rev }).ok);
+    assert.equal(confirm.open, true);
     core.dispatch({ kind: "patch_values" });
+    assert.equal(confirm.open, false);
     assert.deepEqual(errors, []);
 
     // Exact same DOM node references preserved
@@ -645,6 +652,9 @@ test("mountSemantic applies $values patches in-place preserving DOM nodes and fa
     assert.deepEqual(errors, []);
     const allTexts = root.querySelectorAll("strong").map((el) => el.textContent);
     assert.equal(allTexts.includes("Extra Row"), true);
+    // The full screen restores the original values after a patch.
+    assert.equal(root.querySelectorAll("[data-du-id]").find((e) => e.dataset.duId === "alerts").getAttribute("aria-checked"), "false");
+    assert.equal(root.querySelector(".du-progress").getAttribute("aria-valuenow"), "2");
     assert.equal(root.querySelectorAll("[data-du-id]").find((e) => e.dataset.duId === "stat").textContent, "20 ms");
 
     view.destroy();
@@ -804,6 +814,8 @@ test("renderComposition applies gradient CSS, data-material, text gradients, and
     assert.equal(rootNode.dataset.material, "regular");
     assert.equal(rootNode.dataset.elevation, "2");
     assert.equal(rootNode.style.backgroundImage.startsWith("linear-gradient(135deg,"), true);
+    assert.equal(rootNode.style.columnGap, "8px");
+    assert.equal(rootNode.style.rowGap, "8px");
     assert.equal(rootNode.style.backgroundColor, "");
 
     const textNode = rootNode.children[0];

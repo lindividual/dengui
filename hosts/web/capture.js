@@ -26,7 +26,8 @@ function visibleControls() {
   }
   const pickers = new Map();
   const owner = document.querySelector('.du-confirm[open]') ?? document.querySelector('.du-sheet:modal') ?? document;
-  for (const element of owner.querySelectorAll('[data-du-id]')) {
+  // Composed text has a slot ID for incremental updates but no hit target.
+  for (const element of owner.querySelectorAll('[data-du-id]:not([data-du-node="text"])')) {
     const rect = element.getBoundingClientRect();
     const port = clip(element.parentElement);
     const x = Math.max(port.left, rect.left), y = Math.max(port.top, rect.top);

@@ -63,6 +63,7 @@ body > [data-du-viewport] > .du-screen > dialog:modal {
   border-radius: 999px; color: var(--du-muted); font-size: 1.1rem; line-height: 1;
 }
 .du-refresh { flex: none; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; background: var(--du-fill); }
+.du-refresh[hidden] { display: none; }
 .du-refreshing .du-icon { animation: du-spin 1s linear infinite; }
 @keyframes du-spin { to { transform: rotate(360deg); } }
 .du-title[data-mode=inline] { font-size: 1.3rem; }
@@ -523,6 +524,7 @@ body > main:only-of-type > .du-styled:not(.du-split,[data-du-navigation]) > .du-
 .du-node[data-du-node=image].du-img-error img { opacity: .65; }
 .du-node[data-du-node=image] img { position: absolute; inset: 0; width: 100%; height: 100%; }
 .du-node[data-du-node=item] > .du-field { padding: 0; }
+.du-node[data-du-node=item] > .du-button { width: 100%; height: 100%; padding-inline: .65rem; }
 
 .du-screen[data-du-navigation=top]:not([hidden]) {
   grid-template: "nav" auto "page" minmax(0, 1fr) / minmax(0, 1fr);
