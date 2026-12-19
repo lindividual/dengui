@@ -35,6 +35,33 @@ final class DengSemanticUITests: XCTestCase {
     #endif
   }
 
+  #if os(macOS)
+  @MainActor
+  func testButtonMinimumIncludesNativeInsetsAndAllowsGrowth() throws {
+    let _ = NSApplication.shared
+    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appendingPathComponent("../../../../ui/__snapshot__/button_theme.json")
+    let screen = try JSONDecoder().decode(DengUiScreen.self, from: Data(contentsOf: url))
+    guard case .button(let button) = screen.sections[0].items[0] else { return XCTFail("button") }
+
+    func height(_ look: DengButtonLook, label: AnyView? = nil) -> CGFloat {
+      let view = DengThemedButton(button: button, look: look, resolve: { key, _ in key },
+                                  activate: { _ in XCTFail("layout triggered action") }, customLabel: label)
+      let host = NSHostingView(rootView: view.frame(width: 240))
+      return host.fittingSize.height
+    }
+
+    for material in ["glass", "solid"] {
+      for preset in ["filled", "outlined"] {
+        let look = DengButtonLook(preset: preset, material: material, radius: 16, min_height: 52)
+        XCTAssertEqual(height(look), 52, accuracy: 1, "\(material) \(preset)")
+        XCTAssertEqual(height(look, label: AnyView(Text("Back"))), 52, accuracy: 1)
+        XCTAssertGreaterThan(height(look, label: AnyView(Text("One\nTwo\nThree").font(.system(size: 32)))), 80)
+      }
+    }
+  }
+  #endif
+
   func testStyledTonesRespectTheActivePalette() {
     let p = DengUiPalette(page: 0, surface: 1, ink: 0x151637, muted: 0x424551, accent: 0x56112c)
     XCTAssertEqual(DengUiTone.default.color(in: p), Color(rgb: p.ink))

@@ -53,6 +53,7 @@ fn center(
   editable~ : Bool = false,
   described_button~ : Bool = false,
   control? : String,
+  expected_height_px? : Int32,
 ) -> (String, String) raise {
   let nodes = xml.split("<node ")
   for block in nodes {
@@ -85,7 +86,8 @@ fn center(
           fail("Missing accessible label " + label)
         }
       }
-    } else if !node.contains("text=\"" + label + "\"") {
+    } else if !(control is Some(_) && label == "") &&
+      !node.contains("text=\"" + label + "\"") {
       continue
     }
     guard node.split("bounds=\"[").drop(1).next() is Some(rest) &&
@@ -100,7 +102,20 @@ fn center(
       fail("Missing bounds for " + label)
     }
     let x = (@string.parse_int(left) + @string.parse_int(right)) / 2
-    let y = (@string.parse_int(top) + @string.parse_int(bottom)) / 2
+    let top = @string.parse_int(top)
+    let bottom = @string.parse_int(bottom)
+    if expected_height_px is Some(expected) {
+      let name = control.unwrap_or(label)
+      guard node.contains("clickable=\"true\"") else {
+        fail("Not a button: " + name)
+      }
+      let height = bottom - top
+      guard (height - expected).abs() <= 1 else {
+        fail("\{name} outer height: expected \{expected}px, got \{height}px")
+      }
+      println("\{name} outer height: \{height}px")
+    }
+    let y = (top + bottom) / 2
     return (x.to_string(), y.to_string())
   }
   fail("Missing control " + label)
@@ -355,6 +370,18 @@ async fn check_lists(serial : String) -> Unit {
     "Reordering, sorting, horizontal scroll, row actions and sticky header boundaries passed",
   )
   let anchor = y(end, "Log 13")
+  // Use the effective display density (override follows physical). Compare
+  // tagged button bounds, since the nested text can be much shorter.
+  let mut dpi = 0
+  for line in adb(serial, ["shell", "wm", "density"]).split("\n") {
+    if line.has_prefix("Physical density:") ||
+      line.has_prefix("Override density:") {
+      dpi = @string.parse_int(line.split(":").drop(1).next().unwrap().trim())
+    }
+  }
+  guard dpi > 0 else { fail("Cannot determine emulator density") }
+  let expected_height_px = (52 * dpi + 80) / 160
+  ignore(center(end, "", control="edit", expected_height_px~))
   tap(end, "Edit entry")
   tap(layout(serial, "Find country"), "Country")
   let options = layout(serial, "France")
@@ -378,6 +405,7 @@ async fn check_lists(serial : String) -> Unit {
     "Return to log",
     control="back",
     described_button=true,
+    expected_height_px~,
   )
   ignore(adb(serial, ["shell", "input", "tap", bx, by]))
   let restored = layout(serial, "Log 17", hidden="Queue")

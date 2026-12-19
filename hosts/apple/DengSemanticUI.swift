@@ -4221,9 +4221,25 @@ private struct DengPrimaryButtonStyle: ButtonStyle {
 }
 #endif
 
+// Measure the styled control with an unconstrained height, then offer it
+// the entire outer target. SwiftUI subtracts its own glass insets before
+// proposing space to the flexible label.
+private struct DengButtonLayout: Layout {
+  let minimum: CGFloat?
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let natural = subviews[0].sizeThatFits(.init(width: proposal.width, height: nil))
+    return CGSize(width: natural.width, height: max(minimum ?? 0, natural.height))
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+  }
+}
+
 // Keep the original action, accessibility name and hit target even when
 // a composition supplies a passive label or transparency is disabled.
-private struct DengThemedButton: View {
+struct DengThemedButton: View {
   let button: DengUiButton
   let look: DengButtonLook
   let resolve: (String, [String: String]) -> String
@@ -4244,7 +4260,7 @@ private struct DengThemedButton: View {
                                reduceTransparency: reduceTransparency)
     let title = button.label.resolve(resolve)
     let radius = CGFloat(min(512, max(0, look.radius ?? 512)))
-    let height = CGFloat(min(512, max(44, look.min_height ?? 44)))
+    let minimum = look.min_height.map { CGFloat(min(512, max(44, $0))) }
     let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
     let accent = button.role == .destructive ? Color.red : palette.map { Color(rgb: $0.accent) } ?? Color.accentColor
     let onAccent = button.role == .destructive ? Color.white : palette.map { Color(rgb: $0.surface) } ?? Color.white
@@ -4262,12 +4278,14 @@ private struct DengThemedButton: View {
         }
       }
       .foregroundStyle(surface == .filled || surface == .glassProminent ? onAccent : accent)
-      .frame(minWidth: 44, maxWidth: .infinity, minHeight: height)
+      .lineLimit(nil)
+      .fixedSize(horizontal: false, vertical: true)
+      .frame(minWidth: 44, maxWidth: .infinity, maxHeight: .infinity)
       .contentShape(Rectangle())
     }
     .accessibilityLabel(Text(verbatim: title))
     .dengControlID(button.id, disabled: button.disabled)
-    Group {
+    DengButtonLayout(minimum: minimum) {
       #if compiler(>=6.2)
       if #available(iOS 26.0, macOS 26.0, *), surface == .glassProminent {
         control.buttonStyle(.glassProminent).buttonBorderShape(.roundedRectangle(radius: radius))
@@ -4286,6 +4304,7 @@ private struct DengThemedButton: View {
   private func solid(_ control: some View, _ surface: DengButtonLook.Surface,
                      _ shape: RoundedRectangle, _ accent: Color) -> some View {
     control.buttonStyle(.plain)
+      .frame(minHeight: 44)
       .background(surface == .filled ? accent : Color.clear, in: shape)
       .overlay { shape.strokeBorder(surface == .outlined ? accent : Color.clear) }
       .opacity(button.disabled ? 0.45 : 1)

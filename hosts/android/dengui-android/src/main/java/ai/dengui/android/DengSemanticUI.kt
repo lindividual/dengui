@@ -3249,7 +3249,10 @@ internal fun DengSemanticButtonRow(
     val filled = preset == "filled"
     Button(
       onClick = { onTrigger(button.action) }, enabled = !button.disabled,
-      modifier = tagged.fillMaxWidth().heightIn(min = maxOf(48, look.minHeight ?: 0).dp)
+      // Constrain the Material button including content padding. Leave
+      // unspecified sizing to Material and allow wrapped labels to grow.
+      modifier = tagged.fillMaxWidth()
+        .then(look.minHeight?.let { Modifier.heightIn(min = maxOf(48, it).dp) } ?: Modifier)
         .then(if (customLabel != null) Modifier.semantics { contentDescription = label } else Modifier),
       shape = look.radius?.let { RoundedCornerShape(it.dp) } ?: CircleShape,
       border = if (preset == "outlined") BorderStroke(1.dp, accent) else null,

@@ -72,7 +72,7 @@ final class ListsUITests: XCTestCase {
     XCTAssertTrue(anchor.isHittable)
     let offset = anchor.frame.midY
     let edit = app.buttons["edit"].firstMatch
-    XCTAssertGreaterThanOrEqual(edit.frame.height, 52)
+    XCTAssertEqual(edit.frame.height, 52, accuracy: 1, "Primary glass button outer height")
     edit.tap()
     let picker = app.buttons["country"].firstMatch
     XCTAssertTrue(picker.wait(for: \.isHittable, toEqual: true, timeout: 5))
@@ -99,7 +99,7 @@ final class ListsUITests: XCTestCase {
 
     let back = app.buttons["back"].firstMatch
     XCTAssertEqual(back.label, "Return to log")
-    XCTAssertGreaterThanOrEqual(back.frame.height, 52)
+    XCTAssertEqual(back.frame.height, 52, accuracy: 1, "Custom-label glass button outer height")
     back.tap()
     XCTAssertTrue(anchor.wait(for: \.isHittable, toEqual: true, timeout: 5))
     XCTAssertEqual(anchor.frame.midY, offset, accuracy: 3)

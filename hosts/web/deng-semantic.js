@@ -557,7 +557,9 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     else delete el.dataset.appearance;
     const dimension = n => Number.isInteger(n) && n >= 0 && n <= 512;
     el.style.borderRadius = dimension(look?.radius) ? look.radius + 'px' : '';
-    el.style.minHeight = dimension(look?.min_height) ? 'max(44px, 3rem, ' + look.min_height + 'px)' : '';
+    // The host uses border-box. An explicit minimum replaces the theme's
+    // default 3rem, while padding and wrapped text can still require more.
+    el.style.minHeight = dimension(look?.min_height) ? Math.max(44, look.min_height) + 'px' : '';
   }
 
   function action(b) {

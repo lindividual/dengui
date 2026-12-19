@@ -215,10 +215,29 @@ function checkButtonTheme() {
   const save = () => app.querySelector('[data-du-id=save]');
   const copy = app.querySelector('[data-du-id=copy]');
   const cancel = app.querySelector('[data-du-id=cancel]');
-  check(save().style.minHeight.includes('50px') && getComputedStyle(save()).borderRadius === '24px',
+  const height = el => el.getBoundingClientRect().height;
+  check(Math.abs(height(save()) - 50) <= 1 && getComputedStyle(save()).borderRadius === '24px',
     'web override inherits radius');
   check(copy.dataset.appearance === 'filled' && copy.style.borderRadius === '8px' &&
-    copy.style.minHeight.includes('60px') && cancel.dataset.appearance === 'outlined', 'scoped button theme');
+    Math.abs(height(copy) - 60) <= 1 && Math.abs(height(cancel) - 60) <= 1 &&
+    cancel.dataset.appearance === 'outlined', 'scoped button outer heights include padding and border');
+  const web = page.sections[0].items[0].button.appearance.web;
+  web.min_height = 44;
+  send();
+  check(Math.abs(height(save()) - 44) <= 1, 'explicit minimum replaces default button size');
+  delete web.min_height;
+  send();
+  check(Math.abs(height(save()) - 48) <= 1, 'omitted height restores the default');
+  web.min_height = 50;
+  send();
+  const label = save().textContent;
+  save().style.fontSize = '32px';
+  save().textContent = 'A long button label that wraps to multiple lines in a narrow space';
+  save().style.width = '180px';
+  check(height(save()) > 90 && save().scrollHeight <= save().clientHeight + 1, 'large label grows without clipping');
+  save().textContent = label;
+  save().style.fontSize = '';
+  save().style.width = '';
   const ink = getComputedStyle(save()).color;
   const background = getComputedStyle(save()).backgroundColor;
   copy.focus();

@@ -728,6 +728,13 @@ same node, an explicit `.style(...)` takes precedence for the preset. Use
 `material=Solid` to cancel inherited glass. Button dimensions accept 0–512
 logical units, subject to each host's minimum hit target.
 
+`min_height` sets the minimum **outer height** in points on iOS and macOS,
+dp on Android and CSS pixels on Web. The measurement includes native insets,
+label padding and borders. Omit it to use the host default. Larger fonts
+and wrapped labels can increase the height. To add space inside a button,
+use `.content(c => c.label().padding(x=12, y=6))`. Padding on the enclosing
+node adds space outside the button.
+
 On iOS and macOS 26 or later, with a supporting SDK, SwiftUI renders filled
 glass buttons with `.glassProminent` and other glass buttons with `.glass`.
 Older systems and Reduce Transparency use the solid preset. Android uses
