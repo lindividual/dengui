@@ -901,6 +901,8 @@ fn[Model, Event] Core::finish_update(
   // Mirrored slices may have been read before the first host request.
   // Include unchanged survivors too and omit any removed initial values.
   let (names, all) = if self.mirror && self.last_vm is Object(vm) {
+    // The first host reply has no base against which to apply a patch.
+    self.step_wire.clear()
     let names = vm.keys().to_array()
     names.sort_by(fn(a, b) { a.lexical_compare(b) })
     (names, vm.copy())

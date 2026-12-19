@@ -325,7 +325,7 @@ class DengCoreSliceFlowTest {
   }
 
   @Test
-  fun valuesPatchMergesStoredMainSliceAndKeepsTelemetrySliceIndependent() {
+  fun valuesPatchMergesStoredMainSliceAndKeepsTelemetrySliceIndependent() = runBlocking {
     val core = newCore()
     val rawEvents = mutableListOf<JSONObject?>()
     val unsub = core.observeRawSlice("main") { rawEvents.add(it) }
@@ -357,7 +357,27 @@ class DengCoreSliceFlowTest {
     assertEquals(120, telemetry.value)
 
     // $values step emits raw patch to observeRawSlice while keeping sliceFlow("main") & late subscribers merged
+    var during: String? = null
+    var atRevision: String? = null
+    val revision = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+      core.rev.collect { rev ->
+        if (rev == 3) atRevision = core.sliceFlow("main", "missing") {
+          it.getJSONObject("title").getString("text")
+        }.value
+      }
+    }
+    val stop = core.observeRawSlice("main") { raw ->
+      if (raw != null && isValuesPatchJson(raw)) {
+        during = core.sliceFlow("main", "missing") {
+          it.getJSONObject("title").getString("text")
+        }.value
+      }
+    }
     core.applyStepJson("""{"rev":3,"changed_slices":["main"],"slices":{"main":{"${'$'}values":{"${'$'}title":"Home *"}}}}""")
+    stop()
+    revision.cancel()
+    assertEquals("Home *", atRevision)
+    assertEquals("Home *", during)
     assertEquals(2, rawEvents.size)
     assertTrue(isValuesPatchJson(rawEvents[1]!!))
     val storedMain = mainFlow.value as JSONObject

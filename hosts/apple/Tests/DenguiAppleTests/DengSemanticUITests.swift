@@ -957,6 +957,12 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertEqual(telemetry.value, TelemetrySlice(fps: 120))
 
     // $values step on main merges into core.slices["main"] for late observers while keeping screenChanges == 1
+    var during: SliceBox<DengUiScreen>?
+    let revision = core.$rev.dropFirst().sink { _ in
+      during = core.slice("main", initial: DengUiScreen.empty)
+      XCTAssertEqual(during?.value.title, .literal("Home *"))
+    }
+    defer { revision.cancel() }
     core.applyStepJSON("""
     {"rev":3,"changed":false,"pending_effects":0,"changed_slices":["main"],"slices":{"main":{"$values":{"$title":"Home *","vol":0.8}}},"effects":[]}
     """)
@@ -1219,6 +1225,20 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertNotNil(screen.sections[0].items[3].choiceEdit("jp"))
     XCTAssertNotNil(screen.sections[0].items[3].choiceEdit(""))
     XCTAssertNil(screen.sections[0].items[3].choiceEdit("zz"))
+
+    let baseJSON = try JSONDecoder().decode(JSONValue.self, from: Data(raw.utf8))
+    var merged = baseJSON
+    var expected = screen
+    let patches: [[String: JSONValue]] = [
+      ["email.$error": .null, "country": .string("jp")],
+      ["email.$error": .string("Taken"), "country": .null],
+    ]
+    for patch in patches {
+      merged = DengCore<JSONValue>.applyingValuesPatchJSON(patch, to: merged)
+      expected = expected.applyingValuesPatch(patch)
+      let decoded = try JSONDecoder().decode(DengUiScreen.self, from: JSONEncoder().encode(merged))
+      XCTAssertEqual(decoded, expected)
+    }
 
     let box = DengScreenBox(initial: screen)
     var fired = false

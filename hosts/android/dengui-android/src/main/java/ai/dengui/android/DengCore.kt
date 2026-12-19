@@ -72,7 +72,7 @@ class DengCore<VM>(
 
   private val _slices = MutableStateFlow<Map<String, Any?>>(emptyMap())
   val slices: StateFlow<Map<String, Any?>> = _slices.asStateFlow()
-  @Volatile private var delivering: JSONObject? = null
+  @Volatile private var delivering: Map<String, Any?>? = null
 
   private val _lastDecodeError = MutableStateFlow<String?>(null)
   val lastDecodeError: StateFlow<String?> = _lastDecodeError.asStateFlow()
@@ -176,11 +176,7 @@ class DengCore<VM>(
   // An immediate collector can subscribe inside another collector's callback.
   // It may have missed this step's observer list, while the aggregate snapshot
   // is published only after delivery. An explicit null is a deletion.
-  private fun currentSlice(key: String): Any? {
-    val delta = delivering
-    if (delta != null && delta.has(key)) return if (delta.isNull(key)) null else delta.get(key)
-    return _slices.value[key]
-  }
+  private fun currentSlice(key: String): Any? = (delivering ?: _slices.value)[key]
 
   override fun sliceFlow(key: String): StateFlow<Any?> {
     reapRawFlows()
@@ -378,28 +374,31 @@ class DengCore<VM>(
     applyStep(step)
   }
 
-  private fun publishSlices(stepSlices: JSONObject) {
-    if (sliceFlows.isNotEmpty()) reapRawFlows()
+  private fun mergeSlices(stepSlices: JSONObject): Map<String, Any?> {
     val updated = _slices.value.toMutableMap()
     val keys = stepSlices.keys()
     while (keys.hasNext()) {
       val k = keys.next()
       val rawValue = if (stepSlices.isNull(k)) null else stepSlices.get(k)
       val rawObj = rawValue as? JSONObject
-      val storedValue = if (rawValue == null) {
+      if (rawValue == null) {
         updated.remove(k)
-        null
       } else if (rawObj != null && isValuesPatchJson(rawObj) && updated[k] is JSONObject) {
-        val merged = applyValuesPatchJson(updated[k] as JSONObject, rawObj.getJSONObject("\$values"))
-        updated[k] = merged
-        merged
+        updated[k] = applyValuesPatchJson(updated[k] as JSONObject, rawObj.getJSONObject("\$values"))
       } else {
         updated[k] = rawValue
-        rawValue
       }
+    }
+    return updated
+  }
+
+  private fun publishSlices(stepSlices: JSONObject, updated: Map<String, Any?>) {
+    if (sliceFlows.isNotEmpty()) reapRawFlows()
+    for (k in stepSlices.keys()) {
+      val storedValue = updated[k]
       sliceFlows[k]?.get()?.value = storedValue
       rawSliceListeners[k]?.toList()?.forEach { listener ->
-        listener(rawObj)
+        listener(stepSlices.optJSONObject(k))
       }
       if (storedValue == null || storedValue is JSONObject) {
         typedSliceUpdaters[k]?.let { list ->
@@ -419,7 +418,7 @@ class DengCore<VM>(
   internal fun observeRawSlice(key: String, listener: (JSONObject?) -> Unit): () -> Unit {
     val list = rawSliceListeners.getOrPut(key) { mutableListOf() }
     list.add(listener)
-    (slices.value[key] as? JSONObject)?.let(listener)
+    (currentSlice(key) as? JSONObject)?.let(listener)
     return {
       rawSliceListeners[key]?.remove(listener)
       if (rawSliceListeners[key]?.isEmpty() == true) {
@@ -428,9 +427,7 @@ class DengCore<VM>(
     }
   }
 
-  private fun applyStep(step: JSONObject) {
-    if (!step.has("rev")) return
-    val nextRev = step.optInt("rev", _rev.value)
+  private fun publishRevision(step: JSONObject, nextRev: Int) {
     _rev.value = nextRev
     _pendingEffects.value = step.optInt("pending_effects", 0)
     if (step.has("active_subscriptions")) {
@@ -444,16 +441,20 @@ class DengCore<VM>(
         effectJobs.remove(effId)?.cancel()
       }
     }
+  }
 
-    val stepSlices = step.optJSONObject("slices")
-    if (stepSlices != null && stepSlices.length() > 0) {
-      val previous = delivering
-      delivering = stepSlices
-      try {
-        publishSlices(stepSlices)
-      } finally {
-        delivering = previous
-      }
+  private fun applyStep(step: JSONObject) {
+    if (!step.has("rev")) return
+    val nextRev = step.optInt("rev", _rev.value)
+    val stepSlices = step.optJSONObject("slices")?.takeIf { it.length() > 0 }
+    val previous = delivering
+    val updated = stepSlices?.let(::mergeSlices)
+    delivering = updated
+    try {
+      publishRevision(step, nextRev)
+      if (updated != null) publishSlices(stepSlices, updated)
+    } finally {
+      delivering = previous
     }
 
     val changed = step.optBoolean("changed", false)
@@ -524,16 +525,15 @@ private fun compactOptTextToJsonValue(raw: Any?): Any =
 
 private fun cloneJsonObject(obj: JSONObject): JSONObject = JSONObject(obj.toString())
 
-private fun patchJsonSectionArray(sections: org.json.JSONArray?, values: JSONObject): org.json.JSONArray? {
-  if (sections == null) return null
-  val nextSections = org.json.JSONArray()
+// The entire snapshot was deep-copied once by applyValuesPatchJson.
+private fun patchJsonSectionArray(sections: org.json.JSONArray?, values: JSONObject) {
+  if (sections == null) return
   for (sIdx in 0 until sections.length()) {
-    val sec = cloneJsonObject(sections.getJSONObject(sIdx))
+    val sec = sections.getJSONObject(sIdx)
     val items = sec.optJSONArray("items")
     if (items != null) {
-      val nextItems = org.json.JSONArray()
       for (iIdx in 0 until items.length()) {
-        val item = cloneJsonObject(items.getJSONObject(iIdx))
+        val item = items.getJSONObject(iIdx)
         val id = item.optString("id", "")
         if (id.isNotEmpty()) {
           when (item.optString("kind", "")) {
@@ -546,7 +546,14 @@ private fun patchJsonSectionArray(sections: org.json.JSONArray?, values: JSONObj
               if (values.has(id)) item.put("value", values.get(id))
               if (values.has("$id.\$label")) item.put("label", compactOptTextToJsonValue(values.get("$id.\$label")))
             }
-            "text_field", "text_area", "date_picker" -> {
+            "text_field", "text_area" -> {
+              if (values.has(id)) item.put("value", values.get(id))
+              if (values.has("$id.\$error")) item.put("error", compactOptTextToJsonValue(values.get("$id.\$error")))
+            }
+            "search_picker" -> {
+              if (values.has(id)) item.put("selected", values.get(id))
+            }
+            "date_picker" -> {
               if (values.has(id)) item.put("value", values.get(id))
             }
             "toggle" -> {
@@ -561,13 +568,9 @@ private fun patchJsonSectionArray(sections: org.json.JSONArray?, values: JSONObj
             }
           }
         }
-        nextItems.put(item)
       }
-      sec.put("items", nextItems)
     }
-    nextSections.put(sec)
   }
-  return nextSections
 }
 
 internal fun applyValuesPatchJson(prev: JSONObject, values: JSONObject): JSONObject {
@@ -575,16 +578,12 @@ internal fun applyValuesPatchJson(prev: JSONObject, values: JSONObject): JSONObj
   if (values.has("\$title")) {
     next.put("title", compactTextToJsonValue(values.get("\$title")))
   }
-  patchJsonSectionArray(next.optJSONArray("sections"), values)?.let { next.put("sections", it) }
+  patchJsonSectionArray(next.optJSONArray("sections"), values)
   val sheets = next.optJSONArray("sheets")
   if (sheets != null) {
-    val nextSheets = org.json.JSONArray()
     for (i in 0 until sheets.length()) {
-      val sheet = cloneJsonObject(sheets.getJSONObject(i))
-      patchJsonSectionArray(sheet.optJSONArray("sections"), values)?.let { sheet.put("sections", it) }
-      nextSheets.put(sheet)
+      patchJsonSectionArray(sheets.getJSONObject(i).optJSONArray("sections"), values)
     }
-    next.put("sheets", nextSheets)
   }
   return next
 }

@@ -1213,12 +1213,16 @@ Do **not** cram custom visual canvases, complex timelines, or bespoke gestures i
 
 ### Incremental `$values` Slot Patching & Native `view_slices`
 
+The first host reply includes full slices, even when an event arrives before the first snapshot. On later steps, a mirrored `view_model` still contains full values. Only the `slices` delta can carry patches. Subscribers created during native slice delivery read the merged value.
+
 When screen structure, layout, styles, actions, and IDs are unchanged and only leaf control or text values update, `@ui.app_with_selector` and `@ui.stored_app_with_selector` automatically emit a compact `{"$values": { ... }}` patch via `@core.Slice::select_with_patch`:
 
 - `"$title"`: compact text (`"literal"` string or `{"kind":"key",...}`)
 - `Row`: `<id>` (title), `<id>.$subtitle`, `<id>.$value`
 - `Slider`: `<id>` (`Double`), `<id>.$label`
 - `TextField` / `TextArea` / `DatePicker`: `<id>` (`String`)
+- `TextField` / `TextArea` validation errors use `<id>.$error` (compact text or `null` to clear).
+- `SearchPicker` uses `<id>` for the selected choice value (`String` or `null` to clear).
 - `Toggle`: `<id>` (`Bool`)
 - `Progress`: `<id>` (`{"completed": Int32?, "label": ...}`)
 
@@ -1227,6 +1231,10 @@ Structural or action changes transparently fall back to full `UiLayout` wire emi
 - **Web**: [`deng-semantic.js`](../hosts/web/deng-semantic.js) patches registered DOM slot elements in place and subscribes to auxiliary slices via `core.subscribeSlice(key, cb)`.
 - **Apple SwiftUI**: [`DengSemanticUI.swift`](../hosts/apple/DengSemanticUI.swift) routes `$values` through `DengScreenBox` into `@Observable` `DengSlotCell` instances without firing `DengScreenBox.objectWillChange`. Auxiliary slices use `DenguiApplication.slice(_:initial:)` and `DenguiApplication.dispatchJSON(_:)`.
 - **Android Jetpack Compose**: [`DengSemanticUI.kt`](../hosts/android/dengui-android/src/main/java/ai/dengui/android/DengSemanticUI.kt) routes `$values` through `DengSlotStore` (`LocalDengSlots` via `staticCompositionLocalOf`) using narrow `mutableStateOf` leaf cells so untouched parent/sibling composables do not recompose. Auxiliary slices use `rememberDengSlice(core, key, initial, decode)`.
+
+#### Control IDs
+
+Give each search field, shortcut, toast action and page control a unique ID. Split panes share this space. Modal sheets have their own controls. When enabled, refresh, search submission, toast dismissal and field submission also reserve `$refresh`, `$search_submit`, `$toast_dismiss` and `<id>.$submit`, respectively. `UiSession` rejects a conflicting presentation and keeps the previous page active.
 
 #### Embedding native custom views (`@ui.custom_slot`)
 

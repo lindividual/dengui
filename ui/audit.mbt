@@ -475,6 +475,7 @@ fn audit_sections(
             )
           }
           if on_submit is Some(a) {
+            audit_id(id + ".$submit", ids, sctx, errors)
             audit_action_valid(
               a,
               sheet_ids,
@@ -676,12 +677,16 @@ fn audit_sections(
 /// Verify structural and UX safety invariants on a `UiScreen`.
 /// Returns an empty array when valid, or human-readable violation strings.
 pub fn audit_safety(screen : UiScreen) -> Array[String] {
-  audit_surfaces(screen, None)
+  audit_surfaces(screen, None, None)
 }
 
 ///|
 // Only controls visible at the same time share an address space.
-fn audit_surfaces(screen : UiScreen, split : String?) -> Array[String] {
+fn audit_surfaces(
+  screen : UiScreen,
+  split : String?,
+  layout : UiLayout?,
+) -> Array[String] {
   let errors : Array[String] = []
   if screen.id.trim() == "" {
     errors.push("screen: empty identifier")
@@ -694,6 +699,50 @@ fn audit_surfaces(screen : UiScreen, split : String?) -> Array[String] {
     audit_id(sheet.id, sheet_ids, "screen(" + screen.id + ").sheets", errors)
   }
   let page_ids = Map([])
+  // Reserve the same targets as UiSession::index before installing a page.
+  if layout is Some(page) {
+    let ctx = "screen(" + screen.id + ")"
+    if page.refresh is Some(r) {
+      audit_id("$refresh", page_ids, ctx, errors)
+      audit_action_valid(r.action, sheet_ids, () => ctx + ".refresh", errors)
+    }
+    if page.toast is Some(t) {
+      if t.action is Some(btn) {
+        audit_id(btn.id, page_ids, ctx, errors)
+        audit_button(btn, sheet_ids, ctx + ".toast", errors)
+      }
+      if t.on_dismiss is Some(a) {
+        audit_id("$toast_dismiss", page_ids, ctx, errors)
+        audit_action_valid(
+          a,
+          sheet_ids,
+          () => ctx + ".toast.on_dismiss",
+          errors,
+        )
+      }
+    }
+    if page.search is Some(s) {
+      audit_id(s.id, page_ids, ctx, errors)
+      if s.on_submit is Some(a) {
+        audit_id("$search_submit", page_ids, ctx, errors)
+        audit_action_valid(
+          a,
+          sheet_ids,
+          () => ctx + ".search.on_submit",
+          errors,
+        )
+      }
+    }
+    for sc in page.shortcuts {
+      audit_id(sc.id, page_ids, ctx, errors)
+      audit_action_valid(
+        sc.action,
+        sheet_ids,
+        () => ctx + ".shortcut(" + sc.id + ")",
+        errors,
+      )
+    }
+  }
   audit_sections(
     screen.sections,
     sheet_ids,

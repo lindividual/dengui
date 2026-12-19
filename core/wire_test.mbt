@@ -194,6 +194,35 @@ test "host_step matches detached bytes for control chars, quotes, slashes and un
 }
 
 ///|
+test "mirrored patches need a full initial slice and a full view_model on every step" {
+  let make = () => {
+    let render = (n : Int32) => Json::object({ "count": Json(n) })
+    let slice = @core.Slice::select_with_patch(
+      (m : PropModel, _) => m.counter,
+      n => n,
+      render,
+      n => render(n).stringify(),
+      (_, n, _) => {
+        let patch = Json::object({ "$values": render(n) })
+        Patch(patch, patch.stringify())
+      },
+    )
+    @core.Core::with_slices(prop_spec(), Map([("counter", slice)]), mirror=true)
+  }
+  for snapshot_first in [false, true] {
+    let a = make()
+    let b = make()
+    if snapshot_first {
+      assert_eq(a.host_step(Snapshot), detached(b, Snapshot))
+    }
+    for _ in 0..<2 {
+      let bump = @core.HostRequest::Dispatch("{\"type\":\"bump\"}")
+      assert_eq(a.host_step(bump), detached(b, bump))
+    }
+  }
+}
+
+///|
 test "select_with_wire matches select parity across contramap and interleaved dispatch" {
   let spec = prop_spec()
   let encode_json = (pair : (String, Int32)) => {

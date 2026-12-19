@@ -101,7 +101,7 @@ pub fn[Model, Event] Core::host_step(
     buf.write_char(']')
   }
   buf.write_string(",\"slices\":")
-  self.append_slices(buf, step.slices)
+  self.append_slices(buf, step.slices, delta=true)
   buf.write_string(",\"cancelled_effects\":")
   if step.cancelled_effects.is_empty() {
     buf.write_string("[]")
@@ -118,7 +118,7 @@ pub fn[Model, Event] Core::host_step(
   if step.changed {
     buf.write_string(",\"view_model\":")
     if self.mirror && step.view_model is Object(vm) {
-      self.append_slices(buf, vm)
+      self.append_slices(buf, vm, delta=false)
     } else if self.mirror {
       buf.write_string(step.view_model.stringify())
     } else {
@@ -134,6 +134,7 @@ fn[Model, Event] Core::append_slices(
   self : Core[Model, Event],
   buf : StringBuilder,
   slices : Map[String, Json],
+  delta~ : Bool,
 ) -> Unit {
   if slices.is_empty() {
     buf.write_string("{}")
@@ -148,9 +149,11 @@ fn[Model, Event] Core::append_slices(
     write_json_string(buf, key)
     buf.write_char(':')
     // Removed keys are absent from the cache and encoded as JSON null.
-    let encoded = match self.step_wire.get(key) {
-      Some(wire) => wire
-      None => self.materialize_slice(key).unwrap_or("null")
+    // A mirrored view_model is always a snapshot, even on a patch step.
+    let encoded = if delta && self.step_wire.get(key) is Some(wire) {
+      wire
+    } else {
+      self.materialize_slice(key).unwrap_or("null")
     }
     buf.write_string(encoded)
     comma = true

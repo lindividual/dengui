@@ -450,7 +450,7 @@ fn UiSession::install_screen(
     Some({ id, split: true, .. }) => Some(id)
     _ => None
   }
-  let errors = audit_surfaces(screen, split)
+  let errors = audit_surfaces(screen, split, layout)
   if !errors.is_empty() {
     return Err(errors.join("\n"))
   }

@@ -89,6 +89,15 @@ private struct SliceObserver {
   let applyMerged: @MainActor (JSONValue) -> Void
 }
 
+private func extractValuesPatch(_ value: JSONValue) -> [String: JSONValue]? {
+  guard case .object(let obj) = value,
+        obj.count == 1,
+        case .object(let values)? = obj["$values"] else {
+    return nil
+  }
+  return values
+}
+
 // Keep the decoder local and publish only after the whole envelope is valid.
 private struct PreparedStep<VM: Decodable>: DecodableWithConfiguration {
   struct DecodingConfiguration {
@@ -126,7 +135,8 @@ private struct PreparedStep<VM: Decodable>: DecodableWithConfiguration {
     guard let raw = snapshot, !raw.isEmpty, !configuration.observers.isEmpty else { return }
     let slices = try fields.nestedContainer(keyedBy: SliceKey.self, forKey: .slices)
     for (name, value) in raw {
-      guard let observers = configuration.observers[name] else { continue }
+      // Patch observers decode only the merged snapshot, never the envelope.
+      guard let observers = configuration.observers[name], extractValuesPatch(value) == nil else { continue }
       let key = SliceKey(stringValue: name)
       updates[name] = observers.compactMap { observer in
         observer.owner == nil ? nil : observer.prepare(slices, key, value)
@@ -272,18 +282,9 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
 
   func observeScreen(key: String, owner: AnyObject, apply: @escaping (JSONValue) -> Void) {
     screenObservers[key, default: []].append(WeakScreenObserver(owner: owner, apply: apply))
-    if let current = slices[key] {
+    if let current = publishingSlices?[key] ?? slices[key] {
       apply(current)
     }
-  }
-
-  private static func extractValuesPatch(_ value: JSONValue) -> [String: JSONValue]? {
-    guard case .object(let obj) = value,
-          obj.count == 1,
-          case .object(let values)? = obj["$values"] else {
-      return nil
-    }
-    return values
   }
 
   private static func compactTextJSON(_ raw: JSONValue) -> JSONValue {
@@ -313,7 +314,12 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
       case "slider":
         if let v = values[id] { obj["value"] = v; changed = true }
         if let v = values["\(id).$label"] { obj["label"] = compactOptTextJSON(v); changed = true }
-      case "text_field", "text_area", "date_picker":
+      case "text_field", "text_area":
+        if let v = values[id] { obj["value"] = v; changed = true }
+        if let v = values["\(id).$error"] { obj["error"] = compactOptTextJSON(v); changed = true }
+      case "search_picker":
+        if let v = values[id] { obj["selected"] = v; changed = true }
+      case "date_picker":
         if let v = values[id] { obj["value"] = v; changed = true }
       case "toggle":
         if let v = values[id] { obj["checked"] = v; changed = true }
@@ -612,7 +618,7 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   }
 
   func decodeSlice<S: Decodable>(_ key: String, as type: S.Type) -> S? {
-    guard let value = slices[key] else { return nil }
+    guard let value = publishingSlices?[key] ?? slices[key], value != .null else { return nil }
     return decodeSliceValue(value, key: key, as: type)
   }
 
@@ -677,7 +683,17 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     )
     guard let step = prepared.step else { return }
     let previous = publishingSlices
-    publishingSlices = prepared.snapshot
+    // A subscriber created by a synchronous publisher needs a full value,
+    // including when the incoming step contains only a patch.
+    var snapshot = prepared.snapshot
+    if let raw = prepared.snapshot {
+      for (key, value) in raw {
+        if let patch = extractValuesPatch(value), let base = slices[key] {
+          snapshot?[key] = Self.applyingValuesPatchJSON(patch, to: base)
+        }
+      }
+    }
+    publishingSlices = snapshot
     defer { publishingSlices = previous }
     rev = step.rev
     pendingEffects = step.pendingEffects
@@ -691,13 +707,11 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     }
     if let stepSlices = prepared.snapshot {
       for (key, value) in stepSlices {
-        let patchValues = Self.extractValuesPatch(value)
+        let patchValues = extractValuesPatch(value)
         if value == .null {
           slices.removeValue(forKey: key)
-        } else if let patchValues, let prev = slices[key] {
-          slices[key] = Self.applyingValuesPatchJSON(patchValues, to: prev)
         } else {
-          slices[key] = value
+          slices[key] = snapshot?[key]
         }
         if patchValues != nil, let merged = slices[key] {
           if let observers = sliceObservers[key] {

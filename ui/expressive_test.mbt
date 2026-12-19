@@ -608,6 +608,40 @@ test "custom_slot and ui_toast encode, validate, and integrate with UiSession an
 }
 
 ///|
+test "page and submit targets cannot overwrite controls during presentation" {
+  let session = @ui.UiSession::new()
+  let action = @ui.ui_event(Pin)
+  let field = @ui.text_field("q", Literal("Query"), "", on_submit=action)
+  let section = @ui.ui_section("controls", [field])
+  let groups = [@ui.stack([section])]
+  let title = @ui.UiText::Literal("Home")
+  assert_eq(session.present_layout(@ui.ui_page("p", title, groups)), Ok(()))
+  let before = session.inspect_ui()
+  for
+    page in [
+      @ui.ui_page("p", title, groups, search=@ui.ui_search("q", "")),
+      @ui.ui_page("p", title, groups, shortcuts=[
+        @ui.ui_shortcut("q", "k", action),
+      ]),
+      @ui.ui_page(
+        "p",
+        title,
+        groups,
+        toast=@ui.ui_toast("t", title, action=@ui.ui_button("q", title, action)),
+      ),
+      @ui.ui_page("p", title, [
+        @ui.stack([
+          @ui.ui_section("s", [field, @ui.slider("q.$submit", title, 0.5)]),
+        ]),
+      ]),
+    ] {
+    assert_true(session.present_layout(page) is Err(_))
+    assert_true(session.present_json(page.to_json_value()) is Err(_))
+    assert_eq(session.inspect_ui(), before)
+  }
+}
+
+///|
 test "page search, programmatic focus, and shortcuts wire parity and validation" {
   let plain = @ui.ui_page(
     "plain",

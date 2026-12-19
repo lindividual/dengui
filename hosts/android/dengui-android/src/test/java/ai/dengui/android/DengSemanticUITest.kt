@@ -1251,7 +1251,7 @@ class DengSemanticUITest {
 
   @Test
   fun enhancedTextFieldAndSearchPickerDecodeValidateAndPatchSlots() {
-    val screen = DengUiScreen.fromJson(JSONObject("""
+    val rawScreen = JSONObject("""
       {
         "id": "signup",
         "title": {"kind": "literal", "text": "Sign up"},
@@ -1314,7 +1314,8 @@ class DengSemanticUITest {
         ],
         "sheets": []
       }
-    """.trimIndent()))
+    """.trimIndent())
+    val screen = DengUiScreen.fromJson(rawScreen)
 
     val email = screen.sections[0].items[0] as DengUiItem.TextField
     assertEquals(DengUiKeyboard.Email, email.keyboard)
@@ -1345,6 +1346,9 @@ class DengSemanticUITest {
     assertEquals("jp", store.cell("country").choiceValue)
 
     val patched1 = screen.applyValuesPatch(patch1)
+    val merged1 = applyValuesPatchJson(rawScreen, patch1)
+    assertEquals(screen, DengUiScreen.fromJson(rawScreen))
+    assertEquals(patched1, DengUiScreen.fromJson(merged1))
     assertNull((patched1.sections[0].items[0] as DengUiItem.TextField).error)
     assertEquals("jp", (patched1.sections[0].items[3] as DengUiItem.SearchPicker).selected)
 
@@ -1355,6 +1359,7 @@ class DengSemanticUITest {
     assertNull(store.cell("country").choiceValue)
 
     val patched2 = patched1.applyValuesPatch(patch2)
+    assertEquals(patched2, DengUiScreen.fromJson(applyValuesPatchJson(merged1, patch2)))
     assertEquals(DengUiText.Literal("Taken"), (patched2.sections[0].items[0] as DengUiItem.TextField).error)
     assertNull((patched2.sections[0].items[3] as DengUiItem.SearchPicker).selected)
 

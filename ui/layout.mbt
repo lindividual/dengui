@@ -690,11 +690,6 @@ fn UiSession::install_layout(
     guard single_line(s.value) else {
       return Err("page search value must be single-line")
     }
-    if s.on_submit is Some({ open_sheet: Some(sid), .. }) {
-      guard page.screen.sheets.iter().any(sh => sh.id == sid) else {
-        return Err("page search submit references unknown sheet")
-      }
-    }
   }
   if page.focus is Some(f) {
     guard !f.id.is_empty() && !f.id.has_prefix("$") && !f.id.contains(".$") else {
@@ -705,15 +700,10 @@ fn UiSession::install_layout(
   if page.shortcuts.length() > 32 {
     return Err("too many page shortcuts")
   }
-  let seen_shortcut_ids : Map[String, Bool] = Map([])
   for sc in page.shortcuts {
     guard !sc.id.is_empty() && !sc.id.has_prefix("$") && !sc.id.contains(".$") else {
       return Err("invalid page shortcut id")
     }
-    guard !seen_shortcut_ids.contains(sc.id) else {
-      return Err("duplicate page shortcut id: " + sc.id)
-    }
-    seen_shortcut_ids[sc.id] = true
     guard valid_shortcut_key(sc.key) else {
       return Err("invalid page shortcut key: " + sc.key)
     }
@@ -724,11 +714,6 @@ fn UiSession::install_layout(
         return Err("duplicate page shortcut modifier: " + wire)
       }
       seen_mods[wire] = true
-    }
-    if sc.action.open_sheet is Some(sid) {
-      guard page.screen.sheets.iter().any(sh => sh.id == sid) else {
-        return Err("page shortcut references unknown sheet")
-      }
     }
   }
   if page.check_navigation() is Err(error) {
