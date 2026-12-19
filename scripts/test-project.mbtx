@@ -86,7 +86,7 @@ async fn test_inspect(cli : String, dir : String) -> Unit {
     },
     { "cmd": "edit", "rev": 1, "id": "label", "value": "Pages" },
     { "cmd": "activate", "rev": "current", "id": "add" },
-    { "cmd": "content", "limit": 1 },
+    { "cmd": "content", "limit": 2 },
     { "cmd": "activate", "rev": "current", "id": "reset" },
     { "cmd": "cancel", "rev": "current" },
     { "cmd": "control", "id": "label", "expect": { "value": "Pages" } },
@@ -124,7 +124,11 @@ async fn test_inspect(cli : String, dir : String) -> Unit {
         {
           "items": [
             {
-              "item": { "items": [{ "value": { "text": "1", .. }, .. }], .. },
+              "item": { "id": "value-label-0", "title": { "text": "Pages", .. }, .. },
+              ..
+            },
+            {
+              "item": { "id": "value-value-0", "title": { "text": "1", .. }, .. },
               ..
             },
           ],
@@ -437,6 +441,7 @@ async fn test_minify(
   let report = @json.parse(execute(dir, cli, ["build", "web", "--minify"]))
   guard report is { "minified": true, "target": "web", .. } &&
     @fs.read_binary(bundle).length() < before &&
+    @fs.exists(dir + "/dist/web/deng-navigation.mjs") &&
     !@fs.exists(dir + "/dist/web/.esbuild") else {
     fail("minified module not published")
   }

@@ -1,13 +1,15 @@
 <!-- Appended only to the temporary offline preview by scripts/test-project.mbtx. -->
 <script type="module">
-import { createDengCore } from './deng-core.js';
+import { createDengCore } from 'dengui/deng-core.js';
 function check(ok, step) { if (!ok) throw Error(step); }
 const get = selector => document.querySelector(selector);
 const id = key => get('[data-du-id="' + key + '"]');
 const root = document.documentElement;
 try {
   check(get('h1').textContent === '书 & <Day>' && document.title === '书 & <Day>', 'escaped title');
-  check(id('reset').disabled && get('dd').textContent === '0', 'initial state');
+  const count = () => id('value-value-0').textContent;
+  check(!id('$refresh').getClientRects().length, 'unexpected refresh button');
+  check(id('reset').disabled && count() === '0', 'initial state');
   const app = get('main');
   const columns = () => get('.du-grid').firstElementChild.offsetTop === get('.du-grid').lastElementChild.offsetTop ? 2 : 1;
   const box = document.createElement('div');
@@ -16,21 +18,21 @@ try {
   box.appendChild(app);
   check(columns() === 1 && box.scrollWidth === box.clientWidth, 'phone layout');
   const color = getComputedStyle(id('add'));
-  check(color.color === getComputedStyle(get('.du-list')).backgroundColor, 'primary contrast');
+  check(color.color === getComputedStyle(id('reset').closest('.du-list')).backgroundColor, 'primary contrast');
   const field = id('label');
   field.focus();
   field.value = 'Pages 书';
   field.dispatchEvent(new Event('input', { bubbles:true }));
-  check(document.activeElement === field && get('dt').textContent === field.value, 'edit and focus');
+  check(document.activeElement === field && id('value-label-0').textContent === field.value, 'edit and focus');
   id('add').click();
-  check(!id('reset').disabled && get('dd').textContent === '1', 'activate');
+  check(!id('reset').disabled && count() === '1', 'activate');
   id('reset').click();
-  check(get('.du-confirm').open && get('dd').textContent === '1', 'confirmation');
+  check(get('.du-confirm').open && count() === '1', 'confirmation');
   get('.du-confirm').dispatchEvent(new Event('cancel', { cancelable:true }));
-  check(!get('.du-confirm').open && get('dd').textContent === '1', 'cancel');
+  check(!get('.du-confirm').open && count() === '1', 'cancel');
   id('reset').click();
   get('.du-confirm .du-destructive').click();
-  check(id('reset').disabled && get('dd').textContent === '0', 'confirm');
+  check(id('reset').disabled && count() === '0', 'confirm');
 
   // Control the frame boundary to verify that a resize burst results in
   // one bridge update, and that cleanup removes pending work.

@@ -72,7 +72,14 @@ async fn minify_web(
     },
   )
   for name, _ in modules {
-    let text = @fs.read_text(dir + "/min/" + name)
+    // esbuild emits .js for .mjs inputs. Keep the original module name
+    // in the published files and in the offline import map.
+    let emitted = if name.has_suffix(".mjs") {
+      name[:name.length() - 4].to_owned() + ".js"
+    } else {
+      name
+    }
+    let text = @fs.read_text(dir + "/min/" + emitted)
     require(text.trim() != "", "empty minified module " + name)
     modules[name] = text
   }

@@ -354,8 +354,8 @@ counter, open a confirmation, cancel and read the resulting value.
   {"cmd":"activate","id":"add","rev":"current"},
   {"cmd":"activate","id":"reset","rev":"current"},
   {"cmd":"cancel","rev":"current"},
-  {"cmd":"content","offset":0,"limit":1,
-   "expect":{"items":[{"item":{"items":[{"value":{"text":"1"}}]}}]}}
+  {"cmd":"content","offset":1,"limit":1,
+   "expect":{"items":[{"item":{"id":"value-value-0","title":{"text":"1"}}}]}}
 ]
 ```
 

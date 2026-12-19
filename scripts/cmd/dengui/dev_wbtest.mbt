@@ -132,6 +132,7 @@ async test "dengui dev serves app, catches compile errors in status, and hot-rel
       assert_eq(r_html.code, 200)
       let html = b_html.text()
       assert_true(html.contains("/__dengui/dev-client.js"))
+      assert_true(html.contains("data-dengui-rev=\"1\""))
       assert_true(html.contains("data-slice=\"main\""))
 
       let (r_stat, b_stat) = @http.get(url + "/__dengui/status")
@@ -160,6 +161,9 @@ async test "dengui dev serves app, catches compile errors in status, and hot-rel
         @async.sleep(150)
       }
       assert_true(saw_error)
+      let (preview, body) = @http.get(url + "/preview.html")
+      assert_eq(preview.code, 200)
+      assert_true(body.text().contains("data-dengui-rev=\"1\""))
 
       // Fix the file -> dev server recovers cleanly and increments rev.
       let v2 = v1.replace(old="Hello Dev v1", new="Hello Dev v2")
@@ -177,6 +181,30 @@ async test "dengui dev serves app, catches compile errors in status, and hot-rel
       assert_true(recovered)
       let (_, b_js2) = @http.get(url + "/bundle.js")
       assert_true(b_js2.text().contains("Hello Dev v2"))
+      let (_, index) = @http.get(url + "/index.html")
+      assert_true(index.text().contains("data-dengui-rev=\"\{state.rev}\""))
     })
   })
+  // An editor can briefly remove the slot module during a full rebuild.
+  // Keep the last good bundle, then retry the full build on the slot edit.
+  let hybrid = {
+    ..builder,
+    project: { ..project, web_slots: Some("slots.js"), },
+    source_path: None,
+  }
+  let good_rev = state.rev
+  let client = proj_root + "/client/client.mbt"
+  @fs.write_text(client, v1.replace(old="Hello Dev v1", new="Hello Dev v3"))
+  perform_dev_build(hybrid, state)
+  assert_true(state.error is Some(_))
+  assert_eq(state.rev, good_rev)
+  assert_true(@fs.read_text(dev_out + "/bundle.js").contains("Hello Dev v2"))
+  @fs.write_text(
+    proj_root + "/slots.js",
+    "export function renderCustomSlot() {}",
+  )
+  perform_dev_build(hybrid, state, slots_only=true)
+  assert_true(state.error is None)
+  assert_eq(state.rev, good_rev + 1)
+  assert_true(@fs.read_text(dev_out + "/bundle.js").contains("Hello Dev v3"))
 }

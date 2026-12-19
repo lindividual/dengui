@@ -196,12 +196,12 @@ fn classify_dev_change(
 }
 
 ///|
-fn dev_index_html(project : Project) -> String {
-  let title = escape_markup(project.name)
-  let slice = escape_markup(project.slice)
+fn dev_index_html(state : DevState) -> String {
+  let title = escape_markup(state.app_name)
+  let slice = escape_markup(state.slice)
   (
     #|<!doctype html>
-    #|<html><head>
+    $|<html data-dengui-rev="\{state.rev}"><head>
     #|<meta charset="utf-8">
     #|<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     #|<meta name="color-scheme" content="light dark">
@@ -261,26 +261,22 @@ fn dev_client_js() -> String {
     #|overlay.querySelector('button').addEventListener('click', () => { overlay.style.display = 'none'; });
     #|document.body.append(pill, overlay);
     #|
-    #|let lastRev = null;
+    #|const pageRev = Number(document.documentElement.dataset.denguiRev);
     #|const es = new EventSource('/__dengui/events');
-    #|es.addEventListener('ready', (e) => {
-    #|  const data = JSON.parse(e.data);
-    #|  if (lastRev === null) lastRev = data.rev;
+    #|function onBuilt(e) {
+    #|  if (JSON.parse(e.data).rev !== pageRev) {
+    #|    es.close();
+    #|    location.reload();
+    #|    return;
+    #|  }
     #|  pill.style.display = 'none';
     #|  overlay.style.display = 'none';
-    #|});
+    #|}
+    #|es.addEventListener('ready', onBuilt);
+    #|es.addEventListener('reload', onBuilt);
     #|es.addEventListener('building', () => {
     #|  pill.textContent = 'Dengui: Rebuilding...';
     #|  pill.style.display = 'block';
-    #|});
-    #|es.addEventListener('reload', (e) => {
-    #|  const data = JSON.parse(e.data);
-    #|  overlay.style.display = 'none';
-    #|  if (lastRev !== null && data.rev !== lastRev) {
-    #|    location.reload();
-    #|  }
-    #|  lastRev = data.rev;
-    #|  pill.style.display = 'none';
     #|});
     #|es.addEventListener('error', (e) => {
     #|  if (!e.data) {
@@ -318,7 +314,6 @@ async fn DevBuilder::init_sdk_assets(self : DevBuilder) -> Unit {
     @fs.write_text(self.out + "/semantic.js", self.semantic_js.unwrap())
     @fs.write_text(self.out + "/measured.js", self.measured_js.unwrap())
   }
-  @fs.write_text(self.out + "/index.html", dev_index_html(self.project))
 }
 
 ///|
@@ -419,12 +414,12 @@ async fn DevBuilder::rebuild(
     return Err("missing JS artifact for " + self.project.entry)
   }
   let bundle_source = @fs.read_text(artifact)
-  @fs.write_text(self.out + "/bundle.js", bundle_source)
   if !self.sync_web_entry(bundle_source) {
     return Err(
       "linked_web requires the deng_web_host export. Update the app entry or set linked_web to false.",
     )
   }
+  @fs.write_text(self.out + "/bundle.js", bundle_source)
   Ok(@async.now() - started)
 }
 
@@ -446,9 +441,13 @@ async fn handle_dev_request(
   conn : @http.ServerConnection,
 ) -> Unit {
   let clean = strip_query(req.path)
-  if clean == "/" || clean == "/index.html" {
-    let body = @fs.read_text(dev_dir + "/index.html")
-    conn.send_response(200, "OK", extra_headers=no_store_headers("text/html; charset=utf-8"))
+  if clean == "/" || clean == "/index.html" || clean == "/preview.html" {
+    let body = dev_index_html(state)
+    conn.send_response(
+      200,
+      "OK",
+      extra_headers=no_store_headers("text/html; charset=utf-8"),
+    )
     conn.write(@utf8.encode(body))
     conn.end_response()
     return
@@ -482,44 +481,29 @@ async fn handle_dev_request(
     ])
     conn.send_response(200, "OK", extra_headers=headers)
     fn sse_frame(event_name : String, payload : Json) -> Bytes {
-      @utf8.encode("event: " + event_name + "\ndata: " + payload.stringify() + "\n\n")
+      @utf8.encode(
+        "event: " + event_name + "\ndata: " + payload.stringify() + "\n\n",
+      )
     }
-    let init_frame = match state.error {
-      Some(err) =>
-        sse_frame("error", { "rev": Json(state.rev), "error": Json(err) })
-      None =>
-        if state.building {
-          sse_frame("building", { "rev": Json(state.rev) })
-        } else {
-          sse_frame("ready", {
-            "rev": Json(state.rev),
-            "duration_ms": Json(state.duration_ms.to_double()),
-          })
-        }
-    }
-    conn.write(init_frame)
-    conn.flush_partial_data()
-    let mut seen_seq = state.seq
+    // Capture the sequence before writing: a build can finish during flush.
+    let mut seen_seq = -1
     let mut seen_rev = state.rev
     while true {
       while state.seq == seen_seq {
         state.cond.wait()
       }
       seen_seq = state.seq
-      let frame = match state.error {
-        Some(err) =>
-          sse_frame("error", { "rev": Json(state.rev), "error": Json(err) })
-        None =>
-          if state.building {
-            sse_frame("building", { "rev": Json(state.rev) })
-          } else {
-            let ev = if state.rev != seen_rev { "reload" } else { "ready" }
-            seen_rev = state.rev
-            sse_frame(ev, {
-              "rev": Json(state.rev),
-              "duration_ms": Json(state.duration_ms.to_double()),
-            })
-          }
+      let frame = if state.building {
+        sse_frame("building", { "rev": Json(state.rev) })
+      } else if state.error is Some(err) {
+        sse_frame("error", { "rev": Json(state.rev), "error": Json(err) })
+      } else {
+        let ev = if state.rev != seen_rev { "reload" } else { "ready" }
+        seen_rev = state.rev
+        sse_frame(ev, {
+          "rev": Json(state.rev),
+          "duration_ms": Json(state.duration_ms.to_double()),
+        })
       }
       conn.write(frame)
       conn.flush_partial_data()
@@ -548,12 +532,22 @@ async fn handle_dev_request(
 }
 
 ///|
-async fn perform_dev_build(builder : DevBuilder, state : DevState, slots_only~ : Bool = false) -> Unit {
+async fn perform_dev_build(
+  builder : DevBuilder,
+  state : DevState,
+  slots_only~ : Bool = false,
+) -> Unit {
+  // A slot edit cannot repair a failed MoonBit build. Retry the full build
+  // before marking the preview healthy again.
+  let fast = slots_only && state.rev > 0 && state.error is None
   state.mark_building()
-  match builder.rebuild(slots_only~) {
+  let result = builder.rebuild(slots_only=fast) catch {
+    e => Err("dev build failed: \{e}")
+  }
+  match result {
     Ok(ms) => {
       state.mark_ok(ms)
-      let tag = if slots_only { "slots" } else { "js" }
+      let tag = if fast { "slots" } else { "js" }
       println("dengui dev: rebuilt (\{tag}) in \{ms} ms (rev \{state.rev})")
     }
     Err(msg) => {

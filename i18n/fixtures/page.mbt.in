@@ -8,8 +8,8 @@ pub fn runtime() -> @core.Core[Int32, Int32] {
     view=(unread, env) => {
       let lang = KitchenSinkLocale::resolve(env.locale)
       let message = lang.text_auth_welcome_user(name="Kai", unread~)
-      let greeting = @ui.ui_action_row(
-        "message", Literal(message), @ui.ui_event(0), icon=Mail,
+      let greeting = @ui.ui_row(
+        "message", Literal(message), action=@ui.ui_event(0), icon=Mail,
       )
       let login = @ui.ui_button(
         "login", Literal(lang.text_auth_sign_in()), @ui.ui_open_sheet("account"), role=Primary,
