@@ -1248,4 +1248,121 @@ class DengSemanticUITest {
     assertFalse(matchesDengShortcut(bareSlash, Key.Slash, isCtrl = false, isMeta = false, isShift = false, isAlt = false, textInputFocused = true))
     assertTrue(matchesDengShortcut(shiftAltEnter, Key.Enter, isCtrl = false, isMeta = false, isShift = true, isAlt = true, textInputFocused = false))
   }
+
+  @Test
+  fun enhancedTextFieldAndSearchPickerDecodeValidateAndPatchSlots() {
+    val screen = DengUiScreen.fromJson(JSONObject("""
+      {
+        "id": "signup",
+        "title": {"kind": "literal", "text": "Sign up"},
+        "title_mode": "large",
+        "sections": [
+          {
+            "id": "account",
+            "header": null,
+            "footer": null,
+            "items": [
+              {
+                "kind": "text_field",
+                "id": "email",
+                "title": {"kind": "literal", "text": "Email"},
+                "value": "bad",
+                "placeholder": {"kind": "literal", "text": "you@example.com"},
+                "disabled": false,
+                "keyboard": "email",
+                "submit_label": "next",
+                "on_submit": {"event_json": {"event": "FocusPassword"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null},
+                "error": {"kind": "literal", "text": "Invalid email"}
+              },
+              {
+                "kind": "text_field",
+                "id": "password",
+                "title": {"kind": "literal", "text": "Password"},
+                "value": "pw",
+                "placeholder": null,
+                "disabled": false,
+                "secure": true,
+                "submit_label": "go"
+              },
+              {
+                "kind": "text_area",
+                "id": "bio",
+                "title": {"kind": "literal", "text": "Bio"},
+                "value": "a\nb",
+                "placeholder": null,
+                "disabled": false,
+                "min_lines": 2,
+                "max_lines": 4,
+                "error": {"kind": "literal", "text": "Too long"}
+              },
+              {
+                "kind": "search_picker",
+                "id": "country",
+                "title": {"kind": "literal", "text": "Country"},
+                "selected": "fr",
+                "placeholder": {"kind": "literal", "text": "Search countries"},
+                "clearable": true,
+                "disabled": false,
+                "options": [
+                  {"value": "cn", "label": {"kind": "literal", "text": "China"}, "detail": {"kind": "literal", "text": "+86"}},
+                  {"value": "fr", "label": {"kind": "literal", "text": "France"}, "detail": {"kind": "literal", "text": "+33"}},
+                  {"value": "jp", "label": {"kind": "literal", "text": "Japan"}, "detail": {"kind": "literal", "text": "+81"}, "icon": "globe"}
+                ]
+              }
+            ]
+          }
+        ],
+        "sheets": []
+      }
+    """.trimIndent()))
+
+    val email = screen.sections[0].items[0] as DengUiItem.TextField
+    assertEquals(DengUiKeyboard.Email, email.keyboard)
+    assertEquals(DengUiSubmitLabel.Next, email.submitLabel)
+    assertNotNull(email.onSubmit)
+    assertEquals(DengUiText.Literal("Invalid email"), email.error)
+
+    val pw = screen.sections[0].items[1] as DengUiItem.TextField
+    assertTrue(pw.secure)
+    assertEquals(DengUiSubmitLabel.Go, pw.submitLabel)
+
+    val picker = screen.sections[0].items[3] as DengUiItem.SearchPicker
+    assertEquals("fr", picker.selected)
+    assertNotNull(picker.select("jp"))
+    assertNotNull(picker.select(""))
+    assertNull(picker.select("zz"))
+
+    val store = DengSlotStore()
+    store.syncFrom(screen)
+    assertEquals(DengUiText.Literal("Invalid email"), store.cell("email").errorText)
+    assertEquals("fr", store.cell("country").choiceValue)
+
+    val patch1 = JSONObject("""{"email":"a@b.co","email.${'$'}error":null,"country":"jp"}""")
+    store.applyPatch(patch1)
+    assertEquals("a@b.co", store.cell("email").stringValue)
+    assertTrue(store.cell("email").hasErrorText)
+    assertNull(store.cell("email").errorText)
+    assertEquals("jp", store.cell("country").choiceValue)
+
+    val patched1 = screen.applyValuesPatch(patch1)
+    assertNull((patched1.sections[0].items[0] as DengUiItem.TextField).error)
+    assertEquals("jp", (patched1.sections[0].items[3] as DengUiItem.SearchPicker).selected)
+
+    val patch2 = JSONObject("""{"email.${'$'}error":"Taken","country":null}""")
+    store.applyPatch(patch2)
+    assertEquals(DengUiText.Literal("Taken"), store.cell("email").errorText)
+    assertTrue(store.cell("country").hasChoiceValue)
+    assertNull(store.cell("country").choiceValue)
+
+    val patched2 = patched1.applyValuesPatch(patch2)
+    assertEquals(DengUiText.Literal("Taken"), (patched2.sections[0].items[0] as DengUiItem.TextField).error)
+    assertNull((patched2.sections[0].items[3] as DengUiItem.SearchPicker).selected)
+
+    assertTrue(runCatching {
+      DengUiItem.fromJson(JSONObject("""{"kind":"search_picker","id":"p","title":{"kind":"literal","text":"P"},"selected":null,"options":[]}"""))
+    }.isFailure)
+    assertTrue(runCatching {
+      DengUiItem.fromJson(JSONObject("""{"kind":"search_picker","id":"p","title":{"kind":"literal","text":"P"},"selected":"missing","options":[{"value":"a","label":{"kind":"literal","text":"A"}}]}"""))
+    }.isFailure)
+  }
 }

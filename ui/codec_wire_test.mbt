@@ -124,6 +124,23 @@ test "UiScreen and UiLayout to_json_string match to_json_value().stringify() byt
       value=tricky,
       placeholder=Some(Literal("Enter")),
       disabled=false,
+      secure=false,
+      keyboard=Default,
+      submit_label=Default,
+      on_submit=None,
+      error=None,
+    ),
+    TextField(
+      id="tf_2",
+      title=Literal("Password"),
+      value="s3cr\"et",
+      placeholder=None,
+      disabled=false,
+      secure=true,
+      keyboard=Email,
+      submit_label=Go,
+      on_submit=Some(action_plain),
+      error=Some(Key("form.error", { "min": "8" })),
     ),
     TextArea(
       id="ta_1",
@@ -133,7 +150,32 @@ test "UiScreen and UiLayout to_json_string match to_json_value().stringify() byt
       disabled=true,
       min_lines=2,
       max_lines=6,
+      error=None,
     ),
+    TextArea(
+      id="ta_2",
+      title=Literal("Notes"),
+      value="a\nb",
+      placeholder=None,
+      disabled=false,
+      min_lines=2,
+      max_lines=6,
+      error=Some(Literal("Too long")),
+    ),
+    @ui.search_picker(
+      "sp_1",
+      Literal("Country"),
+      [
+        @ui.choice("cn", Literal("China"), detail=Literal("+86"), icon=Globe),
+        @ui.choice("fr", Key("country.fr", {})),
+      ],
+      selected="fr",
+      placeholder=Literal("Search countries"),
+      clearable=true,
+    ),
+    @ui.search_picker("sp_2", Literal("Zone"), [
+      @ui.choice("utc", Literal("UTC")),
+    ]),
     Toggle(
       id="tg_1",
       title=Literal("Sync"),
@@ -145,9 +187,29 @@ test "UiScreen and UiLayout to_json_string match to_json_value().stringify() byt
       { value: "a", label: Literal("A"), action: action_plain, },
       { value: "b", label: msg_text, action: action_ev, },
     ]),
-    @ui.slider("sl_1", Literal("Volume"), 25.0, min=0.0, max=100.0, step=5.0, label=Literal("25%")),
-    @ui.date_picker("dp_1", Literal("Due"), "2026-12-16", mode=Date, min="2026-01-01", max="2026-12-31"),
-    @ui.menu("mn_1", Literal("Actions"), [btn_primary, btn_secondary], icon=Wrench),
+    @ui.slider(
+      "sl_1",
+      Literal("Volume"),
+      25.0,
+      min=0.0,
+      max=100.0,
+      step=5.0,
+      label=Literal("25%"),
+    ),
+    @ui.date_picker(
+      "dp_1",
+      Literal("Due"),
+      "2026-12-16",
+      mode=Date,
+      min="2026-01-01",
+      max="2026-12-31",
+    ),
+    @ui.menu(
+      "mn_1",
+      Literal("Actions"),
+      [btn_primary, btn_secondary],
+      icon=Wrench,
+    ),
     Banner({
       id: "bn_1",
       text: Literal("Alert"),
@@ -173,7 +235,9 @@ test "UiScreen and UiLayout to_json_string match to_json_value().stringify() byt
     @ui.scroll(
       @ui.wrap(
         [
-          @ui.text("w1", Literal("Tag"), size=13).padding_edges(top=2, trailing=8, bottom=2, leading=8).elevation(1),
+          @ui.text("w1", Literal("Tag"), size=13)
+          .padding_edges(top=2, trailing=8, bottom=2, leading=8)
+          .elevation(1),
           @ui.item(Button(btn_secondary)),
         ],
         gap=8,

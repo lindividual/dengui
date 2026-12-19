@@ -268,6 +268,7 @@ test "raw multiline bounds and noncanonical values are rejected" {
     disabled=false,
     min_lines=4,
     max_lines=1,
+    error=None,
   )
   let issues = @ui.audit_safety(
     @ui.ui_screen("form", Literal("Form"), [@ui.ui_section("main", [raw])]),

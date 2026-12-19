@@ -2,14 +2,36 @@
 /// A controlled, single-line plain text field. Return the latest text in
 /// your screen slice after each edit. Use distinct IDs for distinct intents.
 /// Example: `@ui.text_field("query", Literal("Search"), model.query)`.
+///
+/// - `secure` masks the text (passwords) and hides its value from driver inspection.
+/// - `keyboard` selects the virtual keyboard / input mode.
+/// - `submit_label` + `on_submit` configure the return key; pair `on_submit`
+///   with `ui_page(..., focus=@ui.ui_focus(next_id, seq))` to advance a form.
+/// - `error` shows an inline validation message and marks the field invalid.
 pub fn text_field(
   id : String,
   title : UiText,
   value : String,
   placeholder? : UiText,
   disabled~ : Bool = false,
+  secure~ : Bool = false,
+  keyboard~ : UiKeyboard = Default,
+  submit_label~ : UiSubmitLabel = Default,
+  on_submit? : UiAction,
+  error? : UiText,
 ) -> UiItem {
-  TextField(id~, title~, value~, placeholder~, disabled~)
+  TextField(
+    id~,
+    title~,
+    value~,
+    placeholder~,
+    disabled~,
+    secure~,
+    keyboard~,
+    submit_label~,
+    on_submit~,
+    error~,
+  )
 }
 
 ///|
@@ -24,6 +46,7 @@ pub fn text_area(
   disabled~ : Bool = false,
   min_lines~ : Int32 = 3,
   max_lines~ : Int32 = 8,
+  error? : UiText,
 ) -> UiItem {
   let min_lines = min_lines.clamp(min=1, max=64)
   let max_lines = max_lines.clamp(min=min_lines.max(2), max=64)
@@ -35,6 +58,7 @@ pub fn text_area(
     disabled~,
     min_lines~,
     max_lines~,
+    error~,
   )
 }
 
@@ -81,6 +105,37 @@ pub fn menu(
 }
 
 ///|
+/// A searchable single-choice picker for long option lists (countries, time
+/// zones, members). Hosts present a native searchable list (sheet, bottom
+/// sheet, or popover) and filter locally. Selecting a choice emits
+/// `$dengui_input` with `kind: "choice"`, decoded as `UiInput::Text(value)`;
+/// clearing a `clearable` picker emits `Text("")`.
+/// Example: `@ui.search_picker("tz", Literal("Time zone"), zones, selected=model.tz)`.
+pub fn search_picker(
+  id : String,
+  title : UiText,
+  options : Array[UiChoice],
+  selected? : String,
+  placeholder? : UiText,
+  clearable~ : Bool = false,
+  disabled~ : Bool = false,
+) -> UiItem {
+  SearchPicker(
+    id~,
+    title~,
+    selected~,
+    options=options.copy(),
+    placeholder~,
+    clearable~,
+    disabled~,
+  )
+}
+
+///|
+/// Maximum number of choices accepted by a `SearchPicker`.
+let search_picker_max_options : Int32 = 2000
+
+///|
 fn normalize_lines(value : String) -> String {
   guard value.contains("\r") else { return value }
   value.replace_all(old="\r\n", new="\n").replace_all(old="\r", new="\n")
@@ -92,7 +147,7 @@ fn single_line(value : String) -> Bool {
 }
 
 ///|
-fn parse_digits(s : String, start : Int, len : Int) -> Int32? {
+fn parse_digits(s : String, start : Int32, len : Int32) -> Int32? {
   guard start >= 0 && start + len <= s.length() else { return None }
   let mut acc = 0
   for i in start..<(start + len) {
@@ -104,7 +159,7 @@ fn parse_digits(s : String, start : Int, len : Int) -> Int32? {
 }
 
 ///|
-fn valid_date_part(s : String, start : Int) -> Bool {
+fn valid_date_part(s : String, start : Int32) -> Bool {
   guard parse_digits(s, start, 4) is Some(year) &&
     s[start + 4] == '-' &&
     parse_digits(s, start + 5, 2) is Some(month) &&
@@ -116,7 +171,7 @@ fn valid_date_part(s : String, start : Int) -> Bool {
 }
 
 ///|
-fn valid_time_part(s : String, start : Int) -> Bool {
+fn valid_time_part(s : String, start : Int32) -> Bool {
   guard parse_digits(s, start, 2) is Some(hour) &&
     s[start + 2] == ':' &&
     parse_digits(s, start + 3, 2) is Some(minute) else {
@@ -193,6 +248,7 @@ pub fn[Event : FromJson] decode_input_event(
     ("slider", Number(value, ..)) if value.is_finite() =>
       on_input(id, Number(value))
     ("date", String(value)) if value.trim() != "" => on_input(id, Date(value))
+    ("choice", String(value)) if single_line(value) => on_input(id, Text(value))
     _ => Err("invalid input event")
   }
 }

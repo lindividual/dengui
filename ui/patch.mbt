@@ -121,7 +121,10 @@ fn collect_values_diff(
     write_compact_text(buf, next.screen.title)
     push_entry("$title", compact_text_json(next.screen.title), buf.to_string())
   }
-  fn diff_items(prev_items : Array[UiItem], next_items : Array[UiItem]) -> Bool {
+  fn diff_items(
+    prev_items : Array[UiItem],
+    next_items : Array[UiItem],
+  ) -> Bool {
     if prev_items.length() != next_items.length() {
       return false
     }
@@ -139,7 +142,7 @@ fn collect_values_diff(
             accessory=p_acc,
             disabled=p_dis,
             action=p_act,
-            actions=p_acts
+            actions=p_acts,
           ),
           Row(
             id=n_id,
@@ -151,7 +154,7 @@ fn collect_values_diff(
             accessory=n_acc,
             disabled=n_dis,
             action=n_act,
-            actions=n_acts
+            actions=n_acts,
           ),
         ) => {
           if p_id != n_id ||
@@ -197,7 +200,7 @@ fn collect_values_diff(
             max=p_max,
             step=p_step,
             label=p_lbl,
-            disabled=p_dis
+            disabled=p_dis,
           ),
           Slider(
             id=n_id,
@@ -207,7 +210,7 @@ fn collect_values_diff(
             max=n_max,
             step=n_step,
             label=n_lbl,
-            disabled=n_dis
+            disabled=n_dis,
           ),
         ) => {
           if p_id != n_id ||
@@ -239,27 +242,50 @@ fn collect_values_diff(
             title=p_title,
             value=p_val,
             placeholder=p_ph,
-            disabled=p_dis
+            disabled=p_dis,
+            secure=p_sec,
+            keyboard=p_kb,
+            submit_label=p_sl,
+            on_submit=p_sub,
+            error=p_err,
           ),
           TextField(
             id=n_id,
             title=n_title,
             value=n_val,
             placeholder=n_ph,
-            disabled=n_dis
+            disabled=n_dis,
+            secure=n_sec,
+            keyboard=n_kb,
+            submit_label=n_sl,
+            on_submit=n_sub,
+            error=n_err,
           ),
         ) => {
           if p_id != n_id ||
             !reserve_id(n_id) ||
             p_title != n_title ||
             p_ph != n_ph ||
-            p_dis != n_dis {
+            p_dis != n_dis ||
+            p_sec != n_sec ||
+            p_kb != n_kb ||
+            p_sl != n_sl ||
+            p_sub != n_sub {
             return false
           }
           if p_val != n_val {
             let buf = StringBuilder(capacity=48)
             write_json_string(buf, n_val)
             push_entry(n_id, Json::string(n_val), buf.to_string())
+          }
+          if p_err != n_err {
+            let buf = StringBuilder(capacity=48)
+            write_compact_opt_text(buf, n_err)
+            push_entry(
+              n_id + ".$error",
+              compact_opt_text_json(n_err),
+              buf.to_string(),
+            )
           }
         }
         (
@@ -270,7 +296,8 @@ fn collect_values_diff(
             placeholder=p_ph,
             disabled=p_dis,
             min_lines=p_min,
-            max_lines=p_max
+            max_lines=p_max,
+            error=p_err,
           ),
           TextArea(
             id=n_id,
@@ -279,7 +306,8 @@ fn collect_values_diff(
             placeholder=n_ph,
             disabled=n_dis,
             min_lines=n_min,
-            max_lines=n_max
+            max_lines=n_max,
+            error=n_err,
           ),
         ) => {
           if p_id != n_id ||
@@ -296,6 +324,50 @@ fn collect_values_diff(
             write_json_string(buf, n_val)
             push_entry(n_id, Json::string(n_val), buf.to_string())
           }
+          if p_err != n_err {
+            let buf = StringBuilder(capacity=48)
+            write_compact_opt_text(buf, n_err)
+            push_entry(
+              n_id + ".$error",
+              compact_opt_text_json(n_err),
+              buf.to_string(),
+            )
+          }
+        }
+        (
+          SearchPicker(
+            id=p_id,
+            title=p_title,
+            selected=p_sel,
+            options=p_opts,
+            placeholder=p_ph,
+            clearable=p_clr,
+            disabled=p_dis,
+          ),
+          SearchPicker(
+            id=n_id,
+            title=n_title,
+            selected=n_sel,
+            options=n_opts,
+            placeholder=n_ph,
+            clearable=n_clr,
+            disabled=n_dis,
+          ),
+        ) => {
+          if p_id != n_id ||
+            !reserve_id(n_id) ||
+            p_title != n_title ||
+            p_ph != n_ph ||
+            p_clr != n_clr ||
+            p_dis != n_dis ||
+            p_opts != n_opts {
+            return false
+          }
+          if p_sel != n_sel {
+            let buf = StringBuilder(capacity=32)
+            write_opt_string(buf, n_sel)
+            push_entry(n_id, opt_to_json(n_sel), buf.to_string())
+          }
         }
         (
           DatePicker(
@@ -305,7 +377,7 @@ fn collect_values_diff(
             mode=p_mode,
             min=p_min,
             max=p_max,
-            disabled=p_dis
+            disabled=p_dis,
           ),
           DatePicker(
             id=n_id,
@@ -314,7 +386,7 @@ fn collect_values_diff(
             mode=n_mode,
             min=n_min,
             max=n_max,
-            disabled=n_dis
+            disabled=n_dis,
           ),
         ) => {
           if p_id != n_id ||
@@ -338,14 +410,14 @@ fn collect_values_diff(
             title=p_title,
             subtitle=p_sub,
             checked=p_chk,
-            action=p_act
+            action=p_act,
           ),
           Toggle(
             id=n_id,
             title=n_title,
             subtitle=n_sub,
             checked=n_chk,
-            action=n_act
+            action=n_act,
           ),
         ) => {
           if p_id != n_id ||
@@ -359,7 +431,11 @@ fn collect_values_diff(
             push_entry(
               n_id,
               Json::boolean(n_chk),
-              if n_chk { "true" } else { "false" },
+              if n_chk {
+                "true"
+              } else {
+                "false"
+              },
             )
           }
         }
@@ -391,7 +467,9 @@ fn collect_values_diff(
           match n_item {
             Button(b) => if !reserve_id(b.id) { return false }
             Picker(id~, ..) | Menu(id~, ..) =>
-              if !reserve_id(id) { return false }
+              if !reserve_id(id) {
+                return false
+              }
             Banner(b) => if !reserve_id(b.id) { return false }
             Graphic(g) => if !reserve_id(g.id) { return false }
             Divider => ()
@@ -456,7 +534,12 @@ pub fn UiLayout::diff_values_patch(
   for entry in json_entries {
     map[entry.0] = entry.1
   }
-  Some((Json::object({ "$values": Json::object(map) }), encode_values_patch(wire_entries)))
+  Some(
+    (
+      Json::object({ "$values": Json::object(map) }),
+      encode_values_patch(wire_entries),
+    ),
+  )
 }
 
 ///|
@@ -520,7 +603,7 @@ pub fn UiScreen::apply_values_patch(
           accessory~,
           disabled~,
           action~,
-          actions~
+          actions~,
         ) => {
           let next_title = match remaining.get(id) {
             Some(raw) => {
@@ -601,18 +684,47 @@ pub fn UiScreen::apply_values_patch(
             disabled~,
           )
         }
-        TextField(id~, title~, value~, placeholder~, disabled~) =>
-          match remaining.get(id) {
+        TextField(
+          id~,
+          title~,
+          value~,
+          placeholder~,
+          disabled~,
+          secure~,
+          keyboard~,
+          submit_label~,
+          on_submit~,
+          error~,
+        ) => {
+          let next_val = match remaining.get(id) {
             Some(String(s)) => {
               remaining.remove(id)
               guard !s.contains("\r") && !s.contains("\n") else {
                 return Err("invalid single-line text patch for " + id)
               }
-              TextField(id~, title~, value=s, placeholder~, disabled~)
+              s
             }
             Some(_) => return Err("invalid text_field patch value for " + id)
-            None => TextField(id~, title~, value~, placeholder~, disabled~)
+            None => value
           }
+          let next_err = match take_error_patch(remaining, id) {
+            Ok(Some(e)) => e
+            Ok(None) => error
+            Err(msg) => return Err(msg)
+          }
+          TextField(
+            id~,
+            title~,
+            value=next_val,
+            placeholder~,
+            disabled~,
+            secure~,
+            keyboard~,
+            submit_label~,
+            on_submit~,
+            error=next_err,
+          )
+        }
         TextArea(
           id~,
           title~,
@@ -620,36 +732,70 @@ pub fn UiScreen::apply_values_patch(
           placeholder~,
           disabled~,
           min_lines~,
-          max_lines~
-        ) =>
-          match remaining.get(id) {
+          max_lines~,
+          error~,
+        ) => {
+          let next_val = match remaining.get(id) {
             Some(String(s)) => {
               remaining.remove(id)
               guard !s.contains("\r") else {
                 return Err("invalid text_area patch for " + id)
               }
-              TextArea(
-                id~,
-                title~,
-                value=s,
-                placeholder~,
-                disabled~,
-                min_lines~,
-                max_lines~,
-              )
+              s
             }
             Some(_) => return Err("invalid text_area patch value for " + id)
-            None =>
-              TextArea(
-                id~,
-                title~,
-                value~,
-                placeholder~,
-                disabled~,
-                min_lines~,
-                max_lines~,
-              )
+            None => value
           }
+          let next_err = match take_error_patch(remaining, id) {
+            Ok(Some(e)) => e
+            Ok(None) => error
+            Err(msg) => return Err(msg)
+          }
+          TextArea(
+            id~,
+            title~,
+            value=next_val,
+            placeholder~,
+            disabled~,
+            min_lines~,
+            max_lines~,
+            error=next_err,
+          )
+        }
+        SearchPicker(
+          id~,
+          title~,
+          selected~,
+          options~,
+          placeholder~,
+          clearable~,
+          disabled~,
+        ) => {
+          let next_sel = match remaining.get(id) {
+            Some(Null) => {
+              remaining.remove(id)
+              None
+            }
+            Some(String(s)) => {
+              remaining.remove(id)
+              guard options.iter().any(c => c.value == s) else {
+                return Err("unknown search_picker patch choice for " + id)
+              }
+              Some(s)
+            }
+            Some(_) => return Err("invalid search_picker patch value for " + id)
+            None => selected
+          }
+          SearchPicker(
+            id~,
+            title~,
+            selected=next_sel,
+            options~,
+            placeholder~,
+            clearable~,
+            disabled~,
+          )
+        }
         DatePicker(id~, title~, value~, mode~, min~, max~, disabled~) =>
           match remaining.get(id) {
             Some(String(s)) => {
@@ -700,7 +846,7 @@ pub fn UiScreen::apply_values_patch(
                   }
                 None => p.label
               }
-              Progress({ ..p, completed, label })
+              Progress({ ..p, completed, label, })
             }
             Some(_) => return Err("invalid progress patch for " + p.id)
             None => Progress(p)
@@ -717,7 +863,7 @@ pub fn UiScreen::apply_values_patch(
     let out : Array[UiSection] = []
     for sec in sections {
       match patch_items(sec.items) {
-        Ok(items) => out.push({ ..sec, items })
+        Ok(items) => out.push({ ..sec, items, })
         Err(msg) => return Err(msg)
       }
     }
@@ -730,14 +876,34 @@ pub fn UiScreen::apply_values_patch(
   let sheets : Array[UiSheet] = []
   for sheet in self.sheets {
     match patch_sections(sheet.sections) {
-      Ok(s) => sheets.push({ ..sheet, sections: s })
+      Ok(s) => sheets.push({ ..sheet, sections: s, })
       Err(msg) => return Err(msg)
     }
   }
   for key, _ in remaining {
     return Err("unknown $values slot key: " + key)
   }
-  Ok({ ..self, title, sections, sheets })
+  Ok({ ..self, title, sections, sheets, })
+}
+
+///|
+/// Take an optional `<id>.$error` slot. `Ok(None)` when absent,
+/// `Ok(Some(next))` when present (where `next` may clear the message).
+fn take_error_patch(
+  remaining : Map[String, Json],
+  id : String,
+) -> Result[UiText??, String] {
+  let key = id + ".$error"
+  match remaining.get(key) {
+    None => Ok(None)
+    Some(raw) => {
+      remaining.remove(key)
+      match decode_compact_opt_text(raw) {
+        Ok(t) => Ok(Some(t))
+        Err(msg) => Err("invalid field error patch: " + msg)
+      }
+    }
+  }
 }
 
 ///|
@@ -752,7 +918,7 @@ pub fn UiLayout::apply_values_patch(
   values : Map[String, Json],
 ) -> Result[UiLayout, String] {
   match self.screen.apply_values_patch(values) {
-    Ok(screen) => Ok({ ..self, screen })
+    Ok(screen) => Ok({ ..self, screen, })
     Err(msg) => Err(msg)
   }
 }

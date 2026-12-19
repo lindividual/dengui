@@ -1253,3 +1253,18 @@ Desktop and searchable mobile pages can declare page-level input ergonomics dire
 - **Page Search Bar (`search? : UiSearch`)**: Construct with `@ui.ui_search(id, value, placeholder?=..., disabled~=false, on_submit?=...)`. Edits emit `$dengui_input` (`kind: "text"`, routed through `on_input` under `id`), render a native clear button when non-empty, and fire `on_submit` on Return / Search key (`"$search_submit"` in `UiSession`).
 - **Programmatic Focus (`focus? : UiFocus`)**: Construct with `@ui.ui_focus(id, seq)` (`seq >= 1`). Hosts deduplicate by `(id, seq)` so focus moves once when `seq` increments without stealing focus on unrelated re-renders.
 - **Keyboard Shortcuts (`shortcuts~ : Array[UiShortcut] = []`)**: Construct with `@ui.ui_shortcut(id, key, action, modifiers~=[Primary], label?=..., allow_in_input~=false)`. `UiKeyModifier::Primary` maps cleanly to `⌘` on Apple (`macOS`/`iPadOS`), `Ctrl` on Android, and `Meta || Ctrl` on Web; `key` accepts `"a".."z"`, `"0".."9"`, `"enter"`, `"escape"`, `"slash"` (`"/"`), `"backspace"`, and `"tab"` (max 32 per page). Hosts guard against IME composition, active confirmations, modal sheets, and bare-key collisions inside focused text inputs when `allow_in_input` is `false`.
+
+#### Form fields & searchable picker (`@ui.search_picker`)
+
+`@ui.text_field` and `@ui.text_area` support production form workflows while preserving the default v1 wire shape when optional parameters are left at their defaults:
+
+- **`secure~ : Bool = false`** (`text_field` only): Renders a masked password field (`SecureField` on Apple, `PasswordVisualTransformation` on Android, `<input type="password">` on Web) and omits the field value from `UiSession` control lookups (`"secure": true`).
+- **`keyboard~ : UiKeyboard = Default`** (`text_field` only): `Default`, `Email`, `Number`, `Decimal`, `Phone`, `Url` mapped to native keyboard types / Web `inputmode`.
+- **`submit_label~ : UiSubmitLabel = Default` & `on_submit? : UiAction`** (`text_field` only): Sets the return-key label (`Done`, `Next`, `Go`, `Search`, `Send`) and exposes `<id>.$submit` in `UiSession`. Pair `on_submit` with `ui_page(..., focus=@ui.ui_focus(next_id, seq))` to advance through multi-field forms.
+- **`error? : UiText`** (`text_field` and `text_area`): Shows an inline validation error message, marks the control invalid (`aria-invalid` / `isError` / red border), and patches cleanly via `$values` under `<id>.$error` (including `null` to clear).
+
+For long single-choice lists (countries, time zones, members), use `@ui.search_picker(id, title, options, selected?=..., placeholder?=..., clearable~=false, disabled~=false)` with `@ui.choice(value, label, detail?=..., icon?=...)`:
+
+- Hosts present a native searchable picker (SwiftUI `.sheet`, Compose `AlertDialog` with `LazyColumn`, Web `<dialog>`) and filter locally by `label`, `detail`, and `value` with zero round trips per keystroke (1–2,000 unique non-empty single-line choices).
+- Selecting a choice emits `$dengui_input` with `kind: "choice"` decoded as `UiInput::Text(value)`; clearing a `clearable` picker emits `Text("")`.
+- Updating `selected` (including clearing to `null`) patches in-place via `$values` without rebuilding the surrounding section.

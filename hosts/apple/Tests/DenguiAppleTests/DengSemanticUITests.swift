@@ -247,7 +247,7 @@ final class DengSemanticUITests: XCTestCase {
     let page = try JSONDecoder().decode(DengUiScreen.self, from: data)
     let note = try XCTUnwrap(page.sections.last?.items.last)
     XCTAssertEqual(note.listIdentity, "text_area_note")
-    guard case .textField("note", _, _, _, false, 2, 5) = note else { return XCTFail("Line bounds") }
+    guard case .textField("note", _, _, _, false, 2, 5, _, _, _, _, _) = note else { return XCTFail("Line bounds") }
     XCTAssertEqual(note.edit("山\r\n月🌙\r")?.eventJson, .object([
       "$dengui_input": .object(["id": .string("note"), "kind": .string("text_area"), "value": .string("山\n月🌙\n")])
     ]))
@@ -872,7 +872,7 @@ final class DengSemanticUITests: XCTestCase {
     } else {
       XCTFail("expected slider")
     }
-    if case .textField(_, _, let val, _, _, _, _) = patched.sections[0].items[2] {
+    if case .textField(_, _, let val, _, _, _, _, _, _, _, _, _) = patched.sections[0].items[2] {
       XCTAssertEqual(val, "abc")
     } else {
       XCTFail("expected textField")
@@ -1140,5 +1140,135 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertTrue(relay.isAnyInputFocused)
     relay.setFocused("channel-search", false)
     XCTAssertFalse(relay.isAnyInputFocused)
+  }
+
+  @MainActor func testEnhancedTextFieldAndSearchPickerDecodeValidateAndPatchSlots() throws {
+    let raw = """
+    {
+      "id": "signup",
+      "title": {"kind": "literal", "text": "Sign up"},
+      "title_mode": "large",
+      "sections": [
+        {
+          "id": "account",
+          "header": null,
+          "footer": null,
+          "items": [
+            {
+              "kind": "text_field",
+              "id": "email",
+              "title": {"kind": "literal", "text": "Email"},
+              "value": "bad",
+              "placeholder": {"kind": "literal", "text": "you@example.com"},
+              "disabled": false,
+              "keyboard": "email",
+              "submit_label": "next",
+              "on_submit": {"event_json": {"event": "FocusPassword"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null},
+              "error": {"kind": "literal", "text": "Invalid email"}
+            },
+            {
+              "kind": "text_field",
+              "id": "password",
+              "title": {"kind": "literal", "text": "Password"},
+              "value": "pw",
+              "placeholder": null,
+              "disabled": false,
+              "secure": true,
+              "submit_label": "go"
+            },
+            {
+              "kind": "text_area",
+              "id": "bio",
+              "title": {"kind": "literal", "text": "Bio"},
+              "value": "a\\nb",
+              "placeholder": null,
+              "disabled": false,
+              "min_lines": 2,
+              "max_lines": 4,
+              "error": {"kind": "literal", "text": "Too long"}
+            },
+            {
+              "kind": "search_picker",
+              "id": "country",
+              "title": {"kind": "literal", "text": "Country"},
+              "selected": "fr",
+              "placeholder": {"kind": "literal", "text": "Search countries"},
+              "clearable": true,
+              "disabled": false,
+              "options": [
+                {"value": "cn", "label": {"kind": "literal", "text": "China"}, "detail": {"kind": "literal", "text": "+86"}},
+                {"value": "fr", "label": {"kind": "literal", "text": "France"}, "detail": {"kind": "literal", "text": "+33"}},
+                {"value": "jp", "label": {"kind": "literal", "text": "Japan"}, "detail": {"kind": "literal", "text": "+81"}, "icon": "globe"}
+              ]
+            }
+          ]
+        }
+      ],
+      "sheets": []
+    }
+    """
+    let screen = try JSONDecoder().decode(DengUiScreen.self, from: Data(raw.utf8))
+    let roundTripped = try JSONDecoder().decode(DengUiScreen.self, from: JSONEncoder().encode(screen))
+    XCTAssertEqual(screen, roundTripped)
+
+    guard case .searchPicker(_, _, let sel, let opts, _, true, false) = screen.sections[0].items[3] else {
+      return XCTFail("Expected searchPicker")
+    }
+    XCTAssertEqual(sel, "fr")
+    XCTAssertEqual(opts.count, 3)
+    XCTAssertNotNil(screen.sections[0].items[3].choiceEdit("jp"))
+    XCTAssertNotNil(screen.sections[0].items[3].choiceEdit(""))
+    XCTAssertNil(screen.sections[0].items[3].choiceEdit("zz"))
+
+    let box = DengScreenBox(initial: screen)
+    var fired = false
+    let cancellable = box.objectWillChange.sink { _ in fired = true }
+    defer { cancellable.cancel() }
+
+    box.apply(rawSlice: .object([
+      "$values": .object([
+        "email": .string("a@b.co"),
+        "email.$error": .null,
+        "country": .string("jp")
+      ])
+    ]))
+    XCTAssertFalse(fired)
+    XCTAssertEqual(box.slots.cell(for: "email").stringValue, "a@b.co")
+    XCTAssertTrue(box.slots.cell(for: "email").hasErrorText)
+    XCTAssertNil(box.slots.cell(for: "email").errorText)
+    XCTAssertEqual(box.slots.cell(for: "country").choiceValue, "jp")
+
+    box.apply(rawSlice: .object([
+      "$values": .object([
+        "email.$error": .string("Taken"),
+        "country": .null
+      ])
+    ]))
+    XCTAssertFalse(fired)
+    XCTAssertEqual(box.slots.cell(for: "email").errorText, .literal("Taken"))
+    XCTAssertTrue(box.slots.cell(for: "country").hasChoiceValue)
+    XCTAssertNil(box.slots.cell(for: "country").choiceValue)
+
+    // Reject empty options, duplicate values, and unknown selected value.
+    XCTAssertThrowsError(
+      try JSONDecoder().decode(DengUiItem.self, from: Data("""
+      {"kind":"search_picker","id":"p","title":{"kind":"literal","text":"P"},"selected":null,"options":[]}
+      """.utf8))
+    )
+    XCTAssertThrowsError(
+      try JSONDecoder().decode(DengUiItem.self, from: Data("""
+      {"kind":"search_picker","id":"p","title":{"kind":"literal","text":"P"},"selected":null,"options":[
+        {"value":"a","label":{"kind":"literal","text":"A"}},
+        {"value":"a","label":{"kind":"literal","text":"B"}}
+      ]}
+      """.utf8))
+    )
+    XCTAssertThrowsError(
+      try JSONDecoder().decode(DengUiItem.self, from: Data("""
+      {"kind":"search_picker","id":"p","title":{"kind":"literal","text":"P"},"selected":"missing","options":[
+        {"value":"a","label":{"kind":"literal","text":"A"}}
+      ]}
+      """.utf8))
+    )
   }
 }

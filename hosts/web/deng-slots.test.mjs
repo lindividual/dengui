@@ -1134,3 +1134,167 @@ test("mountSemantic renders search bar, applies programmatic focus once per seq,
     restore();
   }
 });
+
+test("mountSemantic supports secure/keyboard/submit/error text fields and SearchPicker with $values patching", () => {
+  const restore = installFakeDom();
+  try {
+    const lit = (text) => ({ kind: "literal", text });
+    const dispatched = [];
+    let rev = 1;
+    const screen = {
+      id: "signup",
+      title: lit("Sign up"),
+      title_mode: "large",
+      sections: [
+        {
+          id: "account",
+          header: null,
+          footer: null,
+          items: [
+            {
+              kind: "text_field",
+              id: "email",
+              title: lit("Email"),
+              value: "bad",
+              placeholder: lit("you@example.com"),
+              disabled: false,
+              keyboard: "email",
+              submit_label: "next",
+              on_submit: { event_json: { kind: "focus_pw" }, open_sheet: null, dismiss_sheet: false, confirm: null },
+              error: lit("Invalid email"),
+            },
+            {
+              kind: "text_field",
+              id: "password",
+              title: lit("Password"),
+              value: "secret",
+              placeholder: null,
+              disabled: false,
+              secure: true,
+              submit_label: "go",
+            },
+            {
+              kind: "search_picker",
+              id: "country",
+              title: lit("Country"),
+              selected: "fr",
+              placeholder: lit("Search countries"),
+              clearable: true,
+              disabled: false,
+              options: [
+                { value: "cn", label: lit("China"), detail: lit("+86") },
+                { value: "fr", label: lit("France"), detail: lit("+33") },
+                { value: "jp", label: lit("Japan"), detail: lit("+81"), icon: "globe" },
+              ],
+            },
+          ],
+        },
+      ],
+      sheets: [],
+    };
+    const bundle = {
+      deng_setup() {},
+      deng_snapshot() {
+        return JSON.stringify({
+          rev: 1,
+          view_model: {},
+          changed: true,
+          pending_effects: 0,
+          active_subscriptions: 0,
+          changed_slices: ["main"],
+          slices: { main: screen },
+          effects: [],
+        });
+      },
+      deng_dispatch(raw) {
+        const ev = JSON.parse(raw);
+        dispatched.push(ev);
+        rev += 1;
+        let patch = {};
+        if (ev.$dengui_input?.id === "email") {
+          patch = { email: ev.$dengui_input.value, "email.$error": null };
+        } else if (ev.$dengui_input?.id === "country") {
+          patch = { country: ev.$dengui_input.value === "" ? null : ev.$dengui_input.value };
+        } else if (ev.kind === "focus_pw") {
+          patch = { "email.$error": "Check domain" };
+        }
+        return JSON.stringify({
+          rev,
+          changed: true,
+          pending_effects: 0,
+          active_subscriptions: 0,
+          changed_slices: ["main"],
+          slices: { main: { $values: patch } },
+          effects: [],
+        });
+      },
+    };
+    const core = createDengCore(bundle);
+    const root = document.createElement("div");
+    document.body.append(root);
+    const view = mountSemantic(root, core, "main");
+    core.start();
+
+    const emailInput = [...root.querySelectorAll("[data-du-id]")].find((el) => el.dataset.duId === "email");
+    const pwInput = [...root.querySelectorAll("[data-du-id]")].find((el) => el.dataset.duId === "password");
+    const emailRow = emailInput.parentElement;
+    const errEl = emailRow.querySelector(".du-field-error");
+    assert.equal(emailInput.type, "email");
+    assert.equal(emailInput.getAttribute("inputmode"), "email");
+    assert.equal(emailInput.getAttribute("enterkeyhint"), "next");
+    assert.equal(emailInput.getAttribute("aria-invalid"), "true");
+    assert.equal(errEl.hidden, false);
+    assert.equal(errEl.textContent, "Invalid email");
+    assert.equal(pwInput.type, "password");
+    assert.equal(pwInput.getAttribute("enterkeyhint"), "go");
+
+    // Typing clears email.$error via $values in-place while retaining the same <input>.
+    emailInput.value = "a@b.co";
+    emailInput.dispatchEvent({ type: "input", isComposing: false });
+    assert.equal(dispatched.at(-1).$dengui_input.value, "a@b.co");
+    assert.equal([...root.querySelectorAll("[data-du-id]")].find((el) => el.dataset.duId === "email"), emailInput);
+    assert.equal(errEl.hidden, true);
+    assert.equal(emailInput.getAttribute("aria-invalid"), null);
+
+    // Pressing Enter fires email.$submit and updates email.$error via $values.
+    emailInput.dispatchEvent({ type: "keydown", key: "Enter", isComposing: false });
+    assert.deepEqual(dispatched.at(-1), { kind: "focus_pw" });
+    assert.equal(errEl.hidden, false);
+    assert.equal(errEl.textContent, "Check domain");
+
+    // SearchPicker shows France · +33, filters locally, selects Japan, then clears to null.
+    const trigger = [...root.querySelectorAll("[data-du-id]")].find((el) => el.dataset.duId === "country");
+    const pickerRoot = root.querySelector(".du-search-picker");
+    const clearBtn = pickerRoot.querySelector(".du-picker-clear");
+    const dialog = pickerRoot.querySelector(".du-search-picker-dialog");
+    assert.equal(trigger.querySelector(".du-picker-trigger-label").textContent, "France · +33");
+    assert.equal(clearBtn.hidden, false);
+
+    trigger.dispatchEvent({ type: "click" });
+    assert.equal(dialog.open, true);
+    const filterInput = dialog.querySelector(".du-search-picker-input");
+    filterInput.value = "+81";
+    filterInput.dispatchEvent({ type: "input" });
+    const opts = dialog.querySelectorAll(".du-search-picker-option");
+    assert.equal(opts.length, 1);
+    assert.equal(opts[0].dataset.value, "jp");
+
+    opts[0].dispatchEvent({ type: "click" });
+    assert.deepEqual(dispatched.at(-1), {
+      $dengui_input: { id: "country", kind: "choice", value: "jp" },
+    });
+    assert.equal(trigger.querySelector(".du-picker-trigger-label").textContent, "Japan · +81");
+    assert.equal(dialog.open, false);
+
+    clearBtn.dispatchEvent({ type: "click" });
+    assert.deepEqual(dispatched.at(-1), {
+      $dengui_input: { id: "country", kind: "choice", value: "" },
+    });
+    assert.equal(trigger.querySelector(".du-picker-trigger-label").textContent, "Search countries");
+    assert.equal(clearBtn.hidden, true);
+
+    view.destroy();
+  } finally {
+    restore();
+  }
+});

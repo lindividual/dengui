@@ -29,9 +29,10 @@ priv struct PendingRow {
 
 ///|
 priv enum InputSpec {
-  TextInput(String, multiline~ : Bool)
+  TextInput(String, multiline~ : Bool, secure~ : Bool)
   SliderInput(value~ : Double, min~ : Double, max~ : Double)
   DateInput(value~ : String, mode~ : UiDateMode, min~ : String?, max~ : String?)
+  ChoiceInput(selected~ : String?, values~ : Array[String], clearable~ : Bool)
 }
 
 ///|
@@ -167,21 +168,54 @@ fn UiSession::index(self : UiSession) -> Unit {
             })
           }
         }
-        TextField(id~, title~, value~, disabled~, ..)
-        | TextArea(id~, title~, value~, disabled~, ..) => {
-          let multiline = item is TextArea(..)
+        TextField(id~, title~, value~, disabled~, secure~, on_submit~, ..) => {
           self.put_target(id, None, {
-            role: if multiline {
-              "text_area"
-            } else {
-              "text_field"
-            },
+            role: "text_field",
             label: title,
             disabled,
             selected: None,
-            binding: Input(TextInput(value, multiline~)),
+            binding: Input(TextInput(value, multiline=false, secure~)),
           })
+          if on_submit is Some(submit) {
+            self.put_target(id + ".$submit", None, {
+              role: "submit",
+              label: title,
+              disabled,
+              selected: None,
+              binding: Trigger(submit),
+            })
+          }
         }
+        TextArea(id~, title~, value~, disabled~, ..) =>
+          self.put_target(id, None, {
+            role: "text_area",
+            label: title,
+            disabled,
+            selected: None,
+            binding: Input(TextInput(value, multiline=true, secure=false)),
+          })
+        SearchPicker(
+          id~,
+          title~,
+          selected~,
+          options~,
+          clearable~,
+          disabled~,
+          ..
+        ) =>
+          self.put_target(id, None, {
+            role: "search_picker",
+            label: title,
+            disabled,
+            selected: None,
+            binding: Input(
+              ChoiceInput(
+                selected~,
+                values=options.map(c => c.value),
+                clearable~,
+              ),
+            ),
+          })
         Toggle(id~, title~, checked~, action~, ..) =>
           self.put_target(id, None, {
             role: "toggle",
@@ -256,8 +290,7 @@ fn UiSession::index(self : UiSession) -> Unit {
       }
     }
   }
-  if self.sheet is None &&
-    self.layout is Some({ refresh: Some(r), .. }) {
+  if self.sheet is None && self.layout is Some({ refresh: Some(r), .. }) {
     self.put_target("$refresh", None, {
       role: "refresh",
       label: UiText::key("app.refresh"),
@@ -294,7 +327,7 @@ fn UiSession::index(self : UiSession) -> Unit {
         label: search_label,
         disabled: s.disabled,
         selected: None,
-        binding: Input(TextInput(s.value, multiline=false)),
+        binding: Input(TextInput(s.value, multiline=false, secure=false)),
       })
       if s.on_submit is Some(submit_act) {
         self.put_target("$search_submit", None, {
@@ -595,7 +628,7 @@ fn UiSession::transition(
           return Err("not an editable control: " + id)
         }
         match spec {
-          TextInput(_, multiline~) => {
+          TextInput(_, multiline~, ..) => {
             guard obj.get("value") is Some(String(value)) else {
               return Err("expected text")
             }
@@ -606,7 +639,11 @@ fn UiSession::transition(
               Some(
                 input_envelope(
                   id,
-                  if multiline { "text_area" } else { "text" },
+                  if multiline {
+                    "text_area"
+                  } else {
+                    "text"
+                  },
                   Json(if multiline { normalize_lines(value) } else { value }),
                 ),
               ),
@@ -627,10 +664,20 @@ fn UiSession::transition(
               valid_date_value(value, mode) else {
               return Err("expected valid date value")
             }
-            if (min is Some(lo) && value < lo) || (max is Some(hi) && value > hi) {
+            if (min is Some(lo) && value < lo) ||
+              (max is Some(hi) && value > hi) {
               return Err("date value out of bounds: " + id)
             }
             return Ok(Some(input_envelope(id, "date", Json(value))))
+          }
+          ChoiceInput(values~, clearable~, ..) => {
+            guard obj.get("value") is Some(String(value)) else {
+              return Err("expected choice value")
+            }
+            guard (value == "" && clearable) || values.contains(value) else {
+              return Err("unknown choice for " + id + ": " + value)
+            }
+            return Ok(Some(input_envelope(id, "choice", Json(value))))
           }
         }
       }
@@ -784,9 +831,12 @@ pub fn UiSession::command(
               out["control"] = target.metadata(id, option)
               if target.binding is Input(spec) {
                 match spec {
+                  TextInput(_, secure=true, ..) => out["secure"] = true
                   TextInput(value, ..) | DateInput(value~, ..) =>
                     out["value"] = Json(value)
                   SliderInput(value~, ..) => out["value"] = Json::number(value)
+                  ChoiceInput(selected~, ..) =>
+                    out["value"] = opt_to_json(selected)
                 }
               }
               return Json::object(out)

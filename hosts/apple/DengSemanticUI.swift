@@ -641,6 +641,38 @@ public enum DengUiDateMode: String, Codable, Equatable, Sendable {
   case dateTime = "date_time"
 }
 
+enum DengUiKeyboard: String, Codable, Equatable, Sendable {
+  case `default`
+  case email
+  case number
+  case decimal
+  case phone
+  case url
+}
+
+enum DengUiSubmitLabel: String, Codable, Equatable, Sendable {
+  case `default`
+  case done
+  case next
+  case go
+  case search
+  case send
+}
+
+struct DengUiChoice: Codable, Equatable, Sendable {
+  let value: String
+  let label: DengUiText
+  let detail: DengUiText?
+  let icon: DengUiIcon?
+
+  init(value: String, label: DengUiText, detail: DengUiText? = nil, icon: DengUiIcon? = nil) {
+    self.value = value
+    self.label = label
+    self.detail = detail
+    self.icon = icon
+  }
+}
+
 struct DengUiRefresh: Codable, Equatable, Sendable {
   let action: DengUiAction
   let refreshing: Bool
@@ -843,7 +875,10 @@ enum DengUiItem: Codable, Equatable, Sendable {
     actions: [DengUiButton] = []
   )
   case textField(id: String, title: DengUiText, value: String, placeholder: DengUiText?, disabled: Bool,
-                 minLines: Int = 1, maxLines: Int = 1)
+                 minLines: Int = 1, maxLines: Int = 1,
+                 secure: Bool = false, keyboard: DengUiKeyboard = .default,
+                 submitLabel: DengUiSubmitLabel = .default, onSubmit: DengUiAction? = nil,
+                 error: DengUiText? = nil)
   case toggle(id: String, title: DengUiText, subtitle: DengUiText?, checked: Bool, action: DengUiAction)
   case picker(id: String, title: DengUiText, style: DengUiPickerStyle, selected: String, options: [DengUiOption])
   case slider(id: String, title: DengUiText, value: Double, min: Double, max: Double, step: Double,
@@ -851,6 +886,8 @@ enum DengUiItem: Codable, Equatable, Sendable {
   case datePicker(id: String, title: DengUiText, value: String, mode: DengUiDateMode,
                   min: String?, max: String?, disabled: Bool)
   case menu(id: String, title: DengUiText, icon: DengUiIcon?, disabled: Bool, actions: [DengUiButton])
+  case searchPicker(id: String, title: DengUiText, selected: String?, options: [DengUiChoice],
+                    placeholder: DengUiText?, clearable: Bool, disabled: Bool)
   case banner(DengUiBanner)
   case graphic(DengUiGraphic)
   case progress(id: String, title: DengUiText, label: DengUiText, completed: Int32?, total: Int32)
@@ -869,12 +906,22 @@ enum DengUiItem: Codable, Equatable, Sendable {
   }
 
   func edit(_ text: String) -> DengUiAction? {
-    guard case .textField(let id, _, _, _, false, _, let maxLines) = self else { return nil }
+    guard case .textField(let id, _, _, _, false, _, let maxLines, _, _, _, _, _) = self else { return nil }
     let multiline = maxLines > 1
     let value = multiline
       ? text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
       : text.replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "")
     return Self.inputAction(id: id, kind: multiline ? "text_area" : "text", value: .string(value))
+  }
+
+  func choiceEdit(_ value: String) -> DengUiAction? {
+    guard case .searchPicker(let id, _, _, let options, _, let clearable, false) = self else { return nil }
+    if value.isEmpty {
+      guard clearable else { return nil }
+      return Self.inputAction(id: id, kind: "choice", value: .string(""))
+    }
+    guard options.contains(where: { $0.value == value }) else { return nil }
+    return Self.inputAction(id: id, kind: "choice", value: .string(value))
   }
 
   func sliderEdit(_ value: Double) -> DengUiAction? {
@@ -928,18 +975,20 @@ enum DengUiItem: Codable, Equatable, Sendable {
     case kind, id, title, subtitle, value, icon, tone, accessory, disabled, action, actions
     case checked, style, selected, options, banner, button
     case min, max, step, mode
+    case secure, keyboard, submitLabel = "submit_label", onSubmit = "on_submit", error, clearable
   }
 
   var listIdentity: String {
     switch self {
     case .row(let id, _, _, _, _, _, _, _, _, _): return "row_\(id)"
-    case .textField(let id, _, _, _, _, _, let maxLines):
+    case .textField(let id, _, _, _, _, _, let maxLines, _, _, _, _, _):
       return maxLines > 1 ? "text_area_\(id)" : "text_field_\(id)"
     case .toggle(let id, _, _, _, _): return "toggle_\(id)"
     case .picker(let id, _, _, _, _): return "picker_\(id)"
     case .slider(let id, _, _, _, _, _, _, _): return "slider_\(id)"
     case .datePicker(let id, _, _, _, _, _, _): return "date_picker_\(id)"
     case .menu(let id, _, _, _, _): return "menu_\(id)"
+    case .searchPicker(let id, _, _, _, _, _, _): return "search_picker_\(id)"
     case .banner(let b): return "banner_\(b.id)"
     case .graphic(let g): return "graphic_\(g.id)"
     case .progress(let id, _, _, _, _): return "progress_\(id)"
@@ -980,7 +1029,12 @@ enum DengUiItem: Codable, Equatable, Sendable {
         value: value,
         placeholder: try c.decodeIfPresent(DengUiText.self, forKey: .placeholder),
         disabled: try c.decode(Bool.self, forKey: .disabled),
-        minLines: minLines, maxLines: maxLines
+        minLines: minLines, maxLines: maxLines,
+        secure: multiline ? false : (try c.decodeIfPresent(Bool.self, forKey: .secure) ?? false),
+        keyboard: multiline ? .default : (try c.decodeIfPresent(DengUiKeyboard.self, forKey: .keyboard) ?? .default),
+        submitLabel: multiline ? .default : (try c.decodeIfPresent(DengUiSubmitLabel.self, forKey: .submitLabel) ?? .default),
+        onSubmit: multiline ? nil : try c.decodeIfPresent(DengUiAction.self, forKey: .onSubmit),
+        error: try c.decodeIfPresent(DengUiText.self, forKey: .error)
       )
     case "toggle":
       self = .toggle(
@@ -1053,6 +1107,32 @@ enum DengUiItem: Codable, Equatable, Sendable {
         disabled: try c.decodeIfPresent(Bool.self, forKey: .disabled) ?? false,
         actions: try c.decode([DengUiButton].self, forKey: .actions)
       )
+    case "search_picker":
+      let id = try c.decode(String.self, forKey: .id)
+      let options = try c.decode([DengUiChoice].self, forKey: .options)
+      let selected = try c.decodeIfPresent(String.self, forKey: .selected)
+      guard !id.isEmpty, !options.isEmpty, options.count <= 2000 else {
+        throw DecodingError.dataCorruptedError(forKey: .options, in: c, debugDescription: "Invalid search_picker options")
+      }
+      var seen = Set<String>()
+      for opt in options {
+        guard !opt.value.isEmpty, !opt.value.utf8.contains(10), !opt.value.utf8.contains(13),
+              seen.insert(opt.value).inserted else {
+          throw DecodingError.dataCorruptedError(forKey: .options, in: c, debugDescription: "Invalid search_picker choice")
+        }
+      }
+      if let selected, !seen.contains(selected) {
+        throw DecodingError.dataCorruptedError(forKey: .selected, in: c, debugDescription: "Unknown search_picker selection")
+      }
+      self = .searchPicker(
+        id: id,
+        title: try c.decode(DengUiText.self, forKey: .title),
+        selected: selected,
+        options: options,
+        placeholder: try c.decodeIfPresent(DengUiText.self, forKey: .placeholder),
+        clearable: try c.decodeIfPresent(Bool.self, forKey: .clearable) ?? false,
+        disabled: try c.decodeIfPresent(Bool.self, forKey: .disabled) ?? false
+      )
     case "banner":
       self = .banner(try c.decode(DengUiBanner.self, forKey: .banner))
     case "graphic":
@@ -1094,7 +1174,8 @@ enum DengUiItem: Codable, Equatable, Sendable {
       try c.encode(disabled, forKey: .disabled)
       try c.encodeIfPresent(action, forKey: .action)
       try c.encode(actions, forKey: .actions)
-    case .textField(let id, let title, let value, let placeholder, let disabled, let minLines, let maxLines):
+    case .textField(let id, let title, let value, let placeholder, let disabled, let minLines, let maxLines,
+                    let secure, let keyboard, let submitLabel, let onSubmit, let error):
       try c.encode(maxLines > 1 ? "text_area" : "text_field", forKey: .kind)
       if maxLines > 1 {
         try c.encode(minLines, forKey: .minLines)
@@ -1105,6 +1186,13 @@ enum DengUiItem: Codable, Equatable, Sendable {
       try c.encode(value, forKey: .value)
       try c.encodeIfPresent(placeholder, forKey: .placeholder)
       try c.encode(disabled, forKey: .disabled)
+      if maxLines == 1 {
+        if secure { try c.encode(true, forKey: .secure) }
+        if keyboard != .default { try c.encode(keyboard, forKey: .keyboard) }
+        if submitLabel != .default { try c.encode(submitLabel, forKey: .submitLabel) }
+        try c.encodeIfPresent(onSubmit, forKey: .onSubmit)
+      }
+      try c.encodeIfPresent(error, forKey: .error)
     case .toggle(let id, let title, let subtitle, let checked, let action):
       try c.encode("toggle", forKey: .kind)
       try c.encode(id, forKey: .id)
@@ -1145,6 +1233,15 @@ enum DengUiItem: Codable, Equatable, Sendable {
       try c.encodeIfPresent(icon, forKey: .icon)
       try c.encode(disabled, forKey: .disabled)
       try c.encode(actions, forKey: .actions)
+    case .searchPicker(let id, let title, let selected, let options, let placeholder, let clearable, let disabled):
+      try c.encode("search_picker", forKey: .kind)
+      try c.encode(id, forKey: .id)
+      try c.encode(title, forKey: .title)
+      try c.encode(selected, forKey: .selected)
+      try c.encodeIfPresent(placeholder, forKey: .placeholder)
+      try c.encode(clearable, forKey: .clearable)
+      try c.encode(disabled, forKey: .disabled)
+      try c.encode(options, forKey: .options)
     case .banner(let b):
       try c.encode("banner", forKey: .kind)
       try c.encode(b, forKey: .banner)
@@ -2090,6 +2187,10 @@ final class DengSlotCell {
   var boolValue: Bool?
   var progressCompleted: Int32?
   var progressLabel: DengUiText?
+  var errorText: DengUiText?
+  var hasErrorText = false
+  var choiceValue: String?
+  var hasChoiceValue = false
 
   func setTitle(_ v: DengUiText?) { if title != v { title = v } }
   func setSubtitle(_ v: DengUiText?) { if subtitle != v { subtitle = v } }
@@ -2100,6 +2201,18 @@ final class DengSlotCell {
   func setBoolValue(_ v: Bool?) { if boolValue != v { boolValue = v } }
   func setProgressCompleted(_ v: Int32?) { if progressCompleted != v { progressCompleted = v } }
   func setProgressLabel(_ v: DengUiText?) { if progressLabel != v { progressLabel = v } }
+  func setErrorText(_ v: DengUiText?) {
+    if !hasErrorText || errorText != v {
+      hasErrorText = true
+      errorText = v
+    }
+  }
+  func setChoiceValue(_ v: String?) {
+    if !hasChoiceValue || choiceValue != v {
+      hasChoiceValue = true
+      choiceValue = v
+    }
+  }
 
   func reset() {
     setTitle(nil)
@@ -2111,6 +2224,10 @@ final class DengSlotCell {
     setBoolValue(nil)
     setProgressCompleted(nil)
     setProgressLabel(nil)
+    hasErrorText = false
+    errorText = nil
+    hasChoiceValue = false
+    choiceValue = nil
   }
 }
 
@@ -2146,8 +2263,12 @@ final class DengSlotStore {
             let c = cell(for: id)
             c.setNumberValue(value)
             c.setLabelText(label)
-          case .textField(let id, _, let value, _, _, _, _):
-            cell(for: id).setStringValue(value)
+          case .textField(let id, _, let value, _, _, _, _, _, _, _, _, let error):
+            let c = cell(for: id)
+            c.setStringValue(value)
+            c.setErrorText(error)
+          case .searchPicker(let id, _, let selected, _, _, _, _):
+            cell(for: id).setChoiceValue(selected)
           case .datePicker(let id, _, let value, _, _, _, _):
             cell(for: id).setStringValue(value)
           case .toggle(let id, _, _, let checked, _):
@@ -2189,14 +2310,22 @@ final class DengSlotStore {
         if let opt = DengUiScreen.decodeCompactOptText(raw) { cell(for: id).setLabelText(opt) }
         continue
       }
+      if key.hasSuffix(".$error") {
+        let id = String(key.dropLast(".$error".count))
+        if let opt = DengUiScreen.decodeCompactOptText(raw) { cell(for: id).setErrorText(opt) }
+        continue
+      }
       let c = cell(for: key)
       switch raw {
+      case .null:
+        c.setChoiceValue(nil)
       case .bool(let b):
         c.setBoolValue(b)
       case .number(let n):
         c.setNumberValue(n)
       case .string(let s):
         c.setStringValue(s)
+        c.setChoiceValue(s)
         c.setTitle(.literal(s))
       case .object(let obj):
         if obj["completed"] != nil || obj["label"] != nil {
@@ -2530,11 +2659,32 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
             id: id, title: sliderTitle, value: patchedValue, min: minVal, max: maxVal, step: step,
             label: patchedLabel, disabled: disabled
           )
-        case .textField(let id, let fieldTitle, let value, let placeholder, let disabled, let minLines, let maxLines):
+        case .textField(let id, let fieldTitle, let value, let placeholder, let disabled, let minLines, let maxLines,
+                            let secure, let keyboard, let submitLabel, let onSubmit, let error):
           let patchedValue: String = if case .string(let s)? = values[id] { s } else { value }
+          let patchedError: DengUiText? = if let rawErr = values["\(id).$error"],
+                                             let decoded = Self.decodeCompactOptText(rawErr) {
+            decoded
+          } else {
+            error
+          }
           return .textField(
             id: id, title: fieldTitle, value: patchedValue, placeholder: placeholder,
-            disabled: disabled, minLines: minLines, maxLines: maxLines
+            disabled: disabled, minLines: minLines, maxLines: maxLines,
+            secure: secure, keyboard: keyboard, submitLabel: submitLabel, onSubmit: onSubmit,
+            error: patchedError
+          )
+        case .searchPicker(let id, let pickerTitle, let selected, let options, let placeholder, let clearable, let disabled):
+          let patchedSelected: String? = if let rawSel = values[id] {
+            if rawSel == .null { nil }
+            else if case .string(let s) = rawSel { s }
+            else { selected }
+          } else {
+            selected
+          }
+          return .searchPicker(
+            id: id, title: pickerTitle, selected: patchedSelected, options: options,
+            placeholder: placeholder, clearable: clearable, disabled: disabled
           )
         case .datePicker(let id, let pickerTitle, let value, let mode, let minVal, let maxVal, let disabled):
           let patchedValue: String = if case .string(let s)? = values[id] { s } else { value }
@@ -3937,9 +4087,10 @@ struct DengRowInput: Equatable {
       include(value)
       if case .badge(let badge) = accessory { include(badge) }
       for btn in actions { include(btn.label) }
-    case .textField(_, let title, _, let placeholder, _, _, _):
+    case .textField(_, let title, _, let placeholder, _, _, _, _, _, _, _, let error):
       include(title)
       include(placeholder)
+      include(error)
     case .toggle(_, let title, let subtitle, _, _):
       include(title)
       include(subtitle)
@@ -3954,6 +4105,13 @@ struct DengRowInput: Equatable {
     case .menu(_, let title, _, _, let actions):
       include(title)
       for btn in actions { include(btn.label) }
+    case .searchPicker(_, let title, _, let options, let placeholder, _, _):
+      include(title)
+      include(placeholder)
+      for opt in options {
+        include(opt.label)
+        include(opt.detail)
+      }
     case .banner(let banner):
       include(banner.text)
       if banner.retryAction != nil { include(banner.retryLabel ?? .key("app.retry", [:])) }
@@ -4196,6 +4354,11 @@ private struct DengEditor: View {
   let minLines: Int
   let maxLines: Int
   let accent: Color
+  var secure = false
+  var keyboard: DengUiKeyboard = .default
+  var submitLabel: DengUiSubmitLabel = .default
+  var hasError = false
+  var onSubmit: (@MainActor () -> Void)? = nil
   @Binding var value: String
   @FocusState private var focused: Bool
   @State private var draft: String?
@@ -4250,6 +4413,16 @@ private struct DengEditor: View {
             .padding(.vertical, editorInset)
         }
         .font(.body)
+    } else if secure {
+      SecureField(label, text: text, prompt: placeholder.map { Text($0) })
+        .focused($focused)
+        .labelsHidden()
+        .accessibilityLabel(Text(label))
+        .textFieldStyle(.plain)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(minHeight: 48)
+        .modifier(DengSubmitModifier(submitLabel: submitLabel, onSubmit: onSubmit))
     } else {
       TextField(label, text: text, prompt: placeholder.map { Text($0) })
         .focused($focused)
@@ -4259,6 +4432,8 @@ private struct DengEditor: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(minHeight: 48)
+        .modifier(DengKeyboardModifier(keyboard: keyboard))
+        .modifier(DengSubmitModifier(submitLabel: submitLabel, onSubmit: onSubmit))
     }
   }
 
@@ -4272,7 +4447,7 @@ private struct DengEditor: View {
       }
       .overlay {
         RoundedRectangle(cornerRadius: 10)
-          .strokeBorder(focused ? accent : Color.primary.opacity(0.15), lineWidth: focused ? 2 : 1)
+          .strokeBorder(hasError ? Color.red : (focused ? accent : Color.primary.opacity(0.15)), lineWidth: (focused || hasError) ? 2 : 1)
           .allowsHitTesting(false)
       }
   }
@@ -4280,11 +4455,21 @@ private struct DengEditor: View {
   @ViewBuilder private var field: some View {
     #if os(macOS)
     if maxLines == 1 {
-      TextField(label, text: text, prompt: placeholder.map { Text($0) })
-        .labelsHidden()
-        .accessibilityLabel(Text(label))
-        .textFieldStyle(.roundedBorder)
-        .focused($focused)
+      if secure {
+        SecureField(label, text: text, prompt: placeholder.map { Text($0) })
+          .labelsHidden()
+          .accessibilityLabel(Text(label))
+          .textFieldStyle(.roundedBorder)
+          .focused($focused)
+          .modifier(DengSubmitModifier(submitLabel: submitLabel, onSubmit: onSubmit))
+      } else {
+        TextField(label, text: text, prompt: placeholder.map { Text($0) })
+          .labelsHidden()
+          .accessibilityLabel(Text(label))
+          .textFieldStyle(.roundedBorder)
+          .focused($focused)
+          .modifier(DengSubmitModifier(submitLabel: submitLabel, onSubmit: onSubmit))
+      }
     } else {
       styled
     }
@@ -4345,7 +4530,8 @@ struct DengSemanticItemRow: View {
         base
       }
 
-    case .textField(let id, let title, let value, let placeholder, let disabled, let minLines, let maxLines):
+    case .textField(let id, let title, let value, let placeholder, let disabled, let minLines, let maxLines,
+                        let secure, let keyboard, let submitLabel, let onSubmit, let error):
       DengSlotTextFieldLeaf(
         id: id,
         title: title,
@@ -4354,9 +4540,26 @@ struct DengSemanticItemRow: View {
         disabled: disabled,
         minLines: minLines,
         maxLines: maxLines,
+        secure: secure,
+        keyboard: keyboard,
+        submitLabel: submitLabel,
+        fallbackError: error,
         accent: palette.map { Color(rgb: $0.accent) } ?? .accentColor,
         resolveText: resolveText,
-        onCommit: { next in if let action = item.edit(next) { onTrigger(action) } }
+        onCommit: { next in if let action = item.edit(next) { onTrigger(action) } },
+        onSubmit: onSubmit.map { act in { @MainActor in onTrigger(act) } }
+      )
+    case .searchPicker(let id, let title, let selected, let options, let placeholder, let clearable, let disabled):
+      DengSlotSearchPickerLeaf(
+        id: id,
+        title: title,
+        fallbackSelected: selected,
+        options: options,
+        placeholder: placeholder,
+        clearable: clearable,
+        disabled: disabled,
+        resolveText: resolveText,
+        onSelect: { value in if let action = item.choiceEdit(value) { onTrigger(action) } }
       )
     case .toggle(let id, let title, let subtitle, let checked, let action):
       DengSlotToggleLeaf(
@@ -4653,6 +4856,48 @@ private struct DengSlotRowValueLeaf: View {
   }
 }
 
+private struct DengKeyboardModifier: ViewModifier {
+  let keyboard: DengUiKeyboard
+
+  func body(content: Content) -> some View {
+    #if os(iOS)
+    switch keyboard {
+    case .default: content
+    case .email: content.keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+    case .number: content.keyboardType(.numberPad)
+    case .decimal: content.keyboardType(.decimalPad)
+    case .phone: content.keyboardType(.phonePad)
+    case .url: content.keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+    }
+    #else
+    content
+    #endif
+  }
+}
+
+private struct DengSubmitModifier: ViewModifier {
+  let submitLabel: DengUiSubmitLabel
+  let onSubmit: (@MainActor () -> Void)?
+
+  @ViewBuilder func body(content: Content) -> some View {
+    let labeled: some View = Group {
+      switch submitLabel {
+      case .default: content
+      case .done: content.submitLabel(.done)
+      case .next: content.submitLabel(.next)
+      case .go: content.submitLabel(.go)
+      case .search: content.submitLabel(.search)
+      case .send: content.submitLabel(.send)
+      }
+    }
+    if let onSubmit {
+      labeled.onSubmit { onSubmit() }
+    } else {
+      labeled
+    }
+  }
+}
+
 private struct DengSlotTextFieldLeaf: View {
   let id: String
   let title: DengUiText
@@ -4661,13 +4906,20 @@ private struct DengSlotTextFieldLeaf: View {
   let disabled: Bool
   let minLines: Int
   let maxLines: Int
+  let secure: Bool
+  let keyboard: DengUiKeyboard
+  let submitLabel: DengUiSubmitLabel
+  let fallbackError: DengUiText?
   let accent: Color
   let resolveText: (String, [String: String]) -> String
   let onCommit: @MainActor (String) -> Void
+  let onSubmit: (@MainActor () -> Void)?
   @Environment(\.dengSlots) private var slots
 
   var body: some View {
-    let activeValue = slots?.cell(for: id).stringValue ?? fallbackValue
+    let cell = slots?.cell(for: id)
+    let activeValue = cell?.stringValue ?? fallbackValue
+    let activeError: DengUiText? = (cell?.hasErrorText == true) ? cell?.errorText : fallbackError
     let label = title.resolve(resolveText)
     VStack(alignment: .leading, spacing: 6) {
       Text(label).font(.subheadline).accessibilityHidden(true)
@@ -4678,11 +4930,157 @@ private struct DengSlotTextFieldLeaf: View {
         minLines: minLines,
         maxLines: maxLines,
         accent: accent,
+        secure: secure,
+        keyboard: keyboard,
+        submitLabel: submitLabel,
+        hasError: activeError != nil,
+        onSubmit: disabled ? nil : onSubmit,
         value: Binding(get: { activeValue }, set: { next in onCommit(next) })
       )
       .disabled(disabled)
       .dengControlID(id, disabled: disabled, takesTap: false)
+      if let activeError {
+        Text(activeError.resolve(resolveText))
+          .font(.caption)
+          .foregroundStyle(.red)
+          .accessibilityLabel(Text(activeError.resolve(resolveText)))
+      }
     }
+  }
+}
+
+private struct DengSlotSearchPickerLeaf: View {
+  let id: String
+  let title: DengUiText
+  let fallbackSelected: String?
+  let options: [DengUiChoice]
+  let placeholder: DengUiText?
+  let clearable: Bool
+  let disabled: Bool
+  let resolveText: (String, [String: String]) -> String
+  let onSelect: @MainActor (String) -> Void
+  @Environment(\.dengSlots) private var slots
+  @State private var presented = false
+
+  var body: some View {
+    let cell = slots?.cell(for: id)
+    let activeSelected: String? = (cell?.hasChoiceValue == true) ? cell?.choiceValue : fallbackSelected
+    let selectedChoice = activeSelected.flatMap { sel in options.first { $0.value == sel } }
+    let label = title.resolve(resolveText)
+    let displayText: String = {
+      if let c = selectedChoice {
+        let base = c.label.resolve(resolveText)
+        if let d = c.detail { return "\(base) · \(d.resolve(resolveText))" }
+        return base
+      }
+      return placeholder?.resolve(resolveText) ?? ""
+    }()
+    HStack(spacing: 8) {
+      Button {
+        if !disabled { presented = true }
+      } label: {
+        HStack {
+          Text(label).foregroundStyle(.primary)
+          Spacer()
+          Text(displayText.isEmpty ? "Select" : displayText)
+            .foregroundStyle(selectedChoice == nil ? .secondary : .primary)
+            .lineLimit(1)
+          Image(systemName: "chevron.right")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.tertiary)
+        }
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .disabled(disabled)
+      .dengControlID(id, disabled: disabled)
+      if clearable, activeSelected != nil, !disabled {
+        Button {
+          onSelect("")
+        } label: {
+          Image(systemName: "xmark.circle.fill")
+            .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Clear"))
+      }
+    }
+    .sheet(isPresented: $presented) {
+      DengSearchPickerSheet(
+        title: label,
+        placeholder: placeholder?.resolve(resolveText) ?? label,
+        selected: activeSelected,
+        options: options,
+        resolveText: resolveText,
+        onSelect: { value in
+          presented = false
+          onSelect(value)
+        },
+        onClose: { presented = false }
+      )
+    }
+  }
+}
+
+private struct DengSearchPickerSheet: View {
+  let title: String
+  let placeholder: String
+  let selected: String?
+  let options: [DengUiChoice]
+  let resolveText: (String, [String: String]) -> String
+  let onSelect: (String) -> Void
+  let onClose: () -> Void
+  @State private var query = ""
+
+  private var filtered: [DengUiChoice] {
+    let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    guard !q.isEmpty else { return options }
+    return options.filter { opt in
+      let lbl = opt.label.resolve(resolveText).lowercased()
+      let dtl = opt.detail?.resolve(resolveText).lowercased() ?? ""
+      return lbl.contains(q) || dtl.contains(q) || opt.value.lowercased().contains(q)
+    }
+  }
+
+  var body: some View {
+    NavigationStack {
+      VStack(spacing: 0) {
+        TextField(placeholder, text: $query)
+          .textFieldStyle(.roundedBorder)
+          .padding()
+        List(filtered, id: \.value) { opt in
+          Button {
+            onSelect(opt.value)
+          } label: {
+            HStack(spacing: 10) {
+              if let icon = opt.icon {
+                DengIconView(icon: icon)
+              }
+              VStack(alignment: .leading, spacing: 2) {
+                Text(opt.label.resolve(resolveText)).foregroundStyle(.primary)
+                if let detail = opt.detail {
+                  Text(detail.resolve(resolveText)).font(.caption).foregroundStyle(.secondary)
+                }
+              }
+              Spacer()
+              if opt.value == selected {
+                Image(systemName: "checkmark").foregroundStyle(.tint)
+              }
+            }
+          }
+          .buttonStyle(.plain)
+        }
+      }
+      .navigationTitle(title)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) {
+          Button("Done", action: onClose)
+        }
+      }
+    }
+    #if os(macOS)
+    .frame(minWidth: 360, minHeight: 420)
+    #endif
   }
 }
 

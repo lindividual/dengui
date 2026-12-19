@@ -243,6 +243,54 @@ pub(all) enum UiDateMode {
 }
 
 ///|
+/// Virtual keyboard / input-mode hint for `TextField`.
+/// Maps to `UIKeyboardType` (Apple), `KeyboardType` (Compose), and `inputmode` (Web).
+#derive(Eq, Debug)
+pub(all) enum UiKeyboard {
+  Default
+  Email
+  Number
+  Decimal
+  Phone
+  Url
+}
+
+///|
+/// Return-key label for `TextField`.
+/// Maps to `.submitLabel` (Apple), `ImeAction` (Compose), and `enterkeyhint` (Web).
+#derive(Eq, Debug)
+pub(all) enum UiSubmitLabel {
+  Default
+  Done
+  Next
+  Go
+  Search
+  Send
+}
+
+///|
+/// One selectable entry of a `SearchPicker`. Hosts filter choices locally by
+/// `label`, `detail`, and `value` without a round trip per keystroke.
+#derive(Eq, Debug)
+pub(all) struct UiChoice {
+  value : String
+  label : UiText
+  detail : UiText?
+  icon : UiIcon?
+}
+
+///|
+/// Construct a `UiChoice` for `@ui.search_picker`.
+pub fn choice(
+  value : String,
+  label : UiText,
+  detail? : UiText,
+  icon? : UiIcon,
+) -> UiChoice {
+  { value, label, detail, icon, }
+}
+
+///|
 /// Scroll direction for `@ui.scroll`.
 #derive(Eq, Debug)
 pub(all) enum UiScrollAxis {
@@ -290,6 +338,11 @@ pub(all) enum UiItem {
     value~ : String,
     placeholder~ : UiText?,
     disabled~ : Bool,
+    secure~ : Bool,
+    keyboard~ : UiKeyboard,
+    submit_label~ : UiSubmitLabel,
+    on_submit~ : UiAction?,
+    error~ : UiText?,
   )
   TextArea(
     id~ : String,
@@ -299,6 +352,7 @@ pub(all) enum UiItem {
     disabled~ : Bool,
     min_lines~ : Int32,
     max_lines~ : Int32,
+    error~ : UiText?,
   )
   Toggle(
     id~ : String,
@@ -339,6 +393,15 @@ pub(all) enum UiItem {
     icon~ : UiIcon?,
     disabled~ : Bool,
     actions~ : Array[UiButton],
+  )
+  SearchPicker(
+    id~ : String,
+    title~ : UiText,
+    selected~ : String?,
+    options~ : Array[UiChoice],
+    placeholder~ : UiText?,
+    clearable~ : Bool,
+    disabled~ : Bool,
   )
   Banner(UiBanner)
   Progress(UiProgress)
@@ -395,7 +458,7 @@ pub fn ui_section(
   header~ : UiText? = None,
   footer~ : UiText? = None,
 ) -> UiSection {
-  { id, header, footer, items, composition: None }
+  { id, header, footer, items, composition: None, }
 }
 
 ///|
@@ -460,7 +523,7 @@ pub fn ui_search(
   disabled~ : Bool = false,
   on_submit? : UiAction,
 ) -> UiSearch {
-  { id, value, placeholder, disabled, on_submit }
+  { id, value, placeholder, disabled, on_submit, }
 }
 
 ///|
@@ -474,7 +537,7 @@ pub struct UiFocus {
 ///|
 /// Construct a programmatic focus request (`seq >= 1`).
 pub fn ui_focus(id : String, seq : Int32) -> UiFocus {
-  { id, seq: if seq < 1 { 1 } else { seq } }
+  { id, seq: if seq < 1 { 1 } else { seq }, }
 }
 
 ///|
@@ -512,7 +575,11 @@ pub fn ui_shortcut(
   let normalized = key.trim().to_owned().to_lower()
   {
     id,
-    key: if normalized == "/" { "slash" } else { normalized },
+    key: if normalized == "/" {
+      "slash"
+    } else {
+      normalized
+    },
     modifiers: modifiers.copy(),
     label,
     action,

@@ -50,6 +50,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -74,6 +77,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
@@ -576,6 +580,53 @@ enum class DengUiDateMode(val wire: String) {
   }
 }
 
+enum class DengUiKeyboard(val wire: String) {
+  Default("default"),
+  Email("email"),
+  Number("number"),
+  Decimal("decimal"),
+  Phone("phone"),
+  Url("url"),
+  ;
+
+  companion object {
+    fun fromWire(value: String): DengUiKeyboard =
+      entries.firstOrNull { it.wire == value } ?: throw IllegalArgumentException("Unknown UiKeyboard: $value")
+  }
+}
+
+enum class DengUiSubmitLabel(val wire: String) {
+  Default("default"),
+  Done("done"),
+  Next("next"),
+  Go("go"),
+  Search("search"),
+  Send("send"),
+  ;
+
+  companion object {
+    fun fromWire(value: String): DengUiSubmitLabel =
+      entries.firstOrNull { it.wire == value } ?: throw IllegalArgumentException("Unknown UiSubmitLabel: $value")
+  }
+}
+
+@Immutable
+data class DengUiChoice(
+  val value: String,
+  val label: DengUiText,
+  val detail: DengUiText? = null,
+  val icon: DengUiIcon? = null,
+) {
+  companion object {
+    fun fromJson(obj: JSONObject): DengUiChoice = DengUiChoice(
+      value = obj.getString("value"),
+      label = DengUiText.fromJson(obj.getJSONObject("label")),
+      detail = if (obj.isNull("detail")) null else obj.optJSONObject("detail")?.let { DengUiText.fromJson(it) },
+      icon = if (obj.isNull("icon")) null else obj.optString("icon", "").takeIf { it.isNotEmpty() }?.let { DengUiIcon.fromWire(it) },
+    )
+  }
+}
+
 @Immutable
 data class DengUiRefresh(
   val action: DengUiAction,
@@ -823,6 +874,11 @@ sealed interface DengUiItem {
     val disabled: Boolean,
     val minLines: Int = 1,
     val maxLines: Int = 1,
+    val secure: Boolean = false,
+    val keyboard: DengUiKeyboard = DengUiKeyboard.Default,
+    val submitLabel: DengUiSubmitLabel = DengUiSubmitLabel.Default,
+    val onSubmit: DengUiAction? = null,
+    val error: DengUiText? = null,
   ) : DengUiItem {
     init {
       require(minLines in 1..maxLines && maxLines <= 64)
@@ -900,6 +956,35 @@ sealed interface DengUiItem {
     }
   }
 
+  data class SearchPicker(
+    val id: String,
+    val title: DengUiText,
+    val selected: String?,
+    val options: List<DengUiChoice>,
+    val placeholder: DengUiText?,
+    val clearable: Boolean,
+    val disabled: Boolean,
+  ) : DengUiItem {
+    init {
+      require(id.isNotEmpty() && options.isNotEmpty() && options.size <= 2000)
+      val seen = mutableSetOf<String>()
+      for (opt in options) {
+        require(opt.value.isNotEmpty() && '\n' !in opt.value && '\r' !in opt.value && seen.add(opt.value))
+      }
+      require(selected == null || selected in seen)
+    }
+
+    internal fun select(value: String): DengUiAction? {
+      if (disabled) return null
+      if (value.isEmpty()) {
+        if (!clearable) return null
+        return inputEventAction(id, "choice", "")
+      }
+      if (options.none { it.value == value }) return null
+      return inputEventAction(id, "choice", value)
+    }
+  }
+
   data class Banner(val banner: DengUiBanner) : DengUiItem
   data class Graphic(val graphic: DengUiGraphic) : DengUiItem
   data class Progress(
@@ -942,6 +1027,13 @@ sealed interface DengUiItem {
           disabled = obj.get("disabled") as Boolean,
           minLines = if (multiline) requireNotNull(obj.exactInt("min_lines")) else 1,
           maxLines = maxLines,
+          secure = if (multiline) false else obj.optBoolean("secure", false),
+          keyboard = if (multiline || obj.isNull("keyboard") || !obj.has("keyboard")) DengUiKeyboard.Default
+            else DengUiKeyboard.fromWire(obj.getString("keyboard")),
+          submitLabel = if (multiline || obj.isNull("submit_label") || !obj.has("submit_label")) DengUiSubmitLabel.Default
+            else DengUiSubmitLabel.fromWire(obj.getString("submit_label")),
+          onSubmit = if (multiline || obj.isNull("on_submit")) null else obj.optJSONObject("on_submit")?.let { DengUiAction.fromJson(it) },
+          error = if (obj.isNull("error")) null else obj.optJSONObject("error")?.let { DengUiText.fromJson(it) },
         )
       }
       "toggle" -> Toggle(
@@ -983,6 +1075,15 @@ sealed interface DengUiItem {
         icon = if (obj.isNull("icon")) null else DengUiIcon.fromWire(obj.optString("icon", "")),
         disabled = obj.optBoolean("disabled", false),
         actions = obj.optJSONArray("actions").toList { DengUiButton.fromJson(it) },
+      )
+      "search_picker" -> SearchPicker(
+        id = obj.getString("id"),
+        title = DengUiText.fromJson(obj.getJSONObject("title")),
+        selected = if (obj.isNull("selected")) null else obj.optString("selected").takeIf { it.isNotEmpty() },
+        options = obj.getJSONArray("options").toList { DengUiChoice.fromJson(it) },
+        placeholder = if (obj.isNull("placeholder")) null else obj.optJSONObject("placeholder")?.let { DengUiText.fromJson(it) },
+        clearable = obj.optBoolean("clearable", false),
+        disabled = obj.optBoolean("disabled", false),
       )
       "banner" -> Banner(DengUiBanner.fromJson(obj.getJSONObject("banner")))
       "graphic" -> Graphic(DengUiGraphic.fromJson(obj.getJSONObject("graphic")))
@@ -1130,6 +1231,7 @@ internal fun DengUiItem.slotKey(index: Int): Any {
     is DengUiItem.Slider -> id
     is DengUiItem.DatePicker -> id
     is DengUiItem.Menu -> id
+    is DengUiItem.SearchPicker -> id
     is DengUiItem.Banner -> banner.id
     is DengUiItem.Progress -> id
     is DengUiItem.Graphic -> graphic.id
@@ -1431,7 +1533,17 @@ data class DengUiScreen(
         }
         is DengUiItem.TextField -> {
           val v = if (values.has(item.id) && values.get(item.id) is String) values.getString(item.id) else item.value
-          if (v == item.value) item else item.copy(value = v)
+          val err = if (values.has("${item.id}.\$error")) decodeCompactOptUiText(values.get("${item.id}.\$error"), item.error) else item.error
+          if (v == item.value && err == item.error) item else item.copy(value = v, error = err)
+        }
+        is DengUiItem.SearchPicker -> {
+          val sel = if (values.has(item.id)) {
+            val raw = values.get(item.id)
+            if (raw === JSONObject.NULL) null
+            else if (raw is String) raw
+            else item.selected
+          } else item.selected
+          if (sel == item.selected) item else item.copy(selected = sel)
         }
         is DengUiItem.DatePicker -> {
           val v = if (values.has(item.id) && values.get(item.id) is String) values.getString(item.id) else item.value
@@ -1483,6 +1595,10 @@ class DengSlotCell {
   var boolValue by mutableStateOf<Boolean?>(null)
   var progressCompleted by mutableStateOf<Int?>(null)
   var progressLabel by mutableStateOf<DengUiText?>(null)
+  var errorText by mutableStateOf<DengUiText?>(null)
+  var hasErrorText by mutableStateOf(false)
+  var choiceValue by mutableStateOf<String?>(null)
+  var hasChoiceValue by mutableStateOf(false)
 
   internal fun reset() {
     title = null
@@ -1494,6 +1610,10 @@ class DengSlotCell {
     boolValue = null
     progressCompleted = null
     progressLabel = null
+    hasErrorText = false
+    errorText = null
+    hasChoiceValue = false
+    choiceValue = null
   }
 }
 
@@ -1526,7 +1646,17 @@ class DengSlotStore {
               c.numberValue = item.value
               c.labelText = item.label
             }
-            is DengUiItem.TextField -> cell(item.id).stringValue = item.value
+            is DengUiItem.TextField -> {
+              val c = cell(item.id)
+              c.stringValue = item.value
+              c.errorText = item.error
+              c.hasErrorText = true
+            }
+            is DengUiItem.SearchPicker -> {
+              val c = cell(item.id)
+              c.choiceValue = item.selected
+              c.hasChoiceValue = true
+            }
             is DengUiItem.DatePicker -> cell(item.id).stringValue = item.value
             is DengUiItem.Toggle -> cell(item.id).boolValue = item.checked
             is DengUiItem.Progress -> {
@@ -1567,13 +1697,25 @@ class DengSlotStore {
           val c = cell(id)
           c.labelText = decodeCompactOptUiText(raw, c.labelText)
         }
+        key.endsWith(".\$error") -> {
+          val id = key.removeSuffix(".\$error")
+          val c = cell(id)
+          c.errorText = decodeCompactOptUiText(raw, c.errorText)
+          c.hasErrorText = true
+        }
         else -> {
           val c = cell(key)
           when (raw) {
+            JSONObject.NULL -> {
+              c.choiceValue = null
+              c.hasChoiceValue = true
+            }
             is Boolean -> c.boolValue = raw
             is Number -> c.numberValue = raw.toDouble()
             is String -> {
               c.stringValue = raw
+              c.choiceValue = raw
+              c.hasChoiceValue = true
               c.title = DengUiText.Literal(raw)
             }
             is JSONObject -> {
@@ -2960,6 +3102,8 @@ internal fun DengSemanticItemView(
 
     is DengUiItem.DatePicker -> DengSemanticDatePickerRow(item, resolveText, onTrigger)
 
+    is DengUiItem.SearchPicker -> DengSlotSearchPickerLeaf(item, resolveText, onTrigger)
+
     is DengUiItem.Menu -> {
       var expanded by remember(item.id) { mutableStateOf(false) }
       Box(modifier = Modifier.fillMaxWidth()) {
@@ -3087,13 +3231,47 @@ private fun DengSlotTextFieldLeaf(
     focusRegistry?.flushPending(item.id, focusRequester)
   }
   val activeValue = cell?.stringValue ?: item.value
+  val activeError = if (cell?.hasErrorText == true) cell.errorText else item.error
+  val singleLine = item.maxLines == 1
+  val keyboardType = when (item.keyboard) {
+    DengUiKeyboard.Default -> KeyboardType.Text
+    DengUiKeyboard.Email -> KeyboardType.Email
+    DengUiKeyboard.Number -> KeyboardType.Number
+    DengUiKeyboard.Decimal -> KeyboardType.Decimal
+    DengUiKeyboard.Phone -> KeyboardType.Phone
+    DengUiKeyboard.Url -> KeyboardType.Uri
+  }
+  val imeAction = when (item.submitLabel) {
+    DengUiSubmitLabel.Default -> ImeAction.Default
+    DengUiSubmitLabel.Done -> ImeAction.Done
+    DengUiSubmitLabel.Next -> ImeAction.Next
+    DengUiSubmitLabel.Go -> ImeAction.Go
+    DengUiSubmitLabel.Search -> ImeAction.Search
+    DengUiSubmitLabel.Send -> ImeAction.Send
+  }
+  val submitHandler: () -> Unit = { if (!item.disabled) item.onSubmit?.let(onTrigger) }
   OutlinedTextField(
     value = activeValue,
     onValueChange = { text -> item.edit(text)?.let(onTrigger) },
     enabled = !item.disabled,
-    singleLine = item.maxLines == 1,
+    singleLine = singleLine,
     minLines = item.minLines,
     maxLines = item.maxLines,
+    isError = activeError != null,
+    supportingText = activeError?.let { err -> { Text(err.resolve(resolveText)) } },
+    visualTransformation = if (singleLine && item.secure) PasswordVisualTransformation() else VisualTransformation.None,
+    keyboardOptions = if (singleLine) {
+      KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction)
+    } else KeyboardOptions.Default,
+    keyboardActions = if (singleLine && item.onSubmit != null) {
+      KeyboardActions(
+        onDone = { submitHandler() },
+        onNext = { submitHandler() },
+        onGo = { submitHandler() },
+        onSearch = { submitHandler() },
+        onSend = { submitHandler() },
+      )
+    } else KeyboardActions.Default,
     label = { Text(item.title.resolve(resolveText)) },
     placeholder = item.placeholder?.let { hint -> { Text(hint.resolve(resolveText)) } },
     modifier = Modifier
@@ -3103,6 +3281,117 @@ private fun DengSlotTextFieldLeaf(
       .onFocusChanged { focusRegistry?.setFocused(item.id, it.isFocused) }
       .testTag(item.id),
   )
+}
+
+@Composable
+private fun DengSlotSearchPickerLeaf(
+  item: DengUiItem.SearchPicker,
+  resolveText: (String, Map<String, String>) -> String,
+  onTrigger: (DengUiAction) -> Unit,
+) {
+  val slots = LocalDengSlots.current
+  val cell = remember(slots, item.id) { slots?.cell(item.id) }
+  val activeSelected = if (cell?.hasChoiceValue == true) cell.choiceValue else item.selected
+  val selectedChoice = activeSelected?.let { sel -> item.options.firstOrNull { it.value == sel } }
+  val label = item.title.resolve(resolveText)
+  val displayText = when {
+    selectedChoice != null -> {
+      val base = selectedChoice.label.resolve(resolveText)
+      selectedChoice.detail?.let { "$base · ${it.resolve(resolveText)}" } ?: base
+    }
+    else -> item.placeholder?.resolve(resolveText) ?: ""
+  }
+  var showDialog by remember(item.id) { mutableStateOf(false) }
+
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    modifier = Modifier
+      .fillMaxWidth()
+      .defaultMinSize(minHeight = 52.dp)
+      .testTag(item.id)
+      .clickable(enabled = !item.disabled, role = Role.Button) { showDialog = true }
+      .padding(horizontal = 16.dp, vertical = 12.dp),
+  ) {
+    Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+    Text(
+      text = displayText.ifEmpty { "Select" },
+      style = MaterialTheme.typography.bodyMedium,
+      color = if (selectedChoice == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+      maxLines = 1,
+    )
+    if (item.clearable && activeSelected != null && !item.disabled) {
+      IconButton(onClick = { item.select("")?.let(onTrigger) }) {
+        Icon(Icons.Rounded.Close, contentDescription = "Clear")
+      }
+    } else {
+      Icon(
+        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+  }
+
+  if (showDialog) {
+    var query by remember(item.id) { mutableStateOf("") }
+    val trimmed = query.trim().lowercase()
+    val filtered = remember(item.options, trimmed, resolveText) {
+      if (trimmed.isEmpty()) item.options
+      else item.options.filter { opt ->
+        opt.label.resolve(resolveText).lowercase().contains(trimmed) ||
+          (opt.detail?.resolve(resolveText)?.lowercase()?.contains(trimmed) == true) ||
+          opt.value.lowercase().contains(trimmed)
+      }
+    }
+    AlertDialog(
+      onDismissRequest = { showDialog = false },
+      title = { Text(label) },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            placeholder = { Text(item.placeholder?.resolve(resolveText) ?: label) },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            modifier = Modifier.fillMaxWidth(),
+          )
+          LazyColumn(modifier = Modifier.fillMaxWidth()) {
+            items(filtered, key = { it.value }) { opt ->
+              val isSel = opt.value == activeSelected
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .defaultMinSize(minHeight = 48.dp)
+                  .clickable {
+                    showDialog = false
+                    item.select(opt.value)?.let(onTrigger)
+                  }
+                  .padding(horizontal = 8.dp, vertical = 8.dp),
+              ) {
+                opt.icon?.let { ic -> DengIcon(ic, size = 18.dp) }
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(opt.label.resolve(resolveText), style = MaterialTheme.typography.bodyLarge)
+                  opt.detail?.let { d ->
+                    Text(d.resolve(resolveText), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                  }
+                }
+                if (isSel) {
+                  Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                }
+              }
+            }
+          }
+        }
+      },
+      confirmButton = {
+        TextButton(onClick = { showDialog = false }) { Text("Done") }
+      },
+    )
+  }
 }
 
 @Composable

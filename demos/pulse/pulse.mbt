@@ -408,12 +408,11 @@ fn settings_sections(m : Model) -> Array[@ui.UiSection] {
           checked=m.allow_exit,
           action=@ui.ui_event(ToggleExit),
         ),
-        TextField(
-          id="workspace",
-          title=Literal("Workspace label"),
-          value=m.workspace,
-          placeholder=Some(Literal("Team workspace")),
-          disabled=false,
+        @ui.text_field(
+          "workspace",
+          Literal("Workspace label"),
+          m.workspace,
+          placeholder=Literal("Team workspace"),
         ),
       ],
       header=Some(Literal("Presentation & Motion")),

@@ -256,10 +256,24 @@ function patchUiItems(items, values) {
         next ??= { ...item };
         next.label = decodeCompactUiText(values[id + '.$label']);
       }
-    } else if (item.kind === 'text_field' || item.kind === 'text_area' || item.kind === 'date_picker') {
+    } else if (item.kind === 'text_field' || item.kind === 'text_area') {
       if (Object.hasOwn(values, id)) {
         next ??= { ...item };
         next.value = values[id];
+      }
+      if (Object.hasOwn(values, id + '.$error')) {
+        next ??= { ...item };
+        next.error = values[id + '.$error'] == null ? null : decodeCompactUiText(values[id + '.$error']);
+      }
+    } else if (item.kind === 'date_picker') {
+      if (Object.hasOwn(values, id)) {
+        next ??= { ...item };
+        next.value = values[id];
+      }
+    } else if (item.kind === 'search_picker') {
+      if (Object.hasOwn(values, id)) {
+        next ??= { ...item };
+        next.selected = values[id] == null ? null : String(values[id]);
       }
     } else if (item.kind === 'toggle') {
       if (Object.hasOwn(values, id)) {

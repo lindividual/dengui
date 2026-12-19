@@ -20,6 +20,8 @@ pub fn audit_safety(UiScreen) -> Array[String]
 
 pub fn[T : @json.ToJson] chart(String, UiText, UiText, Array[T], kind? : UiChartKind, height? : Int32, range? : (Int32, Int32), style? : UiStyle, color? : UiPaint, x? : (T) -> Double, series? : Array[Series[T]], x_range? : (Double, Double), y_range? : (Double, Double), right_range? : (Double, Double), layers? : Array[UiChartLayer], zoom? : Bool, pan? : Bool, zoom_y? : Bool, max_zoom? : Double, axes? : Bool, intervals? : Int32, grid? : Bool, legend? : UiChartLegend, tooltip? : Bool, on_select? : (T) -> UiAction, labels? : Bool, x_format? : (Double) -> String, y_format? : (Double) -> String, right_format? : (Double) -> String) -> Result[UiItem, String]
 
+pub fn choice(String, UiText, detail? : UiText, icon? : UiIcon) -> UiChoice
+
 pub fn collect_i18n_keys(UiScreen) -> Array[String]
 
 pub fn column(Array[UiNode], gap? : Int32, align? : UiAlign) -> UiNode
@@ -86,6 +88,8 @@ pub fn row_window(Int32, row_height~ : Int32, viewport~ : Int32, scroll~ : Doubl
 
 pub fn scroll(UiNode, axis? : UiScrollAxis) -> UiNode
 
+pub fn search_picker(String, UiText, Array[UiChoice], selected? : String, placeholder? : UiText, clearable? : Bool, disabled? : Bool) -> UiItem
+
 pub fn slider(String, UiText, Double, min? : Double, max? : Double, step? : Double, label? : UiText, disabled? : Bool) -> UiItem
 
 pub fn spacer() -> UiNode
@@ -104,9 +108,9 @@ pub fn svg_icon(String) -> UiIcon
 
 pub fn text(String, UiText, size? : Int32, weight? : Int32, line_height? : Double, tracking? : Double, color? : UiPaint, gradient? : UiGradient, heading? : Int32) -> UiNode
 
-pub fn text_area(String, UiText, String, placeholder? : UiText, disabled? : Bool, min_lines? : Int32, max_lines? : Int32) -> UiItem
+pub fn text_area(String, UiText, String, placeholder? : UiText, disabled? : Bool, min_lines? : Int32, max_lines? : Int32, error? : UiText) -> UiItem
 
-pub fn text_field(String, UiText, String, placeholder? : UiText, disabled? : Bool) -> UiItem
+pub fn text_field(String, UiText, String, placeholder? : UiText, disabled? : Bool, secure? : Bool, keyboard? : UiKeyboard, submit_label? : UiSubmitLabel, on_submit? : UiAction, error? : UiText) -> UiItem
 
 pub fn ui_button(String, UiText, UiAction, icon? : UiIcon?, role? : UiButtonRole, disabled? : Bool) -> UiButton
 
@@ -278,6 +282,16 @@ pub struct UiChartPlane {
 pub fn UiChartPlane::point(Self, Double, Double, right_axis? : Bool) -> (Int32, Int32)
 
 #derive(Eq, @debug.Debug)
+pub(all) struct UiChoice {
+  value : String
+  label : UiText
+  detail : UiText?
+  icon : UiIcon?
+}
+pub fn UiChoice::from_json_value(@json.Json) -> Result[Self, String]
+pub fn UiChoice::to_json_value(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
 pub(all) struct UiConfirm {
   title : UiText
   body : UiText?
@@ -439,13 +453,14 @@ pub(all) enum UiInput {
 #derive(Eq, @debug.Debug)
 pub(all) enum UiItem {
   Row(id~ : String, title~ : UiText, subtitle~ : UiText?, value~ : UiText?, icon~ : UiIcon?, tone~ : UiTone, accessory~ : UiAccessory, disabled~ : Bool, action~ : UiAction?, actions~ : Array[UiButton])
-  TextField(id~ : String, title~ : UiText, value~ : String, placeholder~ : UiText?, disabled~ : Bool)
-  TextArea(id~ : String, title~ : UiText, value~ : String, placeholder~ : UiText?, disabled~ : Bool, min_lines~ : Int32, max_lines~ : Int32)
+  TextField(id~ : String, title~ : UiText, value~ : String, placeholder~ : UiText?, disabled~ : Bool, secure~ : Bool, keyboard~ : UiKeyboard, submit_label~ : UiSubmitLabel, on_submit~ : UiAction?, error~ : UiText?)
+  TextArea(id~ : String, title~ : UiText, value~ : String, placeholder~ : UiText?, disabled~ : Bool, min_lines~ : Int32, max_lines~ : Int32, error~ : UiText?)
   Toggle(id~ : String, title~ : UiText, subtitle~ : UiText?, checked~ : Bool, action~ : UiAction)
   Picker(id~ : String, title~ : UiText, style~ : UiPickerStyle, selected~ : String, options~ : Array[UiOption])
   Slider(id~ : String, title~ : UiText, value~ : Double, min~ : Double, max~ : Double, step~ : Double, label~ : UiText?, disabled~ : Bool)
   DatePicker(id~ : String, title~ : UiText, value~ : String, mode~ : UiDateMode, min~ : String?, max~ : String?, disabled~ : Bool)
   Menu(id~ : String, title~ : UiText, icon~ : UiIcon?, disabled~ : Bool, actions~ : Array[UiButton])
+  SearchPicker(id~ : String, title~ : UiText, selected~ : String?, options~ : Array[UiChoice], placeholder~ : UiText?, clearable~ : Bool, disabled~ : Bool)
   Banner(UiBanner)
   Progress(UiProgress)
   Graphic(UiGraphic)
@@ -465,6 +480,18 @@ pub fn UiKeyModifier::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiKeyModifier::from_wire(String) -> Self?
 pub fn UiKeyModifier::to_json_value(Self) -> @json.Json
 pub fn UiKeyModifier::to_wire(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UiKeyboard {
+  Default
+  Email
+  Number
+  Decimal
+  Phone
+  Url
+}
+pub fn UiKeyboard::from_wire(String) -> Self?
+pub fn UiKeyboard::to_wire(Self) -> String
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct UiLabels {
@@ -715,6 +742,18 @@ pub(all) struct UiStyle {
 pub fn UiStyle::columns(Self, @core.Environment, limit? : Int32, min_column? : Int32) -> Int32
 pub fn UiStyle::default() -> Self
 pub fn UiStyle::read(@json.Json) -> Result[Self?, String]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UiSubmitLabel {
+  Default
+  Done
+  Next
+  Go
+  Search
+  Send
+}
+pub fn UiSubmitLabel::from_wire(String) -> Self?
+pub fn UiSubmitLabel::to_wire(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum UiText {

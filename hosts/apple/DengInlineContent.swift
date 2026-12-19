@@ -266,7 +266,7 @@ public struct DengInlineControl {
       title = text.resolve(resolve)
       subtitle = sub?.resolve(resolve)
       kind = .toggle(checked: checked) { trigger(action) }
-    case let .textField(name, text, initial, placeholder, off, _, maxLines):
+    case let .textField(name, text, initial, placeholder, off, _, maxLines, _, _, _, _, _):
       id = name
       title = text.resolve(resolve)
       value = initial

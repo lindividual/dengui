@@ -31,15 +31,43 @@ pub fn UiItem::to_json_value(self : UiItem) -> Json {
         },
         "actions": Json::array(actions.map(fn(b) { b.to_json_value() })),
       })
-    TextField(id~, title~, value~, placeholder~, disabled~) =>
-      Json::object({
+    TextField(
+      id~,
+      title~,
+      value~,
+      placeholder~,
+      disabled~,
+      secure~,
+      keyboard~,
+      submit_label~,
+      on_submit~,
+      error~,
+    ) => {
+      let obj : Map[String, Json] = {
         "kind": Json("text_field"),
         "id": Json(id),
         "title": title.to_json_value(),
         "value": Json(value),
         "placeholder": opt_text_to_json(placeholder),
         "disabled": Json(disabled),
-      })
+      }
+      if secure {
+        obj["secure"] = Json::boolean(true)
+      }
+      if keyboard != Default {
+        obj["keyboard"] = Json::string(keyboard.to_wire())
+      }
+      if submit_label != Default {
+        obj["submit_label"] = Json::string(submit_label.to_wire())
+      }
+      if on_submit is Some(a) {
+        obj["on_submit"] = a.to_json_value()
+      }
+      if error is Some(e) {
+        obj["error"] = e.to_json_value()
+      }
+      Json::object(obj)
+    }
     TextArea(
       id~,
       title~,
@@ -48,8 +76,9 @@ pub fn UiItem::to_json_value(self : UiItem) -> Json {
       disabled~,
       min_lines~,
       max_lines~,
-    ) =>
-      Json::object({
+      error~,
+    ) => {
+      let obj : Map[String, Json] = {
         "kind": Json("text_area"),
         "id": Json(id),
         "title": title.to_json_value(),
@@ -58,7 +87,12 @@ pub fn UiItem::to_json_value(self : UiItem) -> Json {
         "disabled": Json(disabled),
         "min_lines": Json(min_lines.to_double()),
         "max_lines": Json(max_lines.to_double()),
-      })
+      }
+      if error is Some(e) {
+        obj["error"] = e.to_json_value()
+      }
+      Json::object(obj)
+    }
     Toggle(id~, title~, subtitle~, checked~, action~) =>
       Json::object({
         "kind": Json::string("toggle"),
@@ -108,6 +142,25 @@ pub fn UiItem::to_json_value(self : UiItem) -> Json {
         "icon": opt_icon_to_json(icon),
         "disabled": Json::boolean(disabled),
         "actions": Json::array(actions.map(fn(b) { b.to_json_value() })),
+      })
+    SearchPicker(
+      id~,
+      title~,
+      selected~,
+      options~,
+      placeholder~,
+      clearable~,
+      disabled~,
+    ) =>
+      Json::object({
+        "kind": Json::string("search_picker"),
+        "id": Json::string(id),
+        "title": title.to_json_value(),
+        "selected": opt_to_json(selected),
+        "placeholder": opt_text_to_json(placeholder),
+        "clearable": Json::boolean(clearable),
+        "disabled": Json::boolean(disabled),
+        "options": Json::array(options.map(c => c.to_json_value())),
       })
     Banner(b) =>
       Json::object({
@@ -226,7 +279,8 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
             Err(e) => return Err("UiItem.action: " + e)
           }
       }
-      let actions = match read_buttons(obj, "actions", "UiItem", required=false) {
+      let actions = match
+        read_buttons(obj, "actions", "UiItem", required=false) {
         Ok(list) => list
         Err(e) => return Err(e)
       }
@@ -262,6 +316,10 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
         Ok(t) => t
         Err(e) => return Err(e)
       }
+      let error = match opt_text(obj, "error", "UiItem") {
+        Ok(t) => t
+        Err(e) => return Err(e)
+      }
       if kind == "text_area" {
         guard row_number(obj.get("min_lines").unwrap_or(0), 1, 64)
           is Some(min_lines) &&
@@ -280,10 +338,54 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
             disabled~,
             min_lines~,
             max_lines~,
+            error~,
           ),
         )
       } else {
-        Ok(TextField(id~, title~, value~, placeholder~, disabled~))
+        let secure = match opt_bool(obj, "secure", false, "UiItem") {
+          Ok(b) => b
+          Err(e) => return Err(e)
+        }
+        let keyboard : UiKeyboard = match obj.get("keyboard") {
+          None | Some(Null) => Default
+          Some(String(s)) =>
+            match UiKeyboard::from_wire(s) {
+              Some(k) => k
+              None => return Err("unknown UiItem.keyboard: " + s)
+            }
+          Some(_) => return Err("expected string for UiItem.keyboard")
+        }
+        let submit_label : UiSubmitLabel = match obj.get("submit_label") {
+          None | Some(Null) => Default
+          Some(String(s)) =>
+            match UiSubmitLabel::from_wire(s) {
+              Some(k) => k
+              None => return Err("unknown UiItem.submit_label: " + s)
+            }
+          Some(_) => return Err("expected string for UiItem.submit_label")
+        }
+        let on_submit = match obj.get("on_submit") {
+          None | Some(Null) => None
+          Some(raw) =>
+            match UiAction::from_json_value(raw) {
+              Ok(a) => Some(a)
+              Err(e) => return Err("UiItem.on_submit: " + e)
+            }
+        }
+        Ok(
+          TextField(
+            id~,
+            title~,
+            value~,
+            placeholder~,
+            disabled~,
+            secure~,
+            keyboard~,
+            submit_label~,
+            on_submit~,
+            error~,
+          ),
+        )
       }
     }
     "toggle" => {
@@ -455,11 +557,69 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
         Ok(b) => b
         Err(e) => return Err(e)
       }
-      let actions = match read_buttons(obj, "actions", "UiItem", required=true) {
+      let actions = match
+        read_buttons(obj, "actions", "UiItem", required=true) {
         Ok(list) => list
         Err(e) => return Err(e)
       }
       Ok(Menu(id~, title~, icon~, disabled~, actions~))
+    }
+    "search_picker" => {
+      let id = match req_str(obj, "id", "UiItem") {
+        Ok(s) => s
+        Err(e) => return Err(e)
+      }
+      let title = match obj.get("title") {
+        Some(raw) =>
+          match UiText::from_json_value(raw) {
+            Ok(t) => t
+            Err(e) => return Err("UiItem.title: " + e)
+          }
+        None => return Err("missing UiItem.title")
+      }
+      let selected = match opt_str(obj, "selected", "UiItem") {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
+      let placeholder = match opt_text(obj, "placeholder", "UiItem") {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
+      let clearable = match opt_bool(obj, "clearable", false, "UiItem") {
+        Ok(b) => b
+        Err(e) => return Err(e)
+      }
+      let disabled = match opt_bool(obj, "disabled", false, "UiItem") {
+        Ok(b) => b
+        Err(e) => return Err(e)
+      }
+      let options : Array[UiChoice] = []
+      match obj.get("options") {
+        Some(Array(arr)) => {
+          guard arr.length() <= search_picker_max_options else {
+            return Err("too many UiItem.options")
+          }
+          for idx, raw in arr {
+            match UiChoice::from_json_value(raw) {
+              Ok(c) => options.push(c)
+              Err(e) =>
+                return Err("UiItem.options[" + idx.to_string() + "]: " + e)
+            }
+          }
+        }
+        _ => return Err("expected array for UiItem.options")
+      }
+      Ok(
+        SearchPicker(
+          id~,
+          title~,
+          selected~,
+          options~,
+          placeholder~,
+          clearable~,
+          disabled~,
+        ),
+      )
     }
     "banner" =>
       match obj.get("banner") {
@@ -755,7 +915,9 @@ pub fn UiSearch::from_json_value(json : Json) -> Result[UiSearch, String] {
   }
   let value = match req_str(obj, "value", "UiSearch") {
     Ok(s) => {
-      guard single_line(s) else { return Err("UiSearch.value must be single-line") }
+      guard single_line(s) else {
+        return Err("UiSearch.value must be single-line")
+      }
       s
     }
     Err(e) => return Err(e)
@@ -913,9 +1075,7 @@ pub fn UiShortcut::from_json_value(json : Json) -> Result[UiShortcut, String] {
             modifiers.push(m)
           }
           Err(e) =>
-            return Err(
-              "UiShortcut.modifiers[" + idx.to_string() + "]: " + e,
-            )
+            return Err("UiShortcut.modifiers[" + idx.to_string() + "]: " + e)
         }
       }
     Some(_) => return Err("expected array for UiShortcut.modifiers")

@@ -242,7 +242,10 @@ fn write_ui_shortcut(buf : StringBuilder, shortcut : UiShortcut) -> Unit {
 }
 
 ///|
-fn write_ui_shortcuts(buf : StringBuilder, shortcuts : Array[UiShortcut]) -> Unit {
+fn write_ui_shortcuts(
+  buf : StringBuilder,
+  shortcuts : Array[UiShortcut],
+) -> Unit {
   buf.write_char('[')
   for i, shortcut in shortcuts {
     if i > 0 {
@@ -333,7 +336,18 @@ fn write_ui_item(buf : StringBuilder, item : UiItem) -> Unit {
       write_ui_buttons(buf, actions)
       buf.write_char('}')
     }
-    TextField(id~, title~, value~, placeholder~, disabled~) => {
+    TextField(
+      id~,
+      title~,
+      value~,
+      placeholder~,
+      disabled~,
+      secure~,
+      keyboard~,
+      submit_label~,
+      on_submit~,
+      error~,
+    ) => {
       buf.write_string("{\"kind\":\"text_field\",\"id\":")
       write_json_string(buf, id)
       buf.write_string(",\"title\":")
@@ -344,6 +358,25 @@ fn write_ui_item(buf : StringBuilder, item : UiItem) -> Unit {
       write_opt_text(buf, placeholder)
       buf.write_string(",\"disabled\":")
       write_bool(buf, disabled)
+      if secure {
+        buf.write_string(",\"secure\":true")
+      }
+      if keyboard != Default {
+        buf.write_string(",\"keyboard\":")
+        write_json_string(buf, keyboard.to_wire())
+      }
+      if submit_label != Default {
+        buf.write_string(",\"submit_label\":")
+        write_json_string(buf, submit_label.to_wire())
+      }
+      if on_submit is Some(a) {
+        buf.write_string(",\"on_submit\":")
+        write_ui_action(buf, a)
+      }
+      if error is Some(e) {
+        buf.write_string(",\"error\":")
+        write_ui_text(buf, e)
+      }
       buf.write_char('}')
     }
     TextArea(
@@ -354,6 +387,7 @@ fn write_ui_item(buf : StringBuilder, item : UiItem) -> Unit {
       disabled~,
       min_lines~,
       max_lines~,
+      error~,
     ) => {
       buf.write_string("{\"kind\":\"text_area\",\"id\":")
       write_json_string(buf, id)
@@ -369,6 +403,10 @@ fn write_ui_item(buf : StringBuilder, item : UiItem) -> Unit {
       write_int32(buf, min_lines)
       buf.write_string(",\"max_lines\":")
       write_int32(buf, max_lines)
+      if error is Some(e) {
+        buf.write_string(",\"error\":")
+        write_ui_text(buf, e)
+      }
       buf.write_char('}')
     }
     Toggle(id~, title~, subtitle~, checked~, action~) => {
@@ -450,6 +488,48 @@ fn write_ui_item(buf : StringBuilder, item : UiItem) -> Unit {
       buf.write_string(",\"actions\":")
       write_ui_buttons(buf, actions)
       buf.write_char('}')
+    }
+    SearchPicker(
+      id~,
+      title~,
+      selected~,
+      options~,
+      placeholder~,
+      clearable~,
+      disabled~,
+    ) => {
+      buf.write_string("{\"kind\":\"search_picker\",\"id\":")
+      write_json_string(buf, id)
+      buf.write_string(",\"title\":")
+      write_ui_text(buf, title)
+      buf.write_string(",\"selected\":")
+      write_opt_string(buf, selected)
+      buf.write_string(",\"placeholder\":")
+      write_opt_text(buf, placeholder)
+      buf.write_string(",\"clearable\":")
+      write_bool(buf, clearable)
+      buf.write_string(",\"disabled\":")
+      write_bool(buf, disabled)
+      buf.write_string(",\"options\":[")
+      for i, c in options {
+        if i > 0 {
+          buf.write_char(',')
+        }
+        buf.write_string("{\"value\":")
+        write_json_string(buf, c.value)
+        buf.write_string(",\"label\":")
+        write_ui_text(buf, c.label)
+        if c.detail is Some(d) {
+          buf.write_string(",\"detail\":")
+          write_ui_text(buf, d)
+        }
+        if c.icon is Some(ic) {
+          buf.write_string(",\"icon\":")
+          write_json_string(buf, ic.to_wire())
+        }
+        buf.write_char('}')
+      }
+      buf.write_string("]}")
     }
     Banner(banner) => {
       buf.write_string("{\"kind\":\"banner\",\"banner\":")

@@ -83,10 +83,26 @@ fn collect_keys_section(
           collect_keys_button(b, out, seen)
         }
       }
-      TextField(title~, placeholder~, ..)
-      | TextArea(title~, placeholder~, ..) => {
+      TextField(title~, placeholder~, on_submit~, error~, ..) => {
         push_key_from_text(title, out, seen)
         collect_keys_opt_text(placeholder, out, seen)
+        collect_keys_opt_text(error, out, seen)
+        if on_submit is Some(a) {
+          collect_keys_action(a, out, seen)
+        }
+      }
+      TextArea(title~, placeholder~, error~, ..) => {
+        push_key_from_text(title, out, seen)
+        collect_keys_opt_text(placeholder, out, seen)
+        collect_keys_opt_text(error, out, seen)
+      }
+      SearchPicker(title~, placeholder~, options~, ..) => {
+        push_key_from_text(title, out, seen)
+        collect_keys_opt_text(placeholder, out, seen)
+        for c in options {
+          push_key_from_text(c.label, out, seen)
+          collect_keys_opt_text(c.detail, out, seen)
+        }
       }
       Toggle(title~, subtitle~, action~, ..) => {
         push_key_from_text(title, out, seen)
@@ -186,6 +202,10 @@ fn find_action_in_sections(
         Toggle(action~, ..) =>
           if action_matches_event(action, event_type) {
             return Some(action)
+          }
+        TextField(on_submit=Some(a), ..) =>
+          if action_matches_event(a, event_type) {
+            return Some(a)
           }
         Graphic(g) =>
           for action in g.actions {
@@ -353,7 +373,7 @@ fn audit_sections(
             errors,
           )
         }
-        TextField(id~, title~, value~, ..) => {
+        TextField(id~, title~, value~, on_submit~, ..) => {
           audit_id(id, ids, sctx, errors)
           if text_is_empty(title) {
             errors.push(
@@ -363,6 +383,51 @@ fn audit_sections(
           if !single_line(value) {
             errors.push(
               sctx + ".text_field(" + id + "): expected a single line",
+            )
+          }
+          if on_submit is Some(a) {
+            audit_action_valid(
+              a,
+              sheet_ids,
+              () => sctx + ".text_field(" + id + ").on_submit",
+              errors,
+            )
+          }
+        }
+        SearchPicker(id~, title~, selected~, options~, ..) => {
+          audit_id(id, ids, sctx, errors)
+          let spctx = sctx + ".search_picker(" + id + ")"
+          if text_is_empty(title) {
+            errors.push(spctx + ": missing accessible label")
+          }
+          if options.is_empty() {
+            errors.push(spctx + ": search picker must have at least 1 choice")
+          }
+          if options.length() > search_picker_max_options {
+            errors.push(
+              spctx +
+              ": too many choices (max " +
+              search_picker_max_options.to_string() +
+              ")",
+            )
+          }
+          let values : Map[String, Bool] = Map([])
+          for c in options {
+            if c.value == "" || !single_line(c.value) {
+              errors.push(
+                spctx + ": choice values must be non-empty single lines",
+              )
+            } else {
+              audit_id(c.value, values, spctx, errors)
+            }
+            if text_is_empty(c.label) {
+              errors.push(spctx + ".choice(" + c.value + "): missing label")
+            }
+            audit_icon(c.icon, spctx + ".choice(" + c.value + ")", errors)
+          }
+          if selected is Some(sel) && !values.contains(sel) {
+            errors.push(
+              spctx + ": selected value '" + sel + "' not found in choices",
             )
           }
         }

@@ -563,13 +563,44 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
   // Do not overwrite marked text, move the caret on echo or dispatch both
   // compositionend and the browser's final input event.
   const edits = new WeakMap();
+  function applyFieldError(row, input, errEl, errVal) {
+    const msg = errVal ? text(errVal) : '';
+    row.classList.toggle('du-invalid', Boolean(msg));
+    if (msg) {
+      input.setAttribute('aria-invalid', 'true');
+      errEl.textContent = msg;
+      errEl.hidden = false;
+    } else {
+      input.removeAttribute('aria-invalid');
+      errEl.textContent = '';
+      errEl.hidden = true;
+    }
+  }
+  function fieldInputType(item) {
+    if (item.secure) return 'password';
+    if (item.keyboard === 'email') return 'email';
+    if (item.keyboard === 'url') return 'url';
+    if (item.keyboard === 'phone') return 'tel';
+    return 'text';
+  }
+  function fieldInputMode(item) {
+    if (item.keyboard === 'email') return 'email';
+    if (item.keyboard === 'number') return 'numeric';
+    if (item.keyboard === 'decimal') return 'decimal';
+    if (item.keyboard === 'phone') return 'tel';
+    if (item.keyboard === 'url') return 'url';
+    return null;
+  }
   function textField(item, existing) {
     const row = existing ?? node('label', 'du-field');
     const multiline = item.kind === 'text_area';
     if (!existing) {
       const input = bind(node(multiline ? 'textarea' : 'input'), item.id);
-      if (!multiline) input.type = 'text';
-      const state = { composing:false, value:item.value };
+      if (!multiline) input.type = fieldInputType(item);
+      const errEl = node('small', 'du-field-error');
+      errEl.setAttribute('role', 'alert');
+      errEl.hidden = true;
+      const state = { composing:false, value:item.value, hasSubmit: !!item.on_submit };
       edits.set(input, state);
       const commit = () => {
         if (!interactive(input) || input.disabled || state.composing || input.value === state.value) return;
@@ -579,27 +610,64 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       input.addEventListener('compositionstart', () => { state.composing = true; });
       input.addEventListener('compositionend', () => { state.composing = false; commit(); });
       input.addEventListener('input', event => { if (!event.isComposing) commit(); });
-      row.append(node('span'), input);
-      setElementSlotBindings(row, [{
-        key: item.id,
-        apply(cur, rawVal) {
-          const nextVal = String(rawVal ?? '');
-          cur.value = nextVal;
-          if (!state.composing) {
-            state.value = nextVal;
-            if (input.value !== nextVal) input.value = nextVal;
+      if (!multiline) {
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !e.isComposing && !input.disabled && state.hasSubmit) {
+            e.preventDefault?.();
+            commit();
+            if (interactive(input)) press('activate', { id: input.dataset.duId + '.$submit' });
           }
-          return true;
+        });
+      }
+      row.append(node('span'), input, errEl);
+      setElementSlotBindings(row, [
+        {
+          key: item.id,
+          apply(cur, rawVal) {
+            const nextVal = String(rawVal ?? '');
+            cur.value = nextVal;
+            if (!state.composing) {
+              state.value = nextVal;
+              if (input.value !== nextVal) input.value = nextVal;
+            }
+            return true;
+          },
         },
-      }]);
+        {
+          key: item.id + '.$error',
+          apply(cur, rawVal) {
+            cur.error = rawVal == null ? null : decodeCompactUiText(rawVal);
+            applyFieldError(row, input, errEl, cur.error);
+            return true;
+          },
+        },
+      ]);
     }
-    const [label, input] = row.children;
+    const [label, input, errEl] = row.children;
     const edit = edits.get(input);
+    edit.hasSubmit = !!item.on_submit;
     if (multiline && (edit.min !== item.min_lines || edit.max !== item.max_lines)) {
       input.rows = edit.min = item.min_lines;
       edit.max = item.max_lines;
       input.style.setProperty('--du-min-lines', edit.min);
       input.style.setProperty('--du-max-lines', edit.max);
+    }
+    if (!multiline) {
+      const nextType = fieldInputType(item);
+      if (input.type !== nextType) input.type = nextType;
+      const mode = fieldInputMode(item);
+      if (mode) {
+        input.inputMode = mode;
+        input.setAttribute('inputmode', mode);
+      } else {
+        input.removeAttribute('inputmode');
+      }
+      if (item.submit_label && item.submit_label !== 'default') {
+        input.enterKeyHint = item.submit_label;
+        input.setAttribute('enterkeyhint', item.submit_label);
+      } else {
+        input.removeAttribute('enterkeyhint');
+      }
     }
     const title = text(item.title);
     if (label.textContent !== title) label.textContent = title;
@@ -610,7 +678,152 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       edit.value = item.value;
       if (input.value !== item.value) input.value = item.value;
     }
+    applyFieldError(row, input, errEl, item.error);
     return row;
+  }
+
+  const pickers = new WeakMap();
+  function searchPicker(item, existing) {
+    const root = existing ?? node('div', 'du-field du-search-picker');
+    if (!existing) {
+      const label = node('span');
+      const controls = node('div', 'du-picker-row');
+      const trigger = bind(node('button', 'du-picker-trigger'), item.id);
+      trigger.type = 'button';
+      trigger.setAttribute('aria-haspopup', 'dialog');
+      const triggerText = node('span', 'du-picker-trigger-label');
+      const chevron = node('span', 'du-chevron', '›');
+      chevron.setAttribute('aria-hidden', 'true');
+      trigger.append(triggerText, chevron);
+
+      const clearBtn = node('button', 'du-picker-clear', '×');
+      clearBtn.type = 'button';
+      clearBtn.setAttribute('aria-label', 'Clear');
+      clearBtn.hidden = true;
+
+      const dialog = node('dialog', 'du-dialog du-search-picker-dialog');
+      const head = node('div', 'du-search-picker-head');
+      const dialogTitle = node('strong', 'du-search-picker-title');
+      const closeBtn = node('button', 'du-search-picker-close', '×');
+      closeBtn.type = 'button';
+      closeBtn.setAttribute('aria-label', 'Close');
+      head.append(dialogTitle, closeBtn);
+
+      const filterInput = node('input', 'du-search-picker-input');
+      filterInput.type = 'search';
+      filterInput.autocomplete = 'off';
+      filterInput.setAttribute('aria-label', text(item.title));
+
+      const list = node('div', 'du-search-picker-list');
+      list.setAttribute('role', 'listbox');
+      dialog.append(head, filterInput, list);
+      controls.append(trigger, clearBtn);
+      root.append(label, controls, dialog);
+
+      const state = { item, selected: item.selected ?? null };
+      pickers.set(root, state);
+
+      const openDialog = () => {
+        if (typeof dialog.showModal === 'function') dialog.showModal();
+        else dialog.setAttribute('open', '');
+      };
+      const closeDialog = () => {
+        if (typeof dialog.close === 'function' && dialog.open) dialog.close();
+        else dialog.removeAttribute('open');
+      };
+      const renderTrigger = () => {
+        const cur = state.item;
+        const selectedOpt = state.selected == null
+          ? null
+          : cur.options.find((o) => o.value === state.selected) ?? null;
+        if (selectedOpt) {
+          const detailTxt = selectedOpt.detail ? ` · ${text(selectedOpt.detail)}` : '';
+          triggerText.textContent = text(selectedOpt.label) + detailTxt;
+          triggerText.classList.remove('du-placeholder');
+        } else {
+          triggerText.textContent = text(cur.placeholder) || 'Select';
+          triggerText.classList.add('du-placeholder');
+        }
+        trigger.disabled = !!cur.disabled;
+        clearBtn.hidden = !(cur.clearable && state.selected != null && !cur.disabled);
+        clearBtn.disabled = !!cur.disabled;
+      };
+      const renderList = () => {
+        const cur = state.item;
+        const q = filterInput.value.trim().toLowerCase();
+        const matches = cur.options.filter((opt) => {
+          if (!q) return true;
+          const lbl = text(opt.label).toLowerCase();
+          const dtl = opt.detail ? text(opt.detail).toLowerCase() : '';
+          return lbl.includes(q) || dtl.includes(q) || String(opt.value).toLowerCase().includes(q);
+        });
+        const items = matches.map((opt) => {
+          const btn = node('button', 'du-search-picker-option');
+          btn.type = 'button';
+          btn.setAttribute('role', 'option');
+          btn.dataset.value = opt.value;
+          const isSel = opt.value === state.selected;
+          btn.setAttribute('aria-selected', String(isSel));
+          if (opt.icon) btn.append(symbol(opt.icon));
+          const copy = node('span', 'du-copy');
+          copy.append(node('strong', '', text(opt.label)));
+          if (opt.detail) copy.append(node('small', '', text(opt.detail)));
+          btn.append(copy);
+          if (isSel) btn.append(checkmark());
+          btn.addEventListener('click', () => {
+            closeDialog();
+            if (!cur.disabled && interactive(trigger)) {
+              press('edit', { id: cur.id, value: opt.value });
+            }
+          });
+          return btn;
+        });
+        list.replaceChildren(...items);
+      };
+      state.renderTrigger = renderTrigger;
+      state.renderList = renderList;
+      state.label = label;
+      state.dialogTitle = dialogTitle;
+      state.filterInput = filterInput;
+
+      trigger.addEventListener('click', () => {
+        if (state.item.disabled || !interactive(trigger)) return;
+        filterInput.value = '';
+        renderList();
+        openDialog();
+        filterInput.focus?.();
+      });
+      clearBtn.addEventListener('click', () => {
+        if (!state.item.clearable || state.item.disabled || !interactive(trigger)) return;
+        press('edit', { id: state.item.id, value: '' });
+      });
+      closeBtn.addEventListener('click', closeDialog);
+      filterInput.addEventListener('input', renderList);
+      dialog.addEventListener('cancel', (e) => { e.preventDefault(); closeDialog(); });
+
+      setElementSlotBindings(root, [{
+        key: item.id,
+        apply(cur, rawVal) {
+          const nextSel = rawVal == null ? null : String(rawVal);
+          cur.selected = nextSel;
+          state.selected = nextSel;
+          renderTrigger();
+          if (dialog.hasAttribute('open') || dialog.open) renderList();
+          return true;
+        },
+      }]);
+    }
+    const state = pickers.get(root);
+    state.item = item;
+    state.selected = item.selected ?? null;
+    const title = text(item.title);
+    if (state.label.textContent !== title) state.label.textContent = title;
+    if (state.dialogTitle.textContent !== title) state.dialogTitle.textContent = title;
+    state.filterInput.placeholder = text(item.placeholder) || title;
+    state.filterInput.setAttribute('aria-label', title);
+    state.renderTrigger();
+    if (root.children[2].hasAttribute('open') || root.children[2].open) state.renderList();
+    return root;
   }
 
   function picker(item) {
@@ -880,6 +1093,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
         return outEl;
       }
       case 'picker': return picker(item);
+      case 'search_picker': return searchPicker(item);
       case 'menu': return menuItem(item);
       case 'toggle': {
         const row = control(item.id, '', undefined, 'du-row');
@@ -1024,7 +1238,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
         const signature = item.kind === 'banner' && !item.banner.retry_label
           ? JSON.stringify([item,screen.labels?.retry]) : JSON.stringify(item);
         const field = item.kind === 'text_field' || item.kind === 'text_area';
-        const liveInput = field || item.kind === 'slider' || item.kind === 'date_picker';
+        const liveInput = field || item.kind === 'slider' || item.kind === 'date_picker' || item.kind === 'search_picker';
         if (prior?.signature === signature && !liveInput &&
             (item.kind !== 'progress' || (prior.ms === motion?.ms && prior.curve === motion?.curve))) {
           bindScopeItemSlots(scope, prior.el, { ...item }, motion);
@@ -1034,6 +1248,8 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
         let el;
         if (field) {
           el = textField(item, prior?.kind === item.kind ? prior.el : null);
+        } else if (item.kind === 'search_picker') {
+          el = searchPicker(item, prior?.kind === item.kind ? prior.el : null);
         } else if (item.kind === 'slider') {
           el = slider(item, prior?.kind === item.kind ? prior.el : null);
         } else if (item.kind === 'date_picker') {
@@ -1158,7 +1374,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
         menu.append(toggle, node('div','du-menu'));
         menu.addEventListener('keydown', e => {
           if (e.key === 'Escape' && menu.open) {
-            e.preventDefault();
+            e.preventDefault?.();
             menu.open = false;
             toggle.focus();
           }

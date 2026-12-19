@@ -517,9 +517,7 @@ pub fn UiDateMode::to_json_value(self : UiDateMode) -> Json {
 }
 
 ///|
-pub fn UiDateMode::from_json_value(
-  json : Json,
-) -> Result[UiDateMode, String] {
+pub fn UiDateMode::from_json_value(json : Json) -> Result[UiDateMode, String] {
   match json {
     String(s) =>
       match UiDateMode::from_wire(s) {
@@ -528,6 +526,101 @@ pub fn UiDateMode::from_json_value(
       }
     _ => Err("expected string for UiDateMode")
   }
+}
+
+///|
+pub fn UiKeyboard::to_wire(self : UiKeyboard) -> String {
+  match self {
+    Default => "default"
+    Email => "email"
+    Number => "number"
+    Decimal => "decimal"
+    Phone => "phone"
+    Url => "url"
+  }
+}
+
+///|
+pub fn UiKeyboard::from_wire(s : String) -> UiKeyboard? {
+  match s {
+    "default" => Some(Default)
+    "email" => Some(Email)
+    "number" => Some(Number)
+    "decimal" => Some(Decimal)
+    "phone" => Some(Phone)
+    "url" => Some(Url)
+    _ => None
+  }
+}
+
+///|
+pub fn UiSubmitLabel::to_wire(self : UiSubmitLabel) -> String {
+  match self {
+    Default => "default"
+    Done => "done"
+    Next => "next"
+    Go => "go"
+    Search => "search"
+    Send => "send"
+  }
+}
+
+///|
+pub fn UiSubmitLabel::from_wire(s : String) -> UiSubmitLabel? {
+  match s {
+    "default" => Some(Default)
+    "done" => Some(Done)
+    "next" => Some(Next)
+    "go" => Some(Go)
+    "search" => Some(Search)
+    "send" => Some(Send)
+    _ => None
+  }
+}
+
+///|
+/// Choices omit `detail` / `icon` when absent to keep long lists compact.
+pub fn UiChoice::to_json_value(self : UiChoice) -> Json {
+  let obj : Map[String, Json] = {
+    "value": Json::string(self.value),
+    "label": self.label.to_json_value(),
+  }
+  if self.detail is Some(d) {
+    obj["detail"] = d.to_json_value()
+  }
+  if self.icon is Some(i) {
+    obj["icon"] = i.to_json_value()
+  }
+  Json::object(obj)
+}
+
+///|
+pub fn UiChoice::from_json_value(json : Json) -> Result[UiChoice, String] {
+  let obj = match req_obj(json, "UiChoice") {
+    Ok(m) => m
+    Err(e) => return Err(e)
+  }
+  let value = match req_str(obj, "value", "UiChoice") {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  let label = match obj.get("label") {
+    Some(raw) =>
+      match UiText::from_json_value(raw) {
+        Ok(t) => t
+        Err(e) => return Err("UiChoice.label: " + e)
+      }
+    None => return Err("missing UiChoice.label")
+  }
+  let detail = match opt_text(obj, "detail", "UiChoice") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let icon = match opt_icon(obj, "icon", "UiChoice") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  Ok({ value, label, detail, icon, })
 }
 
 ///|

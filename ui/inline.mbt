@@ -59,6 +59,7 @@ pub fn UiScreen::inline_content(
         | TextArea(id~, ..)
         | Picker(id~, ..)
         | Slider(id~, ..)
+        | SearchPicker(id~, ..)
         | DatePicker(id~, ..) => remaining.remove(id)
         Menu(id~, actions~, ..) => {
           remaining.remove(id)
@@ -108,6 +109,7 @@ fn inline_actions(item : UiItem) -> Bool {
       (action is None || (action is Some(a) && valid(a))) &&
       actions.iter().all(b => valid(b.action))
     Toggle(action~, ..) => valid(action)
+    TextField(on_submit=Some(a), ..) => valid(a)
     Button(b) => valid(b.action)
     Menu(actions~, ..) => actions.iter().all(b => valid(b.action))
     Picker(options~, ..) => options.iter().all(opt => valid(opt.action))
