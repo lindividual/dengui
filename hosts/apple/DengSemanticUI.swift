@@ -3762,7 +3762,7 @@ struct DengSemanticListView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 6)
-                        .background(Color(rgb: palette.page).opacity(0.95))
+                        .background(Color(rgb: palette.page))
                         .accessibilityAddTraits(.isHeader)
                     }
                   } else {
@@ -5319,6 +5319,27 @@ private struct DengReorderableSectionList: View {
   let radius: CGFloat
   let onReorder: (DengUiAction) -> Void
   let renderItem: (DengUiItem) -> AnyView
+  @Namespace private var space
+  @State private var bounds: [String: CGRect] = [:]
+  @GestureState private var drag: (id: String, delta: CGFloat)?
+
+  // Track the finger in section coordinates. The handle moves, but the
+  // measured row slots stay fixed, including multiline rows and insets.
+  private func reorder(_ id: String) -> some Gesture {
+    DragGesture(minimumDistance: 0, coordinateSpace: .named(space))
+      .updating($drag) { value, state, _ in
+        state = (id, value.translation.height)
+      }
+      .onEnded { value in
+        guard let source = bounds[id] else { return }
+        let y = source.midY + value.translation.height
+        guard let target = section.items.compactMap(\.itemID).first(where: { candidate in
+          guard let rect = bounds[candidate] else { return false }
+          return rect.minY <= y && y <= rect.maxY
+        }), let action = section.moveAction(from: id, to: target) else { return }
+        onReorder(action)
+      }
+  }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -5332,19 +5353,22 @@ private struct DengReorderableSectionList: View {
             .foregroundStyle(palette.map { Color(rgb: $0.muted) } ?? .secondary)
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
-            .draggable(itemId)
-            .accessibilityHidden(true)
+            .highPriorityGesture(reorder(itemId))
+            .accessibilityIdentifier("reorder-\(itemId)")
         }
         .padding(.horizontal, item.drawsRowInsets ? 0 : 16)
         .padding(.vertical, item.drawsRowInsets ? 0 : 14)
-        .dropDestination(for: String.self) { dropped, _ in
-          guard dropped.count == 1, let source = dropped.first,
-                let action = section.moveAction(from: source, to: itemId) else { return false }
-          onReorder(action)
-          return true
-        }
+        .background(palette.map { Color(rgb: $0.surface) } ?? Color.clear)
+        .shadow(color: .black.opacity(drag?.id == itemId ? 0.16 : 0), radius: 5)
+        .offset(y: drag?.id == itemId ? drag?.delta ?? 0 : 0)
+        .zIndex(drag?.id == itemId ? 1 : 0)
+        .onGeometryChange(for: CGRect.self) { [space] proxy in
+          proxy.frame(in: .named(space))
+        } action: { bounds[itemId] = $0 }
+        .onDisappear { bounds[itemId] = nil }
       }
     }
+    .coordinateSpace(name: space)
     .background(palette.map { Color(rgb: $0.surface) } ?? .clear)
     .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
   }
@@ -5377,29 +5401,26 @@ private struct DengDataTableView: View {
             let isActive = sort?.column == col.id
             let curDir = isActive ? sort?.direction : nil
             let nextDir: DengUiSortDirection = (curDir == .asc) ? .desc : .asc
-            Group {
-              if col.isSortable {
-                Button {
-                  onSort(col.id, nextDir)
-                } label: {
-                  HStack(spacing: 4) {
-                    Text(col.title.resolve(resolveText))
-                    Image(systemName: curDir == .asc ? "chevron.up" : curDir == .desc ? "chevron.down" : "arrow.up.arrow.down")
-                      .font(.caption2)
-                  }
-                  .font(.caption.weight(.semibold))
-                  .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-              } else {
+            let label = HStack(spacing: 4) {
                 Text(col.title.resolve(resolveText))
-                  .font(.caption.weight(.semibold))
-                  .foregroundStyle(.secondary)
+                if col.isSortable {
+                  Image(systemName: curDir == .asc ? "chevron.up" : curDir == .desc ? "chevron.down" : "arrow.up.arrow.down")
+                    .font(.caption2)
+                }
               }
+              .font(.caption.weight(.semibold))
+              .foregroundStyle(.secondary)
+              .frame(width: CGFloat(col.width ?? 100), alignment: alignment(col))
+              .padding(.horizontal, 12)
+              .padding(.vertical, 10)
+              .frame(minHeight: 44)
+              .contentShape(Rectangle())
+            if col.isSortable {
+              Button { onSort(col.id, nextDir) } label: { label }
+                .buttonStyle(.plain)
+            } else {
+              label
             }
-            .frame(width: CGFloat(col.width ?? 100), alignment: alignment(col))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
           }
         }
         .background(Color.primary.opacity(0.04))

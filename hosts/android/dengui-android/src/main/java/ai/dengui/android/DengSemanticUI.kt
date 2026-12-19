@@ -2471,6 +2471,7 @@ private fun DengReorderableSection(
               modifier = Modifier
                 .padding(end = 12.dp)
                 .size(44.dp)
+                .testTag("reorder-$id")
                 .pointerInput(section.id, baseIds, id) {
                   var distance = 0f
                   detectDragGestures(
@@ -2558,6 +2559,7 @@ private fun DengDataTable(
             .let { mod ->
               if (col.sortable) mod.clickable { item.sortAction(col.id, nextDir)?.let(onTrigger) } else mod
             }
+            .defaultMinSize(minHeight = 48.dp)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
           Text(
@@ -2670,8 +2672,8 @@ private fun DengStyledPane(
         if (group.columns == 1 && group.sections.any { it.stickyHeader && it.header != null }) {
           group.sections.forEach { section ->
             if (section.stickyHeader && section.header != null) {
-              stickyHeader(key = "${section.id}.\$header") {
-                DengStickySectionHeader(section.header, resolveText)
+              stickyHeader(key = "${section.id}.\$header") { index ->
+                DengStickySectionHeader(section.header, resolveText, listState, index)
               }
               item(key = section.id) {
                 CompositionLocalProvider(LocalMotion provides group.motion, LocalDurationScale provides durationScale) {
@@ -2898,8 +2900,8 @@ private fun DengScreenContent(
         }
         screen.sections.forEach { section ->
           if (section.stickyHeader && section.header != null) {
-            stickyHeader(key = "${section.id}.\$header") {
-              DengStickySectionHeader(section.header, resolveText)
+            stickyHeader(key = "${section.id}.\$header") { index ->
+              DengStickySectionHeader(section.header, resolveText, listState, index)
             }
             item(key = section.id) {
               DengSemanticSectionView(
@@ -3095,10 +3097,23 @@ private fun DengRefreshContainer(
 private fun DengStickySectionHeader(
   header: DengUiText,
   resolveText: (String, Map<String, String>) -> String,
+  listState: LazyListState,
+  headerIndex: Int,
 ) {
   Surface(
-    color = MaterialTheme.colorScheme.background.copy(alpha = 0.96f),
-    modifier = Modifier.fillMaxWidth(),
+    color = MaterialTheme.colorScheme.background,
+    modifier = Modifier.fillMaxWidth().graphicsLayer {
+      // Compose pins until the next sticky header, even over unrelated
+      // ordinary sections. Each header owns exactly one lazy item.
+      val info = listState.layoutInfo
+      val body = info.visibleItemsInfo.firstOrNull { it.index == headerIndex + 1 }
+      translationY = when {
+        body != null -> (body.offset + body.size - info.viewportStartOffset - size.height)
+          .coerceIn(-size.height, 0f)
+        listState.firstVisibleItemIndex > headerIndex -> -size.height
+        else -> 0f
+      }
+    },
   ) {
     Text(
       text = header.resolve(resolveText),

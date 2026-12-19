@@ -1,0 +1,31 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/ui/driver/fixtures/lists"
+
+import {
+  "dengui/core",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn runtime() -> @core.Core[Model, Event]
+
+// Errors
+
+// Types and methods
+#derive(@json.FromJson, @json.ToJson)
+pub(all) enum Event {
+  Move(Array[String])
+  SortByLatency(Bool)
+  Select(String)
+}
+
+#derive(Eq)
+pub struct Model {
+  queue : Array[String]
+  descending : Bool
+  selected : String
+}
+
+// Type aliases
+
+// Traits

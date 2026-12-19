@@ -1295,3 +1295,28 @@ let table = @ui.data_table(
 ```
 
 Selecting a sortable header emits a `$dengui_input` event of kind `"sort"`. Handle `UiInput::Sort(column, direction)` by sorting the underlying data and passing the new rows and `sort` state back to the table. The host uses `sort` to display the indicator and choose the next direction.
+
+#### Native list gesture tests
+
+The [shared fixture](../ui/driver/fixtures/lists/lists.mbt) runs the same reducer in both native apps. The tests drag tasks in both directions across a taller row, toggle latency sorting, select a row before and after horizontal scrolling, and check that pinned headers yield to the next section and leave the screen over the activity log.
+
+Use a booted portrait phone with default text size. The tested configurations were an iPhone 17 simulator and an API 36 emulator at 1080 × 2400, 420 dpi. Run from the repository root with `DENGUI` pointing to the current CLI.
+
+```sh
+SOURCE=ui/driver/fixtures/lists/lists.mbt
+APP=org.dengui.preview.plists
+
+# Android emulator
+"$DENGUI" build android --source "$SOURCE"
+"$ANDROID_HOME/platform-tools/adb" -s "$ANDROID_SERIAL" install -r "dist/$APP/android/$APP.apk"
+moon run hosts/android/test-reading.mbtx lists
+
+# iOS simulator with XcodeGen
+"$DENGUI" build ios --source "$SOURCE"
+xcrun simctl install "$DENGUI_SIMULATOR_UDID" "dist/$APP/ios/$APP.app"
+mkdir -p _build/lists-ios-ui
+xcodegen generate -s hosts/ios/catalog-tests.yml -r _build/lists-ios-ui -p _build/lists-ios-ui
+xcodebuild -project _build/lists-ios-ui/CatalogTests.xcodeproj -scheme Lists \
+  -destination "platform=iOS Simulator,id=$DENGUI_SIMULATOR_UDID" \
+  -derivedDataPath _build/lists-ios-ui/DerivedData -parallel-testing-enabled NO test
+```

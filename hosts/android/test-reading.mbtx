@@ -23,6 +23,8 @@ async fn adb(serial : String, args : Array[String]) -> String {
 fn app_id() -> String {
   if @env.args().contains("network") {
     "org.dengui.preview.pnetwork"
+  } else if @env.args().contains("lists") {
+    "org.dengui.preview.plists"
   } else if @env.args().contains("progress") {
     "org.dengui.preview.pprogress"
   } else if @env.args().contains("navigation") {
@@ -252,9 +254,89 @@ async fn check_split(serial : String) -> Unit {
 }
 
 ///|
+// Use real handle and cell bounds so row height and density can vary.
+async fn check_lists(serial : String) -> Unit {
+  fn y(tree : String, label : String) -> Int32 raise {
+    @string.parse_int(center(tree, label).1)
+  }
+  fn check_order(tree : String, names : Array[String]) -> Unit raise {
+    for i in 1..<names.length() {
+      guard y(tree, names[i - 1]) < y(tree, names[i]) else {
+        fail("Unexpected visible order, expected " + names.join(", "))
+      }
+    }
+  }
+  async fn tap(tree : String, name : String) -> Unit {
+    let (x, y) = center(tree, name)
+    ignore(adb(serial, ["shell", "input", "tap", x, y]))
+  }
+  async fn swipe(
+    from : (String, String),
+    to : (String, String),
+    ms : String,
+  ) -> Unit {
+    ignore(
+      adb(serial, ["shell", "input", "swipe", from.0, from.1, to.0, to.1, ms]),
+    )
+  }
+  async fn drag_row(tree : String, source : String, target : String) -> String {
+    swipe(
+      center(tree, "", control="reorder-" + source),
+      center(tree, "", control="reorder-" + target),
+      "850",
+    )
+    layout(serial, "Queue")
+  }
+  let initial = layout(serial, "Latency")
+  let moved = drag_row(initial, "Plan", "Review")
+  check_order(moved, ["Build", "Review", "Plan", "Ship"])
+  let reordered = drag_row(moved, "Ship", "Build")
+  check_order(reordered, ["Ship", "Build", "Review", "Plan"])
+  tap(reordered, "Latency")
+  let descending = layout(serial, "Node 24")
+  check_order(descending, ["Node 24", "Node 23"])
+  tap(descending, "Node 24")
+  let selected = layout(serial, "Selected Node 24")
+  tap(selected, "Latency")
+  let ascending = layout(serial, "Node 1")
+  check_order(ascending, ["Node 1", "Node 2"])
+  let (left, row) = center(ascending, "Node 2")
+  let (right, _) = center(ascending, "Online")
+  swipe((right, row), (left, row), "500")
+  let wide = layout(serial, "Region 2")
+  tap(wide, "Region 2")
+  let updated = layout(serial, "Selected Node 2")
+  check_order(updated, ["Ship", "Build", "Review", "Plan"])
+  let (x, _) = center(updated, "Latency")
+  async fn scroll(distance : Int32) -> Unit {
+    swipe((x, row), (x, (@string.parse_int(row) - distance).to_string()), "850")
+  }
+  let step = y(updated, "Plan") - y(updated, "Ship")
+  scroll(step)
+  let queue = layout(serial, "Queue")
+  let pin = y(queue, "Queue")
+  guard pin < y(initial, "Queue") && y(queue, "Plan") < y(updated, "Plan") else {
+    fail("Queue did not reach the top")
+  }
+  scroll(step * 2)
+  let report = layout(serial, "Selected Node 2", hidden="Queue")
+  scroll(step)
+  let later = layout(serial, "Selected Node 2")
+  guard (y(report, "Selected Node 2") - pin).abs() <= 2 &&
+    (y(later, "Selected Node 2") - pin).abs() <= 2 else {
+    fail("Table section header did not stay pinned")
+  }
+  swipe((x, row), (x, pin.to_string()), "230")
+  ignore(layout(serial, "Log 17", hidden="Selected Node 2"))
+  println(
+    "Reordering, sorting, horizontal scroll, row actions and sticky header boundaries passed",
+  )
+}
+
+///|
 // Install the corresponding APK on a test emulator first. Restart only
 // the selected test application. Pass "inventory" for the fixture provider
-// or "catalog", "detail", "navigation" or "progress" for single-file CLI builds.
+// or "catalog", "detail", "lists", "navigation" or "progress" for single-file CLI builds.
 // "catalog benchmark" exercises the separate, minified benchmark package.
 // "split" uses the detail app on a disposable auto-rotating emulator.
 // "network" requires a disposable emulator with airplane mode off. It
@@ -275,6 +357,10 @@ async fn main {
       app_id() + "/ai.dengui.compose.MainActivity",
     ]
     ignore(adb(serial, launch))
+    if @env.args().contains("lists") {
+      check_lists(serial)
+      return
+    }
     if @env.args().contains("split") {
       check_split(serial)
       return

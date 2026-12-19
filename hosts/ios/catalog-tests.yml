@@ -12,6 +12,13 @@ targetTemplates:
         SWIFT_VERSION: "6.0"
         ONLY_ACTIVE_ARCH: YES
 targets:
+  ListsUITests:
+    templates: [AppProbe]
+    sources:
+      - ../../hosts/ios/ListsUITests.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.dengui.preview.liststests
   NavigationUITests:
     templates: [AppProbe]
     sources:
@@ -57,6 +64,13 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.dengui.preview.launchtests
 schemes:
+  Lists:
+    build:
+      targets:
+        ListsUITests: [test]
+    test:
+      targets:
+        - ListsUITests
   Navigation:
     build:
       targets:
