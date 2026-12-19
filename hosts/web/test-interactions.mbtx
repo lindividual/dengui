@@ -1,0 +1,263 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/websocket",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+// Only one command in flight. Skip unsolicited DevTools events.
+async fn call(conn : @websocket.Conn, command : String, params : Json) -> Json {
+  conn.send_text(
+    Json::object({ "id": 1, "method": Json(command), "params": params }).stringify(),
+  )
+  while true {
+    let response = @json.parse(conn.recv().text.read_all())
+    match response {
+      { "id": 1, "result": result, .. } => return result
+      { "error": _, .. } => fail(command + ": " + response.stringify())
+      _ => continue
+    }
+  } nobreak {
+    fail(command)
+  }
+}
+
+///|
+async fn check_page(conn : @websocket.Conn) -> Unit {
+  async fn evaluate(expr : String) -> Json {
+    let reply = call(conn, "Runtime.evaluate", {
+      "expression": Json(expr),
+      "returnByValue": true,
+    })
+    guard reply is { "result": { "value": value, .. }, .. } else {
+      fail(expr + ": " + reply.stringify())
+    }
+    value
+  }
+  async fn expect(expr : String) -> Unit {
+    for _ in 0..<80 {
+      if evaluate("Boolean(" + expr + ")") is true {
+        return
+      }
+      @async.sleep(50)
+    }
+    let snapshot =
+      #|({
+      #|  headers: Array.from(document.querySelectorAll('h2'), h => [h.textContent, h.getBoundingClientRect().top]),
+      #|  pane: document.querySelector('.du-page')?.getBoundingClientRect().toJSON(),
+      #|  scroll: [scrollY, document.querySelector('.du-page')?.scrollTop],
+      #|  text: document.body.innerText.slice(0,300)
+      #|})
+    fail("Expected " + expr + ", saw " + evaluate(snapshot).stringify())
+  }
+  async fn center(selector : String) -> (Double, Double) {
+    let query = "document.querySelector(" + Json(selector).stringify() + ")"
+    expect(query)
+    expect(
+      "!document.getAnimations().some(a => a.id === 'du-route' && a.playState === 'running')",
+    )
+    guard evaluate(
+        "((r)=>[r.x+r.width/2,r.y+r.height/2])(" +
+        query +
+        ".getBoundingClientRect())",
+      )
+      is [Number(x, ..), Number(y, ..)] else {
+      fail(selector)
+    }
+    guard x >= 0 && x < 402 && y >= 0 && y < 874 else {
+      fail("Off-screen: \{selector} (\{x}, \{y})")
+    }
+    (x, y)
+  }
+  async fn mouse(kind : String, x : Double, y : Double) -> Unit {
+    ignore(
+      call(conn, "Input.dispatchMouseEvent", {
+        "type": Json(kind),
+        "x": Json(x),
+        "y": Json(y),
+        "button": "left",
+        "buttons": if kind == "mouseReleased" {
+          0
+        } else {
+          1
+        },
+        "clickCount": 1,
+      }),
+    )
+  }
+  async fn click(selector : String) -> Unit {
+    let (x, y) = center(selector)
+    mouse("mousePressed", x, y)
+    mouse("mouseReleased", x, y)
+  }
+  async fn drag(from : String, to : String) -> Unit {
+    let (x, y) = center(".du-drag-handle[data-du-option=" + from + "]")
+    let (_, end) = center(".du-drag-handle[data-du-option=" + to + "]")
+    mouse("mousePressed", x, y)
+    for i in 1..<=8 {
+      mouse("mouseMoved", x, y + (end - y) * i.to_double() / 8)
+    }
+    mouse("mouseMoved", x, end)
+    mouse("mouseReleased", x, end)
+  }
+  async fn wheel(dx : Int32, dy : Int32) -> Unit {
+    ignore(
+      call(conn, "Input.dispatchMouseEvent", {
+        "type": "mouseWheel",
+        "x": 180,
+        "y": 620,
+        "deltaX": Json(dx),
+        "deltaY": Json(dy),
+      }),
+    )
+  }
+  async fn enter() -> Unit {
+    for kind in ["keyDown", "keyUp"] {
+      ignore(
+        call(conn, "Input.dispatchKeyEvent", {
+          "type": Json(kind),
+          "key": "Enter",
+          "code": "Enter",
+          "windowsVirtualKeyCode": 13,
+        }),
+      )
+    }
+  }
+  ignore(
+    call(conn, "Emulation.setDeviceMetricsOverride", {
+      "width": 402,
+      "height": 874,
+      "deviceScaleFactor": 1,
+      "mobile": false,
+    }),
+  )
+  expect("document.querySelector('.du-drag-handle')")
+  let queries =
+    #|window.one = s => document.querySelector(s);
+    #|window.all = s => Array.from(document.querySelectorAll(s));
+    #|window.rect = el => el.getBoundingClientRect();
+    #|window.order = () => all('.du-reorder-row').map(n => n.dataset.duReorderId).join(',');
+    #|window.headers = () => all('.du-sticky-header > h2');
+    #|window.pinned = h => Math.abs(rect(h).top - parseFloat(getComputedStyle(one('.du-page')).paddingTop)) < 1;
+    #|window.anchor = () => all('strong').find(n => n.textContent === 'Log 13');
+    #|true
+  ignore(evaluate(queries))
+  drag("Plan", "Review")
+  expect("order() === 'Build,Review,Plan,Ship'")
+  drag("Ship", "Build")
+  expect("order() === 'Ship,Build,Review,Plan'")
+  click(".du-table-sort")
+  expect(
+    "one('th[aria-sort=descending]') && one('tbody tr').dataset.rowId === 'node-24'",
+  )
+  click("[data-row-id=node-24] td")
+  expect("headers()[1].textContent === 'Selected Node 24'")
+  click(".du-table-sort")
+  expect(
+    "one('th[aria-sort=ascending]') && one('tbody tr').dataset.rowId === 'node-1'",
+  )
+  expect(
+    "rect(one('[data-row-id=node-2] td:last-child')).right > rect(one('.du-table-wrap')).right",
+  )
+  wheel(600, 0)
+  expect("one('.du-table-wrap').scrollLeft > 0")
+  click("[data-row-id=node-2] td:last-child")
+  expect("headers()[1].textContent === 'Selected Node 2'")
+  expect("order() === 'Ship,Build,Review,Plan'")
+  println("Drag, sort, horizontal scrolling and row actions passed")
+  wheel(0, 160)
+  expect("pinned(headers()[0])")
+  wheel(0, 320)
+  expect("rect(headers()[0]).bottom <= 0 && pinned(headers()[1])")
+  ignore(evaluate("window.tableY = rect(one('tbody')).top"))
+  wheel(0, 180)
+  expect("rect(one('tbody')).top < tableY - 100 && pinned(headers()[1])")
+  wheel(0, 5000)
+  expect(
+    "rect(headers()[1]).bottom <= 0 && rect(anchor()).bottom < innerHeight",
+  )
+  ignore(evaluate("window.offsetY = rect(anchor()).top"))
+  click("[data-du-id=edit]")
+  click("[data-du-id=country]")
+  click(".du-search-picker-input")
+  expect("all('.du-search-picker-option').length === 2")
+  ignore(call(conn, "Input.insertText", { "text": "jap" }))
+  expect(
+    "all('.du-search-picker-option').length === 1 && one('.du-search-picker-option').innerText.includes('Japan')",
+  )
+  click(".du-search-picker-option")
+  click("[data-du-id=code]")
+  ignore(call(conn, "Input.insertText", { "text": "42" }))
+  enter()
+  expect("document.body.innerText.includes('Enter three digits')")
+  click("[data-du-id=code]")
+  ignore(call(conn, "Input.insertText", { "text": "7" }))
+  expect(
+    "one('[data-du-id=code]').value === '427' && !document.body.innerText.includes('Enter three digits')",
+  )
+  enter()
+  expect("document.body.innerText.includes('Saved 427 jp')")
+  println("Sticky header boundaries, picker, validation and submission passed")
+  click("[data-du-id=back]")
+  expect("anchor() && Math.abs(rect(anchor()).top - offsetY) <= 2")
+  click("[data-du-id=edit]")
+  expect(
+    "document.body.innerText.includes('Saved 427 jp') && one('[data-du-id=code]').value === '427'",
+  )
+  println("Route scroll position and form state restored")
+}
+
+///|
+async fn main {
+  let chrome = @env.get_env_var("CHROME_BIN").unwrap_or("google-chrome")
+  let profile = @fs.realpath(@fs.tmpdir(prefix="dengui-interactions"))
+  defer @fs.remove(profile, recursive=true, allow_missing=true)
+  let url = "file://" +
+    @fs.realpath("dist/org.dengui.preview.plists/web/preview.html")
+  @async.with_timeout(60000, () => {
+    @async.with_task_group(group => {
+      let browser = @process.Cmd(chrome, [
+        "--headless",
+        "--log-level=3",
+        "--disable-background-networking",
+        "--no-first-run",
+        "--user-data-dir=" + profile,
+        "--remote-debugging-port=0",
+        url,
+      ]).spawn(group, no_wait=true)
+      defer browser.cancel()
+      let file = profile + "/DevToolsActivePort"
+      // Chrome can publish the port before the first tab is registered.
+      for _ in 0..<200 {
+        @async.sleep(50)
+        if !@fs.exists(file) {
+          continue
+        }
+        let port = @fs.read_text(file).split("\n").next().unwrap().to_owned()
+        if port.is_empty() {
+          continue
+        }
+        let (_, body) = @http.get("http://127.0.0.1:" + port + "/json/list")
+        guard body.json() is Array(targets) else {
+          fail("Missing browser targets")
+        }
+        for target in targets {
+          if target
+            is { "type": "page", "webSocketDebuggerUrl": String(ws), .. } {
+            let conn = @websocket.connect(ws)
+            defer conn.close()
+            check_page(conn)
+            return
+          }
+        }
+      }
+      fail("Preview not found")
+    })
+  })
+}

@@ -275,7 +275,7 @@ body > [data-du-viewport] > .du-screen > dialog:modal {
   overscroll-behavior: contain; scrollbar-gutter: stable; margin-top: .75rem;
 }
 .du-sheet-rows .du-row { border-bottom: 1px solid var(--du-line); }
-.du-page.du-scroll {
+.du-page.du-scroll, .du-page.du-routed {
   box-sizing: border-box; height: var(--du-safe-height, var(--du-viewport-height, 100dvh)); overflow: auto;
   overflow-anchor: none; overscroll-behavior: contain;
 }

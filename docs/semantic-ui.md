@@ -1304,18 +1304,24 @@ let table = @ui.data_table(
 
 Selecting a sortable header emits a `$dengui_input` event of kind `"sort"`. Handle `UiInput::Sort(column, direction)` by sorting the underlying data and passing the new rows and `sort` state back to the table. The host uses `sort` to display the indicator and choose the next direction.
 
-#### Native list gesture tests
+#### Cross-platform interaction regression
 
-The [shared fixture](../ui/driver/fixtures/lists/lists.mbt) runs the same reducer in both native apps. The tests drag tasks in both directions across a taller row, toggle latency sorting, select a row before and after horizontal scrolling, and check that pinned headers yield to the next section and leave the screen over the activity log.
+The [CI workflow](../.github/workflows/ci.yml) builds the [same fixture](../ui/driver/fixtures/lists/lists.mbt) for headless Chrome, an iPhone simulator and an Android emulator. The tests drag tasks in both directions across a taller row, toggle latency sorting, select rows before and after horizontal scrolling, and check that pinned headers yield to the next section and leave the screen over the activity log.
 
-Use a booted portrait phone with default text size. The tested configurations were an iPhone 17 simulator and an API 36 emulator at 1080 × 2400, 420 dpi. Run from the repository root with `DENGUI` pointing to the current CLI.
+Each test opens the editor from the log, filters the country picker, submits an invalid code, corrects it and saves with Enter. On return it compares the screen position of `Log 13` with its position before navigation. Reopening the editor checks that the submitted values survived the round trip. This exercises in-memory push and pop within one session.
+
+Run from the repository root with `DENGUI` pointing to the current CLI. For Chrome set `CHROME_BIN` if the executable is not named `google-chrome`. For native tests use a booted portrait phone with default text size. CI uses an iPhone 17 and a Pixel 7 API 36 emulator. Set `ANDROID_SERIAL` to the test emulator and `ABI` to its architecture (`x86_64` in CI, `arm64-v8a` on Apple silicon).
 
 ```sh
 SOURCE=ui/driver/fixtures/lists/lists.mbt
 APP=org.dengui.preview.plists
 
+# Chrome with a temporary profile and local DevTools port
+"$DENGUI" build web --source "$SOURCE"
+moon run hosts/web/test-interactions.mbtx
+
 # Android emulator
-"$DENGUI" build android --source "$SOURCE"
+"$DENGUI" build android --abi "$ABI" --source "$SOURCE"
 "$ANDROID_HOME/platform-tools/adb" -s "$ANDROID_SERIAL" install -r "dist/$APP/android/$APP.apk"
 moon run hosts/android/test-reading.mbtx lists
 

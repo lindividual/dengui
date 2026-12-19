@@ -3,6 +3,7 @@ package "dengui/ui/driver/fixtures/lists"
 
 import {
   "dengui/core",
+  "dengui/navigation",
   "moonbitlang/core/json",
 }
 
@@ -17,6 +18,11 @@ pub(all) enum Event {
   Move(Array[String])
   SortByLatency(Bool)
   Select(String)
+  Edit
+  Back
+  Code(String)
+  Country(String)
+  Submit
 }
 
 #derive(Eq)
@@ -24,6 +30,10 @@ pub struct Model {
   queue : Array[String]
   descending : Bool
   selected : String
+  nav : @navigation.Navigation[Unit, String, Unit]
+  code : String
+  country : String?
+  submitted : Bool
 }
 
 // Type aliases

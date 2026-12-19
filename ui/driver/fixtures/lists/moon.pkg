@@ -1,4 +1,5 @@
 import {
   "dengui/core",
+  "dengui/navigation",
   "dengui/ui",
 }

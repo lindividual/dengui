@@ -181,6 +181,9 @@ async fn write_project(
   if client.contains("@rows.") {
     client_pkg += "  \"dengui/ui/rows\",\n"
   }
+  if client.contains("@navigation.") {
+    client_pkg += "  \"dengui/navigation\",\n"
+  }
   client_pkg += "}\n"
   if custom is None {
     client_pkg += "\nimport {\n  \"dengui/ui/driver\",\n} for \"test\"\n"

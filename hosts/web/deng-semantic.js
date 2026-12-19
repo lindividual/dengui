@@ -1941,6 +1941,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     navBridge?.dispose();
     navBridge = null;
     routeScroll.clear();
+    pagePane.classList.remove('du-routed');
     applyMotionTheme(null);
     detachRows(sheet);
     detachRows(main);
@@ -2065,6 +2066,8 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     );
     startExitTransition(pendingMove, pendingSpec);
     const restoreScroll = nextRoute ? routeScroll.transition(activeRoute, nextRoute, pagePane.scrollTop) : null;
+    // Route memory reads the pane, including pages without tabs or a row source.
+    pagePane.classList.toggle('du-routed', !!nextRoute);
     if (!nextRoute && screen?.navigation?.selected !== next.navigation?.selected) pagePane.scrollTop = 0;
     const selectionChanged = screen?.selected_row !== next.selected_row;
     if (screen?.style?.motion_ms && !next.style?.motion_ms) cancelReveals(main);

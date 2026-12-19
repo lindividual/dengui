@@ -326,11 +326,42 @@ async fn check_lists(serial : String) -> Unit {
     (y(later, "Selected Node 2") - pin).abs() <= 2 else {
     fail("Table section header did not stay pinned")
   }
-  swipe((x, row), (x, pin.to_string()), "230")
-  ignore(layout(serial, "Log 17", hidden="Selected Node 2"))
+  // Cover the remaining table and log by finger travel alone. The emulator
+  // can stop immediately on release when CI disables animations.
+  for _ in 0..<4 {
+    swipe((x, row), (x, pin.to_string()), "650")
+  }
+  let end = layout(serial, "Log 17", hidden="Selected Node 2")
   println(
     "Reordering, sorting, horizontal scroll, row actions and sticky header boundaries passed",
   )
+  let anchor = y(end, "Log 13")
+  tap(end, "Edit entry")
+  tap(layout(serial, "Find country"), "Country")
+  let options = layout(serial, "France")
+  let (sx, sy) = center(options, "Find country", editable=true)
+  ignore(adb(serial, ["shell", "input", "tap", sx, sy]))
+  ignore(adb(serial, ["shell", "input", "text", "jap"]))
+  tap(layout(serial, "Japan", hidden="France"), "Japan")
+  let editor = layout(serial, "Entry code")
+  let (cx, cy) = center(editor, "Entry code", editable=true, control="code")
+  ignore(adb(serial, ["shell", "input", "tap", cx, cy]))
+  ignore(adb(serial, ["shell", "input", "text", "42"]))
+  ignore(adb(serial, ["shell", "input", "keyevent", "KEYCODE_ENTER"]))
+  let invalid = layout(serial, "Enter three digits")
+  let (ix, iy) = center(invalid, "42", editable=true, control="code")
+  ignore(adb(serial, ["shell", "input", "tap", ix, iy]))
+  ignore(adb(serial, ["shell", "input", "text", "7"]))
+  ignore(layout(serial, "427", hidden="Enter three digits"))
+  ignore(adb(serial, ["shell", "input", "keyevent", "KEYCODE_ENTER"]))
+  tap(layout(serial, "Saved 427 jp"), "Return to log")
+  let restored = layout(serial, "Log 17", hidden="Queue")
+  guard (y(restored, "Log 13") - anchor).abs() <= 6 else {
+    fail("Returning from editor changed the log scroll offset")
+  }
+  tap(restored, "Edit entry")
+  ignore(center(layout(serial, "Saved 427 jp"), "427", control="code"))
+  println("Search, form validation, submission and route restoration passed")
 }
 
 ///|
@@ -346,7 +377,8 @@ async fn main {
     serial.has_prefix("emulator-") else {
     fail("Set ANDROID_SERIAL to a test emulator, e.g. emulator-5554")
   }
-  @async.with_timeout(120000, () => {
+  let timeout = if @env.args().contains("lists") { 240000 } else { 120000 }
+  @async.with_timeout(timeout, () => {
     let launch = [
       "shell",
       "am",

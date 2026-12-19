@@ -3,6 +3,7 @@ import XCTest
 @MainActor
 final class ListsUITests: XCTestCase {
   func testListGestures() {
+    continueAfterFailure = false
     let app = XCUIApplication(bundleIdentifier: "org.dengui.preview.plists")
     app.launch()
     defer { app.terminate() }
@@ -67,5 +68,42 @@ final class ListsUITests: XCTestCase {
     }
     XCTAssertTrue(text("Log 17").isHittable)
     XCTAssertFalse(text("Selected Node 2").isHittable)
+    let anchor = text("Log 13")
+    XCTAssertTrue(anchor.isHittable)
+    let offset = anchor.frame.midY
+    let edit = app.buttons["edit"].firstMatch
+    edit.tap()
+    let picker = app.buttons["country"].firstMatch
+    XCTAssertTrue(picker.wait(for: \.isHittable, toEqual: true, timeout: 5))
+    picker.tap()
+    let search = app.textFields["Find country"].firstMatch
+    XCTAssertTrue(search.waitForExistence(timeout: 5))
+    search.tap()
+    search.typeText("jap")
+    XCTAssertFalse(app.buttons["France"].firstMatch.exists)
+    app.buttons["Japan"].firstMatch.tap()
+
+    let code = app.textFields["code"].firstMatch
+    XCTAssertTrue(code.wait(for: \.isHittable, toEqual: true, timeout: 5))
+    code.tap()
+    code.typeText("42\n")
+    XCTAssertTrue(text("Enter three digits").waitForExistence(timeout: 3))
+    record("invalid")
+    code.tap()
+    code.typeText("7")
+    XCTAssertFalse(text("Enter three digits").exists)
+    code.typeText("\n")
+    XCTAssertTrue(text("Saved 427 jp").waitForExistence(timeout: 3))
+    record("saved")
+
+    app.buttons["back"].firstMatch.tap()
+    XCTAssertTrue(anchor.wait(for: \.isHittable, toEqual: true, timeout: 5))
+    XCTAssertEqual(anchor.frame.midY, offset, accuracy: 3)
+    XCTAssertTrue(text("Log 17").isHittable)
+    XCTAssertFalse(text("Queue").isHittable)
+    record("restored")
+    edit.tap()
+    XCTAssertTrue(text("Saved 427 jp").waitForExistence(timeout: 5))
+    XCTAssertEqual(code.value as? String, "427")
   }
 }

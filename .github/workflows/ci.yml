@@ -235,6 +235,12 @@ jobs:
           moon run hosts/web/gui-bench.mbtx large
           moon run hosts/web/gui-bench.mbtx heights
 
+      - name: Chrome interactions | sticky headers, reordering, tables, forms and route restoration
+        timeout-minutes: 5
+        run: |
+          moon run --target native scripts/cmd/dengui -- build web --source ui/driver/fixtures/lists/lists.mbt
+          moon run hosts/web/test-interactions.mbtx
+
       - name: Save dashboard, list and live update measurements
         uses: actions/upload-artifact@v4
         with:
@@ -328,13 +334,39 @@ jobs:
           ./hosts/ios/build-madolumo-register-sim.sh
           test -x dist/ios-madolumo-register/MadolumoRegister.app/MadolumoRegister
 
+      - name: iOS interactions | sticky headers, reordering, tables, forms and route restoration
+        timeout-minutes: 15
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+        run: |
+          set -euo pipefail
+          command -v xcodegen || brew install xcodegen
+          moon run --target native scripts/cmd/dengui -- build ios --source ui/driver/fixtures/lists/lists.mbt
+          phone=$(xcrun simctl create DenguiTests com.apple.CoreSimulator.SimDeviceType.iPhone-17)
+          trap 'xcrun simctl delete "$phone"' EXIT
+          xcrun simctl bootstatus "$phone" -b
+          xcrun simctl install "$phone" dist/org.dengui.preview.plists/ios/org.dengui.preview.plists.app
+          mkdir -p _build/lists-ios-ui
+          xcodegen generate -s hosts/ios/catalog-tests.yml -r _build/lists-ios-ui -p _build/lists-ios-ui
+          xcodebuild -project _build/lists-ios-ui/CatalogTests.xcodeproj -scheme Lists \
+            -destination "platform=iOS Simulator,id=$phone" -parallel-testing-enabled NO \
+            -derivedDataPath _build/lists-ios-ui/DerivedData test
+
+      - name: Upload failed iOS interaction screenshots and logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-interactions
+          path: _build/lists-ios-ui/DerivedData/Logs/Test/*.xcresult
+          if-no-files-found: ignore
+
       - name: Run 10k-cycle ASan C-FFI UTF-16 audit
         run: ./scripts/verify_ffi_asan.sh
 
   android-register-gate:
     name: Android Madolumo Register APK
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       DENGUI_CI_CENTRAL_MIRROR: '1'
 
@@ -390,3 +422,23 @@ jobs:
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" \
             ./hosts/android/build-madolumo-register.sh --abi arm64-v8a build
           unzip -t dist/android/madolumo-register.apk lib/arm64-v8a/libdeng_core.so
+
+      - name: Build interaction APK and enable emulator acceleration
+        run: |
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" \
+            moon run --target native scripts/cmd/dengui -- build android --abi x86_64 --source ui/driver/fixtures/lists/lists.mbt
+          sudo chown "$USER" /dev/kvm
+
+      - name: Android interactions | sticky headers, reordering, tables, forms and route restoration
+        timeout-minutes: 15
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          emulator-port: 5554
+          disable-animations: true
+          script: |
+            adb -s emulator-5554 install -r dist/org.dengui.preview.plists/android/org.dengui.preview.plists.apk
+            ANDROID_SERIAL=emulator-5554 moon run hosts/android/test-reading.mbtx lists

@@ -2628,6 +2628,7 @@ private fun DengStyledPane(
   rows: DengRowCache?,
   onDismiss: (() -> Unit)? = null,
   wrapHeight: Boolean = false,
+  listState: LazyListState = rememberLazyListState(),
   onRow: (DengUiAction, DengRowCache, Int) -> Unit,
 ) {
   BoxWithConstraints(
@@ -2638,11 +2639,6 @@ private fun DengStyledPane(
     val durationScale = dengMotionScale()
     val groups = remember(screen, maxWidth, scale, durationScale) {
       screen.groups(maxWidth.value, scale, reduceMotion = durationScale == 0f)
-    }
-    val listState = if (screen.route != null) {
-      rememberDengVisit(screen.route) { LazyListState() }
-    } else {
-      rememberLazyListState()
     }
     LazyColumn(
       state = listState,
@@ -2818,6 +2814,11 @@ private fun DengScreenContent(
       },
   ) {
   if (style != null) {
+    // The route viewport keys its content by path. Keep retained visits
+    // outside that key so pushing a page doesn't discard the old offset.
+    val visitState = screen.route?.takeIf { it.valid }?.let { path ->
+      rememberDengVisit(path) { LazyListState() }
+    }
     DengStyledWindow(
       modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding(),
       style = style, destinations = remember(screen) { screen.destinations() },
@@ -2827,7 +2828,7 @@ private fun DengScreenContent(
       },
       hasRoute = screen.route != null && screen.route.valid,
     ) {
-      if (screen.route != null && screen.route.valid) {
+      if (screen.route != null && visitState != null) {
         DengRouteViewport(
           screen.route,
           MaterialTheme.colorScheme.background,
@@ -2836,7 +2837,7 @@ private fun DengScreenContent(
         ) {
           DengRefreshContainer(screen.refresh, executeOrConfirm, Modifier.fillMaxSize()) {
             DengStyledPane(screen, style, Modifier.fillMaxSize(), bottomContentPadding, resolveText,
-              avatarContent, executeOrConfirm, pageRows) { action, cache, index ->
+              avatarContent, executeOrConfirm, pageRows, listState = visitState) { action, cache, index ->
               if (activeSheetId == null || split) request(action, cache, index)
             }
           }
