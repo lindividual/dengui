@@ -32,7 +32,12 @@ final class DengBarsTests: XCTestCase {
     let _ = NSApplication.shared
     let view = DengSemanticScreenView(screen: page, resolveText: { key, _ in key },
       dispatchJSON: { _ in XCTFail("layout must not dispatch") })
-    let host = NSHostingView(rootView: view.dengBarMaterial(.solid).frame(width: 320, height: 540))
+    let styled = view
+      .dengBarMaterial(.solid)
+      .dengBarMaterial(
+        .automatic, surface: .white, outline: .gray,
+        shadow: .drop(color: .black.opacity(0.12), radius: 12, y: 8))
+    let host = NSHostingView(rootView: styled.frame(width: 320, height: 540))
     host.layoutSubtreeIfNeeded()
     XCTAssertEqual(host.fittingSize.width, 320, accuracy: 1)
     #endif

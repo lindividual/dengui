@@ -464,8 +464,16 @@ For custom shells, [SwiftUI](../hosts/apple/DengBars.swift) and
 expose `DengFloatingToolbar` and `DengFloatingNavigationBar`. Put plain
 controls inside one toolbar. Reserve its safe inset in the parent. On Apple,
 bind the active ID to the reducer and put the single visible page inside the
-navigation container. Apply `.dengBarMaterial(.solid, surface: color)` to
-preview the fallback. Route scroll memory stores offsets only.
+navigation container. Apply the fallback colours and shadow once at the
+common ancestor of both bars. These values affect only solid surfaces.
+An inner `.dengBarMaterial(.solid)` previews the same colours. Route
+scroll memory stores offsets only.
+
+```swift
+.dengBarMaterial(
+  .automatic, surface: raised, outline: edge,
+  shadow: .drop(color: ink.opacity(0.12), radius: 12, y: 8))
+```
 
 See the [selection fixture](../ui/__snapshot__/floating_bars.json) and
 [command tests](../ui/floating_bars_test.mbt).

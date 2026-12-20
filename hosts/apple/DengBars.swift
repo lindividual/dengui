@@ -10,49 +10,55 @@ public enum DengBarMaterial: Sendable {
   }
 }
 
-private struct DengBarMaterialKey: EnvironmentKey {
-  static let defaultValue = DengBarMaterial.automatic
-}
+private struct BarStyle: EnvironmentKey {
+  var material: DengBarMaterial
+  var surface: Color?
+  var outline: Color
+  var shadow: ShadowStyle
 
-private struct DengBarSurfaceKey: EnvironmentKey {
-  static let defaultValue: Color? = nil
+  static let defaultValue = BarStyle(
+    material: .automatic, outline: .primary.opacity(0.14),
+    shadow: .drop(color: .black.opacity(0.18), radius: 12, y: 4))
 }
 
 extension EnvironmentValues {
-  fileprivate var dengBarSurface: Color? {
-    get { self[DengBarSurfaceKey.self] }
-    set { self[DengBarSurfaceKey.self] = newValue }
-  }
-
-  fileprivate var dengBarMaterial: DengBarMaterial {
-    get { self[DengBarMaterialKey.self] }
-    set { self[DengBarMaterialKey.self] = newValue }
+  fileprivate var dengBarStyle: BarStyle {
+    get { self[BarStyle.self] }
+    set { self[BarStyle.self] = newValue }
   }
 }
 
 extension View {
-  /// Set an optional opaque fallback surface from the host's design tokens.
-  public func dengBarMaterial(_ material: DengBarMaterial, surface: Color? = nil) -> some View {
-    environment(\.dengBarMaterial, material).environment(\.dengBarSurface, surface)
+  /// Configure both bars once. Only an opaque fallback uses the supplied
+  /// surface, outline and shadow. The system owns the edges of Liquid Glass.
+  public func dengBarMaterial(
+    _ material: DengBarMaterial, surface: Color? = nil,
+    outline: Color? = nil, shadow: ShadowStyle? = nil
+  ) -> some View {
+    transformEnvironment(\.dengBarStyle) { style in
+      style.material = material
+      if let surface { style.surface = surface }
+      if let outline { style.outline = outline }
+      if let shadow { style.shadow = shadow }
+    }
   }
 }
 
 private struct BarAppearance: DynamicProperty {
-  @Environment(\.dengBarMaterial) private var material
+  @Environment(\.dengBarStyle) var style
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @Environment(\.colorScheme) private var scheme
-  @Environment(\.dengBarSurface) private var fallback
 
   var glass: Bool {
     #if compiler(>=6.2)
       if #available(iOS 26.0, macOS 26.0, *) {
-        return material.usesGlass(available: true, reduceTransparency: reduceTransparency)
+        return style.material.usesGlass(available: true, reduceTransparency: reduceTransparency)
       }
     #endif
     return false
   }
 
-  var surface: Color { fallback ?? (scheme == .dark ? Color(white: 0.18) : .white) }
+  var surface: Color { style.surface ?? (scheme == .dark ? Color(white: 0.18) : .white) }
 }
 
 /// A single surface around a group of real controls. The host chooses the
@@ -98,9 +104,9 @@ public struct DengFloatingToolbar<Content: View>: View {
   }
 
   private func solid(_ controls: some View, in shape: some Shape) -> some View {
-    controls.background(surface ?? appearance.surface, in: shape)
-      .overlay(shape.stroke(Color.primary.opacity(0.14), lineWidth: 1).allowsHitTesting(false))
-      .shadow(color: Color.black.opacity(0.18), radius: 12, y: 4)
+    controls
+      .background((surface ?? appearance.surface).shadow(appearance.style.shadow), in: shape)
+      .overlay(shape.stroke(appearance.style.outline, lineWidth: 1).allowsHitTesting(false))
   }
 }
 
@@ -296,8 +302,8 @@ struct DengPageBars<Content: View>: View {
   let trigger: (DengUiAction) -> Void
   @ViewBuilder let content: () -> Content
   @Environment(\.dynamicTypeSize) private var typeSize
-  @Environment(\.dengBarSurface) private var fallback
-  private var surface: Color { fallback ?? Color(rgb: palette.surface) }
+  @Environment(\.dengBarStyle) private var style
+  private var surface: Color { style.surface ?? Color(rgb: palette.surface) }
 
   private func destination(_ button: DengUiButton) -> DengBarDestination {
     let symbol = button.icon?.sfSymbolName
