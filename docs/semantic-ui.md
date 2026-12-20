@@ -423,6 +423,53 @@ does), semantic hosts automatically preserve and restore each route's vertical
 scroll position across tab switches and push/pop transitions; see
 [Per-route scroll restoration](#per-route-scroll-restoration).
 
+### Floating navigation and contextual tools
+
+Use a navigation bar to change destinations. Use a toolbar to act on the
+current content. Keep the selection in the model. For example, pass a
+toolbar only while the user is editing.
+
+```mbt
+let tabs = @ui.navigation("main", Literal("Library"), [
+  @ui.destination("inbox", Literal("Inbox"), OpenInbox, icon=Mail),
+  @ui.destination("saved", Literal("Saved"), OpenSaved, icon=Bookmark),
+], selected=current).floating()
+let toolbar = if editing {
+  Some(@ui.floating_toolbar("selection", Literal("Selected messages"), [
+    @ui.ui_button("save", Literal("Save"), @ui.ui_event(Save), disabled=count == 0),
+    @ui.ui_button("cancel", Literal("Cancel"), @ui.ui_event(Cancel)),
+  ]))
+} else {
+  None
+}
+let page = @ui.ui_page("mail", title, groups, navigation=tabs, toolbar?)
+```
+
+The [public helpers](../ui/floating_bars.mbt) also work independently.
+Provide a nonempty set of labeled buttons and unique section and control
+IDs. A toolbar can share a page with floating navigation. It replaces the
+bottom destinations until removed. An active toolbar blocks those destinations
+in the headless session too. It uses the normal confirmation and sheet
+flow. A style or custom content builder replaces the floating presentation.
+Supply route metadata to identify retained visits.
+
+| Host | Rendering |
+| --- | --- |
+| Apple | iOS 26 uses system tabs for two to five enabled destinations with standard icons and direct actions. Other sets keep explicit button semantics. Custom groups on iOS and macOS 26 use a single regular Liquid Glass surface. Earlier versions and Reduce Transparency use a solid raised surface. |
+| Android | Compose groups use a solid surface with a border and elevation. The content stays clear of the controls. |
+| Browser | A solid group reserves its own space. The toolbar has one Tab stop. Arrow keys, Home and End move focus. |
+
+For custom shells, [SwiftUI](../hosts/apple/DengBars.swift) and
+[Compose](../hosts/android/dengui-android/src/main/java/ai/dengui/android/DengBars.kt)
+expose `DengFloatingToolbar` and `DengFloatingNavigationBar`. Put plain
+controls inside one toolbar. Reserve its safe inset in the parent. On Apple,
+bind the active ID to the reducer and put the single visible page inside the
+navigation container. Apply `.dengBarMaterial(.solid, surface: color)` to
+preview the fallback. Route scroll memory stores offsets only.
+
+See the [selection fixture](../ui/__snapshot__/floating_bars.json) and
+[command tests](../ui/floating_bars_test.mbt).
+
 ### Choosing a presentation
 
 `@ui.app` and `@ui.stored_app` resolve placement with the current window.

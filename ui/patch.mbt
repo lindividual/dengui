@@ -77,6 +77,7 @@ fn collect_values_diff(
     prev.style != next.style ||
     prev.labels != next.labels ||
     prev.navigation != next.navigation ||
+    prev.floating_bars != next.floating_bars ||
     prev.route != next.route ||
     prev.allows_exit != next.allows_exit ||
     prev.motion_theme != next.motion_theme ||

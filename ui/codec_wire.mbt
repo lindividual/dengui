@@ -781,6 +781,10 @@ pub fn UiLayout::to_json_string(self : UiLayout) -> String {
     buf.write_string(",\"navigation\":")
     buf.write_string(Json(nav).stringify())
   }
+  if self.floating_bars is Some(bars) {
+    buf.write_string(",\"floating_bars\":")
+    buf.write_string(Json(bars).stringify())
+  }
   if self.route is Some(route) && route.valid() {
     buf.write_string(",\"route\":")
     buf.write_string(Json(route).stringify())

@@ -154,7 +154,8 @@ fn UiLayout::measure_content(
   let groups = []
   let mut offset = 0
   for i, g in self.groups {
-    if i == 0 && self.navigation is Some(_) {
+    if (i == 0 && self.navigation is Some(_)) ||
+      (i == self.toolbar_index() && self.has_floating_toolbar()) {
       offset += 1
       continue
     }

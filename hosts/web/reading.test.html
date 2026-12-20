@@ -307,6 +307,47 @@ function checkControlContent() {
   host.destroy();
 }
 
+function checkFloatingBars() {
+  const app = get('#app');
+  const page = structuredClone(fixtures.floating_bars);
+  const events = [];
+  let send;
+  const host = mountSemantic(app, {
+    subscribeSlice(_, cb) {
+      send = () => cb(structuredClone(page));
+      send();
+      return () => {};
+    },
+    dispatch(value) { events.push(value.event); },
+  }, 'mail');
+  const tools = app.querySelector('.du-floating[role=toolbar]');
+  const [copy, move] = tools.querySelectorAll('button');
+  check(!app.querySelector('nav') && copy.disabled && move.tabIndex === 0, 'one reachable bar');
+  check(app.querySelectorAll('[data-du-id=move]').length === 1, 'one copy of the command');
+  copy.click();
+  move.click();
+  check(!events.length && app.querySelector('.du-confirm').open, 'toolbar confirmation');
+  app.querySelector('.du-confirm .du-primary').click();
+  check(events.join() === '4', 'one accepted command');
+  page.sections[1].items[0].button.disabled = false;
+  send();
+  move.focus();
+  move.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowLeft', bubbles:true}));
+  check(document.activeElement.dataset.duId === 'copy' && move.tabIndex === -1, 'toolbar focus');
+  page.sections.splice(1, 1);
+  page.layout.splice(1, 1);
+  delete page.floating_bars.toolbar;
+  send();
+  check(!app.querySelector('[role=toolbar]') &&
+    app.querySelector('nav.du-floating [aria-current]').dataset.duId === 'two', 'restore selection');
+  app.querySelector('nav [data-du-id=one]').click();
+  check(events.join() === '4,1', 'navigation event');
+  delete page.floating_bars;
+  send();
+  check(app.querySelector('nav') && !app.querySelector('.du-floating'), 'docked by default');
+  host.destroy();
+}
+
 function checkNavigationContent() {
   const page = structuredClone(fixtures.navigation_content);
   const app = get('#app');
@@ -1244,6 +1285,7 @@ try {
   checkButtonTheme();
   checkControlContent();
   checkNavigationContent();
+  checkFloatingBars();
   checkComposition();
   checkGraphic();
   checkPageSource();

@@ -158,6 +158,14 @@ fn UiSession::index(self : UiSession) -> Unit {
   }
   let navigation = self.active_navigation()
   for section_index, section in sections {
+    if section_index == 0 &&
+      self.layout is Some(page) &&
+      page.has_floating_toolbar() &&
+      page.navigation is Some(nav) &&
+      section.id == nav.section &&
+      (self.sheet is None || self.is_split()) {
+      continue
+    }
     if section.reorderable && section.composition is None {
       let ids : Array[String] = []
       for item in section.items {
@@ -547,8 +555,9 @@ fn UiSession::row_selection(
 ///|
 fn UiSession::active_navigation(self : UiSession) -> NavigationSpec? {
   if (self.sheet is None || self.is_split()) &&
-    self.layout is Some({ navigation: nav, .. }) {
-    nav
+    self.layout is Some(page) &&
+    !page.has_floating_toolbar() {
+    page.navigation
   } else {
     None
   }

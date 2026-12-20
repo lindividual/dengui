@@ -285,6 +285,28 @@ private struct DengFlightView: View {
 }
 
 
+/// Only offsets survive a tab change. A retiring page cannot transfer
+/// an image, an input or an in-flight gesture to the next destination.
+@MainActor final class DengTabScrollPositions {
+  var memory = DengRouteScrollMemory()
+
+  func record(_ offset: CGFloat, entry: Int?) {
+    guard entry == memory.activeEntry else { return }
+    memory.recordScroll(offset, for: entry)
+  }
+}
+
+private struct DengTabScrollKey: EnvironmentKey {
+  static let defaultValue: DengTabScrollPositions? = nil
+}
+
+extension EnvironmentValues {
+  var dengTabScrollPositions: DengTabScrollPositions? {
+    get { self[DengTabScrollKey.self] }
+    set { self[DengTabScrollKey.self] = newValue }
+  }
+}
+
 /// A transient, inert copy of the previously committed scroll surface.
 /// Capture only the enclosing scroll view, never the window or sheet.
 @MainActor private final class DengExitPlane: UIView {
@@ -296,7 +318,7 @@ private struct DengFlightView: View {
   private var lastTransitionArtworks: [String: CGRect] = [:]
   private var exit: UIView?
   private let arrival = "ai.dengui.arrival"
-  private var scrollMemory = DengRouteScrollMemory()
+  var positions = DengTabScrollPositions()
   private var scrollObservation: NSKeyValueObservation?
   private var suppressScrollRecord = false
   private var restoreTicket = 0
@@ -310,7 +332,7 @@ private struct DengFlightView: View {
         guard let self, let scroll, !self.suppressScrollRecord else { return }
         guard scroll.isTracking || scroll.isDragging || scroll.isDecelerating else { return }
         let top = -scroll.adjustedContentInset.top
-        self.scrollMemory.recordActiveScroll(max(0, scroll.contentOffset.y - top))
+        self.positions.record(scroll.contentOffset.y - top, entry: self.previous?.path.last)
       }
     }
   }
@@ -373,9 +395,13 @@ private struct DengFlightView: View {
       lastTransitionArtworks = priorArt
     }
     previous = next
-    let pendingScrollRestore: CGFloat? = next.presented
-      ? nil
-      : scrollMemory.transition(path: next.path, retained: next.retained)
+    var pendingScrollRestore: CGFloat?
+    if !next.presented {
+      pendingScrollRestore = positions.memory.transition(path: next.path, retained: next.retained)
+      if pendingScrollRestore == nil, old == nil, let id = next.path.last {
+        pendingScrollRestore = positions.memory.offsets[id]
+      }
+    }
     guard enabled, !next.presented else {
       lastTransitionFrame = nil
       lastTransitionArtworks = [:]
@@ -523,6 +549,7 @@ private struct DengExitOverlay: UIViewRepresentable {
   let artworks: [String: CGRect]
   let theme: DengMotionTheme
   func makeUIView(context: Context) -> DengExitPlane {
+    if let shared = context.environment.dengTabScrollPositions { plane.positions = shared }
     plane.isUserInteractionEnabled = false
     plane.accessibilityElementsHidden = true
     plane.clipsToBounds = true

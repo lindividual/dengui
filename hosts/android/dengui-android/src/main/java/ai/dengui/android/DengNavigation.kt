@@ -106,11 +106,19 @@ internal fun DengStyledWindow(
   activate: (DengUiAction) -> Unit,
   accessory: @Composable (DengUiItem) -> Unit,
   hasRoute: Boolean = false,
+  bars: DengBarPlacement? = null,
   panes: @Composable RowScope.() -> Unit,
 ) {
   val spacing = Arrangement.spacedBy(style.gap.dp)
   if (destinations == null) {
-    Row(modifier, horizontalArrangement = spacing, content = panes)
+    if (bars?.toolbar == null) {
+      Row(modifier, horizontalArrangement = spacing, content = panes)
+    } else {
+      Column(modifier) {
+        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = spacing, content = panes)
+        DengSelectionToolbar(bars, resolveText, activate)
+      }
+    }
     return
   }
   val title = destinations.title.resolve(resolveText)
@@ -132,7 +140,13 @@ internal fun DengStyledWindow(
         }
       }
     }
-    if (!destinations.rail && !destinations.top) {
+    if (bars?.toolbar != null) {
+      DengSelectionToolbar(bars, resolveText, activate)
+    } else if (bars != null) {
+      DengFloatingNavigationBar(Modifier.fillMaxWidth().padding(16.dp)) {
+        DengNavigation(destinations, title, style, resolveText, activate, accessory)
+      }
+    } else if (!destinations.rail && !destinations.top) {
       DengNavigation(destinations, title, style, resolveText, activate, accessory)
     }
   }

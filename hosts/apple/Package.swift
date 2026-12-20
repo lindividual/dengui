@@ -39,6 +39,7 @@ let package = Package(
         "DengSemanticUI.swift",
         "DengInlineContent.swift",
         "DengMotion.swift",
+        "DengBars.swift",
         "DengGraphic.swift",
       ],
       resources: [

@@ -381,6 +381,24 @@ body > main:only-of-type > .du-styled:not(.du-split,[data-du-navigation]) > .du-
   border-top: 1px solid var(--du-line);
   max-height: max(60px, calc(var(--du-safe-height, 100dvh) * .4));
 }
+[data-du-navigation=bar] > .du-navigation.du-floating {
+  justify-self: center;
+  max-width: calc(100% - 32px);
+  margin: 8px 16px 16px;
+  padding: 6px;
+  border: 1px solid var(--du-line);
+  border-radius: 32px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+}
+.du-navigation.du-floating .du-destination { min-width: max(80px, 5rem); border-radius: 28px; }
+.du-navigation[role=toolbar] .du-button {
+  flex: none;
+  margin: 0;
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: 24px;
+}
+.du-navigation.du-floating :focus-visible { outline-offset: -3px; }
 [data-du-navigation=rail] .du-navigation {
   padding: var(--du-inset) 10px; flex-direction: column;
   border-inline-end: 1px solid var(--du-line);

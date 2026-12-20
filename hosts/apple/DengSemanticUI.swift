@@ -2710,6 +2710,7 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
   var selectedRow: String? = nil
   var presentation: DengUiPresentation? = nil
   var navigation: DengUiNavigation? = nil
+  var floatingBars: DengUiFloatingBars? = nil
   var route: DengRoutePath? = nil
   var allowsExit: Bool? = nil
   var motionTheme: DengMotionTheme? = nil
@@ -2723,6 +2724,7 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
   private enum CodingKeys: String, CodingKey {
     case id, title, sections, sheets, style, layout, presentation, navigation, route, labels, refresh, toast
     case search, focus, shortcuts
+    case floatingBars = "floating_bars"
     case allowsExit = "allows_exit"
     case motionTheme = "motion_theme"
     case sheetRows = "sheet_rows"
@@ -2791,6 +2793,7 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
     selectedRow = try c.decodeIfPresent(String.self, forKey: .selectedRow)
     presentation = try c.decodeIfPresent(DengUiPresentation.self, forKey: .presentation)
     navigation = try c.decodeIfPresent(DengUiNavigation.self, forKey: .navigation)
+    floatingBars = try c.decodeIfPresent(DengUiFloatingBars.self, forKey: .floatingBars)
     route = try c.decodeIfPresent(DengRoutePath.self, forKey: .route)
     allowsExit = try c.decodeIfPresent(Bool.self, forKey: .allowsExit)
     motionTheme = try c.decodeIfPresent(DengMotionTheme.self, forKey: .motionTheme)
@@ -2975,7 +2978,7 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
 
   func groups(width: CGFloat, scale: CGFloat, reduceMotion: Bool) -> [DengUiSectionGroup] {
     guard let style, !sections.isEmpty else { return [] }
-    let first = destinations == nil ? 0 : 1
+    let first = (destinations == nil ? 0 : 1) + (barPlacement?.toolbar == nil ? 0 : 1)
     guard sections.count > first else { return [] }
     let animated = !reduceMotion && style.motion_ms > 0
     func fallback() -> [DengUiSectionGroup] {
@@ -3702,7 +3705,9 @@ struct DengSemanticListView: View {
           .id(detail.id)
       }
     }
-    if let routes = screen.destinations {
+    if let bars = screen.barPlacement {
+      DengPageBars(bars: bars, palette: palette, resolve: resolveText, trigger: handleAction) { panes }
+    } else if let routes = screen.destinations {
       let controls = DengNavigationView(
         routes: routes, style: style, palette: palette, scale: scale,
         resolveText: resolveText, onTrigger: handleAction,
@@ -4042,7 +4047,7 @@ struct DengSemanticListView: View {
   }
 }
 
-private extension View {
+extension View {
   func dengControlID(_ id: String, disabled: Bool = false, takesTap: Bool = true) -> some View {
     #if DENGUI_IOS_CAPTURE && targetEnvironment(simulator)
     accessibilityIdentifier((takesTap ? "dengui:" : "dengui-input:") + id)

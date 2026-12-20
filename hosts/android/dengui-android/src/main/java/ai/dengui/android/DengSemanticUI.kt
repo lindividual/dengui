@@ -1561,6 +1561,7 @@ data class DengUiScreen(
   val search: DengUiSearch? = null,
   val focus: DengUiFocus? = null,
   val shortcuts: List<DengUiShortcut> = emptyList(),
+  val floatingBars: DengUiFloatingBars? = null,
 ) {
   internal val requestedSheet: String?
     get() = presentation?.id?.takeIf { id -> sheets.any { it.id == id } }
@@ -1573,7 +1574,7 @@ data class DengUiScreen(
 
   internal fun groups(width: Float, scale: Float, reduceMotion: Boolean = false): List<DengUiSectionGroup> {
     val s = style ?: return emptyList()
-    val first = if (destinations() == null) 0 else 1
+    val first = (if (destinations() == null) 0 else 1) + (if (barPlacement()?.toolbar == null) 0 else 1)
     if (sections.size <= first) return emptyList()
     val animated = !reduceMotion && s.motionMs > 0
     fun fallback() = listOf(DengUiSectionGroup(
@@ -1619,6 +1620,9 @@ data class DengUiScreen(
       presentation = obj.optJSONObject("presentation")?.let(DengUiPresentation::fromJson),
       labels = obj.optJSONObject("labels")?.let {
         DengUiLabels(it.getString("done"), it.getString("cancel"), it.getString("retry"))
+      },
+      floatingBars = obj.optJSONObject("floating_bars")?.let {
+        DengUiFloatingBars(it.opt("navigation") as? String, it.opt("toolbar") as? String)
       },
       navigation = obj.optJSONObject("navigation")?.let {
         DengUiNavigation(
@@ -2837,6 +2841,7 @@ private fun DengScreenContent(
     DengStyledWindow(
       modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding(),
       style = style, destinations = remember(screen) { screen.destinations() },
+      bars = remember(screen) { screen.barPlacement() },
       resolveText = resolveText, activate = executeOrConfirm,
       accessory = { item ->
         DengSemanticItemView(item, resolveText, avatarContent, onTrigger = executeOrConfirm)

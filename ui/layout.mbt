@@ -111,6 +111,7 @@ pub struct UiLayout {
   style : UiStyle
   priv labels : UiLabels?
   priv navigation : NavigationSpec?
+  priv floating_bars : FloatingBars?
   priv route : @navigation.Projection?
   priv allows_exit : Bool
   priv motion_theme : @motion.MotionTheme?
@@ -152,6 +153,7 @@ pub fn ui_page(
   title_mode~ : UiTitleMode = Large,
   sheets~ : Array[UiSheet] = [],
   navigation? : UiNavigation,
+  toolbar? : UiFloatingToolbar,
   route? : @navigation.Projection,
   allows_exit~ : Bool = false,
   motion_theme? : @motion.MotionTheme,
@@ -187,6 +189,15 @@ pub fn ui_page(
       motion: motion(0, []),
     })
   }
+  if toolbar is Some(bar) {
+    sections.push(bar.section)
+    specs.push({
+      count: 1,
+      columns: 1,
+      min_column: theme.min_column,
+      motion: motion(0, []),
+    })
+  }
   for group in groups {
     if group.sections.is_empty() {
       continue
@@ -211,6 +222,7 @@ pub fn ui_page(
     style: theme,
     labels,
     navigation: navigation.map(nav => nav.spec),
+    floating_bars: floating_bars(navigation, toolbar),
     route,
     allows_exit,
     motion_theme,
@@ -319,6 +331,9 @@ pub fn UiLayout::to_json_value(self : UiLayout) -> Json {
     }
     if self.navigation is Some(nav) {
       obj["navigation"] = Json(nav)
+    }
+    if self.floating_bars is Some(bars) {
+      obj["floating_bars"] = Json(bars)
     }
     if self.route is Some(route) && route.valid() {
       obj["route"] = Json(route)
@@ -497,6 +512,16 @@ pub fn UiSession::present_json(
     { "navigation": _, .. } => return Err("navigation requires layout")
     _ => None
   }
+  let floating_bars : FloatingBars? = match value {
+    { "floating_bars": raw, "layout": _, .. } => {
+      let bars : FloatingBars = @json.from_json(raw) catch {
+        _ => return Err("invalid floating bars")
+      }
+      Some(bars)
+    }
+    { "floating_bars": _, .. } => return Err("floating bars require layout")
+    _ => None
+  }
   let route : @navigation.Projection? = match
     @navigation.Projection::read(value) {
     Err(msg) => return Err(msg)
@@ -617,6 +642,7 @@ pub fn UiSession::present_json(
       screen,
       labels,
       navigation,
+      floating_bars,
       route,
       allows_exit,
       motion_theme,
@@ -719,6 +745,9 @@ fn UiSession::install_layout(
   if page.check_navigation() is Err(error) {
     return Err(error)
   }
+  if page.check_floating_bars() is Err(error) {
+    return Err(error)
+  }
   if page.route is Some(r) && !r.valid() {
     return Err("invalid route projection")
   }
@@ -811,6 +840,9 @@ fn UiSession::resolve_layout(
   let out = self.state()
   if page.navigation is Some(nav) {
     out["navigation"] = Json({ ..nav, rail_width: metrics.rail_width, })
+  }
+  if page.floating_bars is Some(bars) {
+    out["floating_bars"] = Json(bars)
   }
   if page.route is Some(route) {
     out["route"] = Json(route)

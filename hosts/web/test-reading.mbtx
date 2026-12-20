@@ -47,6 +47,9 @@ async fn main {
     "control_content": @json.parse(
       @fs.read_text("ui/__snapshot__/control_content.json"),
     ),
+    "floating_bars": @json.parse(
+      @fs.read_text("ui/__snapshot__/floating_bars.json"),
+    ),
     "navigation_content": @json.parse(
       @fs.read_text("ui/__snapshot__/navigation_content.json"),
     ),

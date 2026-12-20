@@ -52,6 +52,8 @@ pub fn fill(Array[(Int32, Int32)], UiPaint) -> UiShape
 
 pub fn find_action(UiScreen, String) -> UiAction?
 
+pub fn floating_toolbar(String, UiText, Array[UiButton]) -> UiFloatingToolbar
+
 pub fn gradient_stop(Int32, UiPaint) -> UiGradientStop
 
 pub fn graphic(String, UiText, UiText, Array[UiShape], height? : Int32) -> Result[UiItem, String]
@@ -136,7 +138,7 @@ pub fn ui_focus(String, Int32) -> UiFocus
 
 pub fn ui_open_sheet(String) -> UiAction
 
-pub fn ui_page(String, UiText, Array[UiGroup], style? : UiStyle, labels? : UiLabels, title_mode? : UiTitleMode, sheets? : Array[UiSheet], navigation? : UiNavigation, route? : @navigation.Projection, allows_exit? : Bool, motion_theme? : @motion.MotionTheme, rows? : String, selected_row? : String, sheet_rows? : Map[String, String], on_refresh? : UiAction, refreshing? : Bool, toast? : UiToast, search? : UiSearch, focus? : UiFocus, shortcuts? : Array[UiShortcut]) -> UiLayout
+pub fn ui_page(String, UiText, Array[UiGroup], style? : UiStyle, labels? : UiLabels, title_mode? : UiTitleMode, sheets? : Array[UiSheet], navigation? : UiNavigation, toolbar? : UiFloatingToolbar, route? : @navigation.Projection, allows_exit? : Bool, motion_theme? : @motion.MotionTheme, rows? : String, selected_row? : String, sheet_rows? : Map[String, String], on_refresh? : UiAction, refreshing? : Bool, toast? : UiToast, search? : UiSearch, focus? : UiFocus, shortcuts? : Array[UiShortcut]) -> UiLayout
 
 pub fn ui_row(String, UiText, subtitle? : UiText, value? : UiText, icon? : UiIcon, tone? : UiTone, accessory? : UiAccessory, disabled? : Bool, action? : UiAction, actions? : Array[UiButton]) -> UiItem
 
@@ -397,6 +399,10 @@ pub(all) enum UiEffect {
   Scale(Int32)
 }
 
+pub struct UiFloatingToolbar {
+  // private fields
+}
+
 #derive(Eq, @debug.Debug)
 pub struct UiFocus {
   id : String
@@ -600,6 +606,7 @@ pub struct UiNavigation {
   // private fields
 }
 pub fn UiNavigation::content(Self, (Array[UiDestination]) -> UiNode) -> Self
+pub fn UiNavigation::floating(Self) -> Self
 pub fn UiNavigation::style(Self, UiNavigationStyle) -> Self
 
 pub(all) enum UiNavigationStyle {

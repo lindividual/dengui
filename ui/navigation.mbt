@@ -8,6 +8,7 @@ pub struct UiNavigation {
   priv spec : NavigationSpec
   priv env : @core.Environment
   priv custom : UiSection?
+  priv floating : Bool
 }
 
 ///|
@@ -79,6 +80,7 @@ pub fn navigation(
     },
     env,
     custom: None,
+    floating: false,
   }
 }
 
@@ -125,6 +127,7 @@ pub fn UiNavigation::style(
   let spec = { ..self.spec, style: name, }
   {
     ..self,
+    floating: false,
     spec: {
       ..spec,
       rail_width: spec.width(self.env.safe_width(), self.env.font_scale),
@@ -173,6 +176,7 @@ pub fn UiNavigation::content(
     ..self,
     spec: { ..self.spec, destinations: Some(ids), },
     custom: Some(section),
+    floating: false,
   }
 }
 

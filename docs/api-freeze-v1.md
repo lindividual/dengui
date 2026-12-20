@@ -41,6 +41,17 @@ The [host serializer](../core/wire.mbt) and `StepResult::to_json_value` share th
 - `cancelled_effects`: correlation IDs cancelled or superseded by debounce/with_key replacements
 - Atomic batches: `[ev1, ev2, ...]` to `deng_dispatch` decode completely before mutating `Model` or `rev`
 
+### Optional floating bars
+
+`UiLayout` may include `floating_bars` with one or both of `navigation` and
+`toolbar`. Each is the ID of an existing single-section group. Navigation
+references the first group and uses the ordinary bottom style. The toolbar
+references the next group, or the first when navigation is absent. It
+contains labeled command buttons. When both references are present, the
+toolbar temporarily owns the bottom edge. The underlying selection is
+preserved. Material and placement stay local to the host. The extension is
+omitted by default and changing its references requires a full screen update.
+
 ### Streaming Wire Parity
 - `Slice::select_with_wire`, `UiScreen::to_json_string`, and `UiLayout::to_json_string` emit wire JSON strings byte-for-byte identical to `to_json_value().stringify()`.
 

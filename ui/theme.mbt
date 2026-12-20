@@ -270,7 +270,8 @@ fn UiSection::inherit_buttons(self : UiSection, theme : UiTheme) -> UiSection {
 pub fn UiLayout::with_theme(self : UiLayout, theme : UiTheme) -> UiLayout {
   let screen = self.screen
   let sections = screen.sections.map(s => {
-    if self.navigation is Some(nav) && nav.section == s.id {
+    if (self.navigation is Some(nav) && nav.section == s.id) ||
+      (self.floating_bars is Some({ toolbar: Some(id), .. }) && id == s.id) {
       s
     } else {
       s.inherit_buttons(theme)

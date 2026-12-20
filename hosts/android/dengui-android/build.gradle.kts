@@ -30,6 +30,7 @@ android {
             it.inputs.file("../../../ui/__snapshot__/composition.json")
             it.inputs.file("../../../ui/__snapshot__/control_content.json")
             it.inputs.file("../../../ui/__snapshot__/navigation_content.json")
+            it.inputs.file("../../../ui/__snapshot__/floating_bars.json")
             it.inputs.file("../../../ui/driver/fixtures/graphics/__snapshot__/graphics.json")
             it.inputs.file("../../../ui/__snapshot__/row_motion.json")
             it.inputs.file("../../../ui/__snapshot__/route_page.json")

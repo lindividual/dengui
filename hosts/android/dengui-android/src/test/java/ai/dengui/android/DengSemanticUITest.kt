@@ -54,6 +54,21 @@ class DengSemanticUITest {
     assertTrue(runCatching { DengUiScreen.fromJson(raw) }.isFailure)
   }
 
+  @Test fun floatingToolbarReusesTheCheckedCommandsAndLeavesContentAlone() {
+    val raw = JSONObject(java.io.File("../../../ui/__snapshot__/floating_bars.json").readText())
+    val screen = DengUiScreen.fromJson(raw)
+    val bars = requireNotNull(screen.barPlacement())
+    assertEquals("two", screen.destinations()?.spec?.selected)
+    assertEquals("tools", bars.toolbar?.id)
+    assertEquals(listOf("copy", "move"), bars.commands.map { it.id })
+    assertTrue(bars.commands.first().disabled)
+    assertTrue(bars.commands.last().action.confirm != null)
+    assertEquals(listOf("messages"), screen.groups(390f, 1f, false).flatMap { it.sections.map { s -> s.id } })
+    val broken = screen.copy(floatingBars = DengUiFloatingBars("routes", "messages"))
+    assertTrue(broken.barPlacement() == null)
+    assertEquals(2, broken.groups(390f, 1f, false).size)
+  }
+
   @Test fun customNavigationSeparatesDestinationsFromAccessoryControls() {
     val raw = JSONObject(java.io.File("../../../ui/__snapshot__/navigation_content.json").readText())
     val screen = DengUiScreen.fromJson(raw)

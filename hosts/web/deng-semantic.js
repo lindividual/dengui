@@ -1475,7 +1475,9 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
   // from a bottom bar to a rail. Selection always follows the reducer.
   function navigationKey(e) {
     if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing || e.defaultPrevented) return;
-    const enabled = [...navigation.querySelectorAll('.du-destination:is(button:enabled,a[href])')];
+    const tools = navigation.getAttribute('role') === 'toolbar';
+    const enabled = [...navigation.querySelectorAll(tools ? 'button:enabled'
+      : '.du-destination:is(button:enabled,a[href])')];
     const index = enabled.indexOf(e.target);
     if (index < 0) return;
     // Follow the actual axis of the destination group, including custom
@@ -1494,6 +1496,10 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       target = enabled[(index + (e.key === next ? dir : -dir) + enabled.length) % enabled.length];
     } else return;
     e.preventDefault();
+    if (tools) {
+      e.target.tabIndex = -1;
+      target.tabIndex = 0;
+    }
     target.focus();
   }
 
@@ -1514,7 +1520,41 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     if (menu && (!menu.contains(event.target) || event.target.closest('.du-destination'))) menu.open = false;
   }
 
-  function paintNavigation(nav, section) {
+  function paintToolbar(section) {
+    if (navigation?.getAttribute('role') !== 'toolbar') clearNavigation();
+    if (!navigation) {
+      navigation = node('div', 'du-navigation du-floating');
+      navigation.setAttribute('role', 'toolbar');
+      navigation.addEventListener('keydown', navigationKey);
+      navigation.addEventListener('focusin', event => {
+        for (const control of event.currentTarget.children) {
+          control.tabIndex = control === event.target ? 0 : -1;
+        }
+      });
+      main.append(navigation);
+    }
+    main.dataset.duNavigation = 'bar';
+    navigation.setAttribute('aria-label', text(section.header));
+    const focused = navigation.contains(document.activeElement);
+    const previous = navigation.querySelector('[tabindex="0"]')?.dataset.duId;
+    const next = new Map();
+    const controls = section.items.map(({button:b}) => {
+      const signature = JSON.stringify([text(b.label), b]);
+      let item = destinations.get(b.id);
+      if (item?.signature !== signature) item = { el:action(b), signature };
+      next.set(b.id, item);
+      return item.el;
+    });
+    const selected = controls.find(c => !c.disabled && c.dataset.duId === previous)
+      ?? controls.find(c => !c.disabled);
+    for (const control of controls) control.tabIndex = control === selected ? 0 : -1;
+    reconcile(navigation, controls);
+    destinations = next;
+    if (focused && document.activeElement !== selected) selected?.focus({preventScroll:true});
+  }
+
+  function paintNavigation(nav, section, floating) {
+    if (navigation?.getAttribute('role') === 'toolbar') clearNavigation();
     if (!nav) return clearNavigation();
     if (!navigation) {
       navigation = node('nav', 'du-navigation');
@@ -1525,6 +1565,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     const layout = nav.rail_width ? 'rail' : ['top','menu','tabs'].includes(nav.style) ? 'top' : 'bar';
     const style = nav.style ?? 'automatic';
     navigation.dataset.style = style;
+    navigation.classList.toggle('du-floating', floating);
     navigation.classList.toggle('du-custom', !!section.composition);
     let panel = navigation;
     if (style === 'menu') {
@@ -1615,7 +1656,12 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     seenCustomSlots = new Set();
     try {
       const { sections, style, navigation:nav } = screen;
-      const layout = nav ? screen.layout.slice(1) : screen.layout;
+      // presentScreen validated both references before this render. A
+      // contextual toolbar occupies the same bottom slot as navigation.
+      const bars = screen.floating_bars;
+      const toolbar = bars?.toolbar ? sections[nav ? 1 : 0] : null;
+      const first = (nav ? 1 : 0) + (toolbar ? 1 : 0);
+      const layout = first ? screen.layout.slice(first) : screen.layout;
       const grouped = content.classList.contains('du-layout');
       if (grouped !== !!layout) {
         content.replaceChildren();
@@ -1623,14 +1669,15 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
         cache.clear();
         slotScopes.clear();
       }
-      paintNavigation(nav, sections[0]);
+      if (toolbar) paintToolbar(toolbar);
+      else paintNavigation(nav, sections[0], !!bars?.navigation);
       if (!layout) {
         paintSections(content, sections, 'root', {
           ms: style?.motion_ms, curve: 'EaseOut', fade: true, rise: 0, scale: 100,
         });
         return;
       }
-      let offset = nav ? 1 : 0;
+      let offset = first;
       for (const [i, group] of layout.entries()) {
         let grid = content.children[i];
         const added = !grid;
