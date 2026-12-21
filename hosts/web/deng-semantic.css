@@ -650,3 +650,35 @@ body > main:only-of-type > .du-styled:not(.du-split,[data-du-navigation]) > .du-
     to { opacity: 1; transform: translate(-50%, 0); }
   }
 }
+
+/* Opt-in mobile presentation. Native dialog handles focus and Escape. */
+.du-screen > dialog.du-sheet[data-placement]:modal {
+  width: 100%;
+  max-width: 100%;
+  padding: var(--du-inset, 16px);
+  margin: auto auto 0;
+  border-radius: var(--du-radius, 24px) var(--du-radius, 24px) 0 0;
+  scroll-padding-block-start: 48px;
+}
+.du-screen > dialog.du-sheet[data-placement=fullscreen]:modal {
+  height: 100%;
+  max-height: 100%;
+  border-radius: 0;
+}
+.du-screen > dialog.du-sheet[data-placement] > .du-toolbar {
+  position: sticky;
+  top: calc(-1 * var(--du-inset, 16px));
+  padding-block: 4px;
+  background: inherit;
+  z-index: 2;
+}
+.du-screen > dialog.du-sheet[data-placement] > .du-toolbar button {
+  min-width: 44px;
+  min-height: 44px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .du-screen > dialog.du-sheet[data-placement=bottom]:modal {
+    animation: du-sheet-enter var(--du-motion, 180ms) ease-out;
+  }
+}
+@keyframes du-sheet-enter { from { opacity: 0; transform: translateY(20px); } }

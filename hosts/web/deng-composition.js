@@ -1,6 +1,13 @@
 // Semantic section composition tree renderer.
 // Keep each native control in its original keyed row cache. Container
 // reflow changes only a CSS class, preserving focus, selection and IME.
+export const paint = p => {
+  if (!p) return '';
+  const hex = n => '#' + n.toString(16).padStart(6, '0') +
+    Math.round(p.opacity * 2.55).toString(16).padStart(2, '0');
+  return 'light-dark(' + hex(p.light) + ',' + hex(p.dark) + ')';
+};
+
 export function renderComposition(list, tree, items, rows, ctx, motion, now) {
   const { node, text, control, symbol, checkmark, reconcile, getDarkMedia, revealChange, registerSlot } = ctx;
   const collapsible = [];
@@ -8,12 +15,6 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
     const scale = Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16);
     el.classList.toggle('du-vertical', (width ?? (el.getBoundingClientRect().width || innerWidth)) < below * scale);
   }
-  const paint = p => {
-    if (!p) return '';
-    const hex = n => '#' + n.toString(16).padStart(6, '0') +
-      Math.round(p.opacity * 2.55).toString(16).padStart(2, '0');
-    return 'light-dark(' + hex(p.light) + ',' + hex(p.dark) + ')';
-  };
   const gradientCss = g => {
     if (!g || !Array.isArray(g.stops) || g.stops.length < 2) return '';
     const stops = [...g.stops]
@@ -194,7 +195,10 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
         backgroundImage: textGrad || (n.gradient ? gradientCss(n.gradient) : ''),
       });
     } else if (n.image) {
-      const image = n.image;
+      // Bundlers may fingerprint local assets. Never pass remote URLs to
+      // the local resolver and keep the serialized layout platform neutral.
+      const resolve = path => path.startsWith('https://') ? path : ctx.resolveAsset?.(path) ?? path;
+      const image = { ...n.image, src: resolve(n.image.src), dark: resolve(n.image.dark) };
       el.style.aspectRatio = image.ratio;
       if (!reuse) {
         const picture = node('picture'), dark = node('source'), img = node('img');

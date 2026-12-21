@@ -96,6 +96,7 @@ priv enum TraceKind[Event] {
   TraceBatch(Array[Event])
   TraceResolve(Int32, Json)
   TraceSetEnv(Json)
+  TraceLocalEnv(Environment)
 }
 
 ///|
@@ -123,6 +124,7 @@ fn[Event] TraceEntry::to_json_value(self : TraceEntry[Event]) -> Json {
       obj["id"] = Json::number(id.to_double())
       obj["result"] = result_json
     }
+    TraceLocalEnv(_) => obj["op"] = Json::string("typed_environment")
     TraceSetEnv(env_json) => {
       obj["op"] = Json::string("set_env")
       obj["env"] = env_json
@@ -1217,9 +1219,17 @@ pub fn[Model, Event] Core::set_env(
   self : Core[Model, Event],
   env : Environment,
 ) -> StepResult {
+  let has_bindings = self.tracing &&
+    (!env.values.bindings.is_empty() || !self.env.values.bindings.is_empty())
   let step = self.apply_env(env)
   if self.tracing {
-    self.record_trace(TraceSetEnv(env.to_json_value()))
+    self.record_trace(
+      if has_bindings {
+        TraceLocalEnv(env)
+      } else {
+        TraceSetEnv(env.to_json_value())
+      },
+    )
   }
   step
 }
@@ -1252,7 +1262,11 @@ fn[Model, Event] Core::apply_env_json(
   self : Core[Model, Event],
   parsed : Json,
 ) -> StepResult {
-  let step = self.apply_env(environment_from_json(parsed))
+  // Platform updates cannot create, replace or clear application keys.
+  let step = self.apply_env({
+    ..environment_from_json(parsed),
+    values: self.env.values,
+  })
   self.record_trace(TraceSetEnv(parsed))
   step
 }

@@ -1,0 +1,31 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/ui/dynamic"
+
+import {
+  "dengui/ui",
+}
+
+// Values
+pub fn apply(Catalog, Surface?, String) -> Surface? raise
+
+// Errors
+
+// Types and methods
+pub(all) struct Catalog {
+  id : String
+  paths : Array[String]
+  actions : Array[String]
+  allow_label : (String) -> Bool
+}
+
+pub struct Surface {
+  id : String
+  catalog_id : String
+  // private fields
+}
+pub fn Surface::render(Self, read~ : (String) -> String?, action~ : (String) -> (String, @ui.UiAction)?) -> @ui.UiNode raise
+pub fn Surface::snapshot(Self) -> String
+
+// Type aliases
+
+// Traits

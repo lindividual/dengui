@@ -154,3 +154,33 @@ test "malformed appearance rejected and unstyled buttons stay unchanged" {
     assert_true(@ui.UiSection::from_json_value(section) is Err(_))
   }
 }
+
+///|
+test "web button paints inherit independently and survive semantic decoding" {
+  let style = @ui.button_style(foreground=@ui.paint(0x111111)).on(
+    Web,
+    background=@ui.paint(0xeeeeee, dark=0xdddddd),
+  )
+  let page = button_page("Actions").with_theme(
+    @ui.theme().button(Primary, style),
+  )
+  let json = page.to_json_value()
+  let look = appearance(json, 0, 0)
+  assert_true(
+    look
+    is {
+      "web": {
+        "foreground": { "light": 1118481, .. },
+        "background": { "dark": 14540253, .. },
+        ..
+      },
+      ..
+    },
+  )
+  let session = @ui.UiSession::new()
+  assert_true(session.present_layout(page) is Ok(_))
+  if look is { "web": { "background": Object(p), .. }, .. } {
+    p["opacity"] = 101
+  }
+  assert_true(session.present_json(json) is Err(_))
+}

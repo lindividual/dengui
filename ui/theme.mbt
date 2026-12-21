@@ -80,6 +80,8 @@ priv struct ButtonLook {
   material : String?
   radius : Int32?
   min_height : Int32?
+  foreground : UiPaint?
+  background : UiPaint?
 }
 
 ///|
@@ -88,8 +90,11 @@ fn button_look(
   material : UiButtonMaterial?,
   radius : Int32?,
   min_height : Int32?,
+  foreground : UiPaint?,
+  background : UiPaint?,
 ) -> ButtonLook {
   {
+    foreground, background,
     preset: preset.map(p => p.wire()),
     material: material.map(m => if m is Glass { "glass" } else { "solid" }),
     radius: radius.map(r => r.clamp(min=0, max=512)),
@@ -100,6 +105,8 @@ fn button_look(
 ///|
 fn ButtonLook::over(self : ButtonLook, base : ButtonLook) -> ButtonLook {
   {
+    foreground: if self.foreground is Some(_) { self.foreground } else { base.foreground },
+    background: if self.background is Some(_) { self.background } else { base.background },
     preset: if self.preset is Some(_) {
       self.preset
     } else {
@@ -133,13 +140,17 @@ pub struct UiButtonStyle {
 
 ///|
 /// A sparse, reusable set of button properties, in logical units.
+/// Optional Web foreground and background paints override the preset's colors
+/// independently. Use .on(Web, ...) for explicit platform scoping.
 pub fn button_style(
   preset? : UiControlStyle,
   material? : UiButtonMaterial,
   radius? : Int32,
   min_height? : Int32,
+  foreground? : UiPaint,
+  background? : UiPaint,
 ) -> UiButtonStyle {
-  { looks: platform_style(button_look(preset, material, radius, min_height)), }
+  { looks: platform_style(button_look(preset, material, radius, min_height, foreground, background)), }
 }
 
 ///|
@@ -152,8 +163,10 @@ pub fn UiButtonStyle::on(
   material? : UiButtonMaterial,
   radius? : Int32,
   min_height? : Int32,
+  foreground? : UiPaint,
+  background? : UiPaint,
 ) -> UiButtonStyle {
-  let patch = button_look(preset, material, radius, min_height)
+  let patch = button_look(preset, material, radius, min_height, foreground, background)
   { looks: self.looks.on(platform, prior => patch.over(prior)), }
 }
 
@@ -179,6 +192,8 @@ fn read_button_style(raw : Json) -> UiButtonStyle? {
   }
   guard looks.contains("base") else { return None }
   for key, v in looks {
+    if v.foreground is Some(p) && !p.valid() { return None }
+    if v.background is Some(p) && !p.valid() { return None }
     guard key is ("base" | "ios" | "macos" | "android" | "web") &&
       v.preset is (None | Some("automatic" | "plain" | "outlined" | "filled")) &&
       v.material is (None | Some("solid" | "glass")) &&

@@ -1453,3 +1453,33 @@ test("mountSemantic renders sticky headers, reorderable sections, and sortable D
     restore();
   }
 });
+
+test("mobile sheet placement follows the active sheet without leaking to other dialogs", () => {
+  const restore = installFakeDom();
+  try {
+    const root = document.createElement("div");
+    let present;
+    const host = mountSemantic(root, {
+      subscribeSlice(_key, callback) { present = callback; return () => {}; },
+      dispatch() { assert.fail("opening a sheet should not dispatch"); },
+    }, "main", { sheetPlacement: id => id === "photo" ? "fullscreen" : id === "options" ? "bottom" : undefined });
+    const label = { kind: "literal", text: "Details" };
+    const ids = ["photo", "options", "default"];
+    present({
+      id: "page", title: label, title_mode: "inline",
+      sections: [{ id: "body", header: null, footer: null, items: ids.map(id => ({
+        kind: "button", button: { id: "open-" + id, label, role: "plain", disabled: false, icon: null,
+          action: { open_sheet: id, dismiss_sheet: false, event_json: null, confirm: null } }
+      })) }],
+      sheets: ids.map(id => ({ id, title: label, sections: [] })),
+    });
+    const sheet = root.querySelector(".du-sheet");
+    for (const [id, expected] of [["photo", "fullscreen"], ["options", "bottom"], ["default", undefined]]) {
+      assert.equal(host.command({ cmd: "activate", id: "open-" + id, rev: host.inspect().rev }).ok, true);
+      assert.equal(sheet.dataset.placement, expected);
+      assert.equal(sheet.open, true);
+      host.command({ cmd: "dismiss", rev: host.inspect().rev });
+    }
+    host.destroy();
+  } finally { restore(); }
+});

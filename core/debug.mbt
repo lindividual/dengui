@@ -260,7 +260,7 @@ fn[Model, Event] Core::replay_entries(
           replayed += 1
         }
       }
-      "typed_dispatch" => {
+      "typed_dispatch" | "typed_environment" => {
         // Only in-process traces can carry an arbitrary MoonBit Event.
         guard use_checkpoint else {
           errors.push(
@@ -269,6 +269,7 @@ fn[Model, Event] Core::replay_entries(
           continue
         }
         match self.trace[index].kind {
+          TraceLocalEnv(env) => ignore(fresh.set_env(env))
           TraceTyped(event) => ignore(fresh.dispatch(event))
           TraceBatch(events) => ignore(fresh.dispatch_batch(events))
           _ => {
@@ -586,8 +587,13 @@ pub fn[Model, Event] Core::debug_command(
       })
     }
     "trace_export" => {
+      if self.trace_checkpoint is Some(cp) && !cp.env.values.bindings.is_empty() {
+        return err_json("custom environment requires local replay")
+      }
       for entry in self.trace {
         match entry.kind {
+          TraceLocalEnv(_) =>
+            return err_json("custom environment requires local replay")
           TraceTyped(_) | TraceBatch(_) =>
             return err_json(
               "typed event at seq \{entry.seq} is local only; use dispatch_json for export",

@@ -89,6 +89,7 @@ layout assertions and interaction checks on real hosts.
 
 | Task | Start here |
 | --- | --- |
+| Render a runtime-defined surface | [Experimental A2UI subset](./ui/dynamic/README.md) and [wallet onboarding demo](./demos/wallet) |
 | Share navigation across hosts | [Typed tab stacks, sheets and Back](./navigation/README.mbt.md), [page transitions](./docs/semantic-ui.md#route-and-card-transitions), [Pulse flagship demo](./demos/pulse/pulse.mbt) |
 | Adapt a page to different windows | [Grid and motion](./docs/semantic-ui.md#adaptive-groups-and-transitions), [bar or rail](./docs/semantic-ui.md#adaptive-navigation), [sheet or split view](./docs/semantic-ui.md#open-details-from-any-row) |
 | Build a form | [Typed input](./ui/README.mbt.md), [draft recovery](./ui/README.mbt.md#save-a-draft-across-restarts), [localization](./docs/i18n.md#typed-messages-in-one-shared-view) |

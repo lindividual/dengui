@@ -13,7 +13,7 @@ import {
 } from './deng-navigation.mjs';
 import { symbol, checkmark } from './deng-icons.js';
 import { renderGraphic } from './deng-graphic.js';
-import { renderComposition } from './deng-composition.js';
+import { paint, renderComposition } from './deng-composition.js';
 import { applyValuesPatchToScreen, decodeCompactUiText, isValuesPatch } from './deng-core.js';
 
 export const SLIDER_THROTTLE_MS = 32;
@@ -86,10 +86,39 @@ function button(label, click, cls = 'du-button') {
   return el;
 }
 
-export function mountSemantic(root, core, key, { resolveText = defaultText, avatar, renderRow, renderCustomSlot, destinationHref, historyHost, onRouteRestore, onError = console.error } = {}) {
+export function mountSemantic(root, core, key, { resolveText = defaultText, resolveAsset, embeddedDialogs = false, sheetPlacement, avatar, renderRow, renderCustomSlot, destinationHref, historyHost, onRouteRestore, onError = console.error } = {}) {
   const session = createSession();
   const text = (label) => label?.kind === 'key' ? resolveText(label.key, label.args ?? {}) : label?.text ?? '';
   const main = node('div', 'du-screen');
+  // Modal top-layer nodes ignore their containing block. Center them over
+  // the visible part of an embedded application while retaining native
+  // keyboard focus, Escape handling, and the browser-provided backdrop.
+  function positionDialogs() {
+    const box = root.getBoundingClientRect();
+    const width = document.documentElement.clientWidth;
+    const height = document.documentElement.clientHeight;
+    const left = Math.max(0, box.left), right = Math.max(0, width - box.right);
+    const top = Math.max(0, box.top), bottom = Math.max(0, height - box.bottom);
+    for (const el of main.querySelectorAll('dialog:modal')) {
+      const w = width - left - right, h = height - top - bottom;
+      el.style.inset = w > 0 && h > 0 ? [top, right, bottom, left].map(v => v + 'px').join(' ') : '';
+      const edge = el.dataset.placement === 'bottom' || el.dataset.placement === 'fullscreen';
+      const margin = edge ? 0 : 16;
+      el.style.maxWidth = w > 0 ? Math.max(1, w - margin) + 'px' : '';
+      el.style.maxHeight = h > 0 ? Math.max(1, h - margin) + 'px' : '';
+    }
+  }
+  let boundsObserver;
+  function showModal(el) {
+    el.showModal();
+    if (embeddedDialogs) positionDialogs();
+  }
+  if (embeddedDialogs) {
+    boundsObserver = new ResizeObserver(positionDialogs);
+    boundsObserver.observe(root);
+    window.addEventListener('resize', positionDialogs);
+    window.addEventListener('scroll', positionDialogs, true);
+  }
   let navigation = null;
   let destinations = new Map();
   const pagePane = node('div', 'du-page');
@@ -550,6 +579,9 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
   function applyButtonStyle(el, b, fallback) {
     const look = b.appearance?.web ?? b.appearance?.base;
     const preset = look?.preset;
+    // Remove absent paints too, since keyed controls survive theme changes.
+    el.style.backgroundColor = paint(look?.background);
+    el.style.color = paint(look?.foreground);
     if (look) {
       el.dataset.appearance = ['plain', 'outlined', 'filled'].includes(preset) ? preset
         : b.role === 'primary' ? 'filled' : b.role === 'secondary' ? 'outlined' : 'plain';
@@ -747,7 +779,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       pickers.set(root, state);
 
       const openDialog = () => {
-        if (typeof dialog.showModal === 'function') dialog.showModal();
+        if (typeof dialog.showModal === 'function') showModal(dialog);
         else dialog.setAttribute('open', '');
       };
       const closeDialog = () => {
@@ -1203,6 +1235,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     slotScopes.set(scope, new Map());
     const compositionCtx = {
       applyButtonStyle,
+      resolveAsset,
       node,
       text,
       control,
@@ -1884,6 +1917,12 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       slotScopes.delete('sheet');
     }
     if (next && (next !== activeSheet || moved)) {
+      // Respect split layouts. Sheet placement is independent of the
+      // semantic session and never changes confirmation dialog modality.
+      const placement = inline ? null : sheetPlacement?.(next.id);
+      if (placement === 'bottom' || placement === 'fullscreen') sheet.dataset.placement = placement;
+      else delete sheet.dataset.placement;
+      sheet.dataset.duSheet = next.id;
       const name = text(next.title);
       const doneLabel = screen.labels?.done ?? resolveText('app.done', {});
       sheet.setAttribute('aria-label', name);
@@ -1906,8 +1945,13 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       // same nodes, subscriptions and scroll position for this selection.
       if (moved && sheet.open) sheet.close();
       if (!sheet.open) {
-        if (inline) sheet.show();
-        else sheet.showModal();
+        if (inline) {
+          if (embeddedDialogs) {
+            sheet.style.inset = sheet.style.maxWidth = sheet.style.maxHeight = '';
+          }
+          sheet.show();
+        }
+        else showModal(sheet);
         if (interactive(focus)) focus.focus({preventScroll:true});
       }
     }
@@ -1926,7 +1970,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
       const accept = button(text(cfg.confirm_label), () => press('confirm', { rev }), 'du-button ' + (cfg.destructive ? 'du-destructive' : 'du-primary'));
       buttons.append(cancel, accept);
       confirm.append(buttons);
-      confirm.showModal();
+      showModal(confirm);
       cancel.focus();
     }
   }
@@ -2029,6 +2073,11 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     main.hidden = true;
   }
 
+  sheet.addEventListener('click', e => {
+    if (e.target !== sheet || !sheet.open || confirm.open || sheet.dataset.placement !== 'bottom') return;
+    const r = sheet.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) press('dismiss');
+  });
   sheet.addEventListener('cancel', e => {
     e.preventDefault();
     if (sheet.open && !split() && !confirm.open) press('dismiss');
@@ -2170,6 +2219,11 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, avat
     inspect: () => command({ cmd: 'inspect' }),
     destroy() {
       disposed = true;
+      if (boundsObserver) {
+        boundsObserver.disconnect();
+        window.removeEventListener('resize', positionDialogs);
+        window.removeEventListener('scroll', positionDialogs, true);
+      }
       keyTarget.removeEventListener('keydown', onShortcutKeyDown);
       reduced.removeEventListener('change', stopMotion);
       unsubscribe();

@@ -6,6 +6,7 @@
 /// one pure MoonBit struct. Missing facts keep conservative defaults.
 #derive(Eq, Debug)
 pub(all) struct Environment {
+  values : EnvironmentValues
   viewport_width : Double
   viewport_height : Double
   scale : Double
@@ -30,6 +31,7 @@ pub(all) struct Environment {
 ///|
 pub fn Environment::default() -> Environment {
   {
+    values: EnvironmentValues::empty(),
     viewport_width: 0.0,
     viewport_height: 0.0,
     scale: 1.0,
@@ -166,6 +168,7 @@ fn environment_from_json(parsed : Json) -> Environment {
   guard parsed is Object(obj) else { return Environment::default() }
   let base = Environment::default()
   {
+    values: base.values,
     viewport_width: env_first_number(obj, "viewport_width", "screen", "width").unwrap_or(
       base.viewport_width,
     ),

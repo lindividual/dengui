@@ -18,7 +18,7 @@ pub fn asset_icon(String) -> UiIcon
 
 pub fn audit_safety(UiScreen) -> Array[String]
 
-pub fn button_style(preset? : UiControlStyle, material? : UiButtonMaterial, radius? : Int32, min_height? : Int32) -> UiButtonStyle
+pub fn button_style(preset? : UiControlStyle, material? : UiButtonMaterial, radius? : Int32, min_height? : Int32, foreground? : UiPaint, background? : UiPaint) -> UiButtonStyle
 
 pub fn[T : @json.ToJson] chart(String, UiText, UiText, Array[T], kind? : UiChartKind, height? : Int32, range? : (Int32, Int32), style? : UiStyle, color? : UiPaint, x? : (T) -> Double, series? : Array[Series[T]], x_range? : (Double, Double), y_range? : (Double, Double), right_range? : (Double, Double), layers? : Array[UiChartLayer], zoom? : Bool, pan? : Bool, zoom_y? : Bool, max_zoom? : Double, axes? : Bool, intervals? : Int32, grid? : Bool, legend? : UiChartLegend, tooltip? : Bool, on_select? : (T) -> UiAction, labels? : Bool, x_format? : (Double) -> String, y_format? : (Double) -> String, right_format? : (Double) -> String) -> Result[UiItem, String]
 
@@ -264,7 +264,7 @@ pub fn UiButtonRole::to_wire(Self) -> String
 pub struct UiButtonStyle {
   // private fields
 }
-pub fn UiButtonStyle::on(Self, UiPlatform, preset? : UiControlStyle, material? : UiButtonMaterial, radius? : Int32, min_height? : Int32) -> Self
+pub fn UiButtonStyle::on(Self, UiPlatform, preset? : UiControlStyle, material? : UiButtonMaterial, radius? : Int32, min_height? : Int32, foreground? : UiPaint, background? : UiPaint) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum UiChartCurve {

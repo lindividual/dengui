@@ -167,6 +167,7 @@ pub fn EffectRequest::to_json_value(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Environment {
+  values : EnvironmentValues
   viewport_width : Double
   viewport_height : Double
   scale : Double
@@ -189,12 +190,28 @@ pub(all) struct Environment {
 }
 pub fn Environment::default() -> Self
 pub fn Environment::equal(Self, Self) -> Bool
+pub fn[T] Environment::get(Self, EnvironmentKey[T]) -> T
 pub fn Environment::is_compact(Self) -> Bool
 pub fn Environment::match_locale(Self, Array[String]) -> String?
 pub fn Environment::not_equal(Self, Self) -> Bool
+pub fn[T] Environment::removing(Self, EnvironmentKey[T]) -> Self
 pub fn Environment::safe_height(Self) -> Double
 pub fn Environment::safe_width(Self) -> Double
+pub fn[T, R] Environment::scoped(Self, EnvironmentKey[T], T, (Self) -> R raise?) -> R raise?
+pub fn[T] Environment::setting(Self, EnvironmentKey[T], T) -> Self
 pub fn Environment::to_json_value(Self) -> @json.Json
+
+pub struct EnvironmentKey[T] {
+  // private fields
+}
+pub fn[T : Eq] EnvironmentKey::new(T) -> Self[T]
+pub fn[T] EnvironmentKey::service(T) -> Self[T]
+
+pub struct EnvironmentValues {
+  // private fields
+}
+pub impl Eq for EnvironmentValues
+pub impl @debug.Debug for EnvironmentValues
 
 pub(all) enum HostRequest {
   Snapshot

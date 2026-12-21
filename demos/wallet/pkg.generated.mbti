@@ -1,0 +1,60 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/demos/wallet"
+
+import {
+  "dengui/core",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn runtime() -> @core.Core[@core.Stored[Model, Saved], @core.StoredEvent[Event]]
+
+pub fn validate(String, String) -> String
+
+// Errors
+
+// Types and methods
+#derive(@json.FromJson, @json.ToJson)
+pub(all) enum Event {
+  Choose(String)
+  Replay
+  Live
+  Connect
+  Cancel
+  Propose(Int32, String)
+  Edit
+  Input(String)
+  Preview
+  Save
+  Restore
+  Reset
+  Privacy
+  Credit
+  Receive
+  Send
+}
+
+#derive(Eq)
+pub struct Model {
+  saved : Saved
+  draft : String
+  input : String
+  editor : Bool
+  connected : Bool
+  waiting : Bool
+  hidden : Bool
+  credited : Bool
+  notice : String
+}
+
+#derive(Eq, @json.FromJson, @json.ToJson)
+pub struct Saved {
+  account : String
+  document : String
+  previous : String
+  revision : Int32
+}
+
+// Type aliases
+
+// Traits

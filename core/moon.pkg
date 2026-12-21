@@ -1,4 +1,6 @@
 import {
+  "moonbitlang/core/ref",
+  "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonbitlang/core/string",
 }
