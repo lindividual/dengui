@@ -80,3 +80,33 @@ test("screen checks cross-section identity before painting and passes layout hin
   assert.equal(draw().title, "Title");
   assert.deepEqual(rendered, ["pill", ["a", "panel", true]]);
 });
+
+import { draftFields } from "./deng-inline.ts";
+test("draft form preserves decimal text and rejects unsupported semantics atomically", () => {
+  const field = {
+    kind: "text_field",
+    id: "amount",
+    keyboard: "decimal",
+    value: "0.00",
+    disabled: false,
+    title: { kind: "literal", text: "Amount" },
+  };
+  const [draft] = draftFields({ items: [field] }, (x) => x);
+  assert.equal(draft.mode, "decimal");
+  assert.equal(draft.value, "0.00");
+  for (const patch of [
+    { secure: true },
+    { on_submit: {} },
+    { id: "amount" },
+    { keyboard: "phone" },
+  ]) {
+    let count = 0;
+    assert.throws(() =>
+      draftFields(
+        { items: [field, { ...field, id: "other", ...patch }] },
+        () => count++,
+      ),
+    );
+    assert.equal(count, 0);
+  }
+});

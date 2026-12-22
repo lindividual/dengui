@@ -145,3 +145,66 @@ export function inlineScreen<E>(
     ),
   };
 }
+
+// Literal local drafts have no submit action of their own. The enclosing
+// form owns commit, validation and reset. Never downgrade secure controls.
+type DraftField = {
+  kind: "text_field";
+  id: string;
+  title: Literal;
+  value: string;
+  keyboard?: "default" | "number" | "decimal";
+  placeholder: Literal | null;
+  disabled: boolean;
+  secure?: boolean;
+  on_submit?: unknown;
+  error?: Literal;
+  submit_label?: string;
+};
+export function draftFields<T>(
+  section: { items: DraftField[] },
+  render: (field: {
+    id: string;
+    label: string;
+    value: string;
+    mode: "text" | "numeric" | "decimal";
+    placeholder?: string;
+    disabled: boolean;
+    error?: string;
+  }) => T,
+): T[] {
+  const seen = new Set<string>();
+  const fields = section.items.map((f) => {
+    const keyboard = f.keyboard ?? "default";
+    if (
+      f.kind !== "text_field" ||
+      f.secure ||
+      f.on_submit ||
+      f.submit_label ||
+      f.title.kind !== "literal" ||
+      (f.placeholder && f.placeholder.kind !== "literal") ||
+      (f.error && f.error.kind !== "literal") ||
+      !["default", "decimal", "number"].includes(keyboard) ||
+      typeof f.value !== "string" ||
+      seen.has(f.id)
+    )
+      throw Error("Unsupported draft field");
+    seen.add(f.id);
+    const mode: "text" | "numeric" | "decimal" =
+      keyboard === "number"
+        ? "numeric"
+        : keyboard === "decimal"
+          ? "decimal"
+          : "text";
+    return {
+      id: f.id,
+      label: f.title.text,
+      value: f.value,
+      mode,
+      placeholder: f.placeholder?.text,
+      disabled: f.disabled,
+      error: f.error?.text,
+    };
+  });
+  return fields.map(render);
+}
