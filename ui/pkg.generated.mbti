@@ -10,9 +10,9 @@ import {
 }
 
 // Values
-pub fn[Model : Eq, Event : @json.FromJson] app(init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], view~ : (Model, @core.Environment) -> UiLayout, on_input? : (String, UiInput) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]], theme? : UiTheme) -> @core.Core[Model, Event]
+pub fn[Model : Eq, Event : @json.FromJson] app(init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], view~ : (Model, @core.Environment) -> UiLayout, on_input? : (String, UiInput) -> Result[Event, String], on_gesture? : (UiGestureEvent) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]], theme? : UiTheme) -> @core.Core[Model, Event]
 
-pub fn[Model, Event : @json.FromJson, Input : Eq] app_with_selector(init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], select~ : (Model, @core.Environment) -> Input, view~ : (Input) -> UiLayout, on_input? : (String, UiInput) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]], theme? : UiTheme) -> @core.Core[Model, Event]
+pub fn[Model, Event : @json.FromJson, Input : Eq] app_with_selector(init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], select~ : (Model, @core.Environment) -> Input, view~ : (Input) -> UiLayout, on_input? : (String, UiInput) -> Result[Event, String], on_gesture? : (UiGestureEvent) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]], theme? : UiTheme) -> @core.Core[Model, Event]
 
 pub fn asset_icon(String) -> UiIcon
 
@@ -39,6 +39,8 @@ pub fn data_table(String, UiText, Array[UiTableColumn], Array[UiTableRow], sort?
 pub fn date_picker(String, UiText, String, mode? : UiDateMode, min? : String, max? : String, disabled? : Bool) -> UiItem
 
 pub fn[Event : @json.FromJson] decode_event(@json.Json) -> Result[Event, String]
+
+pub fn decode_gesture(@json.Json) -> Result[UiGestureEvent, String]
 
 pub fn[Event : @json.FromJson] decode_input_event(@json.Json, (String, UiInput) -> Result[Event, String]) -> Result[Event, String]
 
@@ -80,6 +82,8 @@ pub fn navigation_rail_width(@core.Environment) -> Int32
 
 pub fn overlay(Array[UiNode], align? : UiAlign) -> UiNode
 
+pub fn pager(String, Array[UiNode], selected~ : Int32, on_change~ : (Int32) -> UiAction, height? : Int32) -> UiNode
+
 pub fn paint(Int32, dark? : Int32, opacity? : Int32) -> UiPaint
 
 pub fn[T] platform_style(T) -> UiPlatformStyle[T]
@@ -87,6 +91,8 @@ pub fn[T] platform_style(T) -> UiPlatformStyle[T]
 pub fn progress(String, UiText, completed? : Int32, total? : Int32, label? : UiText) -> UiItem
 
 pub fn radial_gradient(Array[UiGradientStop], cx? : Int32, cy? : Int32) -> UiGradient
+
+pub fn refresh_container(String, UiNode, on_refresh~ : UiAction, refreshing? : Bool, height? : Int32) -> UiNode
 
 pub fn[T] responsive(@core.Environment, compact~ : T, medium~ : T, expanded~ : T) -> T
 
@@ -106,9 +112,9 @@ pub fn square_marker(Int32, Int32, UiPaint, radius? : Int32) -> UiShape
 
 pub fn stack(Array[UiSection], motion? : UiMotion) -> UiGroup
 
-pub fn[Model : Eq, Event : @json.FromJson, Data : Eq + @json.FromJson + @json.ToJson] stored_app(@core.Storage[Model, Data], init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], view~ : (Model, @core.StorageStatus, @core.Environment) -> UiLayout, storage_action? : (Event) -> @core.StorageAction?, on_input? : (String, UiInput) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]], theme? : UiTheme) -> @core.Core[@core.Stored[Model, Data], @core.StoredEvent[Event]]
+pub fn[Model : Eq, Event : @json.FromJson, Data : Eq + @json.FromJson + @json.ToJson] stored_app(@core.Storage[Model, Data], init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], view~ : (Model, @core.StorageStatus, @core.Environment) -> UiLayout, storage_action? : (Event) -> @core.StorageAction?, on_input? : (String, UiInput) -> Result[Event, String], on_gesture? : (UiGestureEvent) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]], theme? : UiTheme) -> @core.Core[@core.Stored[Model, Data], @core.StoredEvent[Event]]
 
-pub fn[Model, Event : @json.FromJson, Data : Eq + @json.FromJson + @json.ToJson, Input : Eq] stored_app_with_selector(@core.Storage[Model, Data], init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], select~ : (Model, @core.StorageStatus, @core.Environment) -> Input, view~ : (Input) -> UiLayout, storage_action? : (Event) -> @core.StorageAction?, on_input? : (String, UiInput) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]], theme? : UiTheme) -> @core.Core[@core.Stored[Model, Data], @core.StoredEvent[Event]]
+pub fn[Model, Event : @json.FromJson, Data : Eq + @json.FromJson + @json.ToJson, Input : Eq] stored_app_with_selector(@core.Storage[Model, Data], init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], select~ : (Model, @core.StorageStatus, @core.Environment) -> Input, view~ : (Input) -> UiLayout, storage_action? : (Event) -> @core.StorageAction?, on_input? : (String, UiInput) -> Result[Event, String], on_gesture? : (UiGestureEvent) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]], theme? : UiTheme) -> @core.Core[@core.Stored[Model, Data], @core.StoredEvent[Event]]
 
 pub fn stroke(Array[(Int32, Int32)], UiPaint, width? : Int32) -> UiShape
 
@@ -411,6 +417,36 @@ pub struct UiFocus {
 pub fn UiFocus::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiFocus::to_json_value(Self) -> @json.Json
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum UiGesture {
+  Tap
+  DoubleTap
+  LongPress
+  Drag
+  Swipe
+  Pinch
+  Rotate
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct UiGestureEvent {
+  id : String
+  kind : UiGesture
+  phase : UiGesturePhase
+  dx : Double
+  dy : Double
+  scale : Double
+  rotation : Double
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum UiGesturePhase {
+  Started
+  Changed
+  Ended
+  Cancelled
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum UiGradient {
   Linear(angle~ : Int32, stops~ : Array[UiGradientStop])
@@ -628,6 +664,7 @@ pub fn UiNode::border(Self, UiPaint) -> Self
 pub fn UiNode::button_style(Self, UiButtonStyle) -> Self
 pub fn UiNode::content(Self, (UiControlLabel) -> Self, vertical? : Bool, gap? : Int32) -> Self
 pub fn UiNode::elevation(Self, Int32) -> Self
+pub fn UiNode::gestures(Self, String, Array[UiGesture], axis? : UiScrollAxis, live? : Bool, preview? : Bool) -> Self
 pub fn UiNode::grow(Self) -> Self
 pub fn UiNode::height(Self, Int32) -> Self
 pub fn UiNode::material(Self, UiMaterial) -> Self

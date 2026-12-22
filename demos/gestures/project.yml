@@ -1,0 +1,28 @@
+name: Lab
+settings:
+  GENERATE_INFOPLIST_FILE: YES
+  IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+targets:
+  Stub:
+    type: application
+    platform: iOS
+    sources: [Stub.swift]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: org.dengui.glstub
+  Checks:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [GestureUITests.swift]
+    dependencies:
+      - target: Stub
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: org.dengui.glchecks
+      TEST_TARGET_NAME: Stub
+schemes:
+  Lab:
+    build:
+      targets:
+        Stub: all
+        Checks: [test]
+    test:
+      targets: [Checks]

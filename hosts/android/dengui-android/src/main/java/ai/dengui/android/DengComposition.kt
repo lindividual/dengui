@@ -22,6 +22,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,8 +53,13 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -75,7 +86,11 @@ data class DengNode internal constructor(
   val control: Control?, val caption: DengUiText?,
   val gradient: Gradient? = null, val material: String? = null,
   val custom: CustomSlot? = null,
+  val gesture: DengGestureSpec? = null,
+  val pager: Pager? = null, val refresh: Refresh? = null,
 ) {
+  data class Pager(val id: String, val selected: Int, val actions: List<DengUiAction>)
+  data class Refresh(val id: String, val refreshing: Boolean, val action: DengUiAction)
   data class Control(val style: String, val vertical: Boolean)
   data class CustomSlot(val id: String, val slice: String, val ratio: Float)
   data class Paint(val light: Int, val dark: Int, val opacity: Int) {
@@ -140,6 +155,12 @@ data class DengNode internal constructor(
 
   companion object {
     internal val remoteClient by lazy { okhttp3.OkHttpClient() }
+    private fun JSONObject.containerAction(): DengUiAction {
+      val action = DengUiAction.fromJson(this)
+      require(action.eventJson != null && action.openSheet == null &&
+        !action.dismissSheet && action.confirm == null)
+      return action
+    }
     private fun JSONObject.number(key: String, min: Int, max: Int): Int {
       val n = get(key) as Number
       return n.toInt().also { require(it in min..max && it.toDouble() == n.toDouble()) }
@@ -175,12 +196,32 @@ data class DengNode internal constructor(
     internal fun fromJson(json: JSONObject, items: List<DengUiItem>): DengNode {
       var next = 0
       var remaining = 512
-      fun read(obj: JSONObject, depth: Int, passive: Boolean = false): DengNode = with(obj) {
+      fun read(obj: JSONObject, depth: Int, passive: Boolean = false, inside: Boolean = false): DengNode = with(obj) {
         require(depth <= 32 && remaining-- > 0)
         val kind = getString("kind")
+        val gesture = if (isNull("gesture")) null else DengGestureSpec.read(getJSONObject("gesture"))
+        require(gesture == null || (!passive && !inside))
+        val surface = inside || gesture != null
+        require(!surface || kind !in setOf("pager", "refresh", "scroll", "custom"))
         val slot = number("slot", -1, 511)
         val nodes = getJSONArray("children")
         require(nodes.length() <= remaining)
+        require((kind == "pager") == !isNull("pager") && (kind == "refresh") == !isNull("refresh"))
+        if (kind == "pager" || kind == "refresh") {
+          require(!passive && number("height", 1, 8192) > 0 && getString("axis").isEmpty())
+        }
+        val pager = optJSONObject("pager")?.run {
+          val actions = getJSONArray("actions")
+          require(actions.length() == nodes.length() && nodes.length() > 0)
+          Pager((get("id") as String).also { require(it.isValidSlotIdent()) },
+            number("selected", 0, nodes.length() - 1),
+            List(actions.length()) { actions.getJSONObject(it).containerAction() })
+        }
+        val refresh = optJSONObject("refresh")?.run {
+          require(nodes.length() == 1)
+          Refresh((get("id") as String).also { require(it.isValidSlotIdent()) },
+            get("refreshing") as Boolean, getJSONObject("action").containerAction())
+        }
         val caption = obj.optJSONObject("caption")?.let { DengUiText.fromJson(it) }
         val control = obj.optJSONObject("control")?.run {
           val style = getString("style")
@@ -191,7 +232,7 @@ data class DengNode internal constructor(
         require(control == null || kind == "item" && !passive)
         require((caption != null) == (passive && (kind == "text" || kind == "image")))
         when (kind) {
-          "row", "column", "overlay", "wrap" -> require(slot == -1)
+          "row", "column", "overlay", "wrap", "pager", "refresh" -> require(slot == -1)
           "scroll" -> require(slot == -1 && (axis == "horizontal" || axis == "vertical") && nodes.length() == 1)
           "spacer" -> require(slot == -1 && nodes.length() == 0)
           "text", "image" -> {
@@ -208,6 +249,7 @@ data class DengNode internal constructor(
           }
           "item" -> {
             require(!passive && slot == next && slot < items.size)
+            require(!surface || items[slot] is DengUiItem.Button)
             if (control == null) require(nodes.length() == 0)
             else {
               val count = when (val item = items[slot]) {
@@ -246,7 +288,7 @@ data class DengNode internal constructor(
           getString("material").also { require(it in setOf("thin", "regular", "thick")) }
         } else null
         DengNode(
-          kind, slot, List(nodes.length()) { read(nodes.getJSONObject(it), depth + 1, passive || control != null) },
+          kind, slot, List(nodes.length()) { read(nodes.getJSONObject(it), depth + 1, passive || control != null, surface) },
           number("gap", 0, 512), number("run_gap", 0, 512), alignment, axis,
           number("below", 0, 8192), number("weight", 0, 12),
           number("width", 0, 8192), number("height", 0, 8192),
@@ -254,7 +296,7 @@ data class DengNode internal constructor(
           number("pad_bottom", 0, 512), number("pad_leading", 0, 512),
           number("radius", 0, 512), number("elevation", 0, 3),
           paint("background"), paint("border"), type, image, control, caption,
-          gradient("gradient"), material, custom,
+          gradient("gradient"), material, custom, gesture, pager, refresh,
         )
       }
       return read(json, 1).also { require(next == items.size) }
@@ -340,9 +382,11 @@ private class NodeScope(
 }
 
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 private fun NodeScope.Node(n: DengNode, modifier: Modifier = Modifier) {
   val night = isSystemInDarkTheme()
   var box = modifier
+  if (n.gesture != null) box = box.dengGestures(n.gesture, activate)
   if (n.width > 0) box = box.width(n.width.dp)
   if (n.height > 0) box = box.height(n.height.dp)
   val shape = RoundedCornerShape(n.radius.dp)
@@ -427,12 +471,49 @@ private fun NodeScope.Node(n: DengNode, modifier: Modifier = Modifier) {
     ) {
       n.children.forEach { Node(it) }
     }
+    "pager" -> {
+      val spec = requireNotNull(n.pager)
+      key(spec.id) {
+        val state = rememberPagerState(initialPage = spec.selected) { n.children.size }
+        val latest by rememberUpdatedState(spec)
+        val dispatch by rememberUpdatedState(activate)
+        LaunchedEffect(spec.selected, n.children.size) {
+          if (state.settledPage != spec.selected) state.scrollToPage(spec.selected)
+          snapshotFlow { state.settledPage }.collect { page ->
+            if (page != latest.selected) latest.actions.getOrNull(page)?.let(dispatch)
+          }
+        }
+        HorizontalPager(state, modifier = box.viewportBound(false).fillMaxWidth().testTag(spec.id),
+          beyondViewportPageCount = minOf(1, n.children.lastIndex)) { index ->
+          Box(Modifier.fillMaxSize()) { Node(n.children[index], Modifier.fillMaxWidth()) }
+        }
+      }
+    }
+    "refresh" -> {
+      val spec = requireNotNull(n.refresh)
+      key(spec.id) {
+        PullToRefreshBox(
+          isRefreshing = spec.refreshing,
+          onRefresh = { if (!spec.refreshing) activate(spec.action) },
+          modifier = box.fillMaxWidth().testTag(spec.id).nestedScroll(RefreshBoundary),
+        ) {
+          val child = n.children.single()
+          if (child.kind == "scroll" && child.axis == "vertical") {
+            Node(child, Modifier.fillMaxSize())
+          } else {
+            Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+              Node(child, Modifier.fillMaxWidth())
+            }
+          }
+        }
+      }
+    }
     "scroll" -> {
       val child = n.children.first()
       if (n.axis == "vertical") {
-        Box(box.verticalScroll(rememberScrollState())) { Node(child) }
+        Box(box.viewportBound(true).verticalScroll(rememberScrollState())) { Node(child) }
       } else {
-        Box(box.horizontalScroll(rememberScrollState())) { Node(child) }
+        Box(box.viewportBound(false).horizontalScroll(rememberScrollState())) { Node(child) }
       }
     }
     "column" -> NodeColumn(n, n.align, box)
@@ -456,6 +537,31 @@ private fun NodeScope.Node(n: DengNode, modifier: Modifier = Modifier) {
       }
     }
   }
+}
+
+// A same-axis scroll ancestor measures children with an infinite maximum.
+// Keep explicit sizes and use the window only when there is no finite limit.
+@Composable
+private fun Modifier.viewportBound(vertical: Boolean): Modifier {
+  val window = LocalWindowInfo.current
+  return layout { measurable, constraints ->
+    val bounds = when {
+      vertical && !constraints.hasBoundedHeight ->
+        constraints.copy(maxHeight = max(constraints.minHeight, window.containerSize.height))
+      !vertical && !constraints.hasBoundedWidth ->
+        constraints.copy(maxWidth = max(constraints.minWidth, window.containerSize.width))
+      else -> constraints
+    }
+    val child = measurable.measure(bounds)
+    layout(child.width, child.height) { child.place(0, 0) }
+  }
+}
+
+// The inner pull modifier has already consumed its portion. In particular,
+// a busy refresh box must not start a second refresh on the enclosing page.
+internal object RefreshBoundary : NestedScrollConnection {
+  override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
+    Offset(0f, available.y.coerceAtLeast(0f))
 }
 
 @Composable

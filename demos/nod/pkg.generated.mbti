@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/demos/nod"
+
+import {
+  "dengui/core",
+}
+
+// Values
+pub fn runtime() -> @core.Core[Model, String]
+
+// Errors
+
+// Types and methods
+#derive(Eq)
+pub struct Model {
+  level : Int32
+  chat : Bool
+  draft : String
+  question : String
+  notice : String
+}
+
+// Type aliases
+
+// Traits

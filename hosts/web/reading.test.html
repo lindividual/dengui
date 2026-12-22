@@ -396,6 +396,137 @@ function checkNavigationContent() {
   host.destroy();
 }
 
+function checkContainers() {
+  const page = structuredClone(fixtures.containers);
+  const app = get('#app'), events = [];
+  let publish;
+  const host = mountSemantic(app, {
+    subscribeSlice(_, cb) {
+      publish = () => cb(structuredClone(page));
+      publish();
+      return () => {};
+    },
+    dispatch(value) { events.push(value); }
+  }, 'demo');
+  const pager = app.querySelector('[data-du-pager=tabs]');
+  const feed = app.querySelector('[data-du-refresh=feed]');
+  const button = feed?.querySelector('button');
+  check(button && pager && feed.scrollHeight > feed.clientHeight, 'nested pager viewport');
+  check(pager.children[1].inert && pager.scrollWidth >= 2 * pager.clientWidth - 1, 'adjacent page layout');
+  button.setPointerCapture = pager.setPointerCapture = () => {};
+  const pointer = (target, type, x) => target.dispatchEvent(new PointerEvent('pointer' + type,
+    { bubbles: true, pointerType: 'mouse', pointerId: 1, clientX: x, clientY: 0, button: 0 }));
+  pointer(button, 'down', 60);
+  pointer(button, 'up', 60);
+  button.click();
+  check(events.length === 1 && events.pop().event === 'open', 'button owns tap');
+  pointer(button, 'down', 100);
+  pointer(button, 'move', 20);
+  pointer(button, 'up', 20);
+  button.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true, cancelable: true }));
+  check(events.length === 3 && events.every(e => e.gesture?.kind === 'Drag') &&
+    events.at(-1).gesture.dx === -80 && !pager.scrollLeft, 'drag from button has one owner');
+  events.length = 0;
+  const pull = (target, dx, dy, cancel = false) => {
+    for (const type of ['touchstart', 'touchmove', cancel ? 'touchcancel' : 'touchend']) {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      e.touches = [{clientX: type === 'touchstart' ? 0 : dx, clientY: type === 'touchstart' ? 0 : dy}];
+      target.dispatchEvent(e);
+    }
+  };
+  feed.scrollTop = 20;
+  pull(button, 0, 80);
+  feed.scrollTop = 0;
+  pull(button, 100, 80);
+  pull(button, 0, 20);
+  pull(button, 0, 90, true);
+  check(!events.length, 'no refresh away from top, off axis, short or cancelled');
+  pull(button, 0, 80);
+  check(events.length === 1 && events.pop().event === 'reload', 'local pull wins');
+  page.sections[0].composition.children[0].refresh.refreshing = true;
+  publish();
+  pull(button, 0, 80);
+  check(!events.length && feed.getAttribute('aria-busy') === 'true', 'busy pull cannot leak to parent');
+  pull(app.querySelector('.du-page-header'), 0, 80);
+  check(events.length === 1 && events.pop().event === 'root', 'page refresh uses session');
+  pointer(feed, 'down', pager.clientWidth);
+  pointer(feed, 'move', 0);
+  pointer(feed, 'up', 0);
+  check(events.length === 1 && events.pop().event === 1 && pager.children[0].inert, 'mouse page snap');
+  page.sections[0].composition.pager.selected = 1;
+  publish();
+  pager.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft'}));
+  check(events.length === 1 && events.pop().event === 0 && !pager.children[0].inert, 'keyboard page snap');
+  host.destroy();
+}
+
+function checkGestures() {
+  const page = structuredClone(fixtures.gestures);
+  const app = get('#app'), events = [];
+  let publish;
+  const host = mountSemantic(app, {
+    subscribeSlice(_, cb) {
+      publish = () => cb(structuredClone(page));
+      publish();
+      return () => {};
+    },
+    dispatch({ gesture }) { events.push(gesture); }
+  }, 'card');
+  const card = app.querySelector('[data-du-node=text]');
+  // Synthetic pointer events do not create an active hardware pointer.
+  card.setPointerCapture = () => {};
+  const pointer = (type, x, y, id = 1) => card.dispatchEvent(new PointerEvent('pointer' + type,
+    {pointerId: id, clientX: x, clientY: y, button: 0}));
+  const sequence = () => events.map(e => e.kind + e.phase).join(' ');
+  check(card.style.touchAction === 'pan-y', 'axis leaves vertical scrolling enabled');
+  pointer('down', 0, 0);
+  pointer('move', 0, 30);
+  pointer('up', 0, 40);
+  check(!events.length, 'vertical motion is not a tap or horizontal drag');
+  pointer('down', 0, 0);
+  pointer('move', 25, 1);
+  check(card.style.translate === "25px 1px", "local drag preview");
+  publish();
+  pointer('up', 60, 1);
+  check(sequence() === 'DragStarted DragChanged DragEnded SwipeEnded' &&
+    events.at(-1).dx === 60 && events.at(-1).id === 'card', 'drag and swipe survive repaint');
+  events.length = 0;
+  pointer('down', 0, 0);
+  pointer('down', 20, 0, 2);
+  pointer('move', 0, 40, 2);
+  pointer('cancel', 0, 40, 2);
+  check(!card.style.scale && !card.style.rotate && !card.style.translate, "reset transform");
+  pointer('up', 0, 0);
+  check(sequence() === 'PinchStarted RotateStarted PinchChanged RotateChanged PinchCancelled RotateCancelled' &&
+    events[2].scale === 2 && Math.abs(events[3].rotation - Math.PI / 2) < 1e-6, 'transform and cancel');
+  events.length = 0;
+  for (let n = 0; n < 2; n++) {
+    pointer('down', 1, 1);
+    pointer('up', 1, 1);
+  }
+  check(sequence() === 'DoubleTapEnded', 'double tap suppresses single tap');
+  const spec = page.sections[0].composition.gesture;
+  spec.live = false;
+  spec.kinds = ['Drag', 'Tap'];
+  publish();
+  events.length = 0;
+  pointer('down', 0, 0);
+  pointer('move', 15, 0);
+  check(card.style.translate === "15px 0px" || card.style.translate === "15px", "preview without dispatch");
+  pointer('up', 20, 0);
+  pointer('down', 1, 1);
+  pointer('up', 1, 1);
+  check(sequence() === 'DragEnded TapEnded', 'end-only mode');
+  card.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  check(sequence() === "DragEnded TapEnded TapEnded", "keyboard activation");
+  delete page.sections[0].composition.gesture;
+  publish();
+  pointer('down', 1, 1);
+  pointer('up', 1, 1);
+  check(events.length === 3 && !card.style.touchAction, 'unbind gestures');
+  host.destroy();
+}
+
 function checkComposition() {
   const page = structuredClone(fixtures.composition);
   const app = get('#app');
@@ -1287,6 +1418,8 @@ try {
   checkNavigationContent();
   checkFloatingBars();
   checkComposition();
+  checkGestures();
+  checkContainers();
   checkGraphic();
   checkPageSource();
   checkRowUpdates();

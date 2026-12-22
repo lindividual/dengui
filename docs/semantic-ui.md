@@ -678,6 +678,103 @@ root. Sessions validate item references, image paths and numeric bounds.
 For charts, match the result of `@ui.chart(...)` and pass the `Ok` item to
 `@ui.item` to keep its existing actions.
 
+### Attach gestures to a composition
+
+Use [`UiNode::gestures`](../ui/gesture.mbt) on text, images, buttons or a
+group of them. This card follows the pointer locally. Drag it at least 48
+units to select a page on release.
+
+```mbt
+let runtime : @core.Core[String, Double] = @ui.app(
+  init=() => @core.pure("River"),
+  update=(dx, page) => {
+    @core.pure(if dx <= -48 { "Lake" } else if dx >= 48 { "River" } else { page })
+  },
+  view=(page, _) => {
+    let card = @ui.text("label", Literal(page)).padding(x=24, y=24)
+      .gestures("photo", [Drag], axis=Horizontal, preview=true)
+    @ui.ui_page("gallery", Literal("Gallery"), [@ui.compose("story", card)])
+  },
+  on_gesture=e => match (e.id, e.kind, e.phase) {
+    ("photo", Drag, Ended) => Ok(e.dx)
+    _ => Err("unexpected gesture")
+  },
+)
+```
+
+The same `on_gesture` argument works on selector and stored apps. For a
+custom AppSpec, decode the `{"gesture": ...}` envelope with
+`@ui.decode_gesture`. Use distinct IDs for independent surfaces and check
+the ID, kind, phase and current app state in the handler. IDs accept 1–128
+ASCII letters, digits and `._:-`. Each kind can appear once. A button inside
+a card keeps its tap. Starting a drag on the button can move the whole card
+without also activating the button. Other controls such as fields and sliders,
+custom slots, scroll containers and nested gesture surfaces remain outside
+this modifier. Place the card **inside** a scroll container.
+
+| Recognizer | Behavior |
+| --- | --- |
+| `Tap`, `DoubleTap`, `LongPress` | Single tap waits if double tap is enabled. A recognized hold fires once after about half a second and suppresses the tap. |
+| `Drag`, `Swipe` | `dx` and `dy` are cumulative points, dp or CSS pixels, positive right and down. A swipe requires at least 48 units on the dominant axis. Registering both sends drag completion followed by swipe when eligible. |
+| `Pinch`, `Rotate` | Two fingers can drive both recognizers together. Scale is relative to the initial distance and rotation is in clockwise radians. Apple uses native recognizers including Mac trackpad gestures. |
+
+The default sends only `Ended`. With `live=true`, drag, pinch and rotation
+also send `Started`, `Changed` and `Cancelled`. Discard temporary updates on
+cancellation. Native recognition thresholds and event frequencies vary.
+`preview=true` applies a temporary translation, scale or rotation on the
+host and clears it on completion or cancellation. Store lasting changes in
+your model. Leave preview off when the view already applies live transforms.
+
+Set `axis=Horizontal` or `axis=Vertical` to constrain initial recognition
+and let perpendicular movement scroll the parent. Both axes are enabled by
+default. Keep an accessible alternative for complex gestures. For detailed
+pointer paths or custom arbitration use a [custom slot](hybrid-custom-slot.md).
+
+### Page horizontally and refresh a feed
+
+[`@ui.pager` and `@ui.refresh_container`](../ui/containers.mbt) are composition
+nodes. This example uses one vertically scrollable feed and one static page.
+The app supplies `model.tab`, `model.loading` and the event constructors.
+
+```mbt
+let open = @ui.item(Button(@ui.ui_button(
+  "open", Literal("Open"), @ui.ui_event(Open),
+)))
+let feed = @ui.refresh_container(
+  "feed",
+  @ui.column([@ui.text("headline", Literal("News")), open]),
+  on_refresh=@ui.ui_event(Reload),
+  refreshing=model.loading,
+  height=480,
+)
+let tabs = @ui.pager(
+  "tabs", [feed, @ui.text("info", Literal("About"))],
+  selected=model.tab, on_change=i => @ui.ui_event(SelectTab(i)),
+  height=480,
+)
+let gallery = @ui.compose("gallery", tabs)
+```
+
+Pass `gallery` to `@ui.ui_page`. Both viewports default to 320 logical units
+and require a positive height. Each page is a subtree of the same section,
+so use unique item IDs across all pages. Supply a nonempty array and a
+zero-based index. The builder creates one action per index. Keep that
+callback pure and update the selected index when the host dispatches its
+action. Container actions accept plain event objects such as `@ui.ui_event`.
+Put confirmations and sheet operations on controls within a page.
+
+- Horizontal movement pages the viewport. The host handles tracking and
+  snapping. On Web the focused pager also accepts arrow keys and mouse drags.
+- Vertical movement scrolls the feed. A downward pull at its top requests
+  local refresh. Set `refreshing=true` while loading and clear it on success
+  or failure. Pulling inside this viewport takes precedence over page refresh.
+- A card with its own horizontal drag or swipe takes that direction before
+  the pager. Use a tap-only card when dragging anywhere should change pages.
+  Keep a visible control for actions that would otherwise require a gesture.
+
+The [shared test page](../ui/containers_test.mbt) combines a pager, page and
+feed refresh, and a draggable card containing a button.
+
 ### Style buttons, toggles and pickers
 
 Wrap a button, toggle, picker or action row in `@ui.item` inside a
@@ -1166,7 +1263,7 @@ Use `@ui.decode_input_event(raw, on_input)` (or `on_input` on `@ui.app`) in the 
 - **Calendar & time values**: `@ui.date_picker(id, title, value, mode=Date|Time|DateTime, min~, max~, disabled~)` dispatches `UiInput::Date(String)` using canonical ISO civil formats (`YYYY-MM-DD`, `HH:MM`, `YYYY-MM-DDTHH:MM`).
 - **Context/dropdown menus**: `@ui.menu(id, title, icon~, disabled~, actions~)` presents platform menu actions (`Array[UiButton]`) without cluttering the form.
 - **Row secondary actions**: `@ui.ui_row(..., actions=[...])` attaches swipe/context actions on Apple, long-press + overflow menu on Android, and inline action buttons on Web (`row_action` targets in `UiSession`).
-- **Page pull-to-refresh**: pass `on_refresh?` and `refreshing~` to `@ui.ui_page` (or `refresh` on `UiLayout`) to enable native pull-to-refresh (`$refresh` target in `UiSession`).
+- **Page pull-to-refresh** uses `on_refresh?` and `refreshing~` on `@ui.ui_page` (or `refresh` on `UiLayout`). Web supports both a downward touch pull at the top and the header button. Both use the `$refresh` target in `UiSession`.
 
 The [shared fixture](../ui/rows/__snapshot__/inventory.json) includes editable and disabled fields and an expected edit generated by MoonBit. The host tests use this fixture for keyboard editing on iOS, cursor movement on Android, editing and refocusing on macOS, and composition events and focus in Chrome. The [session tests](../ui/text_field_test.mbt) cover hidden, disabled and stale targets. Upgrade the host before emitting `text_field` and handle `TextField` in exhaustive matches on `UiItem`.
 

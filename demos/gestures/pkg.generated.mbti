@@ -1,0 +1,24 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/demos/gestures"
+
+import {
+  "dengui/core",
+}
+
+// Values
+pub fn runtime() -> @core.Core[Model, String]
+
+// Errors
+
+// Types and methods
+#derive(Eq)
+pub struct Model {
+  page : Int32
+  count : Int32
+  last : String
+  previous : String
+}
+
+// Type aliases
+
+// Traits

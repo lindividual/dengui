@@ -98,10 +98,18 @@ private func extractValuesPatch(_ value: JSONValue) -> [String: JSONValue]? {
   return values
 }
 
+private struct WeakScreenObserver {
+  weak var owner: AnyObject?
+  typealias Publish = @MainActor () -> Void
+  let prepare: ((KeyedDecodingContainer<SliceKey>, SliceKey) -> Publish?)?
+  let apply: @MainActor (JSONValue) -> Void
+}
+
 // Keep the decoder local and publish only after the whole envelope is valid.
 private struct PreparedStep<VM: Decodable>: DecodableWithConfiguration {
   struct DecodingConfiguration {
     let observers: [String: [SliceObserver]]
+    let screenObservers: [String: [WeakScreenObserver]]
     let debug: Bool
     let bridgeData: Data?
   }
@@ -110,6 +118,7 @@ private struct PreparedStep<VM: Decodable>: DecodableWithConfiguration {
   let step: StepEnvelope<VM>?
   var snapshot: [String: JSONValue]?
   var updates: [String: [SliceObserver.Publish]] = [:]
+  var screenUpdates: [String: [WeakScreenObserver.Publish?]] = [:]
 
   init(from decoder: Decoder, configuration: DecodingConfiguration) throws {
     let source: Decoder
@@ -132,23 +141,27 @@ private struct PreparedStep<VM: Decodable>: DecodableWithConfiguration {
     } else {
       snapshot = try fields.decode([String: JSONValue].self, forKey: .slices)
     }
-    guard let raw = snapshot, !raw.isEmpty, !configuration.observers.isEmpty else { return }
+    guard let raw = snapshot, !raw.isEmpty,
+          (!configuration.observers.isEmpty || !configuration.screenObservers.isEmpty) else { return }
     let slices = try fields.nestedContainer(keyedBy: SliceKey.self, forKey: .slices)
     for (name, value) in raw {
       // Patch observers decode only the merged snapshot, never the envelope.
-      guard let observers = configuration.observers[name], extractValuesPatch(value) == nil else { continue }
+      let isPatch = extractValuesPatch(value) != nil
+      guard !isPatch else { continue }
       let key = SliceKey(stringValue: name)
-      updates[name] = observers.compactMap { observer in
-        observer.owner == nil ? nil : observer.prepare(slices, key, value)
+      if let observers = configuration.observers[name] {
+        updates[name] = observers.compactMap { observer in
+          observer.owner == nil ? nil : observer.prepare(slices, key, value)
+        }
+      }
+      if value != .null, let scrObservers = configuration.screenObservers[name] {
+        screenUpdates[name] = scrObservers.map { observer in
+          guard observer.owner != nil, let prep = observer.prepare else { return nil }
+          return prep(slices, key)
+        }
       }
     }
   }
-}
-
-@MainActor
-private struct WeakScreenObserver {
-  weak var owner: AnyObject?
-  var apply: ((JSONValue) -> Void)?
 }
 
 @MainActor
@@ -280,10 +293,32 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   private var sliceObservers: [String: [SliceObserver]] = [:]
   private var screenObservers: [String: [WeakScreenObserver]] = [:]
 
-  func observeScreen(key: String, owner: AnyObject, apply: @escaping (JSONValue) -> Void) {
-    screenObservers[key, default: []].append(WeakScreenObserver(owner: owner, apply: apply))
+  func observeScreen(key: String, owner: AnyObject, apply: @escaping @MainActor (JSONValue) -> Void) {
+    screenObservers[key, default: []].append(WeakScreenObserver(owner: owner, prepare: nil, apply: apply))
     if let current = publishingSlices?[key] ?? slices[key] {
       apply(current)
+    }
+  }
+
+  /// Observe a screen slice with single-pass direct decoding from the incoming step
+  /// bytes, avoiding JSONValue -> Data -> Decodable round-trips on full screen updates.
+  func observeScreen<S: Decodable & Sendable>(
+    key: String,
+    owner: AnyObject,
+    as _: S.Type,
+    applyDecoded: @escaping @MainActor (S) -> Void,
+    applyRaw: @escaping @MainActor (JSONValue) -> Void
+  ) {
+    screenObservers[key, default: []].append(WeakScreenObserver(
+      owner: owner,
+      prepare: { slices, name in
+        guard let decoded = try? slices.decode(S.self, forKey: name) else { return nil }
+        return { applyDecoded(decoded) }
+      },
+      apply: applyRaw
+    ))
+    if let current = publishingSlices?[key] ?? slices[key] {
+      applyRaw(current)
     }
   }
 
@@ -678,7 +713,8 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   private func applyStep(_ data: Data, from source: StepSource) throws {
     let prepared = try decoder.decode(
       PreparedStep<VM>.self, from: data,
-      configuration: .init(observers: sliceObservers, debug: source == .debug,
+      configuration: .init(observers: sliceObservers, screenObservers: screenObservers,
+                           debug: source == .debug,
                            bridgeData: source == .bridge ? data : nil)
     )
     guard let step = prepared.step else { return }
@@ -725,8 +761,15 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
         sliceObservers[key]?.removeAll { $0.owner == nil }
         if sliceObservers[key]?.isEmpty == true { sliceObservers[key] = nil }
         if let boxes = screenObservers[key] {
-          for entry in boxes {
-            entry.apply?(value)
+          let decodedUpdates = prepared.screenUpdates[key]
+          for (idx, entry) in boxes.enumerated() where entry.owner != nil {
+            if patchValues == nil, value != .null,
+               let decodedUpdates, idx < decodedUpdates.count,
+               let publish = decodedUpdates[idx] {
+              publish()
+            } else {
+              entry.apply(value)
+            }
           }
           screenObservers[key]?.removeAll { $0.owner == nil }
           if screenObservers[key]?.isEmpty == true { screenObservers[key] = nil }

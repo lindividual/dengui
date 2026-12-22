@@ -53,6 +53,8 @@ async fn main {
     "navigation_content": @json.parse(
       @fs.read_text("ui/__snapshot__/navigation_content.json"),
     ),
+    "containers": @json.parse(@fs.read_text("ui/__snapshot__/containers.json")),
+    "gestures": @json.parse(@fs.read_text("ui/__snapshot__/gestures.json")),
     "composition": @json.parse(
       @fs.read_text("ui/__snapshot__/composition.json"),
     ),

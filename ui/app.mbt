@@ -21,6 +21,7 @@ pub fn[Model : Eq, Event : FromJson] app(
   update~ : (Event, Model) -> @core.UpdateResult[Model, Event],
   view~ : (Model, @core.Environment) -> UiLayout,
   on_input? : (String, UiInput) -> Result[Event, String],
+  on_gesture? : (UiGestureEvent) -> Result[Event, String],
   subscriptions~ : (Model, @core.Environment) -> Array[@core.Sub[Event]] = (
     _,
     _,
@@ -35,6 +36,7 @@ pub fn[Model : Eq, Event : FromJson] app(
     select=(model, env) => (model, env),
     view=input => view(input.0, input.1).place_navigation(input.1),
     on_input?,
+    on_gesture?,
     subscriptions~,
     key~,
     slices~,
@@ -74,6 +76,7 @@ pub fn[Model, Event : FromJson, Input : Eq] app_with_selector(
   select~ : (Model, @core.Environment) -> Input,
   view~ : (Input) -> UiLayout,
   on_input? : (String, UiInput) -> Result[Event, String],
+  on_gesture? : (UiGestureEvent) -> Result[Event, String],
   subscriptions~ : (Model, @core.Environment) -> Array[@core.Sub[Event]] = (
     _,
     _,
@@ -82,7 +85,7 @@ pub fn[Model, Event : FromJson, Input : Eq] app_with_selector(
   slices~ : Map[String, @core.Slice[Model]] = {},
   theme? : UiTheme,
 ) -> @core.Core[Model, Event] {
-  let spec = ui_spec(init~, update~, on_input?, subscriptions~)
+  let spec = ui_spec(init~, update~, on_input?, on_gesture?, subscriptions~)
   let selectors = slices.copy()
   selectors[key] = @core.Slice::select_with_patch(
     select,
@@ -110,6 +113,7 @@ fn[Model, Event : FromJson] ui_spec(
   init~ : () -> @core.UpdateResult[Model, Event],
   update~ : (Event, Model) -> @core.UpdateResult[Model, Event],
   on_input? : (String, UiInput) -> Result[Event, String],
+  on_gesture? : (UiGestureEvent) -> Result[Event, String],
   subscriptions~ : (Model, @core.Environment) -> Array[@core.Sub[Event]],
 ) -> @core.AppSpec[Model, Event] {
   @core.AppSpec::new(
@@ -118,6 +122,15 @@ fn[Model, Event : FromJson] ui_spec(
     subscriptions~,
     view_model=(_, _) => Json::object({}),
     decode_event=input => {
+      if input is { "gesture": _, .. } {
+        guard on_gesture is Some(handler) else {
+          return Err("no gesture handler")
+        }
+        return match decode_gesture(input) {
+          Ok(event) => handler(event)
+          Err(message) => Err(message)
+        }
+      }
       match on_input {
         None => decode_event(input)
         Some(handler) => decode_input_event(input, handler)
@@ -140,6 +153,7 @@ pub fn[Model : Eq, Event : FromJson, Data : Eq + FromJson + ToJson] stored_app(
   view~ : (Model, @core.StorageStatus, @core.Environment) -> UiLayout,
   storage_action~ : (Event) -> @core.StorageAction? = _ => None,
   on_input? : (String, UiInput) -> Result[Event, String],
+  on_gesture? : (UiGestureEvent) -> Result[Event, String],
   subscriptions~ : (Model, @core.Environment) -> Array[@core.Sub[Event]] = (
     _,
     _,
@@ -156,6 +170,7 @@ pub fn[Model : Eq, Event : FromJson, Data : Eq + FromJson + ToJson] stored_app(
     view=input => view(input.0, input.1, input.2).place_navigation(input.2),
     storage_action~,
     on_input?,
+    on_gesture?,
     subscriptions~,
     key~,
     slices~,
@@ -176,6 +191,7 @@ pub fn[Model, Event : FromJson, Data : Eq + FromJson + ToJson, Input : Eq] store
   view~ : (Input) -> UiLayout,
   storage_action~ : (Event) -> @core.StorageAction? = _ => None,
   on_input? : (String, UiInput) -> Result[Event, String],
+  on_gesture? : (UiGestureEvent) -> Result[Event, String],
   subscriptions~ : (Model, @core.Environment) -> Array[@core.Sub[Event]] = (
     _,
     _,
@@ -184,7 +200,7 @@ pub fn[Model, Event : FromJson, Data : Eq + FromJson + ToJson, Input : Eq] store
   slices~ : Map[String, @core.Slice[Model]] = {},
   theme? : UiTheme,
 ) -> @core.Core[@core.Stored[Model, Data], @core.StoredEvent[Event]] {
-  let app = ui_spec(init~, update~, on_input?, subscriptions~)
+  let app = ui_spec(init~, update~, on_input?, on_gesture?, subscriptions~)
   let spec = app.with_storage(store, storage_action~)
   let selectors : Map[String, @core.Slice[@core.Stored[Model, Data]]] = Map([])
   for name, slice in slices {

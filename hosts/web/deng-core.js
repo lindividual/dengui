@@ -296,6 +296,37 @@ function patchUiItems(items, values) {
   return mutated ? nextItems : items;
 }
 
+export function isValidDateValue(raw, mode) {
+  if (typeof raw !== 'string') return false;
+  function validDatePart(part) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(part)) return false;
+    const y = Number(part.slice(0, 4));
+    const m = Number(part.slice(5, 7));
+    const d = Number(part.slice(8, 10));
+    if (y < 1 || y > 9999 || m < 1 || m > 12) return false;
+    let maxDay = 31;
+    if (m === 2) {
+      maxDay = (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) ? 29 : 28;
+    } else if (m === 4 || m === 6 || m === 9 || m === 11) {
+      maxDay = 30;
+    }
+    return d >= 1 && d <= maxDay;
+  }
+  function validTimePart(part) {
+    if (!/^\d{2}:\d{2}$/.test(part)) return false;
+    const h = Number(part.slice(0, 2));
+    const min = Number(part.slice(3, 5));
+    return h >= 0 && h <= 23 && min >= 0 && min <= 59;
+  }
+  if (mode === 'date') return validDatePart(raw);
+  if (mode === 'time') return validTimePart(raw);
+  if (mode === 'date_time') {
+    const parts = raw.split('T');
+    return parts.length === 2 && validDatePart(parts[0]) && validTimePart(parts[1]);
+  }
+  return false;
+}
+
 export function applyValuesPatchToScreen(prev, values) {
   if (!prev || typeof prev !== 'object' || !values || typeof values !== 'object') return prev;
   const next = { ...prev };

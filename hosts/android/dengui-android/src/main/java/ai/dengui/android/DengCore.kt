@@ -523,66 +523,134 @@ private fun compactTextToJsonValue(raw: Any?): Any? = when (raw) {
 private fun compactOptTextToJsonValue(raw: Any?): Any =
   if (raw == null || raw === JSONObject.NULL) JSONObject.NULL else compactTextToJsonValue(raw)!!
 
-private fun cloneJsonObject(obj: JSONObject): JSONObject = JSONObject(obj.toString())
+private fun shallowCopyJsonObject(obj: JSONObject): JSONObject {
+  val copy = JSONObject()
+  val keys = obj.keys()
+  while (keys.hasNext()) {
+    val k = keys.next()
+    copy.put(k, obj.get(k))
+  }
+  return copy
+}
 
-// The entire snapshot was deep-copied once by applyValuesPatchJson.
-private fun patchJsonSectionArray(sections: org.json.JSONArray?, values: JSONObject) {
-  if (sections == null) return
-  for (sIdx in 0 until sections.length()) {
-    val sec = sections.getJSONObject(sIdx)
-    val items = sec.optJSONArray("items")
-    if (items != null) {
-      for (iIdx in 0 until items.length()) {
-        val item = items.getJSONObject(iIdx)
-        val id = item.optString("id", "")
-        if (id.isNotEmpty()) {
-          when (item.optString("kind", "")) {
-            "row" -> {
-              if (values.has(id)) item.put("title", compactTextToJsonValue(values.get(id)))
-              if (values.has("$id.\$subtitle")) item.put("subtitle", compactOptTextToJsonValue(values.get("$id.\$subtitle")))
-              if (values.has("$id.\$value")) item.put("value", compactOptTextToJsonValue(values.get("$id.\$value")))
-            }
-            "slider" -> {
-              if (values.has(id)) item.put("value", values.get(id))
-              if (values.has("$id.\$label")) item.put("label", compactOptTextToJsonValue(values.get("$id.\$label")))
-            }
-            "text_field", "text_area" -> {
-              if (values.has(id)) item.put("value", values.get(id))
-              if (values.has("$id.\$error")) item.put("error", compactOptTextToJsonValue(values.get("$id.\$error")))
-            }
-            "search_picker" -> {
-              if (values.has(id)) item.put("selected", values.get(id))
-            }
-            "date_picker" -> {
-              if (values.has(id)) item.put("value", values.get(id))
-            }
-            "toggle" -> {
-              if (values.has(id)) item.put("checked", values.get(id))
-            }
-            "progress" -> {
-              val p = values.optJSONObject(id)
-              if (p != null) {
-                if (p.has("completed")) item.put("completed", p.get("completed"))
-                if (p.has("label")) item.put("label", compactTextToJsonValue(p.get("label")))
-              }
-            }
-          }
-        }
-      }
-    }
+private fun itemMatchesValuesPatch(item: JSONObject, values: JSONObject): Boolean {
+  val id = item.optString("id", "")
+  if (id.isEmpty()) return false
+  return when (item.optString("kind", "")) {
+    "row" -> values.has(id) || values.has("$id.\$subtitle") || values.has("$id.\$value")
+    "slider" -> values.has(id) || values.has("$id.\$label")
+    "text_field", "text_area" -> values.has(id) || values.has("$id.\$error")
+    "search_picker", "date_picker", "toggle" -> values.has(id)
+    "progress" -> values.optJSONObject(id) != null
+    else -> false
   }
 }
 
+private fun patchSingleItemCow(item: JSONObject, values: JSONObject): JSONObject {
+  val id = item.optString("id", "")
+  val copy = shallowCopyJsonObject(item)
+  when (copy.optString("kind", "")) {
+    "row" -> {
+      if (values.has(id)) copy.put("title", compactTextToJsonValue(values.get(id)))
+      if (values.has("$id.\$subtitle")) copy.put("subtitle", compactOptTextToJsonValue(values.get("$id.\$subtitle")))
+      if (values.has("$id.\$value")) copy.put("value", compactOptTextToJsonValue(values.get("$id.\$value")))
+    }
+    "slider" -> {
+      if (values.has(id)) copy.put("value", values.get(id))
+      if (values.has("$id.\$label")) copy.put("label", compactOptTextToJsonValue(values.get("$id.\$label")))
+    }
+    "text_field", "text_area" -> {
+      if (values.has(id)) copy.put("value", values.get(id))
+      if (values.has("$id.\$error")) copy.put("error", compactOptTextToJsonValue(values.get("$id.\$error")))
+    }
+    "search_picker" -> {
+      if (values.has(id)) copy.put("selected", values.get(id))
+    }
+    "date_picker" -> {
+      if (values.has(id)) copy.put("value", values.get(id))
+    }
+    "toggle" -> {
+      if (values.has(id)) copy.put("checked", values.get(id))
+    }
+    "progress" -> {
+      val p = values.optJSONObject(id)
+      if (p != null) {
+        if (p.has("completed")) copy.put("completed", p.get("completed"))
+        if (p.has("label")) copy.put("label", compactTextToJsonValue(p.get("label")))
+      }
+    }
+  }
+  return copy
+}
+
+// Structural copy-on-write: only clone sections and items touched by `values`,
+// avoiding full-screen JSONObject.toString() re-serialization and re-parsing.
+private fun patchJsonSectionArrayCow(sections: JSONArray?, values: JSONObject): JSONArray? {
+  if (sections == null) return null
+  var copiedSections: JSONArray? = null
+  for (sIdx in 0 until sections.length()) {
+    val sec = sections.getJSONObject(sIdx)
+    val items = sec.optJSONArray("items")
+    if (items == null) {
+      copiedSections?.put(sec)
+      continue
+    }
+    var copiedItems: JSONArray? = null
+    for (iIdx in 0 until items.length()) {
+      val item = items.getJSONObject(iIdx)
+      if (itemMatchesValuesPatch(item, values)) {
+        if (copiedItems == null) {
+          copiedItems = JSONArray()
+          for (j in 0 until iIdx) copiedItems.put(items.get(j))
+        }
+        copiedItems.put(patchSingleItemCow(item, values))
+      } else if (copiedItems != null) {
+        copiedItems.put(item)
+      }
+    }
+    if (copiedItems != null) {
+      if (copiedSections == null) {
+        copiedSections = JSONArray()
+        for (j in 0 until sIdx) copiedSections.put(sections.get(j))
+      }
+      val secCopy = shallowCopyJsonObject(sec)
+      secCopy.put("items", copiedItems)
+      copiedSections.put(secCopy)
+    } else if (copiedSections != null) {
+      copiedSections.put(sec)
+    }
+  }
+  return copiedSections
+}
+
 internal fun applyValuesPatchJson(prev: JSONObject, values: JSONObject): JSONObject {
-  val next = cloneJsonObject(prev)
+  val next = shallowCopyJsonObject(prev)
   if (values.has("\$title")) {
     next.put("title", compactTextToJsonValue(values.get("\$title")))
   }
-  patchJsonSectionArray(next.optJSONArray("sections"), values)
+  patchJsonSectionArrayCow(next.optJSONArray("sections"), values)?.let {
+    next.put("sections", it)
+  }
   val sheets = next.optJSONArray("sheets")
   if (sheets != null) {
+    var copiedSheets: JSONArray? = null
     for (i in 0 until sheets.length()) {
-      patchJsonSectionArray(sheets.getJSONObject(i).optJSONArray("sections"), values)
+      val sheet = sheets.getJSONObject(i)
+      val patchedSheetSections = patchJsonSectionArrayCow(sheet.optJSONArray("sections"), values)
+      if (patchedSheetSections != null) {
+        if (copiedSheets == null) {
+          copiedSheets = JSONArray()
+          for (j in 0 until i) copiedSheets.put(sheets.get(j))
+        }
+        val sheetCopy = shallowCopyJsonObject(sheet)
+        sheetCopy.put("sections", patchedSheetSections)
+        copiedSheets.put(sheetCopy)
+      } else if (copiedSheets != null) {
+        copiedSheets.put(sheet)
+      }
+    }
+    if (copiedSheets != null) {
+      next.put("sheets", copiedSheets)
     }
   }
   return next

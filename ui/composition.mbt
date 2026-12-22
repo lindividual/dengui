@@ -163,6 +163,9 @@ priv struct NodeSpec {
   custom : CustomSlotSpec?
   control : ControlSpec?
   caption : Json?
+  gesture : GestureSpec?
+  pager : PagerSpec?
+  refresh : ContainerRefreshSpec?
 }
 
 ///|
@@ -240,6 +243,9 @@ fn node(
     custom,
     control: None,
     caption: None,
+    gesture: None,
+    pager: None,
+    refresh: None,
   }
   {
     spec,
@@ -534,7 +540,14 @@ fn UiNode::flatten(
       _ => buttons
     }
     let labels = if n.labels is Some(_) { n.labels } else { builder }
-    let n = if n.spec.kind is ("row" | "column" | "overlay" | "wrap" | "scroll") {
+    let n = if n.spec.kind
+      is ("row"
+      | "column"
+      | "overlay"
+      | "wrap"
+      | "scroll"
+      | "pager"
+      | "refresh") {
       n
     } else if !passive &&
       destinations is Some(routes) &&
@@ -704,8 +717,39 @@ fn valid_slot_ident(s : String) -> Bool {
 fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
   let mut count = 0
   let mut next = 0
-  fn visit(n : NodeSpec, depth : Int32, passive : Bool) -> Bool {
+  fn visit(n : NodeSpec, depth : Int32, passive : Bool, inside : Bool) -> Bool {
     count += 1
+    if n.gesture is Some(g) && (passive || inside || !g.valid()) {
+      return false
+    }
+    let surface = inside || n.gesture is Some(_)
+    if surface && n.kind is ("pager" | "refresh" | "scroll" | "custom") {
+      return false
+    }
+    guard (n.kind == "pager") == (n.pager is Some(_)) &&
+      (n.kind == "refresh") == (n.refresh is Some(_)) else {
+      return false
+    }
+    if n.pager is Some(p) {
+      guard !passive &&
+        valid_slot_ident(p.id) &&
+        n.height > 0 &&
+        p.selected >= 0 &&
+        p.selected < n.children.length() &&
+        p.actions.length() == n.children.length() &&
+        p.actions.iter().all(container_action_valid) else {
+        return false
+      }
+    }
+    if n.refresh is Some(r) {
+      guard !passive &&
+        valid_slot_ident(r.id) &&
+        n.height > 0 &&
+        n.children.length() == 1 &&
+        container_action_valid(r.action) else {
+        return false
+      }
+    }
     guard (n.control is None || (n.kind == "item" && !passive)) &&
       (n.caption is Some(_)) == (passive && n.kind is ("text" | "image")) &&
       count <= 512 &&
@@ -745,10 +789,10 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
       return false
     }
     match n.kind {
-      "column" | "row" | "overlay" | "wrap" => {
+      "column" | "row" | "overlay" | "wrap" | "pager" | "refresh" => {
         guard n.slot == -1 else { return false }
         for child in n.children {
-          if !visit(child, depth + 1, passive) {
+          if !visit(child, depth + 1, passive, surface) {
             return false
           }
         }
@@ -759,7 +803,7 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
           n.children.length() == 1 else {
           return false
         }
-        if !visit(n.children[0], depth + 1, passive) {
+        if !visit(n.children[0], depth + 1, passive, false) {
           return false
         }
       }
@@ -790,6 +834,9 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
         next += 1
       }
       "item" => {
+        if surface && !(items.get(next) is Some(Button(_))) {
+          return false
+        }
         guard !passive && n.slot == next && next < items.length() else {
           return false
         }
@@ -799,7 +846,7 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
             return false
           }
           for child in n.children {
-            if !visit(child, depth + 1, true) {
+            if !visit(child, depth + 1, true, false) {
               return false
             }
           }
@@ -848,7 +895,7 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
     }
     true
   }
-  visit(self, 1, false) && next == items.length()
+  visit(self, 1, false, false) && next == items.length()
 }
 
 ///|

@@ -129,11 +129,14 @@ async fn AppBuild::apple(
         "EffectRuntime.swift",
         "HostPlugins.swift",
         "DengCore.swift",
+        "DengSemanticModels.swift",
+        "DengSemanticControls.swift",
         "DengSemanticUI.swift",
         "DengInlineContent.swift",
         "DengMotion.swift",
         "DengBars.swift",
         "DengGraphic.swift",
+        "DengGestures.swift",
         if mac && capture {
           "App/DenguiCapture.swift"
         } else {

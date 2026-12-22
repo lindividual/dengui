@@ -28,6 +28,8 @@ android {
             it.inputs.file("../../../ui/__snapshot__/inline.json")
             it.inputs.file("../../../ui/__snapshot__/chart.json")
             it.inputs.file("../../../ui/__snapshot__/composition.json")
+            it.inputs.file("../../../ui/__snapshot__/gestures.json")
+            it.inputs.file("../../../ui/__snapshot__/containers.json")
             it.inputs.file("../../../ui/__snapshot__/control_content.json")
             it.inputs.file("../../../ui/__snapshot__/navigation_content.json")
             it.inputs.file("../../../ui/__snapshot__/floating_bars.json")
@@ -38,6 +40,7 @@ android {
             it.inputs.file("../../../ui/driver/fixtures/__snapshot__/detail.json")
             it.inputs.file("../../../ui/driver/fixtures/__snapshot__/split.json")
             it.inputs.file("../../../ui/driver/fixtures/progress/__snapshot__/progress.json")
+            it.inputs.file("../../../testing/conformance/semantic_ui_v1.json")
         }
     }
 

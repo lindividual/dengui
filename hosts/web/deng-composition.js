@@ -141,13 +141,14 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
       width: px(n.width), height: px(n.height),
       paddingTop: px(n.pad_top), paddingBottom: px(n.pad_bottom),
       paddingInlineStart: px(n.pad_leading), paddingInlineEnd: px(n.pad_trailing),
-      borderRadius: px(n.radius), overflow: n.radius && n.kind !== 'scroll' ? 'hidden' : '',
+      borderRadius: px(n.radius), overflow: n.radius && !['scroll', 'pager', 'refresh'].includes(n.kind) ? 'hidden' : '',
       backgroundImage: n.gradient ? gradientCss(n.gradient) : '',
       backgroundColor: n.gradient ? '' : paint(n.background),
       border: n.border ? '1px solid ' + paint(n.border) : '',
       columnGap: px(n.gap),
       rowGap: px(n.kind === 'wrap' ? n.run_gap : n.gap),
       alignItems: n.align, justifyItems: n.kind === 'overlay' ? n.align : '',
+      justifySelf: n.weight ? "stretch" : "",
     });
     if (adaptive && !wrapRow) {
       if (+el.dataset.below !== n.below) {
@@ -248,9 +249,347 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
         : '0%';
       reconcile(el, n.children.map((child, i) => visit(child, el.children[i], childBasis)));
     }
+    if (n.gesture || el.duGestures) bindGestures(el, n.gesture, ctx.emitGesture);
+    if (n.pager) bindPager(el, n.pager, ctx.activateContainer);
+    if (n.refresh) bindRefresh(el, n.refresh, () => ctx.activateContainer(el, n.refresh.action));
     return el;
   }
 
   reconcile(list, [visit(tree, list.firstElementChild)]);
   for (const [el, below] of collapsible) applyCollapse(el, below);
+}
+
+// Keep pointer capture and pending taps across keyed layout updates.
+export function bindGestures(el, spec, emit) {
+  const buttons = !!el.querySelector?.('button');
+  const key = JSON.stringify([spec, buttons]);
+  if (el.duGestures?.key === key) return;
+  el.duGestures?.dispose();
+  if (!spec) return;
+  const has = k => spec.kinds.includes(k);
+  const pan = has('Drag') || has('Swipe');
+  const multi = has('Pinch') || has('Rotate');
+  const points = new Map();
+  let mode, origin, base, lastAngle, rotation, dx, dy, scale;
+  let hold, pending, firstTap, childPress, pinching, rotating;
+  const clickGuard = guardClicks(el);
+  const distance = (a, b) => Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
+  const angle = (a, b) => Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX);
+  const send = (kind, phase = 'Ended') => {
+    if (spec.preview && has(kind)) {
+      const reset = phase === "Ended" || phase === "Cancelled";
+      if (kind === "Drag") el.style.translate = reset ? "" : dx + "px " + dy + "px";
+      if (kind === "Pinch") el.style.scale = reset ? "" : String(scale);
+      if (kind === "Rotate") el.style.rotate = reset ? "" : rotation + "rad";
+    }
+    if (!has(kind) || (!spec.live && phase !== 'Ended') || !el.isConnected) return;
+    const move = kind === 'Drag' || kind === 'Swipe';
+    emit({ id: spec.id, kind, phase, dx: move ? dx : 0, dy: move ? dy : 0,
+      scale: kind === 'Pinch' ? scale : 1, rotation: kind === 'Rotate' ? rotation : 0 });
+  };
+  function tap(e) {
+    if (!has('DoubleTap')) return send('Tap');
+    if (pending) {
+      clearTimeout(pending);
+      pending = null;
+      if (distance(firstTap, e) <= 32) return send('DoubleTap');
+      send('Tap');
+    }
+    firstTap = e;
+    pending = setTimeout(() => { pending = null; send('Tap'); }, 300);
+  }
+  function finish(phase) {
+    clearTimeout(hold);
+    const previous = mode;
+    mode = 'done';
+    if (previous === 'drag') {
+      send('Drag', phase);
+      if (phase === 'Ended' && Math.max(Math.abs(dx), Math.abs(dy)) >= 48) send('Swipe');
+    } else if (previous === 'transform') {
+      if (pinching) send('Pinch', phase);
+      if (rotating) send('Rotate', phase);
+    }
+  }
+  function down(e) {
+    if (e.button !== 0) return;
+    const child = e.target.closest?.('button');
+    if (!child) el.setPointerCapture(e.pointerId);
+    else child.setPointerCapture(e.pointerId);
+    points.set(e.pointerId, e);
+    if (points.size === 1) {
+      origin = e;
+      childPress = !!child;
+      dx = dy = rotation = 0;
+      scale = 1;
+      mode = 'press';
+      if (!childPress && has('LongPress')) hold = setTimeout(() => {
+        mode = 'done';
+        send('LongPress');
+      }, 500);
+    } else {
+      clickGuard.block();
+      const canTransform = mode !== 'done' && multi && points.size === 2;
+      finish('Cancelled');
+      if (canTransform) {
+        mode = 'transform';
+        base = Math.max(1, distance(...points.values()));
+        lastAngle = angle(...points.values());
+        pinching = rotating = false;
+      }
+    }
+  }
+  function move(e, final = false) {
+    if (!points.has(e.pointerId) || mode === 'done') return;
+    points.set(e.pointerId, e);
+    if (mode === 'transform') {
+      scale = Math.max(1, distance(...points.values())) / base;
+      const next = angle(...points.values());
+      const diff = next - lastAngle;
+      rotation += Math.atan2(Math.sin(diff), Math.cos(diff));
+      lastAngle = next;
+      if (!pinching && Math.abs(scale - 1) >= 0.05) {
+        pinching = true;
+        send('Pinch', 'Started');
+      }
+      if (!rotating && Math.abs(rotation) >= 0.1) {
+        rotating = true;
+        send('Rotate', 'Started');
+      }
+      if (!final && pinching) send('Pinch', 'Changed');
+      if (!final && rotating) send('Rotate', 'Changed');
+      return;
+    }
+    dx = e.clientX - origin.clientX;
+    dy = e.clientY - origin.clientY;
+    if (mode === 'press' && Math.hypot(dx, dy) >= 8) {
+      clearTimeout(hold);
+      clickGuard.block();
+      const axis = Math.abs(dx) >= Math.abs(dy) ? 'horizontal' : 'vertical';
+      if (!pan || (spec.axis !== 'both' && axis !== spec.axis)) {
+        mode = 'done';
+        return;
+      }
+      mode = 'drag';
+      send('Drag', 'Started');
+    }
+    if (mode === 'drag' && !final) send('Drag', 'Changed');
+  }
+  function up(e) {
+    if (!points.has(e.pointerId)) return;
+    move(e, true);
+    points.delete(e.pointerId);
+    const tapped = mode === 'press' && !childPress;
+    finish('Ended');
+    if (tapped) tap(e);
+  }
+  function cancel(e) {
+    if (points.delete(e.pointerId)) finish('Cancelled');
+  }
+  const prevent = e => e.preventDefault();
+  const handlers = { pointerdown: down, pointermove: move, pointerup: up,
+    pointercancel: cancel, lostpointercapture: cancel, dragstart: prevent };
+  if (has('Tap')) {
+    el.setAttribute('role', buttons ? 'group' : 'button');
+    el.tabIndex = 0;
+    handlers.keydown = e => {
+      if (e.target === el && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        if (!e.repeat) send('Tap');
+      }
+    };
+    handlers.click = e => { if (e.target === el && e.detail === 0) send('Tap'); };
+  }
+  if (has('LongPress')) handlers.contextmenu = prevent;
+  el.style.touchAction = pan ? ({ horizontal: 'pan-y', vertical: 'pan-x', both: 'none' })[spec.axis]
+    : multi ? 'pan-x pan-y' : 'manipulation';
+  el.style.userSelect = 'none';
+  for (const [name, fn] of Object.entries(handlers)) el.addEventListener(name, fn);
+  el.duGestures = { key, horizontal: pan && spec.axis !== "vertical", vertical: pan && spec.axis !== "horizontal", dispose() {
+    clickGuard.dispose();
+    for (const [name, fn] of Object.entries(handlers)) el.removeEventListener(name, fn);
+    clearTimeout(pending);
+    if (has('Tap')) {
+      el.removeAttribute('role');
+      el.removeAttribute('tabindex');
+    }
+    points.clear();
+    el.style.touchAction = el.style.userSelect = '';
+    delete el.duGestures;
+    finish('Cancelled');
+  }};
+}
+
+// A button retains pointer capture until release. Cancel the subsequent
+// synthetic click only for a drag, never the next press or keyboard action.
+function guardClicks(el) {
+  let suppress = false;
+  function reset() { suppress = false; }
+  function click(e) {
+    if (!suppress || !e.detail) return;
+    reset();
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+  el.addEventListener('pointerdown', reset, true);
+  el.addEventListener('click', click, true);
+  return {
+    block() { suppress = true; },
+    dispose() {
+      el.removeEventListener('pointerdown', reset, true);
+      el.removeEventListener('click', click, true);
+    },
+  };
+}
+
+function bindPager(el, spec, activate) {
+  if (el.duPager) return el.duPager.update(spec);
+  el.tabIndex = 0;
+  el.setAttribute('role', 'group');
+  let index, timer, mouse;
+  const guard = guardClicks(el);
+  const direction = () => getComputedStyle(el).direction === 'rtl' ? -1 : 1;
+  function show(i) {
+    index = Math.max(0, Math.min(i, spec.actions.length - 1));
+    el.scrollLeft = direction() * index * el.clientWidth;
+    Array.from(el.children).forEach((page, k) => { page.inert = k !== index; });
+  }
+  function settle(i) {
+    if (!el.isConnected) return;
+    const previous = index;
+    show(i);
+    if (index !== previous) activate(el, spec.actions[index]);
+  }
+  function end() {
+    clearTimeout(timer);
+    if (!mouse && el.clientWidth) settle(Math.round(Math.abs(el.scrollLeft) / el.clientWidth));
+  }
+  el.addEventListener('scrollend', end);
+  if (!('onscrollend' in el)) el.addEventListener('scroll', () => {
+    clearTimeout(timer);
+    timer = setTimeout(end, 150);
+  });
+  el.addEventListener('keydown', e => {
+    if (e.target !== el || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    settle(index + direction() * (e.key === 'ArrowLeft' ? -1 : 1));
+  });
+  // Touch and trackpad scrolling use the browser's native snap physics.
+  el.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    for (let n = e.target; n && n !== el; n = n.parentElement) {
+      if (n.duPager || n.duGestures?.horizontal || n.matches('input,textarea,select,[data-axis=horizontal],.du-graphic')) return;
+    }
+    mouse = { id: e.pointerId, x: e.clientX, y: e.clientY, start: el.scrollLeft };
+  });
+  el.addEventListener('pointermove', e => {
+    if (!mouse || mouse.id !== e.pointerId) return;
+    const dx = e.clientX - mouse.x;
+    if (!mouse.active) {
+      if (Math.abs(e.clientY - mouse.y) > Math.max(8, Math.abs(dx))) { mouse = null; return; }
+      if (Math.abs(dx) < 8) return;
+      mouse.active = true;
+      guard.block();
+      el.setPointerCapture(e.pointerId);
+      el.style.scrollSnapType = 'none';
+    }
+    el.scrollLeft = mouse.start - dx;
+  });
+  function release(e) {
+    if (!mouse || mouse.id !== e.pointerId) return;
+    const active = mouse.active;
+    const dx = mouse.x - e.clientX;
+    mouse = null;
+    el.style.scrollSnapType = '';
+    if (active) settle(index + (e.type === 'pointerup' && Math.abs(dx) >= el.clientWidth / 4
+      ? Math.sign(dx) * direction() : 0));
+  }
+  el.addEventListener('pointerup', release);
+  el.addEventListener('pointercancel', release);
+  el.addEventListener('lostpointercapture', e => { if (e.target === el) release(e); });
+  el.addEventListener('dragstart', e => { if (mouse) e.preventDefault(); });
+  el.duPager = { update(next) {
+    const changed = index == null || spec.id !== next.id || spec.selected !== next.selected ||
+      spec.actions.length !== next.actions.length;
+    spec = next;
+    el.dataset.duPager = spec.id;
+    if (changed) {
+      mouse = null;
+      el.style.scrollSnapType = '';
+      index = spec.selected;
+      // The first render builds the subtree before inserting it into the list.
+      queueMicrotask(() => { if (el.isConnected) show(index); });
+    }
+    Array.from(el.children).forEach((page, k) => { page.inert = k !== index; });
+  }};
+  el.duPager.update(spec);
+}
+
+// A local refresh viewport owns the pull even if the whole page can refresh.
+// Wait for a downward axis lock before preventing the native scroll.
+export function bindRefresh(el, spec, refresh, root = false) {
+  if (el.duPull) return el.duPull.update(spec, refresh);
+  if (!spec) return;
+  let origin, distance = 0;
+  function reset() {
+    origin = null;
+    distance = 0;
+    delete el.dataset.duPull;
+    el.style.removeProperty('--du-pull');
+  }
+  function top(target) {
+    for (let n = target; n; n = n.parentElement) {
+      if (n !== el && n.duPull) return false;
+      if (n.scrollTop > 0) return false;
+      if (n === el) return !root || el.scrollHeight > el.clientHeight || window.scrollY <= 0;
+    }
+    return false;
+  }
+  function start(e) {
+    reset();
+    if (spec.refreshing || e.touches.length !== 1 || !top(e.target)) return;
+    if (e.target.closest('input,textarea,select,.du-graphic')) return;
+    for (let n = e.target; n && n !== el; n = n.parentElement) {
+      if (n.duGestures?.vertical) return;
+    }
+    origin = e.touches[0];
+  }
+  function move(e) {
+    if (!origin) return;
+    if (e.touches.length !== 1 || !e.cancelable || !top(e.target)) return reset();
+    const dy = e.touches[0].clientY - origin.clientY;
+    const dx = e.touches[0].clientX - origin.clientX;
+    if (!distance && Math.max(Math.abs(dx), Math.abs(dy)) < 5) return;
+    if (!distance && dy <= Math.abs(dx)) return reset();
+    e.preventDefault();
+    distance = Math.max(0, dy);
+    el.dataset.duPull = distance >= 64 ? 'ready' : 'pull';
+    el.style.setProperty('--du-pull', Math.min(48, distance / 2) + 'px');
+  }
+  function end(e) {
+    const ready = distance >= 64 && !spec.refreshing && top(e.target);
+    reset();
+    if (ready) refresh();
+  }
+  el.addEventListener('touchstart', start, { passive: true });
+  el.addEventListener('touchmove', move, { passive: false });
+  el.addEventListener('touchend', end);
+  el.addEventListener('touchcancel', reset);
+  el.duPull = { update(next, callback) {
+    if (!next || next.id !== spec.id || next.refreshing) reset();
+    if (!next) {
+      el.removeEventListener('touchstart', start);
+      el.removeEventListener('touchmove', move);
+      el.removeEventListener('touchend', end);
+      el.removeEventListener('touchcancel', reset);
+      delete el.duPull;
+      delete el.dataset.duRefresh;
+      el.removeAttribute('aria-busy');
+      return;
+    }
+    spec = next;
+    refresh = callback;
+    el.dataset.duRefresh = next.id ?? '$refresh';
+    el.setAttribute('aria-busy', String(next.refreshing));
+  }};
+  el.duPull.update(spec, refresh);
 }

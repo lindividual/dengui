@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "description": "Cross-host Semantic UI v1 conformance fixtures shared by Apple (SwiftUI), Android (Jetpack Compose), and Web (DOM) hosts to prevent protocol validation and patching drift.",
+  "icon_validation": {
+    "valid": [
+      "home",
+      "settings",
+      "sign_out",
+      "svg:M3 13h4l3-7 4 14 3-7h4",
+      "asset:icons/wallet-badge.png"
+    ],
+    "invalid": [
+      { "value": "unknown_icon_name", "reason": "unknown built-in symbol" },
+      { "value": "svg:L10 10", "reason": "missing move command M/m" },
+      { "value": "svg:M0 0 <script>", "reason": "unsafe characters in SVG path" },
+      { "value": "asset:/etc/passwd", "reason": "leading slash rejected" },
+      { "value": "asset:../secret.png", "reason": "parent directory traversal rejected" },
+      { "value": "asset:foo//bar.png", "reason": "double slash rejected" },
+      { "value": "asset:https://example.com/a.png", "reason": "URL scheme rejected in UiIcon::Asset" }
+    ]
+  },
+  "date_validation": {
+    "valid": [
+      { "mode": "date", "value": "2024-02-29" },
+      { "mode": "time", "value": "23:59" },
+      { "mode": "date_time", "value": "2026-12-23T08:30" }
+    ],
+    "invalid": [
+      { "mode": "date", "value": "2025-02-29", "reason": "non-leap year Feb 29" },
+      { "mode": "time", "value": "24:00", "reason": "hour out of range" },
+      { "mode": "date_time", "value": "2026-12-23 08:30", "reason": "missing T separator" }
+    ]
+  },
+  "values_patch": {
+    "base_screen": {
+      "id": "form-demo",
+      "title": { "kind": "literal", "text": "Settings" },
+      "title_mode": "large",
+      "sections": [
+        {
+          "id": "profile",
+          "items": [
+            {
+              "kind": "text_field",
+              "id": "email",
+              "title": { "kind": "literal", "text": "Email" },
+              "value": "old@example.com",
+              "disabled": false,
+              "error": { "kind": "literal", "text": "Invalid email" }
+            },
+            {
+              "kind": "slider",
+              "id": "volume",
+              "title": { "kind": "literal", "text": "Volume" },
+              "value": 25.0,
+              "min": 0.0,
+              "max": 100.0,
+              "step": 1.0,
+              "label": { "kind": "literal", "text": "25%" },
+              "disabled": false
+            },
+            {
+              "kind": "search_picker",
+              "id": "region",
+              "title": { "kind": "literal", "text": "Region" },
+              "selected": "jp",
+              "clearable": true,
+              "disabled": false,
+              "options": [
+                { "value": "jp", "label": { "kind": "literal", "text": "Japan" } },
+                { "value": "us", "label": { "kind": "literal", "text": "United States" } }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "untouched",
+          "items": [
+            {
+              "kind": "row",
+              "id": "version",
+              "title": { "kind": "literal", "text": "Version" },
+              "value": { "kind": "literal", "text": "1.0.0" },
+              "tone": "default",
+              "accessory": { "kind": "none" },
+              "disabled": false,
+              "actions": []
+            }
+          ]
+        }
+      ],
+      "sheets": []
+    },
+    "patch": {
+      "$values": {
+        "$title": "Updated Settings",
+        "email": "new@example.com",
+        "email.$error": null,
+        "volume": 80.0,
+        "volume.$label": "80%",
+        "region": null
+      }
+    },
+    "expected": {
+      "title_text": "Updated Settings",
+      "email_value": "new@example.com",
+      "email_error": null,
+      "volume_value": 80.0,
+      "volume_label_text": "80%",
+      "region_selected": null,
+      "untouched_section_preserved": true
+    }
+  }
+}

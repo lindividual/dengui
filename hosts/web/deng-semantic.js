@@ -13,8 +13,8 @@ import {
 } from './deng-navigation.mjs';
 import { symbol, checkmark } from './deng-icons.js';
 import { renderGraphic } from './deng-graphic.js';
-import { paint, renderComposition } from './deng-composition.js';
-import { applyValuesPatchToScreen, decodeCompactUiText, isValuesPatch } from './deng-core.js';
+import { bindRefresh, paint, renderComposition } from './deng-composition.js';
+import { applyValuesPatchToScreen, decodeCompactUiText, isValidDateValue, isValuesPatch } from './deng-core.js';
 
 export const SLIDER_THROTTLE_MS = 32;
 
@@ -1027,6 +1027,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
         key: item.id,
         apply(cur, rawVal) {
           const nextVal = String(rawVal ?? '');
+          if (!isValidDateValue(nextVal, cur.mode)) return true;
           cur.value = nextVal;
           input.dataset.duLast = nextVal;
           if (input.value !== nextVal) input.value = nextVal;
@@ -1037,11 +1038,12 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
     const [label, input] = row.children;
     label.textContent = text(item.title);
     input.type = item.mode === 'time' ? 'time' : item.mode === 'date_time' ? 'datetime-local' : 'date';
-    input.min = item.min ?? '';
-    input.max = item.max ?? '';
+    input.min = item.min && isValidDateValue(item.min, item.mode) ? item.min : '';
+    input.max = item.max && isValidDateValue(item.max, item.mode) ? item.max : '';
     input.disabled = !!item.disabled;
-    input.dataset.duLast = item.value;
-    if (input.value !== item.value) input.value = item.value;
+    const safeVal = isValidDateValue(item.value, item.mode) ? item.value : '';
+    input.dataset.duLast = safeVal;
+    if (input.value !== safeVal) input.value = safeVal;
     return row;
   }
 
@@ -1234,6 +1236,13 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
   function paintSections(container, sections, scope, motion, routes) {
     slotScopes.set(scope, new Map());
     const compositionCtx = {
+      activateContainer(el, action) {
+        if (!disposed && interactive(el)) core.dispatch(action.event_json);
+      },
+      emitGesture(gesture) {
+        if (disposed || state?.confirm || (state?.sheet && scope !== "sheet" && !split())) return;
+        core.dispatch({ gesture });
+      },
       applyButtonStyle,
       resolveAsset,
       node,
@@ -2044,6 +2053,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
   }
 
   function clear() {
+    bindRefresh(pagePane, null);
     clearNavigation();
     cancelRouteTransitions(main);
     activeRoute = null;
@@ -2193,6 +2203,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
     const label = text(next.title);
     if (title.textContent !== label) title.textContent = label;
     if (title.dataset.mode !== next.title_mode) title.dataset.mode = next.title_mode;
+    bindRefresh(pagePane, next.refresh, () => refreshBtn.click(), true);
     if (next.refresh) {
       refreshBtn.hidden = false;
       refreshBtn.disabled = !!next.refresh.refreshing;

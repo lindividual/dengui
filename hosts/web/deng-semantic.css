@@ -682,3 +682,20 @@ body > main:only-of-type > .du-styled:not(.du-split,[data-du-navigation]) > .du-
   }
 }
 @keyframes du-sheet-enter { from { opacity: 0; transform: translateY(20px); } }
+
+.du-node[data-du-node=pager] {
+  display: flex; overflow-x: auto; overflow-y: hidden;
+  scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
+  scrollbar-width: none; user-select: none;
+}
+.du-node[data-du-node=pager] > .du-node {
+  flex: 0 0 100% !important; scroll-snap-align: start;
+}
+.du-node[data-du-node=refresh] { overflow: auto; overscroll-behavior-y: contain; }
+.du-screen [data-du-pull]::before,
+.du-node[data-du-node=refresh][aria-busy=true]::before {
+  content: "↓"; display: grid; place-items: center;
+  height: var(--du-pull, 32px); overflow: hidden;
+}
+.du-screen [data-du-pull=ready]::before,
+.du-node[data-du-node=refresh][aria-busy=true]::before { content: "↻"; }
