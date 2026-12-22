@@ -208,3 +208,45 @@ export function draftFields<T>(
   });
   return fields.map(render);
 }
+
+// Local drafts use native range events. Session-managed sliders still
+// go through the semantic renderer and its input envelope.
+export function draftSlider(
+  input: HTMLInputElement,
+  item: {
+    kind: "slider";
+    id: string;
+    title: Literal;
+    min: number;
+    max: number;
+    value: number;
+    step: number;
+    disabled: boolean;
+    label: Literal | null;
+  },
+) {
+  if (
+    item.kind !== "slider" ||
+    !item.id ||
+    item.title.kind !== "literal" ||
+    !item.title.text ||
+    (item.label && item.label.kind !== "literal") ||
+    ![item.min, item.max, item.step, item.value].every(Number.isFinite) ||
+    item.max < item.min ||
+    item.value < item.min ||
+    item.value > item.max ||
+    item.step <= 0 ||
+    typeof item.disabled !== "boolean"
+  )
+    throw Error("Invalid draft slider");
+  input.type = "range";
+  input.min = String(item.min);
+  input.max = String(item.max);
+  input.step = String(item.step);
+  input.value = String(item.value);
+  input.disabled = item.disabled || item.min === item.max;
+  input.setAttribute("aria-label", item.title.text);
+  if (item.label) input.setAttribute("aria-valuetext", item.label.text);
+  else input.removeAttribute("aria-valuetext");
+  return input;
+}

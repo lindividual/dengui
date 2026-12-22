@@ -110,3 +110,26 @@ test("draft form preserves decimal text and rejects unsupported semantics atomic
     assert.equal(count, 0);
   }
 });
+
+import { draftSlider } from "./deng-inline.ts";
+test("draft sliders validate before touching the host and clear stale value labels", () => {
+  const attrs = new Map();
+  const input = {
+    setAttribute: (k, v) => attrs.set(k, v),
+    removeAttribute: (k) => attrs.delete(k),
+  };
+  const s = {
+    kind: "slider", id: "time", min: 15, max: 180, step: 15, value: 60,
+    disabled: false, title: { kind: "literal", text: "Duration" },
+    label: { kind: "literal", text: "One hour" },
+  };
+  for (const patch of [{ step: 0 }, { max: 5 }, { value: NaN }, { title: { kind: "key" } }])
+    assert.throws(() => draftSlider(input, { ...s, ...patch }));
+  assert.equal(input.type, undefined);
+  assert.equal(draftSlider(input, s), input);
+  assert.equal(input.step, "15");
+  assert.equal(attrs.get("aria-valuetext"), "One hour");
+  draftSlider(input, { ...s, min: 60, max: 60, label: null });
+  assert.equal(input.disabled, true);
+  assert.equal(attrs.has("aria-valuetext"), false);
+});
