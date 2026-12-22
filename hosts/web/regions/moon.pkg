@@ -1,0 +1,5 @@
+import {
+  "dengui/ui",
+}
+
+supported_targets = "js"
