@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn candles(Array[Bar], left~ : Double, right~ : Double, top~ : Double, bottom~ : Double, volume_height? : Double, body_fraction? : Double, overlay? : Array[Double?]) -> Candles?
+
 pub fn nearest(Array[Double], Double) -> Int32?
 
 pub fn series(Array[Array[Double]], left~ : Double, right~ : Double, top~ : Double, bottom~ : Double, gap~ : Double, flat? : Double, reference? : Double) -> Series?
@@ -13,6 +15,33 @@ pub fn series(Array[Array[Double]], left~ : Double, right~ : Double, top~ : Doub
 // Errors
 
 // Types and methods
+pub(all) struct Bar {
+  open : Double
+  high : Double
+  low : Double
+  close : Double
+  volume : Double
+}
+
+#derive(@json.ToJson)
+pub struct Candle {
+  center : Double
+  high : Double
+  low : Double
+  close : Double
+  body : Double
+  height : Double
+  falling : Bool
+  volume : Double
+}
+
+#derive(@json.ToJson)
+pub struct Candles {
+  width : Double
+  bars : Array[Candle]
+  overlay : Array[(Int32, Double)]
+}
+
 #derive(@json.ToJson)
 pub struct Series {
   points : Array[Array[Double]]
