@@ -74,7 +74,7 @@ function inspect<E>(section: Inline<E>, send: (event: E) => void) {
   });
   return leaves;
 }
-function paint(leaves: Leaf[], render: (leaf: Leaf) => HTMLElement) {
+function paint<N extends Element>(leaves: Leaf[], render: (leaf: Leaf) => N) {
   return leaves.map((leaf) => {
     const node = render(leaf);
     if (leaf.disabled) node.setAttribute("aria-disabled", "true");
@@ -83,10 +83,10 @@ function paint(leaves: Leaf[], render: (leaf: Leaf) => HTMLElement) {
   });
 }
 
-export function inline<E>(
+export function inline<E, N extends Element = HTMLElement>(
   section: Inline<E>,
   send: (event: E) => void,
-  render: (leaf: Leaf) => HTMLElement,
+  render: (leaf: Leaf) => N,
 ) {
   return paint(inspect(section, send), render);
 }
@@ -105,16 +105,16 @@ export type InlineScreen<E> = {
 
 // Only local, audited UiScreen::inline_content projections are supported.
 // Reject unsupported structures before invoking any host renderer.
-export function inlineScreen<E>(
+export function inlineScreen<E, N extends Element = HTMLElement>(
   screen: InlineScreen<E>,
   send: (event: E) => void,
-  render: (leaf: Leaf, variant: string) => HTMLElement,
+  render: (leaf: Leaf, variant: string) => N,
   group: (
     id: string,
-    children: HTMLElement[],
+    children: N[],
     variant: string,
     wrap: boolean,
-  ) => HTMLElement[] = (_, nodes) => nodes,
+  ) => N[] = (_, nodes) => nodes,
 ) {
   if (screen.sheets.length || screen.title.kind !== "literal")
     throw Error("Unsupported inline screen");

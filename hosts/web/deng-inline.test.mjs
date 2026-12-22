@@ -133,3 +133,26 @@ test("draft sliders validate before touching the host and clear stale value labe
   assert.equal(input.disabled, true);
   assert.equal(attrs.has("aria-valuetext"), false);
 });
+
+test("mixed SVG and HTML leaves keep identity and disabled semantics", () => {
+  const first = button(true);
+  first.button.id = "trace";
+  const attrs = new Map();
+  const svg = { setAttribute: (key, value) => attrs.set(key, value) };
+  const html = { disabled: false, setAttribute() {} };
+  const view = inlineScreen(
+    {
+      title: { kind: "literal", text: "Trace" },
+      sheets: [],
+      sections: [{ id: "row", items: [first, button(true)] }],
+      inline: { items: {}, sections: {}, wrap: [] },
+    },
+    () => {},
+    ({ id }) => id === "trace" ? svg : html,
+  );
+  assert.equal(view.children[0], svg);
+  assert.equal(view.children[1], html);
+  assert.equal(attrs.get("aria-disabled"), "true");
+  assert.equal("disabled" in svg, false);
+  assert.equal(html.disabled, true);
+});
