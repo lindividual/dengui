@@ -1,0 +1,13 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/ui/regions"
+
+// Values
+pub fn[T] bind(Array[String], Map[String, () -> T]) -> Array[T]?
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

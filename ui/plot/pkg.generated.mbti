@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dengui/ui/plot"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn nearest(Array[Double], Double) -> Int32?
+
+pub fn series(Array[Array[Double]], left~ : Double, right~ : Double, top~ : Double, bottom~ : Double, gap~ : Double, flat? : Double, reference? : Double) -> Series?
+
+// Errors
+
+// Types and methods
+#derive(@json.ToJson)
+pub struct Series {
+  points : Array[Array[Double]]
+  breaks : Array[Int32]
+  baseline : Double
+}
+
+// Type aliases
+
+// Traits
