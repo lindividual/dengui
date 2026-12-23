@@ -1,7 +1,7 @@
 # ADR: Host Modularization & Wire Decode Optimization
 
 **Branch**: `arch/host-modular-and-fast-decode`  
-**Status**: Phases 1–3 implemented
+**Status**: Phases 1–5 implemented
 
 ## Context
 
@@ -84,6 +84,10 @@ Split the 4,093-line `DengSemanticUI.kt` along the same 3-file boundary as Apple
   - Kept `DGW1`, `deng_debug` JSON, and the frozen v1.0 6-symbol ABI unchanged.
   - Added zero-JSON `DGW2` decoders and direct screen/patch fast paths on Apple (`DengWireBinary.swift`, `DengSemanticModels.swift`, `DengCore.swift`), Android (`DengWireBinary.kt`, `DengSemanticModels.kt`, `DengCore.kt`, `DenguiView.kt`), and Web (`deng-wire-binary.js`).
   - Added golden MoonBit-generated fixture `testing/conformance/wire_binary_v2.json` (`DGW2` snapshot 541 B vs `DGW1` 1,422 B, **−62%**) verified identically across MoonBit, Apple, Android, and Web.
+- **Native Binary Encoding Follow-up (`Picker`, `Menu`, `Table`, `Row.accessory`, Top-Level `Screen` Fields)**:
+  - Replaced BVAL fallbacks in `ui/wire_dgw2.mbt` and all 3 host decoders (`DengWireBinary.{swift,kt}`, `deng-wire-binary.js`) with native binary layouts for `Picker`, `Menu`, `Table`, `Row.accessory`, and top-level `Screen` fields (`style`, `navigation`, `toolbar`, `presentation`, `group`).
+  - Added golden frames `snapshot_native_items` (638 B → **406 B**, **−36%**) and `snapshot_native_screen_fields` (**501 B**) to `testing/conformance/wire_binary_v2.json` and cross-host tests across MoonBit, Apple, Android, and Web.
+  - Reduced remaining `write_bval` fallback sites in `ui/wire_dgw2.mbt` to 10 (event payloads, `style.looks.variants`, custom `slot`, `0x0B` fallback item, `section.composition`, and `extras`).
 - **Measured Decode & Patch Benchmarks**:
 
 | Host | `full_500_json_ms` | `full_500_dgw2_ms` | `values_patch_json_ms` | `values_patch_dgw1_ms` | `values_patch_dgw2_ms` |
