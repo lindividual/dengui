@@ -3863,7 +3863,7 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
     return DengUiScreen(
       id: id, title: nextTitle, titleMode: titleMode, sections: nextSections, sheets: nextSheets,
       style: style, layout: layout, sheetRows: sheetRows, rowSource: rowSource, selectedRow: nextSelectedRow,
-      presentation: presentation, navigation: navigation, route: route, allowsExit: allowsExit,
+      presentation: presentation, navigation: navigation, floatingBars: floatingBars, route: route, allowsExit: allowsExit,
       motionTheme: motionTheme, labels: labels, refresh: refresh, toast: nextToast,
       search: search, focus: nextFocus, scrollTo: nextScrollTo, shortcuts: shortcuts,
       navStack: navStack, popover: popover
@@ -3985,7 +3985,7 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
     return DengUiScreen(
       id: id, title: nextTitle, titleMode: titleMode, sections: nextSections, sheets: nextSheets,
       style: style, layout: layout, sheetRows: sheetRows, rowSource: rowSource, selectedRow: nextSelectedRow,
-      presentation: presentation, navigation: navigation, route: route, allowsExit: allowsExit,
+      presentation: presentation, navigation: navigation, floatingBars: floatingBars, route: route, allowsExit: allowsExit,
       motionTheme: motionTheme, labels: labels, refresh: refresh, toast: nextToast,
       search: search, focus: nextFocus, scrollTo: nextScrollTo, shortcuts: shortcuts,
       navStack: navStack, popover: popover

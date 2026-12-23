@@ -164,4 +164,199 @@ class DengWireBinaryTest {
     unsub()
     core.close()
   }
+
+  @Test fun nativeDgw2PickerMenuAndTableDecode() {
+    val strings = listOf(
+      "main", "native-items", "Catalog", "sec1",
+      "p1", "View", "grid", "Grid", "list", "List",
+      "m1", "More", "b1", "Export",
+      "t1", "Orders", "c_sym", "Symbol", "c_px", "Price", "row1", "AAPL", "192.50",
+    )
+    fun varint(buf: ByteArrayOutputStream, value: Int) {
+      var v = value
+      while (v >= 0x80) { buf.write((v and 0x7F) or 0x80); v = v ushr 7 }
+      buf.write(v)
+    }
+    fun i32(buf: ByteArrayOutputStream, v: Int) {
+      buf.write(v and 0xFF)
+      buf.write((v ushr 8) and 0xFF)
+      buf.write((v ushr 16) and 0xFF)
+      buf.write((v ushr 24) and 0xFF)
+    }
+    fun tlv(buf: ByteArrayOutputStream, tag: Int, payload: ByteArray) {
+      buf.write(tag); i32(buf, payload.size); buf.write(payload)
+    }
+
+    val strTbl = ByteArrayOutputStream()
+    varint(strTbl, strings.size)
+    for (s in strings) {
+      val b = s.toByteArray(Charsets.UTF_8)
+      varint(strTbl, b.size)
+      strTbl.write(b)
+    }
+
+    val body = ByteArrayOutputStream()
+    varint(body, 0)
+    varint(body, 1)
+    body.write(0); varint(body, 2)
+    body.write(0)
+    body.write(0); body.write(0)
+    varint(body, 1)
+    varint(body, 3); body.write(0); varint(body, 3)
+
+    // 0x0C Picker
+    body.write(0x0C)
+    varint(body, 4); body.write(0); varint(body, 5)
+    body.write(1)
+    varint(body, 6)
+    varint(body, 2)
+    varint(body, 6); body.write(0); varint(body, 7); body.write(0)
+    varint(body, 8); body.write(0); varint(body, 9); body.write(0)
+
+    // 0x0D Menu
+    body.write(0x0D); body.write(1)
+    varint(body, 10); body.write(0); varint(body, 11)
+    body.write(1); body.write(16)
+    varint(body, 1)
+    body.write(0); varint(body, 12); body.write(0); varint(body, 13); body.write(0); body.write(0)
+
+    // 0x0E Table
+    body.write(0x0E); body.write(3)
+    varint(body, 14); body.write(0); varint(body, 15)
+    varint(body, 2)
+    body.write(1); varint(body, 16); body.write(0); varint(body, 17)
+    body.write(7); varint(body, 18); body.write(0); varint(body, 19); body.write(2); i32(body, 120)
+    varint(body, 1)
+    body.write(0); varint(body, 20); varint(body, 2)
+    body.write(0); varint(body, 21)
+    body.write(0); varint(body, 22)
+    varint(body, 18); body.write(1)
+
+    varint(body, 0)
+
+    val frame = ByteArrayOutputStream()
+    frame.write(byteArrayOf(0x44, 0x47, 0x57, 0x32, 2, 1, 3, 0))
+    tlv(frame, 0x0A, strTbl.toByteArray())
+    val revBuf = ByteArrayOutputStream().also { i32(it, 1) }
+    tlv(frame, 0x01, revBuf.toByteArray())
+    tlv(frame, 0x0C, body.toByteArray())
+
+    val decoded = DengBinaryWire.decodeStep(frame.toByteArray())
+    assertTrue(decoded.ok)
+    val screen = (decoded.slices.first() as DengDgw2SliceEntry.Screen).screen
+    val items = screen.sections[0].items
+    assertEquals(3, items.size)
+
+    val picker = items[0] as DengUiItem.Picker
+    assertEquals("p1", picker.id)
+    assertEquals(DengUiPickerStyle.Menu, picker.style)
+    assertEquals("grid", picker.selected)
+    assertEquals(2, picker.options.size)
+
+    val menu = items[1] as DengUiItem.Menu
+    assertEquals("m1", menu.id)
+    assertEquals(DengUiIcon.Settings, menu.icon)
+    assertFalse(menu.disabled)
+    assertEquals("b1", menu.actions.first().id)
+
+    val table = items[2] as DengUiItem.Table
+    assertEquals("t1", table.id)
+    assertEquals(2, table.columns.size)
+    assertEquals(DengUiColumnAlign.End, table.columns[1].align)
+    assertEquals(120, table.columns[1].width)
+    assertEquals(1, table.rows.size)
+    assertEquals(listOf(DengUiText.Literal("AAPL"), DengUiText.Literal("192.50")), table.rows[0].cells)
+    assertEquals(DengUiTableSort("c_px", DengUiSortDirection.Desc), table.sort)
+    assertTrue(table.striped)
+  }
+
+  @Test fun goldenDgw2NativeItemsDecode() {
+    val fixture = JSONObject(File("../../../testing/conformance/wire_binary_v2.json").readText())
+    val frames = fixture.getJSONObject("frames")
+    val exp = fixture.getJSONObject("expected")
+
+    val decoded = DengBinaryWire.decodeStep(b64(frames.getString("snapshot_native_items")))
+    assertTrue(decoded.ok)
+    assertEquals(1, decoded.rev)
+    val screen = (decoded.slices.first() as DengDgw2SliceEntry.Screen).screen
+    assertEquals(exp.getString("native_items_screen_id"), screen.id)
+    assertEquals(DengUiText.Literal(exp.getString("native_items_title")), screen.title)
+    assertEquals(16, screen.style?.inset)
+    assertEquals(1040, screen.style?.maxWidth)
+    assertEquals(false, screen.style?.serif)
+    assertEquals(1, screen.layout?.size)
+    assertEquals(1, screen.layout?.first()?.columns)
+    assertEquals("EaseOut", screen.layout?.first()?.motion?.curve)
+    val items = screen.sections[0].items
+    assertEquals(3, items.size)
+
+    val picker = items[0] as DengUiItem.Picker
+    assertEquals(exp.getString("native_items_picker_id"), picker.id)
+    assertEquals(DengUiText.Literal("View"), picker.title)
+    assertEquals(DengUiPickerStyle.Menu, picker.style)
+    assertEquals(exp.getString("native_items_picker_selected"), picker.selected)
+    assertEquals(2, picker.options.size)
+    assertEquals(1, picker.options[0].action.eventJson?.getInt("event"))
+    assertEquals(2, picker.options[1].action.eventJson?.getInt("event"))
+
+    val menu = items[1] as DengUiItem.Menu
+    assertEquals(exp.getString("native_items_menu_id"), menu.id)
+    assertEquals(DengUiText.Literal("More"), menu.title)
+    assertEquals(DengUiIcon.Settings, menu.icon)
+    assertFalse(menu.disabled)
+    assertEquals(exp.getString("native_items_menu_action_id"), menu.actions.first().id)
+    assertEquals(DengUiButtonRole.Primary, menu.actions.first().role)
+    assertEquals(3, menu.actions.first().action.eventJson?.getInt("event"))
+
+    val table = items[2] as DengUiItem.Table
+    assertEquals(exp.getString("native_items_table_id"), table.id)
+    assertEquals(DengUiText.Literal("Orders"), table.title)
+    assertEquals(2, table.columns.size)
+    assertTrue(table.columns[0].sortable)
+    assertEquals(DengUiColumnAlign.End, table.columns[1].align)
+    assertEquals(120, table.columns[1].width)
+    assertEquals(exp.getInt("native_items_table_row_count"), table.rows.size)
+    assertEquals(listOf(DengUiText.Literal("AAPL"), DengUiText.Literal("192.50")), table.rows[0].cells)
+    assertEquals(listOf(DengUiText.Literal("MSFT"), DengUiText.Literal("420.10")), table.rows[1].cells)
+    assertEquals(
+      DengUiTableSort(exp.getString("native_items_table_sort_column"), DengUiSortDirection.Desc),
+      table.sort,
+    )
+    assertTrue(table.striped)
+  }
+
+  @Test fun goldenDgw2NativeScreenFieldsAndAccessoriesDecode() {
+    val fixture = JSONObject(File("../../../testing/conformance/wire_binary_v2.json").readText())
+    val frames = fixture.getJSONObject("frames")
+    val exp = fixture.getJSONObject("expected")
+
+    val decoded = DengBinaryWire.decodeStep(b64(frames.getString("snapshot_native_screen_fields")))
+    assertTrue(decoded.ok)
+    assertEquals(1, decoded.rev)
+    val screen = (decoded.slices.first() as DengDgw2SliceEntry.Screen).screen
+    assertEquals(exp.getString("native_screen_id"), screen.id)
+    assertEquals(DengUiText.Literal(exp.getString("native_screen_title")), screen.title)
+    assertEquals(16, screen.style?.inset)
+    assertEquals(3, screen.layout?.size)
+    assertEquals(true, screen.layout?.get(2)?.motion?.fade)
+    assertEquals(exp.getString("native_screen_nav_section"), screen.navigation?.section)
+    assertEquals(exp.getString("native_screen_nav_selected"), screen.navigation?.selected)
+    assertEquals(0, screen.navigation?.railWidth)
+    assertEquals(exp.getString("native_screen_nav_style"), screen.navigation?.style)
+    assertEquals(exp.getString("native_screen_nav_section"), screen.floatingBars?.navigation)
+    assertEquals(exp.getString("native_screen_toolbar"), screen.floatingBars?.toolbar)
+    assertEquals(exp.getString("native_screen_presentation_id"), screen.presentation?.id)
+    assertEquals(exp.getString("native_screen_presentation_placement"), screen.presentation?.placement)
+    assertEquals(false, screen.presentation?.split)
+    assertEquals(9, screen.presentation?.dismissal?.eventJson?.getInt("event"))
+
+    val rows = screen.sections[2].items
+    assertEquals(3, rows.size)
+    assertEquals(DengUiAccessory.Chevron, (rows[0] as DengUiItem.Row).accessory)
+    assertEquals(DengUiAccessory.Checkmark, (rows[1] as DengUiItem.Row).accessory)
+    assertEquals(
+      DengUiAccessory.Badge(DengUiText.Literal(exp.getString("native_screen_badge_text"))),
+      (rows[2] as DengUiItem.Row).accessory,
+    )
+  }
 }

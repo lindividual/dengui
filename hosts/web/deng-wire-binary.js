@@ -321,6 +321,78 @@ function createDgw2Reader(u8, dv, start, end, strings) {
     const icon = (flags & 2) !== 0 ? readIcon() : null;
     return { value, label, detail, icon };
   }
+  function readAccessory() {
+    const tag = readU8();
+    if (tag === 0) return { kind: 'none' };
+    if (tag === 1) return { kind: 'chevron' };
+    if (tag === 2) return { kind: 'checkmark' };
+    if (tag === 3) return { kind: 'badge', text: readText() };
+    throw new Error(`DGW2 unknown accessory tag: ${tag}`);
+  }
+  function readPalette() {
+    return {
+      page: readI32LE(),
+      surface: readI32LE(),
+      ink: readI32LE(),
+      muted: readI32LE(),
+      accent: readI32LE(),
+    };
+  }
+  function readStyle() {
+    return {
+      light: readPalette(),
+      dark: readPalette(),
+      inset: readI32LE(),
+      gap: readI32LE(),
+      radius: readI32LE(),
+      min_column: readI32LE(),
+      max_width: readI32LE(),
+      motion_ms: readI32LE(),
+      serif: readU8() !== 0,
+    };
+  }
+  function readGroup() {
+    const count = readI32LE();
+    const columns = readI32LE();
+    const min_column = readI32LE();
+    const ms = readI32LE();
+    const curveOrd = readU8();
+    const curve = curveOrd === 0 ? 'Linear' : curveOrd === 2 ? 'EaseInOut' : 'EaseOut';
+    const fade = readU8() !== 0;
+    const rise = readI32LE();
+    const scale = readI32LE();
+    return { count, columns, min_column, motion: { ms, curve, fade, rise, scale } };
+  }
+  function readNavigation() {
+    const nflags = readU8();
+    const nav = { section: readStrRef(), selected: readStrRef(), rail_width: readI32LE() };
+    if ((nflags & 1) !== 0) nav.style = readStrRef();
+    if ((nflags & 2) !== 0) {
+      const count = readUVarint();
+      const destinations = new Array(count);
+      for (let i = 0; i < count; i += 1) destinations[i] = readStrRef();
+      nav.destinations = destinations;
+    }
+    return nav;
+  }
+  function readFloatingBars() {
+    const bflags = readU8();
+    const bars = {};
+    if ((bflags & 1) !== 0) bars.navigation = readStrRef();
+    if ((bflags & 2) !== 0) bars.toolbar = readStrRef();
+    return bars;
+  }
+  function readPresentation() {
+    const pflags = readU8();
+    const pres = { id: readStrRef(), on_dismiss: readBval() };
+    if ((pflags & 1) !== 0) pres.split = true;
+    if ((pflags & 2) !== 0) {
+      const pl = readU8();
+      if (pl === 1) pres.placement = 'bottom';
+      else if (pl === 2) pres.placement = 'fullscreen';
+    }
+    return pres;
+  }
   function readItem() {
     const kind = readU8();
     switch (kind) {
@@ -339,7 +411,7 @@ function createDgw2Reader(u8, dv, start, end, strings) {
           const count = readUVarint();
           for (let i = 0; i < count; i += 1) actions.push(readButton());
         }
-        const accessory = (flags & 64) !== 0 ? readBval() : { kind: 'none' };
+        const accessory = (flags & 64) !== 0 ? readAccessory() : { kind: 'none' };
         const row = { kind: 'row', id, title, subtitle, value, icon, tone, accessory, disabled, action, actions };
         if ((flags & 128) !== 0) row.content = readBval();
         return row;
@@ -420,6 +492,77 @@ function createDgw2Reader(u8, dv, start, end, strings) {
       case 9: return { kind: 'banner', banner: readBanner() };
       case 10: return { kind: 'divider' };
       case 11: return readBval();
+      case 12: {
+        const id = readStrRef();
+        const title = readText();
+        const style = enumFromOrdinal('DengUiPickerStyle', readU8()) ?? 'segmented';
+        const selected = readStrRef();
+        const count = readUVarint();
+        const options = new Array(count);
+        for (let i = 0; i < count; i += 1) {
+          options[i] = { value: readStrRef(), label: readText(), action: readAction() };
+        }
+        return { kind: 'picker', id, title, style, selected, options };
+      }
+      case 13: {
+        const flags = readU8();
+        const id = readStrRef();
+        const title = readText();
+        const icon = (flags & 1) !== 0 ? readIcon() : null;
+        const count = readUVarint();
+        const actions = new Array(count);
+        for (let i = 0; i < count; i += 1) actions[i] = readButton();
+        const menu = { kind: 'menu', id, title, icon, disabled: (flags & 2) !== 0, actions };
+        if ((flags & 4) !== 0) menu.content = readBval();
+        return menu;
+      }
+      case 14: {
+        const flags = readU8();
+        const id = readStrRef();
+        const title = readText();
+        const colCount = readUVarint();
+        const columns = new Array(colCount);
+        for (let i = 0; i < colCount; i += 1) {
+          const cflags = readU8();
+          const cid = readStrRef();
+          const ctitle = readText();
+          const col = { id: cid, title: ctitle };
+          if ((cflags & 4) !== 0) col.align = enumFromOrdinal('DengUiColumnAlign', readU8()) ?? 'start';
+          if ((cflags & 1) !== 0) col.sortable = true;
+          if ((cflags & 2) !== 0) col.width = readI32LE();
+          columns[i] = col;
+        }
+        const rowCount = readUVarint();
+        const rows = new Array(rowCount);
+        for (let i = 0; i < rowCount; i += 1) {
+          const rflags = readU8();
+          const rid = readStrRef();
+          const cellCount = readUVarint();
+          const cells = new Array(cellCount);
+          for (let j = 0; j < cellCount; j += 1) cells[j] = readText();
+          const row = { id: rid, cells };
+          if ((rflags & 1) !== 0) row.action = readAction();
+          if ((rflags & 2) !== 0) {
+            const ccCount = readUVarint();
+            const cell_contents = {};
+            for (let j = 0; j < ccCount; j += 1) {
+              const colIdx = readUVarint();
+              cell_contents[String(colIdx)] = readBval();
+            }
+            row.cell_contents = cell_contents;
+          }
+          rows[i] = row;
+        }
+        const table = { kind: 'table', id, title, columns, rows };
+        if ((flags & 1) !== 0) {
+          table.sort = {
+            column: readStrRef(),
+            direction: enumFromOrdinal('DengUiSortDirection', readU8()) ?? 'asc',
+          };
+        }
+        if ((flags & 2) !== 0) table.striped = true;
+        return table;
+      }
       default:
         throw new Error(`DGW2 unknown item kind: ${kind}`);
     }
@@ -493,6 +636,16 @@ function createDgw2Reader(u8, dv, start, end, strings) {
       if (extras && typeof extras === 'object') Object.assign(screen, extras);
     }
     if ((flags & 256) !== 0) screen.scroll_to = readScrollTarget();
+    if ((flags & 512) !== 0) screen.style = readStyle();
+    if ((flags & 1024) !== 0) {
+      const gCount = readUVarint();
+      const layout = new Array(gCount);
+      for (let i = 0; i < gCount; i += 1) layout[i] = readGroup();
+      screen.layout = layout;
+    }
+    if ((flags & 2048) !== 0) screen.navigation = readNavigation();
+    if ((flags & 4096) !== 0) screen.floating_bars = readFloatingBars();
+    if ((flags & 8192) !== 0) screen.presentation = readPresentation();
     return screen;
   }
   function readPatch() {

@@ -245,3 +245,183 @@ test("Web decode benchmark (JSON vs DGW2 500-item screen & patch)", () => {
   );
   assert.equal(decodeBinaryStep(dgw2FullBytes).slices.main.sections[0].items.length, itemCount);
 });
+
+test("DGW2 decodes native Picker (0x0C), Menu (0x0D), and Table (0x0E) items on Web", () => {
+  const strings = [
+    "main", "native-items", "Catalog", "sec1",
+    "p1", "View", "grid", "Grid", "list", "List",
+    "m1", "More", "b1", "Export",
+    "t1", "Orders", "c_sym", "Symbol", "c_px", "Price", "row1", "AAPL", "192.50",
+  ];
+  const varint = (buf, val) => {
+    let v = val >>> 0;
+    while (v >= 0x80) { buf.push((v & 0x7f) | 0x80); v >>>= 7; }
+    buf.push(v);
+  };
+  const i32 = (buf, val) => {
+    const tmp = new ArrayBuffer(4);
+    new DataView(tmp).setInt32(0, val, true);
+    buf.push(...new Uint8Array(tmp));
+  };
+  const tlv = (buf, tag, payload) => {
+    buf.push(tag); i32(buf, payload.length); buf.push(...payload);
+  };
+  const enc = new TextEncoder();
+  const strTbl = [];
+  varint(strTbl, strings.length);
+  for (const s of strings) {
+    const b = enc.encode(s);
+    varint(strTbl, b.length);
+    strTbl.push(...b);
+  }
+  const body = [];
+  varint(body, 0);
+  varint(body, 1);
+  body.push(0); varint(body, 2);
+  body.push(0, 0, 0);
+  varint(body, 1);
+  varint(body, 3); body.push(0); varint(body, 3);
+
+  // 0x0C Picker
+  body.push(0x0c);
+  varint(body, 4); body.push(0); varint(body, 5);
+  body.push(1);
+  varint(body, 6);
+  varint(body, 2);
+  varint(body, 6); body.push(0); varint(body, 7); body.push(0);
+  varint(body, 8); body.push(0); varint(body, 9); body.push(0);
+
+  // 0x0D Menu
+  body.push(0x0d, 1);
+  varint(body, 10); body.push(0); varint(body, 11);
+  body.push(1, 16);
+  varint(body, 1);
+  body.push(0); varint(body, 12); body.push(0); varint(body, 13); body.push(0, 0);
+
+  // 0x0E Table
+  body.push(0x0e, 3);
+  varint(body, 14); body.push(0); varint(body, 15);
+  varint(body, 2);
+  body.push(1); varint(body, 16); body.push(0); varint(body, 17);
+  body.push(7); varint(body, 18); body.push(0); varint(body, 19); body.push(2); i32(body, 120);
+  varint(body, 1);
+  body.push(0); varint(body, 20); varint(body, 2);
+  body.push(0); varint(body, 21);
+  body.push(0); varint(body, 22);
+  varint(body, 18); body.push(1);
+
+  varint(body, 0);
+
+  const frame = [0x44, 0x47, 0x57, 0x32, 2, 1, 3, 0];
+  tlv(frame, 0x0a, strTbl);
+  const revB = []; i32(revB, 1); tlv(frame, 0x01, revB);
+  tlv(frame, 0x0c, body);
+
+  const decoded = decodeBinaryStep(new Uint8Array(frame));
+  assert.equal(decoded.ok, true);
+  const items = decoded.slices.main.sections[0].items;
+  assert.equal(items.length, 3);
+  assert.equal(items[0].kind, "picker");
+  assert.equal(items[0].style, "menu");
+  assert.equal(items[0].selected, "grid");
+  assert.equal(items[0].options.length, 2);
+  assert.equal(items[1].kind, "menu");
+  assert.equal(items[1].icon, "settings");
+  assert.equal(items[1].actions[0].id, "b1");
+  assert.equal(items[2].kind, "table");
+  assert.equal(items[2].columns[1].align, "end");
+  assert.equal(items[2].columns[1].width, 120);
+  assert.equal(items[2].rows[0].cells[1].text, "192.50");
+  assert.deepEqual(items[2].sort, { column: "c_px", direction: "desc" });
+  assert.equal(items[2].striped, true);
+});
+
+test("DGW2 golden snapshot_native_items decodes Picker, Menu, and Table on Web", () => {
+  const { frames, expected } = v2;
+  const decoded = decodeBinaryStep(b64(frames.snapshot_native_items));
+  assert.equal(decoded.ok, true);
+  assert.equal(decoded.rev, 1);
+  const screen = decoded.slices.main;
+  assert.equal(screen.id, expected.native_items_screen_id);
+  assert.equal(screen.title.text, expected.native_items_title);
+  assert.equal(screen.style.inset, 16);
+  assert.equal(screen.style.max_width, 1040);
+  assert.equal(screen.style.serif, false);
+  assert.equal(screen.layout.length, 1);
+  assert.equal(screen.layout[0].columns, 1);
+  assert.equal(screen.layout[0].motion.curve, "EaseOut");
+
+  const items = screen.sections[0].items;
+  assert.equal(items.length, 3);
+
+  assert.equal(items[0].kind, "picker");
+  assert.equal(items[0].id, expected.native_items_picker_id);
+  assert.equal(items[0].style, "menu");
+  assert.equal(items[0].selected, expected.native_items_picker_selected);
+  assert.equal(items[0].options.length, 2);
+  assert.deepEqual(items[0].options[0].action.event_json, { event: 1 });
+  assert.deepEqual(items[0].options[1].action.event_json, { event: 2 });
+
+  assert.equal(items[1].kind, "menu");
+  assert.equal(items[1].id, expected.native_items_menu_id);
+  assert.equal(items[1].icon, "settings");
+  assert.equal(items[1].disabled, false);
+  assert.equal(items[1].actions[0].id, expected.native_items_menu_action_id);
+  assert.equal(items[1].actions[0].role, "primary");
+  assert.deepEqual(items[1].actions[0].action.event_json, { event: 3 });
+
+  assert.equal(items[2].kind, "table");
+  assert.equal(items[2].id, expected.native_items_table_id);
+  assert.equal(items[2].columns[0].sortable, true);
+  assert.equal(items[2].columns[1].align, "end");
+  assert.equal(items[2].columns[1].width, 120);
+  assert.equal(items[2].rows.length, expected.native_items_table_row_count);
+  assert.equal(items[2].rows[0].cells[0].text, "AAPL");
+  assert.equal(items[2].rows[0].cells[1].text, "192.50");
+  assert.equal(items[2].rows[1].cells[0].text, "MSFT");
+  assert.equal(items[2].rows[1].cells[1].text, "420.10");
+  assert.deepEqual(items[2].sort, {
+    column: expected.native_items_table_sort_column,
+    direction: "desc",
+  });
+  assert.equal(items[2].striped, true);
+});
+
+test("DGW2 golden snapshot_native_screen_fields decodes Row.accessory and native screen fields on Web", () => {
+  const { frames, expected } = v2;
+  const decoded = decodeBinaryStep(b64(frames.snapshot_native_screen_fields));
+  assert.equal(decoded.ok, true);
+  assert.equal(decoded.rev, 1);
+  const screen = decoded.slices.main;
+  assert.equal(screen.id, expected.native_screen_id);
+  assert.equal(screen.title.text, expected.native_screen_title);
+  assert.equal(screen.style.inset, 16);
+  assert.equal(screen.style.light.page, 0xf3f2ed);
+  assert.equal(screen.style.dark.accent, 0x91e5cd);
+  assert.equal(screen.layout.length, 3);
+  assert.equal(screen.layout[2].motion.fade, true);
+  assert.deepEqual(screen.navigation, {
+    section: expected.native_screen_nav_section,
+    selected: expected.native_screen_nav_selected,
+    rail_width: 0,
+    style: expected.native_screen_nav_style,
+  });
+  assert.deepEqual(screen.floating_bars, {
+    navigation: expected.native_screen_nav_section,
+    toolbar: expected.native_screen_toolbar,
+  });
+  assert.deepEqual(screen.presentation, {
+    id: expected.native_screen_presentation_id,
+    on_dismiss: { event: 9 },
+    placement: expected.native_screen_presentation_placement,
+  });
+
+  const rows = screen.sections[2].items;
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows[0].accessory, { kind: "chevron" });
+  assert.deepEqual(rows[1].accessory, { kind: "checkmark" });
+  assert.deepEqual(rows[2].accessory, {
+    kind: "badge",
+    text: { kind: "literal", text: expected.native_screen_badge_text },
+  });
+});

@@ -1,5 +1,6 @@
 package ai.dengui.android
 
+import androidx.compose.ui.graphics.Color
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -520,6 +521,83 @@ private class DengDgw2Reader(
     return DengUiChoice(value, label, detail, icon)
   }
 
+  fun readAccessory(): DengUiAccessory = when (val tag = readU8()) {
+    0 -> DengUiAccessory.Empty
+    1 -> DengUiAccessory.Chevron
+    2 -> DengUiAccessory.Checkmark
+    3 -> DengUiAccessory.Badge(readText())
+    else -> throw IllegalArgumentException("DGW2 unknown accessory tag: $tag")
+  }
+
+  fun readPalette(): DengUiPalette = DengUiPalette(
+    Color(readI32LE() or 0xff000000.toInt()),
+    Color(readI32LE() or 0xff000000.toInt()),
+    Color(readI32LE() or 0xff000000.toInt()),
+    Color(readI32LE() or 0xff000000.toInt()),
+    Color(readI32LE() or 0xff000000.toInt()),
+  )
+
+  fun readStyle(): DengUiStyle = DengUiStyle(
+    light = readPalette(),
+    dark = readPalette(),
+    inset = readI32LE(),
+    gap = readI32LE(),
+    radius = readI32LE(),
+    minColumn = readI32LE(),
+    maxWidth = readI32LE(),
+    motionMs = readI32LE(),
+    serif = readU8() != 0,
+  )
+
+  fun readGroup(): DengUiGroup {
+    val count = readI32LE()
+    val columns = readI32LE()
+    val minColumn = readI32LE()
+    val ms = readI32LE()
+    val curve = when (readU8()) {
+      0 -> "Linear"
+      2 -> "EaseInOut"
+      else -> "EaseOut"
+    }
+    val fade = readU8() != 0
+    val rise = readI32LE()
+    val scale = readI32LE()
+    return DengUiGroup(count, columns, minColumn, DengUiMotion(ms, curve, fade, rise, scale))
+  }
+
+  fun readNavigation(): DengUiNavigation {
+    val nflags = readU8()
+    val section = readStrRef()
+    val selected = readStrRef()
+    val railWidth = readI32LE()
+    val style = if ((nflags and 1) != 0) readStrRef() else null
+    val destinations = if ((nflags and 2) != 0) List(readUVarint()) { readStrRef() } else null
+    return DengUiNavigation(section, selected, railWidth, style, destinations)
+  }
+
+  fun readFloatingBars(): DengUiFloatingBars {
+    val bflags = readU8()
+    val navigation = if ((bflags and 1) != 0) readStrRef() else null
+    val toolbar = if ((bflags and 2) != 0) readStrRef() else null
+    return DengUiFloatingBars(navigation, toolbar)
+  }
+
+  fun readPresentation(): DengUiPresentation? {
+    val pflags = readU8()
+    val id = readStrRef()
+    val ev = readBval() as? JSONObject
+    val split = (pflags and 1) != 0
+    val placement = if ((pflags and 2) != 0) {
+      when (readU8()) {
+        1 -> "bottom"
+        2 -> "fullscreen"
+        else -> null
+      }
+    } else null
+    if (id.isEmpty() || ev == null || ev.length() != 1 || !ev.has("event")) return null
+    return DengUiPresentation(id, DengUiAction(ev, null, false, null), split, placement)
+  }
+
   fun readItem(): DengUiItem = when (val kind = readU8()) {
     0 -> {
       val flags = readU8()
@@ -532,9 +610,7 @@ private class DengDgw2Reader(
       val disabled = (flags and 8) != 0
       val action = if ((flags and 16) != 0) readAction() else null
       val actions = if ((flags and 32) != 0) List(readUVarint()) { readButton() } else emptyList()
-      val accessory = if ((flags and 64) != 0) {
-        (readBval() as? JSONObject)?.let { DengUiAccessory.fromJson(it) } ?: DengUiAccessory.Empty
-      } else DengUiAccessory.Empty
+      val accessory = if ((flags and 64) != 0) readAccessory() else DengUiAccessory.Empty
       val content = if ((flags and 128) != 0) (readBval() as? JSONObject)?.let { runCatching { DengNode.fromPassiveJson(it) }.getOrNull() } else null
       DengUiItem.Row(id, title, subtitle, value, icon, tone, accessory, disabled, action, actions, content)
     }
@@ -612,6 +688,60 @@ private class DengDgw2Reader(
     9 -> DengUiItem.Banner(readBanner())
     10 -> DengUiItem.Divider
     11 -> DengUiItem.fromJson(readBval() as JSONObject)
+    12 -> {
+      val id = readStrRef()
+      val title = readText()
+      val style = DengUiPickerStyle.fromBinaryOrdinal(readU8())
+      val selected = readStrRef()
+      val options = List(readUVarint()) { DengUiOption(readStrRef(), readText(), readAction()) }
+      DengUiItem.Picker(id, title, style, selected, options)
+    }
+    13 -> {
+      val flags = readU8()
+      val id = readStrRef()
+      val title = readText()
+      val icon = if ((flags and 1) != 0) readIcon() else null
+      val actions = List(readUVarint()) { readButton() }
+      val content = if ((flags and 4) != 0) {
+        (readBval() as? JSONObject)?.let { runCatching { DengNode.fromPassiveJson(it) }.getOrNull() }
+      } else null
+      DengUiItem.Menu(id, title, icon, (flags and 2) != 0, actions, content)
+    }
+    14 -> {
+      val flags = readU8()
+      val id = readStrRef()
+      val title = readText()
+      val columns = List(readUVarint()) {
+        val cflags = readU8()
+        val cid = readStrRef()
+        val ctitle = readText()
+        val align = if ((cflags and 4) != 0) DengUiColumnAlign.fromBinaryOrdinal(readU8()) else DengUiColumnAlign.Start
+        val width = if ((cflags and 2) != 0) readI32LE() else null
+        DengUiTableColumn(cid, ctitle, align, (cflags and 1) != 0, width)
+      }
+      val rows = List(readUVarint()) {
+        val rflags = readU8()
+        val rid = readStrRef()
+        val cells = List(readUVarint()) { readText() }
+        val action = if ((rflags and 1) != 0) readAction() else null
+        val cellContents = if ((rflags and 2) != 0) {
+          val ccCount = readUVarint()
+          val cc = LinkedHashMap<Int, DengNode>(ccCount)
+          repeat(ccCount) {
+            val colIdx = readUVarint()
+            (readBval() as? JSONObject)?.let { runCatching { DengNode.fromPassiveJson(it) }.getOrNull() }?.let {
+              cc[colIdx] = it
+            }
+          }
+          cc
+        } else emptyMap()
+        DengUiTableRow(rid, cells, action, cellContents)
+      }
+      val sort = if ((flags and 1) != 0) {
+        DengUiTableSort(readStrRef(), DengUiSortDirection.fromBinaryOrdinal(readU8()))
+      } else null
+      DengUiItem.Table(id, title, columns, rows, sort, (flags and 2) != 0)
+    }
     else -> throw IllegalArgumentException("DGW2 unknown item kind: $kind")
   }
 
@@ -712,6 +842,12 @@ private class DengDgw2Reader(
         extras.optJSONObject("popover")?.let { popover = DengUiPopover.fromJson(it) }
       }
     }
+    val scrollTo = if ((flags and 256) != 0) readScrollTarget() else null
+    if ((flags and 512) != 0) style = readStyle()
+    if ((flags and 1024) != 0) layout = List(readUVarint()) { readGroup() }
+    if ((flags and 2048) != 0) navigation = readNavigation()
+    if ((flags and 4096) != 0) floatingBars = readFloatingBars()
+    if ((flags and 8192) != 0) presentation = readPresentation()
     return DengUiScreen(
       id = id,
       title = title,
@@ -733,7 +869,7 @@ private class DengDgw2Reader(
       toast = toast,
       search = search,
       focus = focus,
-      scrollTo = if ((flags and 256) != 0) readScrollTarget() else null,
+      scrollTo = scrollTo,
       shortcuts = shortcuts,
       floatingBars = floatingBars,
       navStack = navStack,

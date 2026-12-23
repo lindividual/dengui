@@ -599,6 +599,103 @@ struct DengDgw2Reader {
     return DengUiChoice(value: value, label: label, detail: detail, icon: icon)
   }
 
+  mutating func readAccessory() throws -> DengUiAccessory {
+    let tag = try readU8()
+    switch tag {
+    case 0: return .empty
+    case 1: return .chevron
+    case 2: return .checkmark
+    case 3: return .badge(try readText())
+    default: throw DengBinaryWireError.unexpectedKind(tag)
+    }
+  }
+
+  mutating func readPalette() throws -> DengUiPalette {
+    DengUiPalette(
+      page: Int(try readI32LE()),
+      surface: Int(try readI32LE()),
+      ink: Int(try readI32LE()),
+      muted: Int(try readI32LE()),
+      accent: Int(try readI32LE())
+    )
+  }
+
+  mutating func readStyle() throws -> DengUiStyle {
+    DengUiStyle(
+      light: try readPalette(),
+      dark: try readPalette(),
+      inset: Int(try readI32LE()),
+      gap: Int(try readI32LE()),
+      radius: Int(try readI32LE()),
+      min_column: Int(try readI32LE()),
+      max_width: Int(try readI32LE()),
+      motion_ms: Int(try readI32LE()),
+      serif: (try readU8()) != 0
+    )
+  }
+
+  mutating func readGroup() throws -> DengUiGroup {
+    let count = Int(try readI32LE())
+    let columns = Int(try readI32LE())
+    let minColumn = Int(try readI32LE())
+    let ms = Int(try readI32LE())
+    let curve: DengUiMotion.Curve
+    switch try readU8() {
+    case 0: curve = .Linear
+    case 2: curve = .EaseInOut
+    default: curve = .EaseOut
+    }
+    let fade = (try readU8()) != 0
+    let rise = Int(try readI32LE())
+    let scale = Int(try readI32LE())
+    return DengUiGroup(
+      count: count,
+      columns: columns,
+      min_column: minColumn,
+      motion: DengUiMotion(ms: ms, curve: curve, fade: fade, rise: rise, scale: scale)
+    )
+  }
+
+  mutating func readNavigation() throws -> DengUiNavigation {
+    let nflags = try readU8()
+    let section = try readStrRef()
+    let selected = try readStrRef()
+    let railWidth = Int(try readI32LE())
+    let style = (nflags & 1) != 0 ? try readStrRef() : nil
+    var destinations: [String]? = nil
+    if (nflags & 2) != 0 {
+      let count = try readUVarint()
+      var ds: [String] = []
+      ds.reserveCapacity(count)
+      for _ in 0..<count { ds.append(try readStrRef()) }
+      destinations = ds
+    }
+    return DengUiNavigation(section: section, selected: selected, railWidth: railWidth, style: style, destinations: destinations)
+  }
+
+  mutating func readFloatingBars() throws -> DengUiFloatingBars {
+    let bflags = try readU8()
+    let navigation = (bflags & 1) != 0 ? try readStrRef() : nil
+    let toolbar = (bflags & 2) != 0 ? try readStrRef() : nil
+    return DengUiFloatingBars(navigation: navigation, toolbar: toolbar)
+  }
+
+  mutating func readPresentation() throws -> DengUiPresentation {
+    let pflags = try readU8()
+    let id = try readStrRef()
+    let onDismiss = try readBval()
+    let split: Bool? = (pflags & 1) != 0 ? true : nil
+    var placement: String? = nil
+    if (pflags & 2) != 0 {
+      switch try readU8() {
+      case 1: placement = "bottom"
+      case 2: placement = "fullscreen"
+      default: placement = nil
+      }
+    }
+    return DengUiPresentation(id: id, onDismiss: onDismiss, split: split, placement: placement)
+  }
+
   mutating func readItem() throws -> DengUiItem {
     let kind = try readU8()
     switch kind {
@@ -618,11 +715,7 @@ struct DengDgw2Reader {
         actions.reserveCapacity(count)
         for _ in 0..<count { actions.append(try readButton()) }
       }
-      var accessory: DengUiAccessory = .empty
-      if (flags & 64) != 0 {
-        let rawAcc = try readBval()
-        accessory = DengUiScreen.decodeValue(DengUiAccessory.self, from: rawAcc) ?? .empty
-      }
+      let accessory: DengUiAccessory = (flags & 64) != 0 ? try readAccessory() : .empty
       var content: DengNode?
       if (flags & 128) != 0 {
         let rawContent = try readBval()
@@ -704,6 +797,79 @@ struct DengDgw2Reader {
     case 11: // GenericBval
       let raw = try readBval()
       return DengUiScreen.decodeValue(DengUiItem.self, from: raw) ?? .divider
+    case 12: // Picker
+      let id = try readStrRef()
+      let title = try readText()
+      let style = DengUiPickerStyle.fromBinaryOrdinal(try readU8()) ?? .segmented
+      let selected = try readStrRef()
+      let count = try readUVarint()
+      var opts: [DengUiOption] = []
+      opts.reserveCapacity(count)
+      for _ in 0..<count {
+        opts.append(DengUiOption(value: try readStrRef(), label: try readText(), action: try readAction()))
+      }
+      return .picker(id: id, title: title, style: style, selected: selected, options: opts)
+    case 13: // Menu
+      let flags = try readU8()
+      let id = try readStrRef()
+      let title = try readText()
+      let icon = (flags & 1) != 0 ? try readIcon() : nil
+      let count = try readUVarint()
+      var actions: [DengUiButton] = []
+      actions.reserveCapacity(count)
+      for _ in 0..<count { actions.append(try readButton()) }
+      var content: DengNode?
+      if (flags & 4) != 0 {
+        let rawContent = try readBval()
+        content = DengUiScreen.decodeValue(DengNode.self, from: rawContent).flatMap { $0.validPassive ? $0 : nil }
+      }
+      return .menu(id: id, title: title, icon: icon, disabled: (flags & 2) != 0, actions: actions, content: content)
+    case 14: // Table
+      let flags = try readU8()
+      let id = try readStrRef()
+      let title = try readText()
+      let colCount = try readUVarint()
+      var columns: [DengUiTableColumn] = []
+      columns.reserveCapacity(colCount)
+      for _ in 0..<colCount {
+        let cflags = try readU8()
+        let cid = try readStrRef()
+        let ctitle = try readText()
+        let align: DengUiColumnAlign? = (cflags & 4) != 0 ? (DengUiColumnAlign.fromBinaryOrdinal(try readU8()) ?? .start) : nil
+        let width: Int? = (cflags & 2) != 0 ? Int(try readI32LE()) : nil
+        columns.append(DengUiTableColumn(id: cid, title: ctitle, align: align, sortable: (cflags & 1) != 0 ? true : nil, width: width))
+      }
+      let rowCount = try readUVarint()
+      var rows: [DengUiTableRow] = []
+      rows.reserveCapacity(rowCount)
+      for _ in 0..<rowCount {
+        let rflags = try readU8()
+        let rid = try readStrRef()
+        let cellCount = try readUVarint()
+        var cells: [DengUiText] = []
+        cells.reserveCapacity(cellCount)
+        for _ in 0..<cellCount { cells.append(try readText()) }
+        let action = (rflags & 1) != 0 ? try readAction() : nil
+        var cellContents: [Int: DengNode]?
+        if (rflags & 2) != 0 {
+          let ccCount = try readUVarint()
+          var cc: [Int: DengNode] = [:]
+          cc.reserveCapacity(ccCount)
+          for _ in 0..<ccCount {
+            let colIdx = try readUVarint()
+            let rawNode = try readBval()
+            if let node = DengUiScreen.decodeValue(DengNode.self, from: rawNode), node.validPassive {
+              cc[colIdx] = node
+            }
+          }
+          if !cc.isEmpty { cellContents = cc }
+        }
+        rows.append(DengUiTableRow(id: rid, cells: cells, action: action, cellContents: cellContents))
+      }
+      let sort: DengUiTableSort? = (flags & 1) != 0
+        ? DengUiTableSort(column: try readStrRef(), direction: DengUiSortDirection.fromBinaryOrdinal(try readU8()) ?? .asc)
+        : nil
+      return .table(id: id, title: title, columns: columns, rows: rows, sort: sort, striped: (flags & 2) != 0)
     default:
       throw DengBinaryWireError.unexpectedKind(kind)
     }
@@ -807,6 +973,17 @@ struct DengDgw2Reader {
       }
     }
     let scrollTo = (flags & 256) != 0 ? try readScrollTarget() : nil
+    if (flags & 512) != 0 { style = try readStyle() }
+    if (flags & 1024) != 0 {
+      let gCount = try readUVarint()
+      var groups: [DengUiGroup] = []
+      groups.reserveCapacity(gCount)
+      for _ in 0..<gCount { groups.append(try readGroup()) }
+      layout = groups
+    }
+    if (flags & 2048) != 0 { navigation = try readNavigation() }
+    if (flags & 4096) != 0 { floatingBars = try readFloatingBars() }
+    if (flags & 8192) != 0 { presentation = try readPresentation() }
     return DengUiScreen(
       id: id, title: title, titleMode: titleMode, sections: sections, sheets: sheets,
       style: style, layout: layout, sheetRows: sheetRows, rowSource: rowSource, selectedRow: selectedRow,
