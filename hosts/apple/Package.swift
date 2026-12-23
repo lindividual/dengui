@@ -49,6 +49,7 @@ let package = Package(
       ],
       resources: [
         .process("PrivacyInfo.xcprivacy"),
+        .process("DengShaders.metal"),
       ],
       linkerSettings: [
         .linkedLibrary("sqlite3"),

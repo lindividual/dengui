@@ -249,11 +249,11 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
     if (n.gesture || el.duGestures) bindGestures(el, n.gesture, ctx.emitGesture);
     if (n.pager) bindPager(el, n.pager, ctx.activateContainer);
     if (n.refresh) bindRefresh(el, n.refresh, () => ctx.activateContainer(el, n.refresh.action));
-    applyModifiers(el, n.modifiers, ctx.activateContainer, ctx.renderShaderEffect);
+    applyModifiers(el, n.modifiers, ctx.activateContainer, ctx.renderShaderEffect, ctx.subscribeHostVarOverride);
     return el;
   }
 
-  function applyModifiers(el, modifiers, activateContainer, renderShaderEffect) {
+  function applyModifiers(el, modifiers, activateContainer, renderShaderEffect, subscribeHostVarOverride) {
     if (el.duTapCleanup) {
       el.duTapCleanup();
       delete el.duTapCleanup;
@@ -457,6 +457,14 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
                 menu.append(item);
               }
               document.body?.append(menu);
+              const rect = typeof menu.getBoundingClientRect === 'function' ? menu.getBoundingClientRect() : null;
+              const menuW = rect && rect.width > 0 ? rect.width : 180;
+              const menuH = rect && rect.height > 0 ? rect.height : m.actions.length * 38 + 12;
+              const vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1024;
+              const vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 768;
+              const placed = clampContextMenuPosition(e.clientX ?? 0, e.clientY ?? 0, menuW, menuH, vw, vh);
+              menu.style.left = placed.x + 'px';
+              menu.style.top = placed.y + 'px';
               activeMenu = menu;
               document.addEventListener('click', closeMenu);
               document.addEventListener('keydown', onEsc);
@@ -475,16 +483,32 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
             if (leading.length > 0) el.dataset.duSwipeLeading = leading.map(b => b.id).join(',');
             if (trailing.length > 0) el.dataset.duSwipeTrailing = trailing.map(b => b.id).join(',');
             let startX = null;
+            let startY = null;
+            let swiping = false;
+            let activeOffset = 0;
             let tray = null;
-            const closeTray = () => {
+            const snapDuration = '220ms cubic-bezier(0.22, 1, 0.36, 1)';
+            const setOffset = (px, animate = false) => {
+              activeOffset = px;
+              el.style.transition = animate ? `translate ${snapDuration}` : '';
+              el.style.translate = px === 0 ? '' : `${px}px 0`;
+            };
+            const closeTray = (animate = true) => {
+              setOffset(0, animate);
               if (tray) {
                 tray.remove();
                 tray = null;
               }
             };
             const showTray = (buttons, edge) => {
-              closeTray();
-              if (!buttons.length) return;
+              if (tray) {
+                tray.remove();
+                tray = null;
+              }
+              if (!buttons.length) {
+                setOffset(0, true);
+                return;
+              }
               tray = node('div', 'du-swipe-tray du-swipe-' + edge);
               tray.setAttribute('role', 'toolbar');
               for (const btn of buttons) {
@@ -495,28 +519,64 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
                 if (btn.role === 'destructive') b.classList.add('du-danger-control');
                 b.addEventListener('click', ev => {
                   ev.stopPropagation();
-                  closeTray();
+                  closeTray(true);
                   if (!btn.disabled && btn.action) activateContainer(el, btn.action);
                 });
                 tray.append(b);
               }
               el.append(tray);
+              setOffset(edge === 'leading' ? 12 : -12, true);
             };
-            const onDown = e => { startX = e.clientX; };
+            const onDown = e => {
+              if (e.button != null && e.button !== 0) return;
+              startX = e.clientX;
+              startY = e.clientY;
+              swiping = false;
+            };
+            const onMove = e => {
+              if (startX == null) return;
+              const dx = e.clientX - startX;
+              const dy = (e.clientY ?? startY) - startY;
+              if (!swiping) {
+                if (Math.abs(dx) < 8) return;
+                if (Math.abs(dy) > Math.abs(dx)) {
+                  startX = null;
+                  return;
+                }
+                swiping = true;
+              }
+              const maxPos = leading.length > 0 ? 120 : 0;
+              const minNeg = trailing.length > 0 ? -120 : 0;
+              const clamped = clampWithRubberBand(dx, minNeg, maxPos, 0.28);
+              setOffset(Math.round(clamped), false);
+            };
             const onUp = e => {
               if (startX == null) return;
               const dx = e.clientX - startX;
               startX = null;
+              startY = null;
+              swiping = false;
               if (dx >= 48 && leading.length > 0) showTray(leading, 'leading');
               else if (dx <= -48 && trailing.length > 0) showTray(trailing, 'trailing');
-              else if (Math.abs(dx) < 12) closeTray();
+              else if (Math.abs(dx) < 12) closeTray(true);
+              else setOffset(0, true);
+            };
+            const onCancel = () => {
+              startX = null;
+              startY = null;
+              swiping = false;
+              if (activeOffset !== 0 && !tray) setOffset(0, true);
             };
             el.addEventListener('pointerdown', onDown);
+            el.addEventListener('pointermove', onMove);
             el.addEventListener('pointerup', onUp);
+            el.addEventListener('pointercancel', onCancel);
             el.duSwipeCleanup = () => {
-              closeTray();
+              closeTray(false);
               el.removeEventListener('pointerdown', onDown);
+              el.removeEventListener('pointermove', onMove);
               el.removeEventListener('pointerup', onUp);
+              el.removeEventListener('pointercancel', onCancel);
             };
           }
           break;
@@ -663,10 +723,9 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
         case 'host_bind':
           if (Array.isArray(m.bindings) && m.bindings.length > 0) {
             el.dataset.duHostBind = m.bindings.map(b => b.target).join(',');
-            const vars = {};
             const boundTargets = new Set(m.bindings.map(b => b.target));
             const baseTransforms = transforms.slice();
-            const applyEvaluated = () => {
+            const applyEvaluated = (vars) => {
               const res = evaluateHostBindings(m.bindings, vars);
               const parts = baseTransforms.slice();
               if (res.offsetX !== 0 || res.offsetY !== 0) parts.push(`translate(${res.offsetX}px, ${res.offsetY}px)`);
@@ -679,29 +738,7 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
               if (boundTargets.has('corner_radius')) el.style.borderRadius = res.cornerRadius > 0 ? `${res.cornerRadius}px` : '';
               if (boundTargets.has('blur_radius')) el.style.filter = res.blurRadius > 0 ? `blur(${res.blurRadius}px)` : '';
             };
-            const setInteraction = (ch, val) => {
-              for (const b of m.bindings) {
-                if (b.source?.kind === 'interaction' && b.source.channel === ch) {
-                  vars[`interaction:${b.source.id}:${ch}`] = val;
-                }
-              }
-              applyEvaluated();
-            };
-            const onEnter = () => setInteraction('hovered', 1);
-            const onLeave = () => setInteraction('hovered', 0);
-            const onDown = () => setInteraction('pressed', 1);
-            const onUp = () => setInteraction('pressed', 0);
-            el.addEventListener('pointerenter', onEnter);
-            el.addEventListener('pointerleave', onLeave);
-            el.addEventListener('pointerdown', onDown);
-            el.addEventListener('pointerup', onUp);
-            applyEvaluated();
-            el.duHostBindCleanup = () => {
-              el.removeEventListener('pointerenter', onEnter);
-              el.removeEventListener('pointerleave', onLeave);
-              el.removeEventListener('pointerdown', onDown);
-              el.removeEventListener('pointerup', onUp);
-            };
+            el.duHostBindCleanup = connectHostVarSources(el, m.bindings, applyEvaluated, subscribeHostVarOverride);
           }
           break;
         case 'effect':
@@ -716,15 +753,34 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
                 el.style.setProperty(`--du-uniform-${u.name}`, `${u.x} ${u.y}`);
               }
             }
-            let cleanup = null;
+            const cleanups = [];
+            let shaderHandle = null;
             if (typeof renderShaderEffect === 'function') {
-              const r = renderShaderEffect({ id: m.id, uniforms, bindings }, el);
-              if (typeof r === 'function') cleanup = r;
+              shaderHandle = renderShaderEffect({ id: m.id, uniforms, bindings }, el);
+              if (typeof shaderHandle === 'function') cleanups.push(shaderHandle);
+              else if (shaderHandle && typeof shaderHandle.destroy === 'function') cleanups.push(() => shaderHandle.destroy());
             } else {
               const blurU = uniforms.find(u => u.name === 'u_blur' && u.kind === 'float' && u.value > 0);
               if (blurU) el.style.filter = `blur(${blurU.value}px)`;
             }
-            if (cleanup) el.duEffectCleanup = cleanup;
+            if (bindings.length > 0) {
+              const stopVars = connectHostVarSources(el, bindings, (vars) => {
+                const res = evaluateHostBindings(bindings, vars);
+                for (const [uName, uVal] of Object.entries(res.uniforms)) {
+                  el.style.setProperty(`--du-uniform-${uName}`, String(uVal));
+                  if (typeof renderShaderEffect !== 'function' && uName === 'u_blur') {
+                    el.style.filter = uVal > 0 ? `blur(${uVal}px)` : '';
+                  }
+                }
+                if (shaderHandle && typeof shaderHandle.updateVars === 'function') {
+                  shaderHandle.updateVars(vars, res);
+                }
+              }, subscribeHostVarOverride);
+              cleanups.push(stopVars);
+            }
+            if (cleanups.length > 0) {
+              el.duEffectCleanup = () => { for (const fn of cleanups) fn(); };
+            }
           }
           break;
       }
@@ -734,6 +790,153 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
 
   reconcile(list, [visit(tree, list.firstElementChild)]);
   for (const [el, below] of collapsible) applyCollapse(el, below);
+}
+
+export function clampContextMenuPosition(x, y, menuW, menuH, vw, vh, pad = 8) {
+  const maxX = Math.max(pad, vw - menuW - pad);
+  const maxY = Math.max(pad, vh - menuH - pad);
+  return {
+    x: Math.round(Math.min(Math.max(pad, x), maxX)),
+    y: Math.round(Math.min(Math.max(pad, y), maxY)),
+  };
+}
+
+function findScrollContainer(el) {
+  for (let p = el?.parentElement; p; p = p.parentElement) {
+    if (typeof getComputedStyle === 'function') {
+      const oy = getComputedStyle(p).overflowY;
+      const ox = getComputedStyle(p).overflowX;
+      if (/(auto|scroll|overlay)/.test(oy) || /(auto|scroll|overlay)/.test(ox)) return p;
+    }
+  }
+  return typeof window !== 'undefined' ? window : null;
+}
+
+export function connectHostVarSources(el, bindings, onUpdate, subscribeOverride) {
+  const vars = {};
+  let overrideVars = {};
+  const cleanups = [];
+  const interactionBindings = bindings.filter(b => b.source?.kind === 'interaction');
+  const scrollBindings = bindings.filter(b => b.source?.kind === 'scroll');
+  const geometryBindings = bindings.filter(b => b.source?.kind === 'geometry');
+  const clockBindings = bindings.filter(b => b.source?.kind === 'clock');
+
+  const notify = () => onUpdate(Object.keys(overrideVars).length > 0 ? { ...vars, ...overrideVars } : vars);
+
+  if (interactionBindings.length > 0) {
+    const setCh = (ch, val) => {
+      let dirty = false;
+      for (const b of interactionBindings) {
+        if (b.source.channel === ch) {
+          const k = `interaction:${b.source.id}:${ch}`;
+          if (vars[k] !== val) {
+            vars[k] = val;
+            dirty = true;
+          }
+        }
+      }
+      if (dirty) notify();
+    };
+    const onEnter = () => setCh('hovered', 1);
+    const onLeave = () => setCh('hovered', 0);
+    const onDown = () => setCh('pressed', 1);
+    const onUp = () => setCh('pressed', 0);
+    const onFocusIn = () => setCh('focused', 1);
+    const onFocusOut = () => setCh('focused', 0);
+    el.addEventListener('pointerenter', onEnter);
+    el.addEventListener('pointerleave', onLeave);
+    el.addEventListener('pointerdown', onDown);
+    el.addEventListener('pointerup', onUp);
+    el.addEventListener('pointercancel', onUp);
+    el.addEventListener('focusin', onFocusIn);
+    el.addEventListener('focusout', onFocusOut);
+    cleanups.push(() => {
+      el.removeEventListener('pointerenter', onEnter);
+      el.removeEventListener('pointerleave', onLeave);
+      el.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('pointerup', onUp);
+      el.removeEventListener('pointercancel', onUp);
+      el.removeEventListener('focusin', onFocusIn);
+      el.removeEventListener('focusout', onFocusOut);
+    });
+  }
+
+  if (scrollBindings.length > 0) {
+    const scroller = findScrollContainer(el);
+    const readScroll = () => {
+      let sx = 0, sy = 0, maxY = 1;
+      if (scroller && scroller !== window) {
+        sx = scroller.scrollLeft ?? 0;
+        sy = scroller.scrollTop ?? 0;
+        maxY = Math.max(1, (scroller.scrollHeight ?? 0) - (scroller.clientHeight ?? 0));
+      } else if (typeof window !== 'undefined') {
+        sx = window.scrollX ?? 0;
+        sy = window.scrollY ?? 0;
+        const doc = document?.documentElement;
+        maxY = Math.max(1, (doc?.scrollHeight ?? 0) - (window.innerHeight ?? 0));
+      }
+      const progress = Math.min(1, Math.max(0, sy / maxY));
+      for (const b of scrollBindings) {
+        const ch = b.source.channel;
+        const k = `scroll:${b.source.id}:${ch}`;
+        vars[k] = ch === 'offset_x' ? sx : ch === 'offset_y' ? sy : progress;
+      }
+      notify();
+    };
+    if (scroller && typeof scroller.addEventListener === 'function') {
+      scroller.addEventListener('scroll', readScroll, { passive: true });
+      cleanups.push(() => scroller.removeEventListener('scroll', readScroll));
+    }
+    readScroll();
+  }
+
+  if (geometryBindings.length > 0 && typeof el.getBoundingClientRect === 'function') {
+    const readGeo = () => {
+      const r = el.getBoundingClientRect();
+      for (const b of geometryBindings) {
+        const ch = b.source.channel;
+        const k = `geometry:${b.source.id}:${ch}`;
+        vars[k] = ch === 'width' ? r.width : ch === 'height' ? r.height : ch === 'min_x' ? r.left : r.top;
+      }
+      notify();
+    };
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(readGeo);
+      ro.observe(el);
+      cleanups.push(() => ro.disconnect());
+    }
+    readGeo();
+  }
+
+  if (clockBindings.length > 0 && typeof requestAnimationFrame === 'function') {
+    let rafId = 0;
+    const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const tick = (now) => {
+      const elapsed = Math.max(0, (now - start) / 1000);
+      for (const b of clockBindings) {
+        vars[`clock:${b.source.id}:${b.source.channel}`] = elapsed;
+      }
+      notify();
+      if (!reduced) rafId = requestAnimationFrame(tick);
+    };
+    if (!reduced) rafId = requestAnimationFrame(tick);
+    else tick(start);
+    cleanups.push(() => { if (rafId) cancelAnimationFrame(rafId); });
+  }
+
+  if (typeof subscribeOverride === 'function') {
+    const stopOverride = subscribeOverride((overrides) => {
+      overrideVars = overrides ? { ...overrides } : {};
+      notify();
+    });
+    if (typeof stopOverride === 'function') cleanups.push(stopOverride);
+  }
+
+  notify();
+  return () => {
+    for (const fn of cleanups) fn();
+  };
 }
 
 function clampWithRubberBand(value, min, max, rubberBand) {

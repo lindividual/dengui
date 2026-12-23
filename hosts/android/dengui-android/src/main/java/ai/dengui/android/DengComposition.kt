@@ -3,6 +3,20 @@ package ai.dengui.android
 import android.content.ClipData
 import android.content.ClipDescription
 import android.graphics.BitmapFactory
+import android.graphics.RenderEffect
+import android.graphics.RuntimeShader
+import android.os.Build
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.ui.draganddrop.DragAndDropEvent
@@ -177,6 +191,160 @@ data class DengShaderEffect(
 )
 
 val LocalDengShaderEffect = staticCompositionLocalOf<(@Composable (DengShaderEffect, Modifier) -> Modifier?)?> { null }
+
+val LocalDengHostVars = staticCompositionLocalOf<Map<String, Double>> { emptyMap() }
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+val LocalDengSharedTransitionScope = staticCompositionLocalOf<SharedTransitionScope?> { null }
+
+val LocalDengAnimatedVisibilityScope = staticCompositionLocalOf<AnimatedVisibilityScope?> { null }
+
+internal fun resolveDengHostVar(
+  source: DengHostVarSource,
+  hovered: Boolean,
+  pressed: Boolean,
+  focused: Boolean,
+  widthPx: Float,
+  heightPx: Float,
+  minXPx: Float,
+  minYPx: Float,
+  elapsedSec: Double,
+  hostVars: Map<String, Double>,
+): Double = when (source.kind) {
+  "interaction" -> when (source.channel) {
+    "hovered" -> if (hovered) 1.0 else 0.0
+    "pressed" -> if (pressed) 1.0 else 0.0
+    "focused" -> if (focused) 1.0 else 0.0
+    else -> 0.0
+  }
+  "geometry" -> when (source.channel) {
+    "width" -> widthPx.toDouble()
+    "height" -> heightPx.toDouble()
+    "min_x" -> minXPx.toDouble()
+    "min_y" -> minYPx.toDouble()
+    else -> 0.0
+  }
+  "clock" -> if (source.channel == "elapsed_sec") elapsedSec else 0.0
+  else -> hostVars[source.key] ?: if (source.kind == "scroll") hostVars["scroll:main:${source.channel}"] ?: 0.0 else 0.0
+}
+
+internal object DengAgslShaders {
+  private const val LIQUID_AURORA_SRC = """
+    uniform shader u_content;
+    uniform float2 u_resolution;
+    uniform float u_time;
+    uniform float u_intensity;
+    half4 main(float2 fragCoord) {
+      half4 color = u_content.eval(fragCoord);
+      float2 safeRes = max(u_resolution, float2(1.0, 1.0));
+      float2 uv = fragCoord / safeRes;
+      float t = u_time * 0.85;
+      float wave1 = sin(uv.x * 4.5 + t) * cos(uv.y * 3.2 - t * 0.7);
+      float wave2 = sin((uv.x + uv.y) * 5.0 - t * 1.15);
+      float blend = clamp(0.5 + 0.5 * (wave1 * 0.6 + wave2 * 0.4), 0.0, 1.0);
+      half3 cA = half3(0.11, 0.44, 0.96);
+      half3 cB = half3(0.52, 0.28, 0.94);
+      half3 cC = half3(0.08, 0.78, 0.68);
+      half3 aurora = mix(mix(cA, cB, half(blend)), cC, half(0.35 + 0.35 * sin(uv.y * 3.14159 + t * 0.6)));
+      half mixAmt = half(clamp(u_intensity, 0.0, 1.0) * 0.42);
+      half3 outRgb = mix(color.rgb, aurora * color.a + color.rgb * (1.0 - color.a), mixAmt);
+      return half4(outRgb, color.a);
+    }
+  """
+
+  private const val PRISM_GRID_SRC = """
+    uniform shader u_content;
+    uniform float2 u_resolution;
+    uniform float u_time;
+    uniform float u_intensity;
+    half4 main(float2 fragCoord) {
+      half4 color = u_content.eval(fragCoord);
+      float2 safeRes = max(u_resolution, float2(1.0, 1.0));
+      float2 uv = fragCoord / safeRes;
+      float2 grid = abs(fract(uv * 10.0 - 0.5) - 0.5) / 0.06;
+      float lineMask = 1.0 - clamp(min(grid.x, grid.y), 0.0, 1.0);
+      float shimmer = 0.5 + 0.5 * sin((uv.x * 6.0 - uv.y * 4.0) + u_time * 1.4);
+      half3 prism = half3(
+        half(0.45 + 0.45 * sin(u_time + uv.x * 5.0)),
+        half(0.45 + 0.45 * sin(u_time + uv.y * 5.0 + 2.094)),
+        half(0.55 + 0.40 * sin(u_time + (uv.x + uv.y) * 4.0 + 4.188))
+      );
+      half amt = half(clamp(u_intensity, 0.0, 1.0) * (0.18 + 0.35 * lineMask * shimmer));
+      half3 outRgb = mix(color.rgb, prism * color.a, amt);
+      return half4(outRgb, color.a);
+    }
+  """
+
+  fun supports(id: String): Boolean = id == "liquid_aurora" || id == "prism_grid"
+
+  fun sourceFor(id: String): String? = when (id) {
+    "liquid_aurora" -> LIQUID_AURORA_SRC
+    "prism_grid" -> PRISM_GRID_SRC
+    else -> null
+  }
+}
+
+@Composable
+private fun Modifier.dengBuiltInShaderEffect(effect: DengShaderEffect): Modifier {
+  val hostVars = LocalDengHostVars.current
+  val motionScale = dengMotionScale()
+  val interactionSource = remember { MutableInteractionSource() }
+  val hovered by interactionSource.collectIsHoveredAsState()
+  val pressed by interactionSource.collectIsPressedAsState()
+  var widthPx by remember { mutableFloatStateOf(1f) }
+  var heightPx by remember { mutableFloatStateOf(1f) }
+  var minXPx by remember { mutableFloatStateOf(0f) }
+  var minYPx by remember { mutableFloatStateOf(0f) }
+  var elapsedSec by remember { mutableDoubleStateOf(0.0) }
+
+  if (motionScale > 0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    LaunchedEffect(effect.id) {
+      val start = withFrameNanos { it }
+      while (true) {
+        withFrameNanos { now ->
+          elapsedSec = (now - start) / 1_000_000_000.0
+        }
+      }
+    }
+  }
+
+  fun resolveUniform(name: String, fallback: Double): Double {
+    var v = effect.uniforms.firstOrNull { it.name == name && it.kind == "float" }?.value ?: fallback
+    val target = "uniform:$name"
+    for (b in effect.bindings) {
+      if (b.target == target) {
+        val input = resolveDengHostVar(b.source, hovered, pressed, false, widthPx, heightPx, minXPx, minYPx, elapsedSec, hostVars)
+        v = b.expr.eval(input)
+      }
+    }
+    return v
+  }
+
+  val blur = resolveUniform("u_blur", 0.0)
+  var out = this.hoverable(interactionSource).onGloballyPositioned { coords ->
+    val b = coords.boundsInWindow()
+    widthPx = max(1f, b.width)
+    heightPx = max(1f, b.height)
+    minXPx = b.left
+    minYPx = b.top
+  }
+  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    val src = DengAgslShaders.sourceFor(effect.id)
+    if (src != null) {
+      val shader = remember(effect.id) { RuntimeShader(src) }
+      val time = if (motionScale == 0f) 0f else resolveUniform("u_time", elapsedSec).toFloat()
+      val intensity = resolveUniform("u_intensity", 0.65).toFloat()
+      out = out.graphicsLayer {
+        shader.setFloatUniform("u_resolution", max(1f, size.width), max(1f, size.height))
+        shader.setFloatUniform("u_time", time)
+        shader.setFloatUniform("u_intensity", intensity)
+        renderEffect = RenderEffect.createRuntimeShaderEffect(shader, "u_content").asComposeRenderEffect()
+      }
+    }
+  }
+  if (blur > 0.0) out = out.blur(blur.toFloat().dp)
+  return out
+}
 
 @Immutable
 @ConsistentCopyVisibility
@@ -789,7 +957,7 @@ private fun <T> modifierAnimSpec(m: DengNode.NodeModifier): FiniteAnimationSpec<
 }
 
 @Composable
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class)
 private fun NodeScope.Node(n: DengNode, modifier: Modifier = Modifier) {
   val night = isSystemInDarkTheme()
   val contextMenuMod = n.modifiers.lastOrNull { it.kind == "context_menu" }
@@ -876,7 +1044,17 @@ private fun NodeScope.Node(n: DengNode, modifier: Modifier = Modifier) {
         } else box
       }
       "animate" -> box.animateContentSize(animationSpec = modifierAnimSpec(m))
-      "matched_id" -> m.id?.let { mid -> box.testTag("matched:${m.group ?: "default"}:$mid") } ?: box
+      "matched_id" -> m.id?.let { mid ->
+        val key = "${m.group ?: "default"}:$mid"
+        val tagged = box.testTag("matched:$key")
+        val sharedScope = LocalDengSharedTransitionScope.current
+        val animScope = LocalDengAnimatedVisibilityScope.current
+        if (sharedScope != null && animScope != null) {
+          with(sharedScope) {
+            tagged.sharedElement(rememberSharedContentState(key = key), animatedVisibilityScope = animScope)
+          }
+        } else tagged
+      } ?: box
       "draggable" -> {
         val id = m.id
         val dt = m.dragType
@@ -933,9 +1111,27 @@ private fun NodeScope.Node(n: DengNode, modifier: Modifier = Modifier) {
       }
       "host_bind" -> {
         if (m.bindings.isNotEmpty()) {
+          val hostVars = LocalDengHostVars.current
           val interactionSource = remember { MutableInteractionSource() }
           val hovered by interactionSource.collectIsHoveredAsState()
           val pressed by interactionSource.collectIsPressedAsState()
+          val focused by interactionSource.collectIsFocusedAsState()
+          val needsFocused = remember(m.bindings) { m.bindings.any { it.source.kind == "interaction" && it.source.channel == "focused" } }
+          val needsGeometry = remember(m.bindings) { m.bindings.any { it.source.kind == "geometry" } }
+          val needsClock = remember(m.bindings) { m.bindings.any { it.source.kind == "clock" } }
+          var widthPx by remember { mutableFloatStateOf(0f) }
+          var heightPx by remember { mutableFloatStateOf(0f) }
+          var minXPx by remember { mutableFloatStateOf(0f) }
+          var minYPx by remember { mutableFloatStateOf(0f) }
+          var elapsedSec by remember { mutableDoubleStateOf(0.0) }
+          if (needsClock) {
+            LaunchedEffect(m.bindings) {
+              val start = withFrameNanos { it }
+              while (true) {
+                withFrameNanos { now -> elapsedSec = (now - start) / 1_000_000_000.0 }
+              }
+            }
+          }
           var ox = 0f
           var oy = 0f
           var sc = 1f
@@ -944,11 +1140,7 @@ private fun NodeScope.Node(n: DengNode, modifier: Modifier = Modifier) {
           var cr = 0f
           var br = 0f
           for (b in m.bindings) {
-            val input = when {
-              b.source.kind == "interaction" && b.source.channel == "hovered" -> if (hovered) 1.0 else 0.0
-              b.source.kind == "interaction" && b.source.channel == "pressed" -> if (pressed) 1.0 else 0.0
-              else -> 0.0
-            }
+            val input = resolveDengHostVar(b.source, hovered, pressed, focused, widthPx, heightPx, minXPx, minYPx, elapsedSec, hostVars)
             val v = b.expr.eval(input).toFloat()
             when (b.target) {
               "offset_x" -> ox = v
@@ -961,6 +1153,16 @@ private fun NodeScope.Node(n: DengNode, modifier: Modifier = Modifier) {
             }
           }
           var next = box.hoverable(interactionSource)
+          if (needsFocused) next = next.focusable(interactionSource = interactionSource)
+          if (needsGeometry) {
+            next = next.onGloballyPositioned { coords ->
+              val bounds = coords.boundsInWindow()
+              widthPx = bounds.width
+              heightPx = bounds.height
+              minXPx = bounds.left
+              minYPx = bounds.top
+            }
+          }
           if (ox != 0f || oy != 0f || sc != 1f || rot != 0f || op != 1f) {
             next = next.graphicsLayer {
               translationX = ox
@@ -982,9 +1184,13 @@ private fun NodeScope.Node(n: DengNode, modifier: Modifier = Modifier) {
           val info = DengShaderEffect(id = id, uniforms = m.uniforms, bindings = m.bindings)
           val hook = LocalDengShaderEffect.current
           val custom = hook?.invoke(info, box)
-          if (custom != null) custom else {
-            val blurVal = m.uniforms.firstOrNull { it.name == "u_blur" && it.kind == "float" }?.value
-            if (blurVal != null && blurVal > 0.0) box.blur(blurVal.toFloat().dp) else box
+          when {
+            custom != null -> custom
+            DengAgslShaders.supports(id) -> box.dengBuiltInShaderEffect(info)
+            else -> {
+              val blurVal = m.uniforms.firstOrNull { it.name == "u_blur" && it.kind == "float" }?.value
+              if (blurVal != null && blurVal > 0.0) box.blur(blurVal.toFloat().dp) else box
+            }
           }
         } else box
       }

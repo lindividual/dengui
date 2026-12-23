@@ -1719,4 +1719,56 @@ final class DengSemanticUITests: XCTestCase {
     let badNode = try JSONDecoder().decode(DengNode.self, from: Data(badJSON.utf8))
     XCTAssertFalse(badNode.valid(for: []))
   }
+
+  func testPopoverAutoFlipAndViewportClamp() {
+    let container = CGSize(width: 400, height: 800)
+    let popSize = CGSize(width: 240, height: 200)
+    let bottomAnchor = CGRect(x: 40, y: 720, width: 120, height: 44)
+    let flippedUp = DengPopoverLayout.resolve(
+      preferredEdge: "bottom", anchor: bottomAnchor, containerSize: container, popoverSize: popSize
+    )
+    XCTAssertEqual(flippedUp.edge, "top")
+    XCTAssertEqual(flippedUp.origin.y, 720 - 200 - 8, accuracy: 0.5)
+
+    let topAnchor = CGRect(x: 40, y: 20, width: 120, height: 44)
+    let flippedDown = DengPopoverLayout.resolve(
+      preferredEdge: "top", anchor: topAnchor, containerSize: container, popoverSize: popSize
+    )
+    XCTAssertEqual(flippedDown.edge, "bottom")
+    XCTAssertEqual(flippedDown.origin.y, 20 + 44 + 8, accuracy: 0.5)
+
+    let rightAnchor = CGRect(x: 320, y: 300, width: 60, height: 44)
+    let flippedLeft = DengPopoverLayout.resolve(
+      preferredEdge: "trailing", anchor: rightAnchor, containerSize: container, popoverSize: popSize
+    )
+    XCTAssertEqual(flippedLeft.edge, "leading")
+    XCTAssertGreaterThanOrEqual(flippedLeft.origin.x, 12)
+    XCTAssertLessThanOrEqual(flippedLeft.origin.x + popSize.width, container.width - 12)
+
+    XCTAssertEqual(DengPopoverLayout.arrowEdge(for: "bottom"), .top)
+    XCTAssertEqual(DengPopoverLayout.arrowEdge(for: "top"), .bottom)
+    XCTAssertEqual(DengPopoverLayout.arrowEdge(for: "leading"), .trailing)
+    XCTAssertEqual(DengPopoverLayout.arrowEdge(for: "trailing"), .leading)
+  }
+
+  @MainActor
+  func testHostVarResolutionAndBuiltInShaderPresets() {
+    let store = DengHostVarStore()
+    store.set("scroll:main:progress", 0.75)
+    let scrollSrc = DengHostVarSource(kind: "scroll", id: "demo", channel: "progress")
+    let geomSrc = DengHostVarSource(kind: "geometry", id: "hero", channel: "width")
+    let clockSrc = DengHostVarSource(kind: "clock", id: "anim", channel: "elapsed_sec")
+    let pressSrc = DengHostVarSource(kind: "interaction", id: "btn", channel: "pressed")
+    let frame = CGRect(x: 10, y: 20, width: 320, height: 140)
+
+    XCTAssertEqual(resolveDengHostVar(scrollSrc, hovered: false, pressed: false, focused: false, frame: frame, elapsedSec: 2.5, store: store), 0.75, accuracy: 0.001)
+    XCTAssertEqual(resolveDengHostVar(geomSrc, hovered: false, pressed: false, focused: false, frame: frame, elapsedSec: 2.5, store: store), 320.0, accuracy: 0.001)
+    XCTAssertEqual(resolveDengHostVar(clockSrc, hovered: false, pressed: false, focused: false, frame: frame, elapsedSec: 2.5, store: store), 2.5, accuracy: 0.001)
+    XCTAssertEqual(resolveDengHostVar(pressSrc, hovered: false, pressed: true, focused: false, frame: frame, elapsedSec: 2.5, store: store), 1.0, accuracy: 0.001)
+
+    XCTAssertTrue(DengBuiltInShaderModifier.supports("liquid_aurora"))
+    XCTAssertTrue(DengBuiltInShaderModifier.supports("prism_grid"))
+    XCTAssertFalse(DengBuiltInShaderModifier.supports("unknown_fx"))
+  }
 }
+

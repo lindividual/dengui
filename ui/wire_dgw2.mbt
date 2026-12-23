@@ -602,18 +602,52 @@ pub fn UiLayout::encode_dgw2_screen(
   w.write_str_ref(st, self.screen.id)
   write_dgw2_text(w, st, self.screen.title)
   w.write_u8(title_mode_ord(self.screen.title_mode))
-  let extras = Map([])
-  let full_json = self.to_json_value()
-  if full_json is Object(root) {
-    for k in [
-      "style", "groups", "layout", "navigation", "toolbar", "route", "allows_exit",
-      "motion_theme", "presentation", "sheet_rows", "shortcuts", "nav_stack",
-      "popover",
-    ] {
-      if root.get(k) is Some(v) && v != Json::null() {
-        extras[k] = v
-      }
+  let extras : Map[String, Json] = Map([])
+  if self.style.valid() {
+    extras["style"] = Json(self.style)
+  }
+  extras["layout"] = Json(self.groups)
+  if self.navigation is Some(nav) {
+    extras["navigation"] = Json(nav)
+  }
+  if self.floating_bars is Some(bars) {
+    extras["floating_bars"] = Json(bars)
+  }
+  if self.route is Some(route) && route.valid() {
+    extras["route"] = Json(route)
+    if self.allows_exit {
+      extras["allows_exit"] = true
     }
+  }
+  if self.motion_theme is Some(theme) && theme.valid() {
+    extras["motion_theme"] = Json(theme)
+  }
+  if self.presentation is Some(p) {
+    let presentation : Map[String, Json] = {
+      "id": Json(p.id),
+      "on_dismiss": p.on_dismiss,
+    }
+    if p.split {
+      presentation["split"] = true
+    }
+    if p.placement != Modal {
+      presentation["placement"] = Json::string(p.placement.to_wire())
+    }
+    extras["presentation"] = Json::object(presentation)
+  }
+  if !self.sheet_rows.is_empty() {
+    extras["sheet_rows"] = Json(self.sheet_rows)
+  }
+  if !self.shortcuts.is_empty() {
+    extras["shortcuts"] = Json::array(
+      self.shortcuts.map(sc => sc.to_json_value()),
+    )
+  }
+  if self.nav_stack is Some(ns) && !ns.entries.is_empty() {
+    extras["nav_stack"] = ns.to_json_value()
+  }
+  if self.popover is Some(pop) {
+    extras["popover"] = pop.to_json_value()
   }
   let has_extras = !extras.is_empty()
   let flags = (if self.selected_row is Some(_) { 1 } else { 0 }) |
@@ -696,20 +730,47 @@ pub fn UiLayout::diff_dgw2_patch(
   if !ok || json_entries.is_empty() {
     return None
   }
-  // Build lookup map of next items (with button styles) for encoding `$lists` insert items.
-  let item_by_id : Map[(String?, String, String), (UiItem, Map[String, UiButtonStyle])] = Map([])
-  for sec in next.screen.sections {
-    for it in sec.items {
-      if item_id(it) is Some(id) {
-        item_by_id[(None, sec.id, id)] = (it, sec.button_styles)
-      }
+  // Build O(1) lookup maps once only when `$lists` inserts or string slot patches need them.
+  let mut need_list_items = false
+  let mut need_string_kinds = false
+  for entry in json_entries {
+    if entry.0 == "$lists" {
+      need_list_items = true
+    } else if entry.1 is String(_) && !entry.0.has_prefix("$") && !entry.0.contains(".$") {
+      need_string_kinds = true
     }
   }
-  for sheet in next.screen.sheets {
-    for sec in sheet.sections {
+  let item_by_id : Map[(String?, String, String), (UiItem, Map[String, UiButtonStyle])] = Map([])
+  let row_ids : Map[String, Bool] = Map([])
+  let picker_ids : Map[String, Bool] = Map([])
+  if need_list_items || need_string_kinds {
+    for sec in next.screen.sections {
       for it in sec.items {
-        if item_id(it) is Some(id) {
-          item_by_id[(Some(sheet.id), sec.id, id)] = (it, sec.button_styles)
+        if need_list_items && item_id(it) is Some(id) {
+          item_by_id[(None, sec.id, id)] = (it, sec.button_styles)
+        }
+        if need_string_kinds {
+          match it {
+            Row(id~, ..) => row_ids[id] = true
+            SearchPicker(id~, ..) => picker_ids[id] = true
+            _ => ()
+          }
+        }
+      }
+    }
+    for sheet in next.screen.sheets {
+      for sec in sheet.sections {
+        for it in sec.items {
+          if need_list_items && item_id(it) is Some(id) {
+            item_by_id[(Some(sheet.id), sec.id, id)] = (it, sec.button_styles)
+          }
+          if need_string_kinds {
+            match it {
+              Row(id~, ..) => row_ids[id] = true
+              SearchPicker(id~, ..) => picker_ids[id] = true
+              _ => ()
+            }
+          }
         }
       }
     }
@@ -907,43 +968,9 @@ pub fn UiLayout::diff_dgw2_patch(
           op_count += 1
         }
         String(s) => {
-          // Determine whether this key targets a row title or a string/choice field.
-          let is_row = next.screen.sections
-            .iter()
-            .any(sec =>
-              sec.items
-              .iter()
-              .any(it => it is Row(id~, ..) && id == key),
-            ) ||
-            next.screen.sheets
-            .iter()
-            .any(sh =>
-              sh.sections
-              .iter()
-              .any(sec =>
-                sec.items
-                .iter()
-                .any(it => it is Row(id~, ..) && id == key),
-              ),
-            )
-          let is_picker = next.screen.sections
-            .iter()
-            .any(sec =>
-              sec.items
-              .iter()
-              .any(it => it is SearchPicker(id~, ..) && id == key),
-            ) ||
-            next.screen.sheets
-            .iter()
-            .any(sh =>
-              sh.sections
-              .iter()
-              .any(sec =>
-                sec.items
-                .iter()
-                .any(it => it is SearchPicker(id~, ..) && id == key),
-              ),
-            )
+          // Determine whether this key targets a row title or a string/choice field in O(1).
+          let is_row = row_ids.contains(key)
+          let is_picker = picker_ids.contains(key)
           if is_row {
             body.write_u8(b'\x05')
             body.write_str_ref(st, key)

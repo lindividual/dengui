@@ -1767,4 +1767,42 @@ class DengSemanticUITest {
     """.trimIndent())
     assertTrue(runCatching { DengNode.fromJson(badJson, emptyList()) }.isFailure)
   }
+
+  @Test fun popoverAutoFlipAndViewportClamp() {
+    val window = androidx.compose.ui.unit.IntSize(400, 800)
+    val popSize = androidx.compose.ui.unit.IntSize(240, 200)
+
+    val bottomAnchor = androidx.compose.ui.unit.IntRect(40, 720, 160, 764)
+    val flippedUp = DengPopoverLayout.resolve("bottom", bottomAnchor, window, popSize, gap = 8, pad = 12)
+    assertEquals("top", flippedUp.edge)
+    assertEquals(720 - 200 - 8, flippedUp.y)
+
+    val topAnchor = androidx.compose.ui.unit.IntRect(40, 20, 160, 64)
+    val flippedDown = DengPopoverLayout.resolve("top", topAnchor, window, popSize, gap = 8, pad = 12)
+    assertEquals("bottom", flippedDown.edge)
+    assertEquals(64 + 8, flippedDown.y)
+
+    val rightAnchor = androidx.compose.ui.unit.IntRect(320, 300, 380, 344)
+    val flippedLeft = DengPopoverLayout.resolve("trailing", rightAnchor, window, popSize, gap = 8, pad = 12)
+    assertEquals("leading", flippedLeft.edge)
+    assertTrue(flippedLeft.x >= 12 && flippedLeft.x + popSize.width <= window.width - 12)
+  }
+
+  @Test fun hostVarResolutionAndBuiltInAgslPresets() {
+    val hostVars = mapOf("scroll:main:progress" to 0.6)
+    val scrollSrc = DengHostVarSource("scroll", "demo", "progress")
+    val geomSrc = DengHostVarSource("geometry", "hero", "height")
+    val clockSrc = DengHostVarSource("clock", "anim", "elapsed_sec")
+    val focusSrc = DengHostVarSource("interaction", "field", "focused")
+
+    assertEquals(0.6, resolveDengHostVar(scrollSrc, false, false, false, 300f, 180f, 10f, 20f, 1.5, hostVars), 0.001)
+    assertEquals(180.0, resolveDengHostVar(geomSrc, false, false, false, 300f, 180f, 10f, 20f, 1.5, hostVars), 0.001)
+    assertEquals(1.5, resolveDengHostVar(clockSrc, false, false, false, 300f, 180f, 10f, 20f, 1.5, hostVars), 0.001)
+    assertEquals(1.0, resolveDengHostVar(focusSrc, false, false, true, 300f, 180f, 10f, 20f, 1.5, hostVars), 0.001)
+
+    assertTrue(DengAgslShaders.supports("liquid_aurora"))
+    assertTrue(DengAgslShaders.supports("prism_grid"))
+    assertFalse(DengAgslShaders.supports("unknown_fx"))
+  }
 }
+

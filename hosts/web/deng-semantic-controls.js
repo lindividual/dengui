@@ -753,8 +753,9 @@ export function createSemanticControls({
   const reorderRows = new WeakMap();
   const reorderState = new WeakMap();
   function renderReorderableList(list, section, rows) {
-    const state = reorderState.get(list) ?? { dragging: null };
+    const state = reorderState.get(list) ?? { dragging: null, pointerDrag: null };
     state.ids = Array.from(rows.keys());
+    state.sectionId = section.id;
     reorderState.set(list, state);
     const wrappers = [];
     for (const [id, { el }] of rows) {
@@ -775,9 +776,109 @@ export function createSemanticControls({
           if (!interactive(wrap) || from < 0 || to < 0 || to >= state.ids.length || from === to) return;
           const next = [...state.ids];
           next.splice(to, 0, next.splice(from, 1)[0]);
-          press('edit', { id: section.id, value: next });
+          press('edit', { id: state.sectionId, value: next });
         };
+
+        // Smooth pointer-driven live drag-to-reorder with lifted card & real-time sibling displacement.
+        const startPointerDrag = (e) => {
+          if (e.button != null && e.button !== 0) return;
+          if (!interactive(wrap) || state.pointerDrag) return;
+          const onHandle = Boolean(e.target.closest?.('.du-drag-handle'));
+          if (!onHandle && e.target.closest?.('button,input,select,textarea,a,[role=switch]')) return;
+          e.preventDefault();
+          const orderedWraps = Array.from(list.children).filter(c => c.classList?.contains('du-reorder-row'));
+          const fromIndex = orderedWraps.indexOf(wrap);
+          if (fromIndex < 0) return;
+          const rects = orderedWraps.map(w => w.getBoundingClientRect());
+          const draggedRect = rects[fromIndex];
+          const draggedH = draggedRect.height || 52;
+          const pointerId = e.pointerId;
+          const startY = e.clientY;
+          let active = false;
+          let targetIndex = fromIndex;
+
+          const updateSiblings = (nextTarget) => {
+            targetIndex = nextTarget;
+            for (let i = 0; i < orderedWraps.length; i++) {
+              if (i === fromIndex) continue;
+              const sibling = orderedWraps[i];
+              let shift = 0;
+              if (fromIndex < targetIndex && i > fromIndex && i <= targetIndex) shift = -draggedH;
+              else if (fromIndex > targetIndex && i >= targetIndex && i < fromIndex) shift = draggedH;
+              sibling.style.transform = shift === 0 ? '' : `translate3d(0, ${shift}px, 0)`;
+            }
+          };
+
+          const cleanupDrag = (commit) => {
+            window.removeEventListener('pointermove', onPointerMove);
+            window.removeEventListener('pointerup', onPointerUp);
+            window.removeEventListener('pointercancel', onPointerCancel);
+            if (pointerId != null && typeof handle.releasePointerCapture === 'function') {
+              try { handle.releasePointerCapture(pointerId); } catch (_) {}
+            }
+            state.pointerDrag = null;
+            if (!active) return;
+            list.classList.remove('du-reorder-active');
+            wrap.classList.remove('du-reorder-lifted', 'du-dragging');
+            for (const w of orderedWraps) {
+              w.style.transform = '';
+              w.style.transition = '';
+            }
+            if (commit && targetIndex !== fromIndex) {
+              move(fromIndex, targetIndex);
+            }
+          };
+
+          const onPointerMove = (ev) => {
+            if (pointerId != null && ev.pointerId != null && ev.pointerId !== pointerId) return;
+            const dy = ev.clientY - startY;
+            if (!active) {
+              if (Math.abs(dy) < 4) return;
+              active = true;
+              state.pointerDrag = { id, fromIndex };
+              list.classList.add('du-reorder-active');
+              wrap.classList.add('du-reorder-lifted', 'du-dragging');
+              if (pointerId != null && typeof handle.setPointerCapture === 'function') {
+                try { handle.setPointerCapture(pointerId); } catch (_) {}
+              }
+            }
+            const minDy = (rects[0].top - draggedRect.top) - 12;
+            const maxDy = (rects[rects.length - 1].bottom - draggedRect.bottom) + 12;
+            const clampedDy = Math.min(maxDy, Math.max(minDy, dy));
+            wrap.style.transform = `translate3d(0, ${clampedDy}px, 0) scale(1.018)`;
+
+            const centerY = draggedRect.top + draggedH / 2 + clampedDy;
+            let nextIdx = fromIndex;
+            if (clampedDy > 0) {
+              for (let i = fromIndex + 1; i < rects.length; i++) {
+                if (centerY > rects[i].top + rects[i].height * 0.5) nextIdx = i;
+              }
+            } else if (clampedDy < 0) {
+              for (let i = fromIndex - 1; i >= 0; i--) {
+                if (centerY < rects[i].top + rects[i].height * 0.5) nextIdx = i;
+              }
+            }
+            if (nextIdx !== targetIndex) updateSiblings(nextIdx);
+          };
+
+          const onPointerUp = (ev) => {
+            if (pointerId != null && ev.pointerId != null && ev.pointerId !== pointerId) return;
+            cleanupDrag(true);
+          };
+          const onPointerCancel = () => cleanupDrag(false);
+
+          window.addEventListener('pointermove', onPointerMove);
+          window.addEventListener('pointerup', onPointerUp);
+          window.addEventListener('pointercancel', onPointerCancel);
+        };
+        wrap.addEventListener('pointerdown', startPointerDrag);
+
+        // Keep HTML5 DnD fallback for assistive tech and synthetic DnD tests.
         handle.addEventListener('dragstart', e => {
+          if (state.pointerDrag) {
+            e.preventDefault();
+            return;
+          }
           state.dragging = id;
           if (e.dataTransfer) {
             e.dataTransfer.effectAllowed = 'move';

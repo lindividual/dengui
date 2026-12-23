@@ -1,6 +1,20 @@
 package ai.dengui.android
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,9 +55,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -430,7 +457,7 @@ private fun DengStyledPane(
   }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 private fun DengScreenContent(
   screen: DengUiScreen,
@@ -521,6 +548,14 @@ private fun DengScreenContent(
           }
         }
       },
+  ) {
+  val anchorBounds = remember { mutableMapOf<String, IntRect>() }
+  val hostVars = remember { mutableStateMapOf<String, Double>() }
+  SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+  CompositionLocalProvider(
+    LocalDengAnchorBounds provides anchorBounds,
+    LocalDengHostVars provides hostVars,
+    LocalDengSharedTransitionScope provides this,
   ) {
   if (style != null) {
     // The route viewport keys its content by path. Keep retained visits
@@ -650,43 +685,93 @@ private fun DengScreenContent(
     }
   }
   val navStack = screen.navStack
+  val navDepth = navStack?.entries?.size ?: 0
   val topNavEntry = navStack?.entries?.lastOrNull()
+  var prevNavDepth by remember { mutableIntStateOf(navDepth) }
+  var backProgress by remember { mutableFloatStateOf(0f) }
+  SideEffect { prevNavDepth = navDepth }
   if (navStack != null && topNavEntry != null) {
-    BackHandler(enabled = pending == null && (sheet == null || split)) {
-      executeOrConfirm(navStack.onPop)
+    PredictiveBackHandler(enabled = pending == null && (sheet == null || split)) { progress ->
+      try {
+        progress.collect { backEvent ->
+          backProgress = backEvent.progress.coerceIn(0f, 1f)
+        }
+        backProgress = 0f
+        executeOrConfirm(navStack.onPop)
+      } catch (_: CancellationException) {
+        backProgress = 0f
+      }
     }
-    Surface(
-      color = MaterialTheme.colorScheme.background,
-      modifier = Modifier.fillMaxSize(),
-    ) {
-      Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-          title = { Text(topNavEntry.title.resolve(resolveText)) },
-          navigationIcon = {
-            IconButton(onClick = { executeOrConfirm(navStack.onPop) }) {
-              Icon(
-                Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = LocalLabels.current?.cancel ?: resolveText("app.back", emptyMap()),
-              )
-            }
-          },
-          colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background,
-            titleContentColor = MaterialTheme.colorScheme.onBackground,
-          ),
-        )
-        LazyColumn(
-          contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentPadding),
-          verticalArrangement = Arrangement.spacedBy(12.dp),
-          modifier = Modifier.fillMaxSize(),
+  }
+  AnimatedContent(
+    targetState = topNavEntry,
+    transitionSpec = {
+      val pushing = navDepth >= prevNavDepth
+      if (pushing) {
+        (slideInHorizontally { it } + fadeIn()) togetherWith (slideOutHorizontally { -it / 3 } + fadeOut())
+      } else {
+        (slideInHorizontally { -it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { it } + fadeOut())
+      }
+    },
+    label = "deng_nav_stack",
+  ) { entry ->
+    if (entry != null && navStack != null) {
+      CompositionLocalProvider(LocalDengAnimatedVisibilityScope provides this) {
+        Surface(
+          color = MaterialTheme.colorScheme.background,
+          modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+              if (backProgress > 0f) {
+                translationX = size.width * backProgress * 0.35f
+                val s = 1f - backProgress * 0.04f
+                scaleX = s
+                scaleY = s
+              }
+            },
         ) {
-          items(topNavEntry.sections, key = { it.id }) { sec ->
-            DengSemanticSectionView(
-              section = sec,
-              resolveText = resolveText,
-              avatarContent = avatarContent,
-              onTrigger = executeOrConfirm,
+          Column(Modifier.fillMaxSize()) {
+            TopAppBar(
+              title = { Text(entry.title.resolve(resolveText)) },
+              navigationIcon = {
+                IconButton(onClick = { executeOrConfirm(navStack.onPop) }) {
+                  Icon(
+                    Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = LocalLabels.current?.cancel ?: resolveText("app.back", emptyMap()),
+                  )
+                }
+              },
+              colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.background,
+                titleContentColor = MaterialTheme.colorScheme.onBackground,
+              ),
             )
+            val navListState = rememberLazyListState()
+            LaunchedEffect(navListState) {
+              snapshotFlow {
+                val offset = navListState.firstVisibleItemScrollOffset.toDouble() + navListState.firstVisibleItemIndex * 80.0
+                val total = (navListState.layoutInfo.totalItemsCount.coerceAtLeast(1) * 80.0)
+                offset to (offset / total).coerceIn(0.0, 1.0)
+              }.collect { (offset, prog) ->
+                hostVars["scroll:main:offset_y"] = offset
+                hostVars["scroll:main:progress"] = prog
+              }
+            }
+            LazyColumn(
+              state = navListState,
+              contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentPadding),
+              verticalArrangement = Arrangement.spacedBy(12.dp),
+              modifier = Modifier.fillMaxSize(),
+            ) {
+              items(entry.sections, key = { it.id }) { sec ->
+                DengSemanticSectionView(
+                  section = sec,
+                  resolveText = resolveText,
+                  avatarContent = avatarContent,
+                  onTrigger = executeOrConfirm,
+                )
+              }
+            }
           }
         }
       }
@@ -694,14 +779,34 @@ private fun DengScreenContent(
   }
   val popover = screen.popover
   if (popover != null) {
-    val popAlignment = when (popover.edge) {
-      "top" -> Alignment.TopCenter
-      "leading" -> Alignment.CenterStart
-      "trailing" -> Alignment.CenterEnd
-      else -> Alignment.BottomCenter
+    val density = LocalDensity.current
+    val gapPx = with(density) { 8.dp.roundToPx() }
+    val padPx = with(density) { 12.dp.roundToPx() }
+    val registeredAnchors = anchorBounds
+    val positionProvider = remember(popover.anchorId, popover.edge, gapPx, padPx) {
+      object : PopupPositionProvider {
+        override fun calculatePosition(
+          anchorBounds: IntRect,
+          windowSize: IntSize,
+          layoutDirection: LayoutDirection,
+          popupContentSize: IntSize,
+        ): IntOffset {
+          val recorded = registeredAnchors[popover.anchorId]
+          val resolvedAnchor = if (recorded != null && (recorded.width > 0 || recorded.height > 0)) recorded else anchorBounds
+          val placed = DengPopoverLayout.resolve(
+            preferredEdge = popover.edge,
+            anchor = resolvedAnchor,
+            windowSize = windowSize,
+            popupSize = popupContentSize,
+            gap = gapPx,
+            pad = padPx,
+          )
+          return IntOffset(placed.x, placed.y)
+        }
+      }
     }
     Popup(
-      alignment = popAlignment,
+      popupPositionProvider = positionProvider,
       onDismissRequest = { executeOrConfirm(popover.onDismiss) },
       properties = PopupProperties(focusable = true),
     ) {
@@ -711,12 +816,14 @@ private fun DengScreenContent(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
-          .padding(16.dp)
-          .widthIn(min = 240.dp, max = 380.dp),
+          .widthIn(min = 240.dp, max = 380.dp)
+          .heightIn(max = 420.dp),
       ) {
         Column(
           verticalArrangement = Arrangement.spacedBy(8.dp),
-          modifier = Modifier.padding(12.dp),
+          modifier = Modifier
+            .verticalScroll(rememberScrollState())
+            .padding(12.dp),
         ) {
           popover.sections.forEach { sec ->
             DengSemanticSectionView(
@@ -737,6 +844,8 @@ private fun DengScreenContent(
     executeOrConfirm = executeOrConfirm,
     modifier = Modifier.align(Alignment.BottomCenter),
   )
+  }
+  }
   }
   }
 
@@ -1175,4 +1284,62 @@ private fun DengSlotScreenTitleText(
     fontFamily = fontFamily,
     fontWeight = fontWeight,
   )
+}
+
+internal val LocalDengAnchorBounds = staticCompositionLocalOf<MutableMap<String, IntRect>?> { null }
+
+@Composable
+internal fun Modifier.dengAnchor(id: String): Modifier {
+  val registry = LocalDengAnchorBounds.current ?: return this
+  return this.onGloballyPositioned { coords ->
+    registry[id] = coords.boundsInWindow().roundToIntRect()
+  }
+}
+
+internal data class ResolvedPopoverPosition(val edge: String, val x: Int, val y: Int)
+
+internal object DengPopoverLayout {
+  fun resolve(
+    preferredEdge: String,
+    anchor: IntRect,
+    windowSize: IntSize,
+    popupSize: IntSize,
+    gap: Int = 8,
+    pad: Int = 12,
+  ): ResolvedPopoverPosition {
+    val spaceAbove = anchor.top - gap - pad
+    val spaceBelow = windowSize.height - anchor.bottom - gap - pad
+    val spaceLeft = anchor.left - gap - pad
+    val spaceRight = windowSize.width - anchor.right - gap - pad
+    var resolved = preferredEdge
+    if (preferredEdge == "bottom" && spaceBelow < popupSize.height && spaceAbove > spaceBelow) {
+      resolved = "top"
+    } else if (preferredEdge == "top" && spaceAbove < popupSize.height && spaceBelow > spaceAbove) {
+      resolved = "bottom"
+    } else if (preferredEdge == "trailing" && spaceRight < popupSize.width && spaceLeft > spaceRight) {
+      resolved = "leading"
+    } else if (preferredEdge == "leading" && spaceLeft < popupSize.width && spaceRight > spaceLeft) {
+      resolved = "trailing"
+    }
+    var x = anchor.left
+    var y = anchor.bottom + gap
+    when (resolved) {
+      "top" -> y = anchor.top - popupSize.height - gap
+      "trailing" -> {
+        x = anchor.right + gap
+        y = anchor.top
+      }
+      "leading" -> {
+        x = anchor.left - popupSize.width - gap
+        y = anchor.top
+      }
+    }
+    val maxX = maxOf(pad, windowSize.width - popupSize.width - pad)
+    val maxY = maxOf(pad, windowSize.height - popupSize.height - pad)
+    return ResolvedPopoverPosition(
+      edge = resolved,
+      x = x.coerceIn(pad, maxX),
+      y = y.coerceIn(pad, maxY),
+    )
+  }
 }

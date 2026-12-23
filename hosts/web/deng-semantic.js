@@ -126,6 +126,25 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
   const slotScopes = new Map();
   const customSlots = new Map();
   let seenCustomSlots = null;
+  const hostVarOverrides = {};
+  const hostVarListeners = new Set();
+  function subscribeHostVarOverride(fn) {
+    hostVarListeners.add(fn);
+    if (Object.keys(hostVarOverrides).length > 0) fn(hostVarOverrides);
+    return () => { hostVarListeners.delete(fn); };
+  }
+  function simulateHostVar(vars) {
+    if (vars == null) {
+      for (const k of Object.keys(hostVarOverrides)) delete hostVarOverrides[k];
+    } else if (typeof vars === 'object') {
+      for (const [k, v] of Object.entries(vars)) {
+        if (v == null) delete hostVarOverrides[k];
+        else if (Number.isFinite(Number(v))) hostVarOverrides[k] = Number(v);
+      }
+    }
+    for (const fn of hostVarListeners) fn(hostVarOverrides);
+    return { ...hostVarOverrides };
+  }
   let activeToastId = null;
   let dismissedToastId = null;
   let toastTimer = null;
@@ -628,6 +647,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
       revealChange,
       mountCustomSlot,
       renderShaderEffect,
+      subscribeHostVarOverride,
       registerSlot(slotKey, applyFn) {
         registerScopeSlot(scope, slotKey, (rawVal, now) => {
           applyFn(rawVal, decodeCompactUiText, motion, now);
@@ -1247,29 +1267,45 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
   }
 
   function paintNavStack(navStack) {
-    if (!navStack || !Array.isArray(navStack.entries) || navStack.entries.length === 0) {
-      navStackEl.hidden = true;
-      navStackEl.replaceChildren();
-      delete navStackEl.dataset.duNavEntry;
-      cache.delete('nav_stack');
-      slotScopes.delete('nav_stack');
-      return;
+    const prevEntry = navStackEl.dataset.duNavEntry ?? null;
+    const nextEntry = (navStack && Array.isArray(navStack.entries) && navStack.entries.length > 0)
+      ? navStack.entries[navStack.entries.length - 1].id
+      : null;
+    const applyNavDom = () => {
+      if (!navStack || !Array.isArray(navStack.entries) || navStack.entries.length === 0) {
+        navStackEl.hidden = true;
+        navStackEl.replaceChildren();
+        delete navStackEl.dataset.duNavEntry;
+        cache.delete('nav_stack');
+        slotScopes.delete('nav_stack');
+        return;
+      }
+      const top = navStack.entries[navStack.entries.length - 1];
+      navStackEl.dataset.duNavEntry = top.id;
+      const bar = node('div', 'du-nav-stack-bar');
+      const back = button('\u2190', () => {
+        if (!confirm.open) press('pop');
+      }, 'du-nav-back du-link');
+      back.setAttribute('aria-label', screen?.labels?.back || resolveText('app.back', {}) || 'Back');
+      const headingEl = node('h2', 'du-nav-stack-title', text(top.title));
+      const body = node('div', 'du-sections');
+      bar.append(back, headingEl);
+      navStackEl.replaceChildren(bar, body);
+      paintSections(body, top.sections ?? [], 'nav_stack', {
+        ms: screen?.style?.motion_ms, curve: 'EaseOut', fade: true, rise: 0, scale: 100,
+      });
+      navStackEl.hidden = false;
+    };
+    const hasMatched = prevEntry !== nextEntry && !reduced.matches &&
+      typeof document.startViewTransition === 'function' &&
+      Boolean(main.querySelector('[data-du-matched-id]'));
+    if (hasMatched) {
+      try {
+        document.startViewTransition(applyNavDom);
+        return;
+      } catch (_) {}
     }
-    const top = navStack.entries[navStack.entries.length - 1];
-    navStackEl.dataset.duNavEntry = top.id;
-    const bar = node('div', 'du-nav-stack-bar');
-    const back = button('\u2190', () => {
-      if (!confirm.open) press('pop');
-    }, 'du-nav-back du-link');
-    back.setAttribute('aria-label', screen?.labels?.back || resolveText('app.back', {}) || 'Back');
-    const headingEl = node('h2', 'du-nav-stack-title', text(top.title));
-    const body = node('div', 'du-sections');
-    bar.append(back, headingEl);
-    navStackEl.replaceChildren(bar, body);
-    paintSections(body, top.sections ?? [], 'nav_stack', {
-      ms: screen?.style?.motion_ms, curve: 'EaseOut', fade: true, rise: 0, scale: 100,
-    });
-    navStackEl.hidden = false;
+    applyNavDom();
   }
 
   function paintPopover(popover) {
@@ -1279,12 +1315,14 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
       popoverEl.replaceChildren();
       delete popoverEl.dataset.duPopover;
       delete popoverEl.dataset.edge;
+      delete popoverEl.dataset.resolvedEdge;
       cache.delete('popover');
       slotScopes.delete('popover');
       return;
     }
     popoverEl.dataset.duPopover = popover.id;
-    popoverEl.dataset.edge = popover.edge ?? 'bottom';
+    const preferredEdge = popover.edge ?? 'bottom';
+    popoverEl.dataset.edge = preferredEdge;
     const body = node('div', 'du-sections');
     popoverEl.replaceChildren(body);
     paintSections(body, popover.sections ?? [], 'popover', {
@@ -1298,9 +1336,43 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
     if (anchor && typeof anchor.getBoundingClientRect === 'function') {
       const r = anchor.getBoundingClientRect();
       if (r && (r.width > 0 || r.height > 0)) {
-        const edge = popover.edge ?? 'bottom';
-        popoverEl.style.left = (edge === 'trailing' ? r.right + 8 : r.left) + 'px';
-        popoverEl.style.top = (edge === 'top' ? Math.max(8, r.top - 8) : r.bottom + 8) + 'px';
+        const gap = 8;
+        const pad = 12;
+        const vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1024;
+        const vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 768;
+        const pr = typeof popoverEl.getBoundingClientRect === 'function' ? popoverEl.getBoundingClientRect() : null;
+        const popW = (pr && pr.width > 0) ? pr.width : 240;
+        const popH = (pr && pr.height > 0) ? pr.height : 160;
+        const spaceAbove = r.top - gap - pad;
+        const spaceBelow = vh - r.bottom - gap - pad;
+        const spaceLeft = r.left - gap - pad;
+        const spaceRight = vw - r.right - gap - pad;
+        let resolvedEdge = preferredEdge;
+        if (preferredEdge === 'bottom' && spaceBelow < popH && spaceAbove > spaceBelow) {
+          resolvedEdge = 'top';
+        } else if (preferredEdge === 'top' && spaceAbove < popH && spaceBelow > spaceAbove) {
+          resolvedEdge = 'bottom';
+        } else if (preferredEdge === 'trailing' && spaceRight < popW && spaceLeft > spaceRight) {
+          resolvedEdge = 'leading';
+        } else if (preferredEdge === 'leading' && spaceLeft < popW && spaceRight > spaceLeft) {
+          resolvedEdge = 'trailing';
+        }
+        popoverEl.dataset.resolvedEdge = resolvedEdge;
+        let left = r.left;
+        let top = r.bottom + gap;
+        if (resolvedEdge === 'top') {
+          top = r.top - popH - gap;
+        } else if (resolvedEdge === 'trailing') {
+          left = r.right + gap;
+          top = r.top;
+        } else if (resolvedEdge === 'leading') {
+          left = r.left - popW - gap;
+          top = r.top;
+        }
+        left = Math.min(Math.max(pad, left), Math.max(pad, vw - popW - pad));
+        top = Math.min(Math.max(pad, top), Math.max(pad, vh - popH - pad));
+        popoverEl.style.left = Math.round(left) + 'px';
+        popoverEl.style.top = Math.round(top) + 'px';
       }
     }
   }
@@ -1558,9 +1630,11 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
   return {
     command,
     setColorScheme,
+    simulateHostVar,
     inspect: () => command({ cmd: 'inspect' }),
     destroy() {
       disposed = true;
+      hostVarListeners.clear();
       if (boundsObserver) {
         boundsObserver.disconnect();
         window.removeEventListener('resize', positionDialogs);

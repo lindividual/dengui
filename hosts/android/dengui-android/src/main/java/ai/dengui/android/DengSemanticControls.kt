@@ -218,12 +218,12 @@ internal fun DengRowContent(
     .defaultMinSize(minHeight = if (onClick == null) 48.dp else 52.dp)
     .then(if (current) Modifier.semantics { selected = true } else Modifier)
   val tappable = when {
-    hasMenu -> row.testTag(item.id).combinedClickable(
+    hasMenu -> row.testTag(item.id).dengAnchor(item.id).combinedClickable(
       enabled = !item.disabled,
       onClick = { onClick?.invoke() },
       onLongClick = { menuOpen = true },
     )
-    onClick != null -> row.testTag(item.id).clickable(enabled = !item.disabled, role = Role.Button, onClick = onClick)
+    onClick != null -> row.testTag(item.id).dengAnchor(item.id).clickable(enabled = !item.disabled, role = Role.Button, onClick = onClick)
     else -> row
   }
   if (customSlot != null) {
@@ -545,7 +545,7 @@ internal fun DengSemanticButtonRow(
   customLabel: (@Composable () -> Unit)? = null,
 ) {
   val label = button.label.resolve(resolveText)
-  val tagged = modifier.testTag(button.id)
+  val tagged = modifier.testTag(button.id).dengAnchor(button.id)
   val sectionSlot = if (customLabel == null) button.content else null
   if (sectionSlot != null) {
     Box(

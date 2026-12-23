@@ -136,16 +136,55 @@ body > [data-du-viewport] > .du-screen > dialog:modal {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
-.du-reorder-row { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; }
+.du-list.du-reorderable { position: relative; overflow: visible; }
+.du-reorder-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+  background: var(--du-bg);
+  border-radius: 10px;
+}
 .du-reorder-row + .du-reorder-row { border-top: 1px solid var(--du-line); }
 .du-reorder-row > .du-button { margin: .65rem; }
 .du-drag-handle {
-  display: grid; place-items: center; min-height: 44px;
-  color: var(--du-muted); cursor: grab; user-select: none;
-  font-size: 1rem; line-height: 1;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--du-muted);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  font-size: 1.05rem;
+  line-height: 1;
+  border-radius: 8px;
+  transition: background-color 140ms ease, color 140ms ease;
 }
+.du-drag-handle:hover {
+  background: var(--du-fill);
+  color: var(--du-ink);
+}
+.du-drag-handle:active { cursor: grabbing; }
 .du-drag-handle:focus-visible { outline: 3px solid #409cfa; outline-offset: -3px; }
-.du-dragging { opacity: .55; }
+.du-reorder-active { user-select: none; }
+.du-reorder-active > .du-reorder-row:not(.du-reorder-lifted) {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.du-reorder-row.du-reorder-lifted {
+  z-index: 20;
+  opacity: 0.96;
+  background: var(--du-surface, var(--du-bg));
+  box-shadow: 0 14px 32px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 10%), 0 0 0 1.5px var(--du-accent);
+  cursor: grabbing;
+  will-change: transform;
+}
+.du-reorder-row.du-reorder-lifted .du-drag-handle {
+  color: var(--du-accent);
+  cursor: grabbing;
+}
+.du-dragging:not(.du-reorder-lifted) { opacity: .55; }
 .du-table-wrap { width: 100%; overflow-x: auto; }
 .du-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .du-table th, .du-table td {

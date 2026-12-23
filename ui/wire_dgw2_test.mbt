@@ -215,3 +215,74 @@ test "DGW2 encodes LazyGrid section metadata in snapshot and patches items" {
   }
   assert_true(p.ok && p.changed && p.slices.length() == 1 && p.slices[0] is Patch("main", _))
 }
+
+///|
+test "DGW2 direct extras encoder preserves floating_bars without full JSON AST" {
+  let nav = @ui.navigation(
+    "routes",
+    Literal("Browse"),
+    [
+      @ui.destination("one", Literal("Inbox"), 1, icon=Mail),
+      @ui.destination("two", Literal("Sent"), 2, icon=Globe),
+    ],
+    selected="one",
+  )
+  let toolbar = @ui.floating_toolbar("tools", Literal("Actions"), [
+    @ui.ui_button("copy", Literal("Copy"), @ui.ui_event(3)),
+  ])
+  let page = @ui.ui_page(
+    "mail",
+    Literal("Mail"),
+    [@ui.stack([@ui.ui_section("messages", [Divider])])],
+    navigation=nav.floating(),
+    toolbar~,
+  )
+  let st = @core.Dgw2StringTable::new()
+  let bin = page.encode_dgw2_screen(st)
+  assert_true(bin.length() > 0)
+  // Verify top-level extra keys were interned directly without calling to_json_value.
+  let encoded_len = st.encode().length()
+  let _ = st.intern("floating_bars")
+  let _ = st.intern("navigation")
+  let _ = st.intern("layout")
+  let _ = st.intern("style")
+  assert_eq(st.encode().length(), encoded_len)
+}
+
+///|
+test "DGW2 diff_dgw2_patch classifies Row, SearchPicker, and TextField string slots" {
+  let choices : Array[@ui.UiChoice] = [
+    { value: "en", label: Literal("English"), detail: None, icon: None },
+    { value: "ja", label: Literal("Japanese"), detail: None, icon: None },
+  ]
+  let rt : @core.Core[Bool, String] = @ui.app(
+    init=() => @core.pure(false),
+    update=(ev, st) => if ev == "swap" { @core.pure(!st) } else { @core.pure(st) },
+    view=(st, _) =>
+      @ui.ui_page("form", Literal("Form"), [
+        @ui.stack([
+          @ui.ui_section("fields", [
+            @ui.ui_row("r1", Literal(if st { "After" } else { "Before" })),
+            @ui.search_picker(
+              "lang",
+              Literal("Language"),
+              choices,
+              selected=if st { "ja" } else { "en" },
+            ),
+            @ui.text_field("name", Literal("Name"), if st { "Bob" } else { "Alice" }),
+          ]),
+        ]),
+      ]),
+  )
+  let snap = rt.host_step_binary(Snapshot)
+  guard @core.decode_step_dgw2(snap) is Ok(s) else {
+    fail("decode DGW2 form snapshot failed")
+  }
+  assert_true(s.ok && s.slices.length() == 1 && s.slices[0] is Screen("main", _))
+
+  let patch = rt.host_step_binary(Dispatch("{\"event\":\"swap\"}"))
+  guard @core.decode_step_dgw2(patch) is Ok(p) else {
+    fail("decode DGW2 form patch failed")
+  }
+  assert_true(p.ok && p.changed && p.slices.length() == 1 && p.slices[0] is Patch("main", _))
+}

@@ -783,6 +783,7 @@ struct DengDgw2Reader {
     var sheetRows: [String: String]?
     var presentation: DengUiPresentation?
     var navigation: DengUiNavigation?
+    var floatingBars: DengUiFloatingBars?
     var route: DengRoutePath?
     var allowsExit: Bool?
     var motionTheme: DengMotionTheme?
@@ -796,6 +797,7 @@ struct DengDgw2Reader {
         if let v = extras["sheet_rows"] { sheetRows = DengUiScreen.decodeValue([String: String].self, from: v) }
         if let v = extras["presentation"] { presentation = DengUiScreen.decodeValue(DengUiPresentation.self, from: v) }
         if let v = extras["navigation"] { navigation = DengUiScreen.decodeValue(DengUiNavigation.self, from: v) }
+        if let v = extras["floating_bars"] { floatingBars = DengUiScreen.decodeValue(DengUiFloatingBars.self, from: v) }
         if let v = extras["route"] { route = DengUiScreen.decodeValue(DengRoutePath.self, from: v) }
         if case .bool(let b)? = extras["allows_exit"] { allowsExit = b }
         if let v = extras["motion_theme"] { motionTheme = DengUiScreen.decodeValue(DengMotionTheme.self, from: v) }
@@ -808,7 +810,7 @@ struct DengDgw2Reader {
     return DengUiScreen(
       id: id, title: title, titleMode: titleMode, sections: sections, sheets: sheets,
       style: style, layout: layout, sheetRows: sheetRows, rowSource: rowSource, selectedRow: selectedRow,
-      presentation: presentation, navigation: navigation, route: route, allowsExit: allowsExit,
+      presentation: presentation, navigation: navigation, floatingBars: floatingBars, route: route, allowsExit: allowsExit,
       motionTheme: motionTheme, labels: labels, refresh: refresh, toast: toast,
       search: search, focus: focus, scrollTo: scrollTo, shortcuts: shortcuts ?? [],
       navStack: navStack, popover: popover

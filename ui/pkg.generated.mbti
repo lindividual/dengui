@@ -693,6 +693,14 @@ pub(all) enum UiKeyboard {
 pub fn UiKeyboard::from_wire(String) -> Self?
 pub fn UiKeyboard::to_wire(Self) -> String
 
+pub struct UiKeyedMemo[Key, Dep, Out] {
+  // private fields
+}
+pub fn[Key, Dep, Out] UiKeyedMemo::clear(Self[Key, Dep, Out]) -> Unit
+pub fn[Key : Eq + Hash, Dep : Eq, Out] UiKeyedMemo::get(Self[Key, Dep, Out], Key, Dep, () -> Out) -> Out
+pub fn[Key, Dep, Out] UiKeyedMemo::length(Self[Key, Dep, Out]) -> Int32
+pub fn[Key : Eq + Hash, Dep, Out] UiKeyedMemo::new(max_entries? : Int32) -> Self[Key, Dep, Out]
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct UiLabels {
   done : String
@@ -738,6 +746,13 @@ pub(all) enum UiMaterial {
   Regular
   Thick
 }
+
+pub struct UiMemo[Dep, Out] {
+  // private fields
+}
+pub fn[Dep : Eq, Out] UiMemo::get(Self[Dep, Out], Dep, () -> Out) -> Out
+pub fn[Dep, Out] UiMemo::invalidate(Self[Dep, Out]) -> Unit
+pub fn[Dep, Out] UiMemo::new() -> Self[Dep, Out]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct UiMetric {

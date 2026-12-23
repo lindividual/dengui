@@ -1959,3 +1959,180 @@ test("Phase D: host_bind evaluator and effect modifier hook", async () => {
     restore();
   }
 });
+
+test("Popover auto-flips opposite edge and clamps inside viewport", () => {
+  const restore = installFakeDom();
+  try {
+    globalThis.window.innerWidth = 400;
+    globalThis.window.innerHeight = 800;
+    const lit = (text) => ({ kind: "literal", text });
+    let present;
+    const root = document.createElement("div");
+    document.body.append(root);
+    const host = mountSemantic(root, {
+      subscribeSlice(_key, cb) { present = cb; return () => {}; },
+      dispatch() {},
+    }, "main");
+    present({
+      id: "p_flip",
+      title: lit("Flip"),
+      title_mode: "large",
+      sections: [
+        {
+          id: "s1",
+          header: null,
+          footer: null,
+          items: [
+            {
+              kind: "button",
+              button: {
+                id: "anchor_btn",
+                label: lit("Open"),
+                icon: null,
+                role: "secondary",
+                disabled: false,
+                action: { event_json: { event: "Open" }, open_sheet: null, dismiss_sheet: false, confirm: null },
+              },
+            },
+          ],
+        },
+      ],
+      sheets: [],
+    });
+    const btn = root.querySelector('[data-du-id="anchor_btn"]');
+    btn.getBoundingClientRect = () => ({ left: 300, right: 380, top: 720, bottom: 764, width: 80, height: 44 });
+    present({
+      id: "p_flip",
+      title: lit("Flip"),
+      title_mode: "large",
+      sections: [
+        {
+          id: "s1",
+          header: null,
+          footer: null,
+          items: [
+            {
+              kind: "button",
+              button: {
+                id: "anchor_btn",
+                label: lit("Open"),
+                icon: null,
+                role: "secondary",
+                disabled: false,
+                action: { event_json: { event: "Open" }, open_sheet: null, dismiss_sheet: false, confirm: null },
+              },
+            },
+          ],
+        },
+      ],
+      sheets: [],
+      popover: {
+        id: "pop1",
+        anchor_id: "anchor_btn",
+        edge: "bottom",
+        sections: [],
+        on_dismiss: { event_json: { event: "Close" }, open_sheet: null, dismiss_sheet: false, confirm: null },
+      },
+    });
+    const popEl = root.querySelector(".du-popover");
+    assert.equal(popEl.dataset.edge, "bottom");
+    assert.equal(popEl.dataset.resolvedEdge, "top");
+    assert.ok(parseInt(popEl.style.left, 10) <= 400 - 240 - 12);
+    assert.ok(parseInt(popEl.style.top, 10) < 720);
+    host.destroy();
+  } finally {
+    restore();
+  }
+});
+
+test("context menu position clamps within viewport bounds", async () => {
+  const { clampContextMenuPosition } = await import("./deng-composition.js");
+  const rightEdge = clampContextMenuPosition(380, 760, 160, 120, 400, 800, 8);
+  assert.equal(rightEdge.x, 400 - 160 - 8);
+  assert.equal(rightEdge.y, 800 - 120 - 8);
+  const topLeft = clampContextMenuPosition(-20, -10, 160, 120, 400, 800, 8);
+  assert.equal(topLeft.x, 8);
+  assert.equal(topLeft.y, 8);
+});
+
+test("host.simulateHostVar drives host_bind transforms, shader updateVars, and CSS blur fallback", () => {
+  const restore = installFakeDom();
+  try {
+    const shaderUpdates = [];
+    const root = document.createElement("div");
+    document.body.append(root);
+    let present;
+    const host = mountSemantic(root, {
+      subscribeSlice(_key, callback) { present = callback; return () => {}; },
+      dispatch() {},
+    }, "sim-vars", {
+      renderShaderEffect() {
+        return {
+          updateVars(vars, res) { shaderUpdates.push({ vars, res }); },
+          destroy() {},
+        };
+      },
+    });
+    const screen = sampleScreen();
+    screen.sections = [
+      {
+        ...screen.sections[1],
+        id: "hero",
+        header: { kind: "literal", text: "Hero" },
+        composition: {
+          ...screen.sections[1].composition,
+          modifiers: [
+            {
+              kind: "host_bind",
+              bindings: [
+                {
+                  source: { kind: "scroll", id: "demo", channel: "offset_y" },
+                  expr: { kind: "clamp", scale: -0.15, offset: 0, min: -24, max: 0 },
+                  target: "offset_y",
+                },
+                {
+                  source: { kind: "interaction", id: "hero", channel: "hovered" },
+                  expr: { kind: "interpolate", stops: [[0, 1.0], [1, 1.05]] },
+                  target: "scale",
+                },
+              ],
+            },
+            {
+              kind: "effect",
+              id: "liquid_aurora",
+              uniforms: [{ name: "u_blur", kind: "float", value: 2 }],
+              bindings: [
+                {
+                  source: { kind: "scroll", id: "demo", channel: "progress" },
+                  expr: { kind: "interpolate", stops: [[0, 2], [1, 18]] },
+                  target: "uniform:u_blur",
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ];
+    present(screen);
+    const fxEl = root.querySelectorAll(".du-node").find((el) => el.dataset.duEffect === "liquid_aurora");
+    assert.ok(fxEl);
+
+    host.simulateHostVar({
+      "scroll:demo:progress": 0.5,
+      "scroll:demo:offset_y": 100,
+      "interaction:hero:hovered": 1,
+    });
+    assert.equal(fxEl.style.transform, "translate(0px, -15px) scale(1.05)");
+    assert.equal(fxEl.style.getPropertyValue("--du-uniform-u_blur"), "10");
+    assert.equal(shaderUpdates.at(-1).res.uniforms.u_blur, 10);
+
+    host.simulateHostVar(null);
+    assert.equal(fxEl.style.transform, "");
+    assert.equal(fxEl.style.getPropertyValue("--du-uniform-u_blur"), "2");
+    host.destroy();
+  } finally {
+    restore();
+  }
+});
+
+

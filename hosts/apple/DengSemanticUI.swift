@@ -359,14 +359,10 @@ struct DengSemanticScreenView: View {
   var initialSheetID: String? = nil
 
   var body: some View {
-    // Styled pages lay out their own title. Native lists and modal sheets
-    // still need a navigation context for the platform title and toolbar.
-    if screen.style != nil {
-      content
-    } else if screen.id.isEmpty {
+    if screen.id.isEmpty && screen.style == nil {
       Color.clear
     } else {
-      NavigationStack { content }
+      content
     }
   }
 
@@ -407,6 +403,10 @@ struct DengSemanticListView: View {
   @State private var rowActions = DengRowActions()
   @State private var gate = DengActionGate()
   @State private var showingConfirmation = false
+  @State private var navPath: [String] = []
+  @State private var syncingNavPath = false
+  @State private var hostVarStore = DengHostVarStore()
+  @Namespace private var matchedNamespace
   @StateObject private var focusRelay = DengFocusRelay()
   @Environment(\.dengLabels) private var labels
   #if (DENGUI_IOS_CAPTURE && targetEnvironment(simulator)) || (DENGUI_SEMANTIC_PROBE && os(macOS))
@@ -471,26 +471,60 @@ struct DengSemanticListView: View {
     }
   }
 
+  @ViewBuilder
+  private var rootContent: some View {
+    if let style = screen.style {
+      let palette = scheme == .dark ? style.dark : style.light
+      styledBody(style, palette)
+        .environment(\.dengButtonPalette, palette)
+        .foregroundStyle(Color(rgb: palette.ink))
+        .background(Color(rgb: palette.page).ignoresSafeArea())
+        .tint(Color(rgb: palette.accent))
+        #if os(iOS)
+        .toolbar(isModalSheet ? .visible : .hidden, for: .navigationBar)
+        #endif
+    } else {
+      styledListBody
+        .modifier(DengSlotNavigationTitleModifier(fallback: screen.title, resolveText: resolveText))
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(screen.titleMode == .large ? .large : .inline)
+        #endif
+    }
+  }
+
   var body: some View {
     Group {
-      if let style = screen.style {
-        let palette = scheme == .dark ? style.dark : style.light
-        styledBody(style, palette)
-          .environment(\.dengButtonPalette, palette)
-          .foregroundStyle(Color(rgb: palette.ink))
-          .background(Color(rgb: palette.page).ignoresSafeArea())
-          .tint(Color(rgb: palette.accent))
-          #if os(iOS)
-          .toolbar(isModalSheet ? .visible : .hidden, for: .navigationBar)
-          #endif
+      if isModalSheet {
+        rootContent
       } else {
-        styledListBody
-          .modifier(DengSlotNavigationTitleModifier(fallback: screen.title, resolveText: resolveText))
-          #if os(iOS)
-          .navigationBarTitleDisplayMode(screen.titleMode == .large ? .large : .inline)
-          #endif
+        NavigationStack(path: $navPath) {
+          rootContent
+            .navigationDestination(for: String.self) { entryId in
+              if let nav = screen.navStack,
+                 let entry = nav.entries.first(where: { $0.id == entryId }) {
+                navStackDestination(entry)
+              } else {
+                EmptyView()
+              }
+            }
+        }
+        .onChange(of: screen.navStack?.entries.map(\.id) ?? [], initial: true) { _, targetIds in
+          if navPath != targetIds {
+            syncingNavPath = true
+            navPath = targetIds
+            syncingNavPath = false
+          }
+        }
+        .onChange(of: navPath) { _, nextPath in
+          guard !syncingNavPath, let nav = screen.navStack else { return }
+          if nextPath.count < nav.entries.count {
+            handleAction(nav.onPop)
+          }
+        }
       }
     }
+      .environment(\.dengMatchedNamespace, matchedNamespace)
+      .environment(\.dengHostVars, hostVarStore)
       .environment(\.dengFocusRelay, focusRelay)
       .background {
         DengFocusObserverView(fallback: screen.focus, focusRelay: focusRelay)
@@ -576,14 +610,17 @@ struct DengSemanticListView: View {
         sheetPresentationContent(sheet)
       }
       #endif
-      .overlay {
-        if !isModalSheet, let nav = screen.navStack, let top = nav.entries.last {
-          navStackOverlay(nav, top: top)
-        }
-      }
-      .overlay {
-        if !isModalSheet, let pop = screen.popover {
-          popoverOverlay(pop)
+
+      .environment(\.dengActivePopover, (!isModalSheet ? screen.popover : nil).map { pop in
+        DengActivePopoverBox(
+          popover: pop,
+          dismiss: { handleAction(pop.onDismiss) },
+          renderContent: { AnyView(popoverContentView(pop)) }
+        )
+      })
+      .overlayPreferenceValue(DengAnchorBoundsKey.self) { anchors in
+        if !isModalSheet, let pop = screen.popover, anchors[pop.anchorID] == nil {
+          popoverOverlay(pop, anchor: nil)
         }
       }
       .overlay(alignment: .bottom) {
@@ -643,51 +680,45 @@ struct DengSemanticListView: View {
   }
 
   @ViewBuilder
-  private func navStackOverlay(_ nav: DengUiNavStack, top: DengUiNavEntry) -> some View {
-    let palette = screen.style.map { scheme == .dark ? $0.dark : $0.light }
-    let backTitle = nav.entries.count >= 2
-      ? nav.entries[nav.entries.count - 2].title.resolve(resolveText)
-      : screen.title.resolve(resolveText)
-    VStack(spacing: 0) {
-      HStack(spacing: 8) {
-        Button {
-          handleAction(nav.onPop)
-        } label: {
-          HStack(spacing: 4) {
-            Image(systemName: "chevron.backward")
-            Text(verbatim: backTitle.isEmpty ? "Back" : backTitle)
-          }
-        }
-        .buttonStyle(.borderless)
-        .dengControlID("$nav_pop")
-        Spacer()
-        Text(verbatim: top.title.resolve(resolveText))
-          .font(.headline)
-          .lineLimit(1)
-        Spacer()
-      }
-      .padding(.horizontal, 16)
-      .padding(.vertical, 10)
-      .background(palette.map { Color(rgb: $0.surface) } ?? Color.secondary.opacity(0.08))
-      Divider()
-      DengSemanticListView(
-        screen: DengUiScreen(
-          id: top.id, title: top.title, titleMode: .inline,
-          sections: top.sections, sheets: [], style: screen.style
-        ),
-        resolveText: resolveText,
-        dispatchJSON: dispatchJSON,
-        avatarView: avatarView,
-        rowProvider: rowProvider,
-        isModalSheet: true
-      )
-    }
-    .background(palette.map { Color(rgb: $0.page) } ?? Color.clear)
-    .transition(.move(edge: .trailing))
+  private func navStackDestination(_ entry: DengUiNavEntry) -> some View {
+    DengSemanticListView(
+      screen: DengUiScreen(
+        id: entry.id, title: entry.title, titleMode: .inline,
+        sections: entry.sections, sheets: [], style: screen.style
+      ),
+      resolveText: resolveText,
+      dispatchJSON: dispatchJSON,
+      avatarView: avatarView,
+      rowProvider: rowProvider,
+      isModalSheet: true
+    )
+    .navigationTitle(entry.title.resolve(resolveText))
+    #if os(iOS)
+    .navigationBarTitleDisplayMode(.inline)
+    #endif
+    .environment(\.dengMatchedNamespace, matchedNamespace)
+    .environment(\.dengHostVars, hostVarStore)
   }
 
   @ViewBuilder
-  private func popoverOverlay(_ pop: DengUiPopover) -> some View {
+  private func popoverContentView(_ pop: DengUiPopover) -> some View {
+    DengSemanticListView(
+      screen: DengUiScreen(
+        id: pop.id, title: .literal(""), titleMode: .inline,
+        sections: pop.sections, sheets: [], style: screen.style
+      ),
+      resolveText: resolveText,
+      dispatchJSON: dispatchJSON,
+      avatarView: avatarView,
+      rowProvider: rowProvider,
+      isModalSheet: true
+    )
+    .frame(minWidth: 240, idealWidth: 300, maxWidth: 340, minHeight: 120, maxHeight: 380)
+    .presentationCompactAdaptation(.popover)
+  }
+
+  @ViewBuilder
+  private func popoverOverlay(_ pop: DengUiPopover, anchor: Anchor<CGRect>?) -> some View {
     let palette = screen.style.map { scheme == .dark ? $0.dark : $0.light }
     let alignment: Alignment = switch pop.edge {
     case "top": .top
@@ -695,26 +726,35 @@ struct DengSemanticListView: View {
     case "trailing": .trailing
     default: .bottom
     }
-    ZStack(alignment: alignment) {
-      Color.black.opacity(0.18)
-        .ignoresSafeArea()
-        .onTapGesture { handleAction(pop.onDismiss) }
-      DengSemanticListView(
-        screen: DengUiScreen(
-          id: pop.id, title: .literal(""), titleMode: .inline,
-          sections: pop.sections, sheets: [], style: screen.style
-        ),
-        resolveText: resolveText,
-        dispatchJSON: dispatchJSON,
-        avatarView: avatarView,
-        rowProvider: rowProvider,
-        isModalSheet: true
-      )
-      .frame(maxWidth: 340, maxHeight: 380)
+    GeometryReader { proxy in
+      let card = popoverContentView(pop)
+        .frame(maxWidth: min(340, max(220, proxy.size.width - 24)), maxHeight: min(380, max(160, proxy.size.height - 24)))
       .background(palette.map { Color(rgb: $0.surface) } ?? Color.primary.opacity(0.05))
       .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
       .shadow(color: Color.black.opacity(0.22), radius: 16, x: 0, y: 6)
-      .padding(20)
+
+      ZStack(alignment: anchor == nil ? alignment : .topLeading) {
+        Color.black.opacity(0.18)
+          .ignoresSafeArea()
+          .onTapGesture { handleAction(pop.onDismiss) }
+        if let anchor {
+          let anchorRect = proxy[anchor]
+          let popSize = CGSize(
+            width: min(340, max(220, proxy.size.width - 24)),
+            height: min(380, max(160, proxy.size.height - 24))
+          )
+          let placed = DengPopoverLayout.resolve(
+            preferredEdge: pop.edge,
+            anchor: anchorRect,
+            containerSize: proxy.size,
+            popoverSize: popSize
+          )
+          card
+            .offset(x: placed.origin.x, y: placed.origin.y)
+        } else {
+          card.padding(20)
+        }
+      }
     }
     .dengControlID(pop.id, takesTap: false)
   }
@@ -1161,12 +1201,128 @@ extension View {
   func dengControlID(_ id: String, disabled: Bool = false, takesTap: Bool = true) -> some View {
     #if DENGUI_IOS_CAPTURE && targetEnvironment(simulator)
     accessibilityIdentifier((takesTap ? "dengui:" : "dengui-input:") + id)
+      .anchorPreference(key: DengAnchorBoundsKey.self, value: .bounds) { [id: $0] }
+      .modifier(DengNativePopoverModifier(controlID: id))
     #else
     accessibilityIdentifier(id)
+      .anchorPreference(key: DengAnchorBoundsKey.self, value: .bounds) { [id: $0] }
+      .modifier(DengNativePopoverModifier(controlID: id))
       #if DENGUI_SEMANTIC_PROBE && os(macOS)
       .background(DengControlFrame(id: id, disabled: disabled, takesTap: takesTap).allowsHitTesting(false))
       #endif
     #endif
+  }
+}
+
+@MainActor
+final class DengActivePopoverBox {
+  let popover: DengUiPopover
+  let dismiss: @MainActor () -> Void
+  let renderContent: @MainActor () -> AnyView
+  init(popover: DengUiPopover, dismiss: @escaping @MainActor () -> Void, renderContent: @escaping @MainActor () -> AnyView) {
+    self.popover = popover
+    self.dismiss = dismiss
+    self.renderContent = renderContent
+  }
+}
+
+private struct DengActivePopoverKey: EnvironmentKey {
+  static let defaultValue: DengActivePopoverBox? = nil
+}
+
+extension EnvironmentValues {
+  var dengActivePopover: DengActivePopoverBox? {
+    get { self[DengActivePopoverKey.self] }
+    set { self[DengActivePopoverKey.self] = newValue }
+  }
+}
+
+private struct DengNativePopoverModifier: ViewModifier {
+  let controlID: String
+  @Environment(\.dengActivePopover) private var activePopover
+
+  func body(content: Content) -> some View {
+    let isPresented = Binding<Bool>(
+      get: { activePopover?.popover.anchorID == controlID },
+      set: { next in
+        if !next, activePopover?.popover.anchorID == controlID {
+          activePopover?.dismiss()
+        }
+      }
+    )
+    let arrowEdge = DengPopoverLayout.arrowEdge(for: activePopover?.popover.edge ?? "bottom")
+    content.popover(isPresented: isPresented, arrowEdge: arrowEdge) {
+      if let activePopover, activePopover.popover.anchorID == controlID {
+        activePopover.renderContent()
+      }
+    }
+  }
+}
+
+private struct DengAnchorBoundsKey: PreferenceKey {
+  static let defaultValue: [String: Anchor<CGRect>] = [:]
+  static func reduce(value: inout [String: Anchor<CGRect>], nextValue: () -> [String: Anchor<CGRect>]) {
+    value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+  }
+}
+
+enum DengPopoverLayout {
+  struct Placement: Equatable {
+    let edge: String
+    let origin: CGPoint
+  }
+
+  static func arrowEdge(for edge: String) -> Edge {
+    switch edge {
+    case "top": .bottom
+    case "leading": .trailing
+    case "trailing": .leading
+    default: .top
+    }
+  }
+
+  static func resolve(
+    preferredEdge: String,
+    anchor: CGRect,
+    containerSize: CGSize,
+    popoverSize: CGSize,
+    gap: CGFloat = 8,
+    pad: CGFloat = 12
+  ) -> Placement {
+    let spaceAbove = anchor.minY - gap - pad
+    let spaceBelow = containerSize.height - anchor.maxY - gap - pad
+    let spaceLeft = anchor.minX - gap - pad
+    let spaceRight = containerSize.width - anchor.maxX - gap - pad
+    var resolved = preferredEdge
+    if preferredEdge == "bottom" && spaceBelow < popoverSize.height && spaceAbove > spaceBelow {
+      resolved = "top"
+    } else if preferredEdge == "top" && spaceAbove < popoverSize.height && spaceBelow > spaceAbove {
+      resolved = "bottom"
+    } else if preferredEdge == "trailing" && spaceRight < popoverSize.width && spaceLeft > spaceRight {
+      resolved = "leading"
+    } else if preferredEdge == "leading" && spaceLeft < popoverSize.width && spaceRight > spaceLeft {
+      resolved = "trailing"
+    }
+    var x = anchor.minX
+    var y = anchor.maxY + gap
+    switch resolved {
+    case "top":
+      y = anchor.minY - popoverSize.height - gap
+    case "trailing":
+      x = anchor.maxX + gap
+      y = anchor.minY
+    case "leading":
+      x = anchor.minX - popoverSize.width - gap
+      y = anchor.minY
+    default:
+      break
+    }
+    let maxX = max(pad, containerSize.width - popoverSize.width - pad)
+    let maxY = max(pad, containerSize.height - popoverSize.height - pad)
+    return Placement(
+      edge: resolved,
+      origin: CGPoint(x: min(max(pad, x), maxX), y: min(max(pad, y), maxY))
+    )
   }
 }
 

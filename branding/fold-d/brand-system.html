@@ -1,0 +1,1468 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DengUI — Fold-D Logo, VI &amp; Design System</title>
+  <style>
+    :root,
+    [data-theme="light"] {
+      --dg-surface-canvas: #FAF8F4;
+      --dg-surface-elevated: #FFFFFF;
+      --dg-surface-subtle: #F2EDE3;
+      --dg-surface-inset: #E8E1D3;
+      --dg-ink-primary: #18191C;
+      --dg-ink-secondary: #55524C;
+      --dg-ink-muted: #716C63;
+      --dg-brand-spine: #9A5D0A;
+      --dg-brand-on-spine: #FFFFFF;
+      --dg-brand-glow: #E5AF52;
+      --dg-brand-glow-tint: rgba(229, 175, 82, 0.16);
+      --dg-semantic-accent: #B5451B;
+      --dg-semantic-success: #1F6E58;
+      --dg-semantic-warning: #9A5D0A;
+      --dg-semantic-danger: #B82E2E;
+      --dg-border-subtle: #E5DFD2;
+      --dg-border-strong: #C9C0B0;
+      --dg-border-lit: rgba(201, 139, 43, 0.45);
+      --dg-shadow-sm: 0 1px 2px rgba(24, 25, 28, 0.05);
+      --dg-shadow-md: 0 10px 28px rgba(24, 25, 28, 0.06), 0 1px 2px rgba(24, 25, 28, 0.04);
+      --dg-shadow-lit: 0 0 0 3px rgba(229, 175, 82, 0.28), 0 8px 28px rgba(154, 93, 10, 0.12);
+      --dg-stage-bg: radial-gradient(circle at 46% 50%, #F4ECDC 0%, #EAE1CF 100%);
+      --dg-font-display: 'Iowan Old Style', 'Newsreader', 'Songti SC', Georgia, serif;
+      --dg-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', sans-serif;
+      --dg-font-mono: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, monospace;
+      --dg-ease-fold: cubic-bezier(0.22, 1, 0.36, 1);
+      --dg-ease-lantern: cubic-bezier(0.16, 1, 0.3, 1);
+      --dg-duration-crease: 160ms;
+      --dg-duration-unfold: 320ms;
+      --dg-duration-lantern: 520ms;
+    }
+
+    [data-theme="dark"] {
+      --dg-surface-canvas: #111317;
+      --dg-surface-elevated: #191C22;
+      --dg-surface-subtle: #22262E;
+      --dg-surface-inset: #0C0E12;
+      --dg-ink-primary: #F5F2EB;
+      --dg-ink-secondary: #A6A197;
+      --dg-ink-muted: #7B776F;
+      --dg-brand-spine: #F5CE87;
+      --dg-brand-on-spine: #161410;
+      --dg-brand-glow: #FFF3CE;
+      --dg-brand-glow-tint: rgba(245, 206, 135, 0.14);
+      --dg-semantic-accent: #F08A5D;
+      --dg-semantic-success: #6AD1AE;
+      --dg-semantic-warning: #F5C469;
+      --dg-semantic-danger: #F27979;
+      --dg-border-subtle: #2A2E37;
+      --dg-border-strong: #3D4350;
+      --dg-border-lit: rgba(245, 206, 135, 0.44);
+      --dg-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+      --dg-shadow-md: 0 14px 36px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+      --dg-shadow-lit: 0 0 0 3px rgba(245, 206, 135, 0.22), 0 10px 36px rgba(245, 206, 135, 0.16);
+      --dg-stage-bg: radial-gradient(circle at 46% 50%, #1F232C 0%, #101216 100%);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    code { font-family: var(--dg-font-mono); font-size: 0.88em; padding: 1px 5px; border-radius: 5px; background: var(--dg-surface-subtle); border: 1px solid var(--dg-border-subtle); color: var(--dg-brand-spine); }
+    body {
+      background: var(--dg-surface-canvas);
+      color: var(--dg-ink-primary);
+      font-family: var(--dg-font-sans);
+      font-size: 15px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      transition: background var(--dg-duration-lantern) var(--dg-ease-lantern),
+                  color var(--dg-duration-unfold) var(--dg-ease-fold);
+    }
+
+    /* Sticky Topbar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      background: color-mix(in srgb, var(--dg-surface-canvas) 84%, transparent);
+      border-bottom: 1px solid var(--dg-border-subtle);
+    }
+    .topbar-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .brand-link {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--dg-ink-primary);
+    }
+    .brand-wordmark {
+      font-family: var(--dg-font-display);
+      font-weight: 700;
+      font-size: 21px;
+      letter-spacing: -0.02em;
+    }
+    .brand-wordmark span {
+      font-family: var(--dg-font-sans);
+      font-weight: 600;
+      font-size: 17px;
+      letter-spacing: 0.06em;
+      color: var(--dg-brand-spine);
+      margin-left: 2px;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .nav-links a {
+      color: var(--dg-ink-secondary);
+      text-decoration: none;
+      transition: color var(--dg-duration-crease) var(--dg-ease-fold);
+    }
+    .nav-links a:hover { color: var(--dg-brand-spine); }
+    .theme-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--dg-border-strong);
+      background: var(--dg-surface-elevated);
+      color: var(--dg-ink-primary);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all var(--dg-duration-crease) var(--dg-ease-fold);
+    }
+    .theme-pill:hover { border-color: var(--dg-brand-spine); }
+    .theme-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--dg-brand-spine);
+      box-shadow: 0 0 8px var(--dg-brand-glow);
+    }
+
+    /* Container & Section Rhythm */
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 28px 96px;
+    }
+    section {
+      padding-top: 72px;
+    }
+    .section-eyebrow {
+      font-family: var(--dg-font-mono);
+      font-size: 11.5px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--dg-brand-spine);
+      margin-bottom: 10px;
+    }
+    .section-title {
+      font-family: var(--dg-font-display);
+      font-size: 32px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+      margin-bottom: 12px;
+    }
+    .section-desc {
+      color: var(--dg-ink-secondary);
+      max-width: 680px;
+      margin-bottom: 32px;
+      font-size: 15px;
+    }
+
+    /* Hero */
+    .hero {
+      padding-top: 48px;
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 36px;
+      align-items: stretch;
+    }
+    .hero-copy {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 12px 0;
+    }
+    .hero-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      width: fit-content;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--dg-brand-glow-tint);
+      border: 1px solid var(--dg-border-lit);
+      color: var(--dg-brand-spine);
+      font-family: var(--dg-font-mono);
+      font-size: 11.5px;
+      letter-spacing: 0.06em;
+      margin-bottom: 22px;
+    }
+    .hero h1 {
+      font-family: var(--dg-font-display);
+      font-size: 46px;
+      line-height: 1.14;
+      letter-spacing: -0.025em;
+      margin-bottom: 18px;
+    }
+    .hero h1 em {
+      font-style: italic;
+      color: var(--dg-brand-spine);
+    }
+    .hero-lead {
+      font-size: 16px;
+      color: var(--dg-ink-secondary);
+      line-height: 1.7;
+      margin-bottom: 28px;
+      max-width: 520px;
+    }
+    .pillar-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    .pillar-card {
+      background: var(--dg-surface-elevated);
+      border: 1px solid var(--dg-border-subtle);
+      border-radius: 12px;
+      padding: 14px 14px 16px;
+    }
+    .pillar-kicker {
+      font-family: var(--dg-font-mono);
+      font-size: 11px;
+      color: var(--dg-brand-spine);
+      margin-bottom: 4px;
+    }
+    .pillar-title {
+      font-weight: 600;
+      font-size: 14px;
+      margin-bottom: 4px;
+    }
+    .pillar-text {
+      font-size: 12.5px;
+      color: var(--dg-ink-secondary);
+      line-height: 1.5;
+    }
+
+    /* Interactive Fold-D Stage */
+    .stage-card {
+      background: var(--dg-surface-elevated);
+      border: 1px solid var(--dg-border-subtle);
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: var(--dg-shadow-md);
+      display: flex;
+      flex-direction: column;
+    }
+    .stage-viewport {
+      position: relative;
+      background: var(--dg-stage-bg);
+      height: 330px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .stage-badge {
+      position: absolute;
+      top: 16px;
+      left: 18px;
+      font-family: var(--dg-font-mono);
+      font-size: 11px;
+      color: var(--dg-ink-secondary);
+      background: color-mix(in srgb, var(--dg-surface-elevated) 72%, transparent);
+      border: 1px solid var(--dg-border-subtle);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    .stage-angle-readout {
+      position: absolute;
+      top: 14px;
+      right: 18px;
+      font-family: var(--dg-font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--dg-brand-spine);
+    }
+    .stage-controls {
+      padding: 18px 20px 20px;
+      border-top: 1px solid var(--dg-border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .seg-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .seg-btn {
+      flex: 1;
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--dg-border-subtle);
+      background: var(--dg-surface-subtle);
+      color: var(--dg-ink-secondary);
+      font-family: var(--dg-font-mono);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all var(--dg-duration-crease) var(--dg-ease-fold);
+    }
+    .seg-btn.active {
+      background: var(--dg-brand-glow-tint);
+      border-color: var(--dg-brand-spine);
+      color: var(--dg-brand-spine);
+      font-weight: 600;
+    }
+    .lamp-toggle {
+      padding: 8px 14px;
+      border-radius: 9px;
+      border: 1px solid var(--dg-border-lit);
+      background: var(--dg-brand-spine);
+      color: var(--dg-brand-on-spine);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all var(--dg-duration-crease) var(--dg-ease-fold);
+      white-space: nowrap;
+    }
+    .lamp-toggle.off {
+      background: var(--dg-surface-subtle);
+      color: var(--dg-ink-secondary);
+      border-color: var(--dg-border-strong);
+    }
+    .slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    input[type="range"].fold-slider {
+      flex: 1;
+      accent-color: var(--dg-brand-spine);
+      cursor: pointer;
+    }
+    .stage-caption {
+      font-size: 12px;
+      color: var(--dg-ink-muted);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* Logo Showcase Grid */
+    .logo-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+      margin-bottom: 24px;
+    }
+    .logo-card {
+      border-radius: 16px;
+      border: 1px solid var(--dg-border-subtle);
+      background: var(--dg-surface-elevated);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .logo-preview {
+      height: 196px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      padding: 20px;
+    }
+    .logo-preview.bg-night { background: #111317; }
+    .logo-preview.bg-paper { background: #FAF8F4; }
+    .logo-preview.bg-subtle { background: var(--dg-surface-subtle); }
+    .logo-meta {
+      padding: 14px 16px;
+      border-top: 1px solid var(--dg-border-subtle);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .logo-meta h3 { font-size: 14px; font-weight: 600; }
+    .logo-meta p { font-size: 12px; color: var(--dg-ink-secondary); margin-top: 2px; }
+    .chip {
+      font-family: var(--dg-font-mono);
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--dg-surface-subtle);
+      color: var(--dg-ink-secondary);
+      border: 1px solid var(--dg-border-subtle);
+      white-space: nowrap;
+    }
+
+    /* Lockups & Spec Grid */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-bottom: 24px;
+    }
+    .spec-box {
+      border-radius: 16px;
+      border: 1px solid var(--dg-border-subtle);
+      background: var(--dg-surface-elevated);
+      padding: 22px;
+    }
+    .spec-box h3 {
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+    .size-ladder {
+      display: flex;
+      align-items: flex-end;
+      gap: 20px;
+      padding: 18px 0 8px;
+    }
+    .size-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .size-item span {
+      font-family: var(--dg-font-mono);
+      font-size: 11px;
+      color: var(--dg-ink-muted);
+    }
+    .rules-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 13.5px;
+      color: var(--dg-ink-secondary);
+    }
+    .rules-list li {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .rule-badge {
+      font-family: var(--dg-font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 5px;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .rule-do { background: color-mix(in srgb, var(--dg-semantic-success) 16%, transparent); color: var(--dg-semantic-success); }
+    .rule-dont { background: color-mix(in srgb, var(--dg-semantic-danger) 16%, transparent); color: var(--dg-semantic-danger); }
+
+    /* Color Swatches */
+    .color-group-title {
+      font-family: var(--dg-font-mono);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--dg-ink-muted);
+      margin: 26px 0 12px;
+    }
+    .swatch-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+    .swatch-card {
+      border-radius: 14px;
+      border: 1px solid var(--dg-border-subtle);
+      background: var(--dg-surface-elevated);
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform var(--dg-duration-crease) var(--dg-ease-fold),
+                  border-color var(--dg-duration-crease) var(--dg-ease-fold);
+    }
+    .swatch-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--dg-brand-spine);
+    }
+    .swatch-split {
+      height: 76px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+    .swatch-half {
+      display: flex;
+      align-items: flex-end;
+      padding: 6px 8px;
+      font-family: var(--dg-font-mono);
+      font-size: 10px;
+      font-weight: 600;
+    }
+    .swatch-body {
+      padding: 12px 14px;
+    }
+    .swatch-name {
+      font-family: var(--dg-font-mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--dg-ink-primary);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .swatch-role {
+      font-size: 12px;
+      color: var(--dg-ink-secondary);
+      margin-top: 4px;
+      line-height: 1.45;
+    }
+    .swatch-hexes {
+      margin-top: 8px;
+      display: flex;
+      gap: 8px;
+      font-family: var(--dg-font-mono);
+      font-size: 11px;
+      color: var(--dg-ink-muted);
+    }
+    .wcag-pill {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--dg-semantic-success) 15%, transparent);
+      color: var(--dg-semantic-success);
+      font-weight: 600;
+    }
+
+    /* Typography Table */
+    .type-list {
+      border-radius: 16px;
+      border: 1px solid var(--dg-border-subtle);
+      background: var(--dg-surface-elevated);
+      overflow: hidden;
+    }
+    .type-row {
+      display: grid;
+      grid-template-columns: 170px 1fr 220px;
+      gap: 20px;
+      align-items: center;
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--dg-border-subtle);
+    }
+    .type-row:last-child { border-bottom: none; }
+    .type-token {
+      font-family: var(--dg-font-mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--dg-brand-spine);
+    }
+    .type-specs {
+      font-family: var(--dg-font-mono);
+      font-size: 11.5px;
+      color: var(--dg-ink-muted);
+      text-align: right;
+    }
+
+    /* Spacing & Radius */
+    .space-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .space-row {
+      display: grid;
+      grid-template-columns: 90px 56px 1fr;
+      align-items: center;
+      gap: 12px;
+      font-family: var(--dg-font-mono);
+      font-size: 12px;
+    }
+    .space-bar {
+      height: 12px;
+      border-radius: 4px;
+      background: linear-gradient(90deg, var(--dg-brand-spine), var(--dg-brand-glow));
+    }
+    .radius-row {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+    .radius-chip {
+      width: 82px;
+      height: 62px;
+      border: 1.5px solid var(--dg-brand-spine);
+      background: var(--dg-brand-glow-tint);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--dg-font-mono);
+      font-size: 11px;
+    }
+
+    /* Motion Tester & Component Library */
+    .motion-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .motion-card {
+      border-radius: 14px;
+      border: 1px solid var(--dg-border-subtle);
+      background: var(--dg-surface-elevated);
+      padding: 18px;
+      cursor: pointer;
+    }
+    .motion-track {
+      height: 36px;
+      border-radius: 9px;
+      background: var(--dg-surface-inset);
+      border: 1px solid var(--dg-border-subtle);
+      margin: 14px 0 10px;
+      padding: 4px;
+      position: relative;
+      overflow: hidden;
+    }
+    .motion-puck {
+      width: 44px;
+      height: 26px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, var(--dg-brand-glow), var(--dg-brand-spine));
+      transform: translateX(0);
+    }
+    .motion-card.play .motion-puck {
+      transform: translateX(190px);
+    }
+
+    /* Live Components */
+    .comp-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 18px;
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .dg-btn {
+      padding: 9px 16px;
+      border-radius: 10px;
+      font-family: var(--dg-font-sans);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all var(--dg-duration-crease) var(--dg-ease-fold);
+    }
+    .dg-btn-primary {
+      background: var(--dg-brand-spine);
+      color: var(--dg-brand-on-spine);
+    }
+    .dg-btn-primary:hover { filter: brightness(1.06); box-shadow: var(--dg-shadow-lit); }
+    .dg-btn-secondary {
+      background: var(--dg-surface-subtle);
+      color: var(--dg-ink-primary);
+      border-color: var(--dg-border-strong);
+    }
+    .dg-btn-secondary:hover { border-color: var(--dg-brand-spine); }
+    .dg-btn-ghost {
+      background: transparent;
+      color: var(--dg-ink-secondary);
+    }
+    .dg-btn-ghost:hover { background: var(--dg-surface-subtle); color: var(--dg-ink-primary); }
+    .dg-btn-danger {
+      background: color-mix(in srgb, var(--dg-semantic-danger) 14%, transparent);
+      color: var(--dg-semantic-danger);
+      border-color: color-mix(in srgb, var(--dg-semantic-danger) 35%, transparent);
+    }
+
+    .dg-input {
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--dg-border-strong);
+      background: var(--dg-surface-inset);
+      color: var(--dg-ink-primary);
+      font-size: 14px;
+      outline: none;
+      transition: all var(--dg-duration-crease) var(--dg-ease-fold);
+    }
+    .dg-input:focus {
+      border-color: var(--dg-brand-spine);
+      box-shadow: var(--dg-shadow-lit);
+    }
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    .dg-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid var(--dg-border-subtle);
+      background: var(--dg-surface-subtle);
+    }
+    .dg-badge.ok { color: var(--dg-semantic-success); border-color: color-mix(in srgb, var(--dg-semantic-success) 35%, transparent); }
+    .dg-badge.warn { color: var(--dg-semantic-warning); border-color: color-mix(in srgb, var(--dg-semantic-warning) 35%, transparent); }
+    .dg-badge.err { color: var(--dg-semantic-danger); border-color: color-mix(in srgb, var(--dg-semantic-danger) 35%, transparent); }
+    .dg-badge.acc { color: var(--dg-semantic-accent); border-color: color-mix(in srgb, var(--dg-semantic-accent) 35%, transparent); }
+
+    .code-panel {
+      background: var(--dg-surface-inset);
+      border: 1px solid var(--dg-border-subtle);
+      border-radius: 12px;
+      padding: 16px;
+      font-family: var(--dg-font-mono);
+      font-size: 12.5px;
+      line-height: 1.65;
+      overflow-x: auto;
+      color: var(--dg-ink-primary);
+    }
+    .kw { color: var(--dg-semantic-accent); }
+    .fn { color: var(--dg-brand-spine); }
+    .str { color: var(--dg-semantic-success); }
+    .cm { color: var(--dg-ink-muted); }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: var(--dg-surface-elevated);
+      color: var(--dg-ink-primary);
+      border: 1px solid var(--dg-border-lit);
+      box-shadow: var(--dg-shadow-lit);
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-family: var(--dg-font-mono);
+      font-size: 12.5px;
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: all 220ms var(--dg-ease-fold);
+      z-index: 60;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 960px) {
+      .hero, .two-col, .comp-grid { grid-template-columns: 1fr; }
+      .logo-grid, .motion-grid { grid-template-columns: 1fr 1fr; }
+      .swatch-grid { grid-template-columns: 1fr 1fr; }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 600px) {
+      .logo-grid, .motion-grid, .swatch-grid, .pillar-grid { grid-template-columns: 1fr; }
+      .type-row { grid-template-columns: 1fr; gap: 6px; }
+      .type-specs { text-align: left; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Topbar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand-link" href="#top">
+        <svg width="30" height="30" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="nav-spine" x1="19" y1="14" x2="19" y2="106" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#FFF6D6"/>
+              <stop offset="50%" stop-color="#F5CE87"/>
+              <stop offset="100%" stop-color="#C98724"/>
+            </linearGradient>
+          </defs>
+          <path d="M 32 13.5 L 59 13.5 A 46 46 0 0 1 59 105.5 L 32 105.5 Z" fill="#E9BC6A"/>
+          <path fill-rule="evenodd" clip-rule="evenodd"
+                d="M 27 14 H 55 A 46 46 0 0 1 55 106 H 27 Z M 43 31 H 55 A 29 29 0 0 1 55 89 H 43 Z"
+                fill="#1D1C1A" stroke="#4A463E" stroke-width="1.5"/>
+          <rect x="15" y="14" width="8.5" height="92" rx="4.25" fill="url(#nav-spine)"/>
+        </svg>
+        <div class="brand-wordmark">Deng<span>UI</span></div>
+      </a>
+      <nav class="nav-links">
+        <a href="#logo">01 标志系统</a>
+        <a href="#vi">02 VI 规范</a>
+        <a href="#colors">03 色彩与令牌</a>
+        <a href="#typography">04 排版与栅格</a>
+        <a href="#components">05 动效与组件</a>
+      </nav>
+      <button id="themeBtn" class="theme-pill" type="button">
+        <span class="theme-dot"></span>
+        <span id="themeLabel">Studio Night</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="top" class="container">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="hero-tag">FOLD-D BRAND SYSTEM · v2.0</div>
+        <h1>一个 D，<br/>展开成<em>一束光</em>。</h1>
+        <p class="hero-lead">
+          源自「穿透镂空大写 D 折叠书灯」的物理结构：黑色哑光硬壳与 41 片暖色折页共享同一枚镂空 D 轮廓，发光书脊居中展开。在 DengUI 中，<strong>书脊</strong>是单一 MoonBit 源码，<strong>折页</strong>是展开至 Web、iOS、Android 与 macOS 的原生界面。
+        </p>
+        <div class="pillar-grid">
+          <div class="pillar-card">
+            <div class="pillar-kicker">01 · SPINE</div>
+            <div class="pillar-title">一根发光书脊</div>
+            <div class="pillar-text">单份 <code>@core</code> / <code>@ui</code> 语义模型，成为全平台光束的唯一轴心。</div>
+          </div>
+          <div class="pillar-card">
+            <div class="pillar-kicker">02 · PLEATS</div>
+            <div class="pillar-title">多面原生折页</div>
+            <div class="pillar-text">35°→180°→342° 舒展，映射 SwiftUI、Compose 与 HTML。</div>
+          </div>
+          <div class="pillar-card">
+            <div class="pillar-kicker">03 · APERTURE</div>
+            <div class="pillar-title">穿透镂空视窗</div>
+            <div class="pillar-text">无黑盒封装，支持无头驱动、可访问性与 Agent 原生校验。</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Fold-D Parametric Lamp Stage -->
+      <div class="stage-card">
+        <div class="stage-viewport">
+          <span class="stage-badge">INTERACTIVE FOLD-D · 0°–342°</span>
+          <span id="angleReadout" class="stage-angle-readout">35°</span>
+          <svg id="foldStageSvg" width="340" height="270" viewBox="0 0 340 270" fill="none" aria-label="交互式折叠灯 D 演示"></svg>
+        </div>
+        <div class="stage-controls">
+          <div class="seg-row">
+            <button class="seg-btn active" data-angle="35" type="button">35° 主标</button>
+            <button class="seg-btn" data-angle="180" type="button">180° 展开</button>
+            <button class="seg-btn" data-angle="342" type="button">342° 灯笼</button>
+            <button id="lampToggleBtn" class="lamp-toggle" type="button">亮灯 ON</button>
+          </div>
+          <div class="slider-wrap">
+            <input id="angleSlider" class="fold-slider" type="range" min="10" max="342" value="35" />
+          </div>
+          <div class="stage-caption">
+            <span>拖动滑杆观察 41 层纸页如何沿书脊展开</span>
+            <span id="stateLabel">Emblem State · 识别态</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 01 Logo System -->
+    <section id="logo">
+      <div class="section-eyebrow">01 · LOGO ARCHITECTURE</div>
+      <h2 class="section-title">标志系统：从 3D 折叠灯提炼的几何语言</h2>
+      <p class="section-desc">
+        保留参考模型最核心的三个识别特征：<strong>左侧发光竖脊</strong>、<strong>穿透镂空的大写 D 硬壳</strong>，以及<strong>外弧与内窗边缘露出的暖色折页厚度</strong>。在 16px Favicon 到 2048px 3D Hero 之间保持完全一致的建筑轮廓。
+      </p>
+
+      <div class="logo-grid">
+        <!-- Dark Primary -->
+        <div class="logo-card">
+          <div class="logo-preview bg-night">
+            <svg width="116" height="116" viewBox="0 0 120 120" fill="none">
+              <defs>
+                <radialGradient id="c1-amb" cx="24%" cy="50%" r="62%">
+                  <stop offset="0%" stop-color="#F6CE82" stop-opacity="0.34"/>
+                  <stop offset="100%" stop-color="#E5A84B" stop-opacity="0"/>
+                </radialGradient>
+                <linearGradient id="c1-sp" x1="20" y1="14" x2="20" y2="106" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#FFF9E2"/><stop offset="50%" stop-color="#F8D894"/><stop offset="100%" stop-color="#E4AE52"/>
+                </linearGradient>
+                <linearGradient id="c1-po" x1="60" y1="14" x2="108" y2="106" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#FFF1C9"/><stop offset="55%" stop-color="#F0C77B"/><stop offset="100%" stop-color="#C99342"/>
+                </linearGradient>
+              </defs>
+              <circle cx="38" cy="60" r="54" fill="url(#c1-amb)"/>
+              <path d="M 35 13 L 62 13 A 46 46 0 0 1 62 105 L 35 105 Z" fill="#A97B37" opacity="0.55"/>
+              <path d="M 32 13.5 L 59 13.5 A 46 46 0 0 1 59 105.5 L 32 105.5 Z" fill="url(#c1-po)"/>
+              <path d="M 46 31 L 59 31 A 29 29 0 0 1 59 89 L 46 89 Z M 43 31 L 55 31 A 27.5 27.5 0 0 1 55 86 L 43 86 Z" fill="#E5B769" fill-rule="evenodd"/>
+              <path fill-rule="evenodd" clip-rule="evenodd" d="M 27 14 H 55 A 46 46 0 0 1 55 106 H 27 Z M 43 31 H 55 A 29 29 0 0 1 55 89 H 43 Z" fill="#1E1D1B" stroke="#4D4840" stroke-width="1.2"/>
+              <rect x="15" y="14" width="8.5" height="92" rx="4.25" fill="url(#c1-sp)"/>
+              <rect x="17.5" y="18" width="2.4" height="84" rx="1.2" fill="#FFFDF5" opacity="0.82"/>
+            </svg>
+          </div>
+          <div class="logo-meta">
+            <div>
+              <h3>主标志 · 夜灯版 (35°)</h3>
+              <p>深色画布、文档暗黑模式、开发工具首选</p>
+            </div>
+            <span class="chip">mark-dark.svg</span>
+          </div>
+        </div>
+
+        <!-- Light Primary -->
+        <div class="logo-card">
+          <div class="logo-preview bg-paper">
+            <svg width="116" height="116" viewBox="0 0 120 120" fill="none">
+              <defs>
+                <linearGradient id="c2-sp" x1="19" y1="14" x2="19" y2="106" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#F2BF60"/><stop offset="48%" stop-color="#D99126"/><stop offset="100%" stop-color="#AE6910"/>
+                </linearGradient>
+                <linearGradient id="c2-po" x1="56" y1="14" x2="108" y2="106" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#F8DC9F"/><stop offset="55%" stop-color="#E7BA68"/><stop offset="100%" stop-color="#C68E35"/>
+                </linearGradient>
+              </defs>
+              <path d="M 35 13 L 62 13 A 46 46 0 0 1 62 105 L 35 105 Z" fill="#B57B27" opacity="0.4"/>
+              <path d="M 32 13.5 L 59 13.5 A 46 46 0 0 1 59 105.5 L 32 105.5 Z" fill="url(#c2-po)"/>
+              <path d="M 46 31 L 59 31 A 29 29 0 0 1 59 89 L 46 89 Z M 43 31 L 55 31 A 27.5 27.5 0 0 1 55 86 L 43 86 Z" fill="#DFB05C" fill-rule="evenodd"/>
+              <path fill-rule="evenodd" clip-rule="evenodd" d="M 27 14 H 55 A 46 46 0 0 1 55 106 H 27 Z M 43 31 H 55 A 29 29 0 0 1 55 89 H 43 Z" fill="#1B1C1F"/>
+              <rect x="15" y="14" width="8.5" height="92" rx="4.25" fill="url(#c2-sp)"/>
+            </svg>
+          </div>
+          <div class="logo-meta">
+            <div>
+              <h3>主标志 · 纸页版 (35°)</h3>
+              <p>浅色阅读底、白皮书、印刷品首选</p>
+            </div>
+            <span class="chip">mark-light.svg</span>
+          </div>
+        </div>
+
+        <!-- 180 Open Book Emblem -->
+        <div class="logo-card">
+          <div class="logo-preview bg-night">
+            <svg width="164" height="110" viewBox="0 0 180 120" fill="none">
+              <defs>
+                <radialGradient id="c3-g" cx="50%" cy="50%" r="52%">
+                  <stop offset="0%" stop-color="#FFF2C6" stop-opacity="0.38"/><stop offset="100%" stop-color="#E8B254" stop-opacity="0"/>
+                </radialGradient>
+                <linearGradient id="c3-pl" x1="84" y1="60" x2="36" y2="60" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#FFF3CE"/><stop offset="100%" stop-color="#C9A262"/>
+                </linearGradient>
+                <linearGradient id="c3-pr" x1="96" y1="60" x2="144" y2="60" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#FFF3CE"/><stop offset="100%" stop-color="#C9A262"/>
+                </linearGradient>
+              </defs>
+              <ellipse cx="90" cy="60" rx="82" ry="54" fill="url(#c3-g)"/>
+              <path d="M 75 31 H 64 A 29 29 0 0 0 64 89 H 75 Z" fill="url(#c3-pl)"/>
+              <path d="M 105 31 H 116 A 29 29 0 0 1 116 89 H 105 Z" fill="url(#c3-pr)"/>
+              <g stroke="#9D7A42" stroke-opacity="0.35" stroke-width="1" fill="none">
+                <path d="M 70 31.5 C 58 43 58 77 70 88.5"/><path d="M 63 31.5 C 47 43 47 77 63 88.5"/>
+                <path d="M 110 31.5 C 122 43 122 77 110 88.5"/><path d="M 117 31.5 C 133 43 133 77 117 88.5"/>
+              </g>
+              <path fill-rule="evenodd" clip-rule="evenodd" d="M 85 14 H 64 A 46 46 0 0 0 64 106 H 85 Z M 72 31 H 64 A 29 29 0 0 0 64 89 H 72 Z" fill="#1E1D1A" stroke="#3C3933" stroke-width="1.1"/>
+              <path fill-rule="evenodd" clip-rule="evenodd" d="M 95 14 H 116 A 46 46 0 0 1 116 106 H 95 Z M 108 31 H 116 A 29 29 0 0 1 116 89 H 108 Z" fill="#1E1D1A" stroke="#3C3933" stroke-width="1.1"/>
+              <rect x="86.5" y="14" width="7" height="92" rx="3.5" fill="#F8D894"/>
+              <rect x="89" y="18" width="2" height="84" rx="1" fill="#FFFDF5" opacity="0.85"/>
+            </svg>
+          </div>
+          <div class="logo-meta">
+            <div>
+              <h3>延展图形 · 180° 展卷</h3>
+              <p>启动页、社论封面、跨平台架构示意</p>
+            </div>
+            <span class="chip">mark-180.svg</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Horizontal Lockups -->
+      <div class="two-col">
+        <div class="logo-card">
+          <div class="logo-preview bg-night" style="height: 132px;">
+            <svg width="260" height="70" viewBox="0 0 360 96" fill="none">
+              <g transform="translate(8, 2) scale(0.7667)">
+                <path d="M 32 13.5 L 59 13.5 A 46 46 0 0 1 59 105.5 L 32 105.5 Z" fill="#EDC274"/>
+                <path fill-rule="evenodd" clip-rule="evenodd" d="M 27 14 H 55 A 46 46 0 0 1 55 106 H 27 Z M 43 31 H 55 A 29 29 0 0 1 55 89 H 43 Z" fill="#1E1D1B" stroke="#4C473F" stroke-width="1.3"/>
+                <rect x="15" y="14" width="8.5" height="92" rx="4.25" fill="#F8D894"/>
+              </g>
+              <text x="114" y="65" font-family="'Iowan Old Style', Georgia, serif" font-size="50" font-weight="700" letter-spacing="-0.8" fill="#F5F2EB">Deng<tspan fill="#F5CE87" font-family="'Inter', -apple-system, sans-serif" font-size="42" font-weight="600" letter-spacing="1.5" dx="3">UI</tspan></text>
+            </svg>
+          </div>
+          <div class="logo-meta">
+            <div><h3>横向组合 · Dark Lockup</h3><p>衬线人文 <code>Deng</code> + 无衬线精密 <code>UI</code>（暖光琥珀）</p></div>
+            <span class="chip">lockup-dark.svg</span>
+          </div>
+        </div>
+        <div class="logo-card">
+          <div class="logo-preview bg-paper" style="height: 132px;">
+            <svg width="260" height="70" viewBox="0 0 360 96" fill="none">
+              <g transform="translate(8, 2) scale(0.7667)">
+                <path d="M 32 13.5 L 59 13.5 A 46 46 0 0 1 59 105.5 L 32 105.5 Z" fill="#E7BA68"/>
+                <path fill-rule="evenodd" clip-rule="evenodd" d="M 27 14 H 55 A 46 46 0 0 1 55 106 H 27 Z M 43 31 H 55 A 29 29 0 0 1 55 89 H 43 Z" fill="#18191C"/>
+                <rect x="15" y="14" width="8.5" height="92" rx="4.25" fill="#D99126"/>
+              </g>
+              <text x="114" y="65" font-family="'Iowan Old Style', Georgia, serif" font-size="50" font-weight="700" letter-spacing="-0.8" fill="#18191C">Deng<tspan fill="#9A5D0A" font-family="'Inter', -apple-system, sans-serif" font-size="42" font-weight="600" letter-spacing="1.5" dx="3">UI</tspan></text>
+            </svg>
+          </div>
+          <div class="logo-meta">
+            <div><h3>横向组合 · Light Lockup</h3><p>纸页浅底使用温润黄铜色 <code>#9A5D0A</code> 确保 AA 对比</p></div>
+            <span class="chip">lockup-light.svg</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 VI Guidelines -->
+    <section id="vi">
+      <div class="section-eyebrow">02 · VISUAL IDENTITY RULES</div>
+      <h2 class="section-title">VI 构造比例、最小尺寸与使用禁忌</h2>
+      <p class="section-desc">
+        确保标志在 macOS Dock、iOS App Icon、浏览器 Favicon 与 README 顶部都能清晰读出「书脊 + 镂空 D」的双重识别。
+      </p>
+
+      <div class="two-col">
+        <div class="spec-box">
+          <h3>应用图标与最小尺寸阶梯（16px – 96px）</h3>
+          <p style="font-size:13px; color:var(--dg-ink-secondary); margin-bottom:10px;">
+            独立标志最小 20px；横向组合最小 120px 宽；16px Favicon 统一使用圆角深色瓦片版 <code>dengui-icon.svg</code>。
+          </p>
+          <div class="size-ladder">
+            <div class="size-item">
+              <svg width="72" height="72" viewBox="0 0 128 128" fill="none">
+                <rect width="128" height="128" rx="28" fill="#14161B" stroke="#2D313B" stroke-width="2"/>
+                <path d="M 41 24 H 66 A 40 40 0 0 1 66 104 H 41 Z" fill="#E8BA69"/>
+                <path fill-rule="evenodd" clip-rule="evenodd" d="M 36 24 H 61 A 40 40 0 0 1 61 104 H 36 Z M 51 40 H 61 A 24 24 0 0 1 61 88 H 51 Z" fill="#1E1D1B" stroke="#47433B" stroke-width="1.5"/>
+                <rect x="24" y="24" width="8.5" height="80" rx="4.25" fill="#F6D188"/>
+              </svg>
+              <span>72px App</span>
+            </div>
+            <div class="size-item">
+              <svg width="48" height="48" viewBox="0 0 128 128" fill="none">
+                <rect width="128" height="128" rx="28" fill="#14161B" stroke="#2D313B" stroke-width="2"/>
+                <path d="M 41 24 H 66 A 40 40 0 0 1 66 104 H 41 Z" fill="#E8BA69"/>
+                <path fill-rule="evenodd" clip-rule="evenodd" d="M 36 24 H 61 A 40 40 0 0 1 61 104 H 36 Z M 51 40 H 61 A 24 24 0 0 1 61 88 H 51 Z" fill="#1E1D1B"/>
+                <rect x="24" y="24" width="8.5" height="80" rx="4.25" fill="#F6D188"/>
+              </svg>
+              <span>48px</span>
+            </div>
+            <div class="size-item">
+              <svg width="32" height="32" viewBox="0 0 128 128" fill="none">
+                <rect width="128" height="128" rx="28" fill="#14161B"/>
+                <path d="M 41 24 H 66 A 40 40 0 0 1 66 104 H 41 Z" fill="#E8BA69"/>
+                <path fill-rule="evenodd" clip-rule="evenodd" d="M 36 24 H 61 A 40 40 0 0 1 61 104 H 36 Z M 51 40 H 61 A 24 24 0 0 1 61 88 H 51 Z" fill="#1E1D1B"/>
+                <rect x="24" y="24" width="8.5" height="80" rx="4.25" fill="#F6D188"/>
+              </svg>
+              <span>32px</span>
+            </div>
+            <div class="size-item">
+              <svg width="16" height="16" viewBox="0 0 128 128" fill="none">
+                <rect width="128" height="128" rx="28" fill="#14161B"/>
+                <path d="M 41 24 H 66 A 40 40 0 0 1 66 104 H 41 Z" fill="#E8BA69"/>
+                <path fill-rule="evenodd" clip-rule="evenodd" d="M 36 24 H 61 A 40 40 0 0 1 61 104 H 36 Z M 51 40 H 61 A 24 24 0 0 1 61 88 H 51 Z" fill="#1E1D1B"/>
+                <rect x="24" y="24" width="10" height="80" rx="5" fill="#F6D188"/>
+              </svg>
+              <span>16px Fav</span>
+            </div>
+            <div class="size-item" style="margin-left:auto;">
+              <svg width="48" height="48" viewBox="0 0 120 120" fill="none" style="color:var(--dg-ink-primary)">
+                <rect x="15" y="14" width="8.5" height="92" rx="4.25" fill="currentColor"/>
+                <path fill-rule="evenodd" clip-rule="evenodd" d="M 28 14 H 55 A 46 46 0 0 1 55 106 H 28 Z M 44 31 H 55 A 29 29 0 0 1 55 89 H 44 Z" fill="currentColor"/>
+                <path d="M 60 15.5 A 45.5 45.5 0 0 1 60 104.5" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity="0.45"/>
+              </svg>
+              <span>Mono</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="spec-box">
+          <h3>安全留白与视觉禁忌</h3>
+          <ul class="rules-list">
+            <li><span class="rule-badge rule-do">DO</span><span>四周安全留白 ≥ <strong>0.5× 标志高度</strong>（极限下限 0.25×）；标志与字标间距固定为 0.28× 高度。</span></li>
+            <li><span class="rule-badge rule-do">DO</span><span>始终保持 D 中间<strong>穿透镂空</strong>，让页面真实底色或折页光束从内窗透出。</span></li>
+            <li><span class="rule-badge rule-dont">DON'T</span><span>禁止将夜灯版淡黄光晕直接放在纯白浅底上，避免书脊与外纸页失去对比。</span></li>
+            <li><span class="rule-badge rule-dont">DON'T</span><span>禁止旋转、镜像主标（35° 态书脊永远在左侧），禁止添加霓虹渐变或外投影。</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 Color & Token System -->
+    <section id="colors">
+      <div class="section-eyebrow">03 · COLOR &amp; DESIGN TOKENS</div>
+      <h2 class="section-title">色彩系统：哑光硬壳、和纸与灯丝暖光</h2>
+      <p class="section-desc">
+        直接采样自 Fold-D 的三种物理材质（黑色硬壳、暖色和纸、书脊暖光），所有文字与交互令牌均通过 WCAG AA / AAA 校验，并已输出为兼容 <code>dengui/tokens</code> 编译器的 <code>dengui-fold-d.tokens.json</code>。点击任意色卡复制当前主题色值。
+      </p>
+
+      <div id="swatchContainer"></div>
+    </section>
+
+    <!-- 04 Typography & Paper Grid -->
+    <section id="typography">
+      <div class="section-eyebrow">04 · TYPOGRAPHY &amp; PAPER GRID</div>
+      <h2 class="section-title">排版阶梯与 4pt 纸页栅格</h2>
+      <p class="section-desc">
+        在人文杂志与工程精度之间取得平衡：展示标题使用温润衬线（Iowan Old Style / Newsreader），界面正文回归各宿主平台原生无衬线（SF Pro / Inter / PingFang SC），数字读数与 MoonBit 代码使用等宽字体。
+      </p>
+
+      <div class="type-list" style="margin-bottom: 24px;">
+        <div class="type-row">
+          <div class="type-token">display</div>
+          <div style="font-family:var(--dg-font-display); font-size:34px; font-weight:700; line-height:1.18;">One spine, every surface.</div>
+          <div class="type-specs">40 / 46 · 700<br/>iOS largeTitle · M3 displaySmall</div>
+        </div>
+        <div class="type-row">
+          <div class="type-token">title_lg</div>
+          <div style="font-size:24px; font-weight:600; line-height:1.25;">一个 D，展开成一束光</div>
+          <div class="type-specs">28 / 34 · 600<br/>iOS title · M3 headlineMedium</div>
+        </div>
+        <div class="type-row">
+          <div class="type-token">headline</div>
+          <div style="font-size:16px; font-weight:600;">SwiftUI · Jetpack Compose · HTML</div>
+          <div class="type-specs">16 / 22 · 600<br/>iOS headline · M3 titleMedium</div>
+        </div>
+        <div class="type-row">
+          <div class="type-token">body</div>
+          <div style="font-size:15px; color:var(--dg-ink-secondary);">Write the model, events and page once in MoonBit. Each host provides native focus, scrolling and accessibility.</div>
+          <div class="type-specs">15 / 24 · 400<br/>iOS body · M3 bodyLarge</div>
+        </div>
+        <div class="type-row">
+          <div class="type-token">metric</div>
+          <div style="font-family:var(--dg-font-mono); font-variant-numeric:tabular-nums; font-size:22px; font-weight:600; color:var(--dg-brand-spine);">35° · 180° · 342°</div>
+          <div class="type-specs">24 / 28 · 600 · tabular<br/>iOS title2 · M3 headlineSmall</div>
+        </div>
+        <div class="type-row">
+          <div class="type-token">code</div>
+          <div style="font-family:var(--dg-font-mono); font-size:13px;">@ui.ui_page("lamp", Literal("Fold D"), [controls])</div>
+          <div class="type-specs">13 / 20 · 500 · mono<br/>iOS footnote · M3 labelSmall</div>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="spec-box">
+          <h3>4pt 纸页间距节奏 (<code>space.*</code>)</h3>
+          <div class="space-bars">
+            <div class="space-row"><span>space.xs</span><span>4pt</span><div class="space-bar" style="width:16px"></div></div>
+            <div class="space-row"><span>space.sm</span><span>8pt</span><div class="space-bar" style="width:32px"></div></div>
+            <div class="space-row"><span>space.md</span><span>12pt</span><div class="space-bar" style="width:48px"></div></div>
+            <div class="space-row"><span>space.lg</span><span>16pt</span><div class="space-bar" style="width:64px"></div></div>
+            <div class="space-row"><span>space.xl</span><span>24pt</span><div class="space-bar" style="width:96px"></div></div>
+            <div class="space-row"><span>space.xxl</span><span>32pt</span><div class="space-bar" style="width:128px"></div></div>
+            <div class="space-row"><span>space.xxxl</span><span>48pt</span><div class="space-bar" style="width:192px"></div></div>
+          </div>
+        </div>
+        <div class="spec-box">
+          <h3>圆角曲率 (<code>radius.*</code>)</h3>
+          <p style="font-size:13px; color:var(--dg-ink-secondary); margin-bottom:14px;">呼应硬壳倒角与书脊半圆，保持克制且统一的触感半径。</p>
+          <div class="radius-row">
+            <div class="radius-chip" style="border-radius:6px;"><strong>sm</strong><span>6pt</span></div>
+            <div class="radius-chip" style="border-radius:10px;"><strong>md</strong><span>10pt</span></div>
+            <div class="radius-chip" style="border-radius:16px;"><strong>lg</strong><span>16pt</span></div>
+            <div class="radius-chip" style="border-radius:24px;"><strong>xl</strong><span>24pt</span></div>
+            <div class="radius-chip" style="border-radius:999px;"><strong>pill</strong><span>999</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05 Motion & Component Library -->
+    <section id="components">
+      <div class="section-eyebrow">05 · FOLD MOTION &amp; COMPONENT LIBRARY</div>
+      <h2 class="section-title">折叠物理动效与组件库预览</h2>
+      <p class="section-desc">
+        动效模拟纸页沿书脊展开的阻尼减速曲线（无多余弹跳），并原生响应 <code>prefers-reduced-motion</code> 与 <code>dengui inspect --reduce-motion</code>。点击下方动效卡片即可测试曲线。
+      </p>
+
+      <div class="motion-grid">
+        <div class="motion-card" onclick="playMotion(this, 160, 'cubic-bezier(0.22, 1, 0.36, 1)')">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong>Crease · 折痕微交互</strong>
+            <span class="chip">160ms</span>
+          </div>
+          <div class="motion-track"><div class="motion-puck"></div></div>
+          <p style="font-size:12px; color:var(--dg-ink-secondary);">按钮按压、开关切换、焦点光晕</p>
+        </div>
+        <div class="motion-card" onclick="playMotion(this, 320, 'cubic-bezier(0.19, 1, 0.22, 1)')">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong>Unfold · 展页过渡</strong>
+            <span class="chip">320ms</span>
+          </div>
+          <div class="motion-track"><div class="motion-puck"></div></div>
+          <p style="font-size:12px; color:var(--dg-ink-secondary);">卡片展开、抽屉 Sheet、路由切换</p>
+        </div>
+        <div class="motion-card" onclick="playMotion(this, 520, 'cubic-bezier(0.16, 1, 0.3, 1)')">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong>Lantern · 日夜开合</strong>
+            <span class="chip">520ms</span>
+          </div>
+          <div class="motion-track"><div class="motion-puck"></div></div>
+          <p style="font-size:12px; color:var(--dg-ink-secondary);">日夜主题切换、Hero 折叠灯展开</p>
+        </div>
+      </div>
+
+      <div class="comp-grid">
+        <div class="spec-box">
+          <h3>核心交互控件（实时响应当前主题）</h3>
+          <div class="btn-row">
+            <button class="dg-btn dg-btn-primary" type="button" onclick="showToast('Primary Spine Action triggered')">展开编译 Build</button>
+            <button class="dg-btn dg-btn-secondary" type="button" onclick="showToast('Secondary Cover Action triggered')">无头检查 Inspect</button>
+            <button class="dg-btn dg-btn-ghost" type="button" onclick="showToast('Ghost Action triggered')">查看文档</button>
+            <button class="dg-btn dg-btn-danger" type="button" onclick="showToast('Destructive confirmation required')">重置缓存</button>
+          </div>
+          <div style="margin-bottom:14px;">
+            <label style="display:block; font-size:12px; color:var(--dg-ink-secondary); margin-bottom:6px;">输入框 · 焦点呈现暖光书脊边线</label>
+            <input class="dg-input" type="text" value="dengui build web --tokens dengui-fold-d.tokens.json" />
+          </div>
+          <div class="badge-row">
+            <span class="dg-badge ok">● WCAG AA/AAA Pass</span>
+            <span class="dg-badge warn">◐ 35° Fold Default</span>
+            <span class="dg-badge acc">◆ MoonBit 0.8</span>
+            <span class="dg-badge err">✕ Contrast Alert</span>
+          </div>
+        </div>
+
+        <div class="spec-box">
+          <h3>MoonBit 语义映射示例</h3>
+          <pre class="code-panel"><span class="cm">// 使用 DengUIFoldD 令牌驱动跨平台原生界面</span>
+<span class="kw">pub fn</span> <span class="fn">lamp_panel</span>(angle : Int) -&gt; @ui.Node {
+  @ui.<span class="fn">card</span>(
+    surface=SurfaceElevated,
+    border=BorderLit,
+    [
+      @ui.<span class="fn">heading</span>(<span class="str">"一个 D，展开成一束光"</span>),
+      @ui.<span class="fn">segmented</span>([<span class="str">"35°"</span>, <span class="str">"180°"</span>, <span class="str">"342°"</span>], selected=angle),
+      @ui.<span class="fn">button</span>(<span class="str">"下载 3D 模型"</span>, style=BrandSpine),
+    ],
+  )
+}</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast">已复制</div>
+
+  <script>
+    // Theme toggle
+    const html = document.documentElement;
+    const themeBtn = document.getElementById('themeBtn');
+    const themeLabel = document.getElementById('themeLabel');
+    themeBtn.addEventListener('click', () => {
+      const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', next);
+      themeLabel.textContent = next === 'dark' ? 'Studio Night' : 'Washi Paper';
+    });
+
+    // Toast helper
+    let toastTimer;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+    }
+
+    // Motion tester
+    function playMotion(card, ms, ease) {
+      const puck = card.querySelector('.motion-puck');
+      puck.style.transition = `transform ${ms}ms ${ease}`;
+      card.classList.toggle('play');
+    }
+
+    // Parametric Interactive Fold-D Lamp Renderer (0°–342°)
+    const svg = document.getElementById('foldStageSvg');
+    const slider = document.getElementById('angleSlider');
+    const readout = document.getElementById('angleReadout');
+    const stateLabel = document.getElementById('stateLabel');
+    const lampBtn = document.getElementById('lampToggleBtn');
+    const segBtns = document.querySelectorAll('.seg-btn');
+    let lampOn = true;
+
+    function renderFoldLamp(angle) {
+      const cx = 170, topY = 44, botY = 226, h = botY - topY, R = h / 2, r = 56;
+      const t = (angle - 10) / (342 - 10); // 0..1
+      const numLeaves = 15;
+      const litColor = lampOn ? '#FFF4CE' : '#C9C2B5';
+      const paperMid = lampOn ? '#EBC57F' : '#9B958B';
+      const paperEdge = lampOn ? '#B88940' : '#6A665F';
+      const coverFill = '#1C1B19';
+      const coverStroke = lampOn ? '#4B453C' : '#353432';
+
+      let parts = [];
+      parts.push(`<defs>
+        <radialGradient id="st-glow" cx="50%" cy="50%" r="52%">
+          <stop offset="0%" stop-color="#F7D288" stop-opacity="${lampOn ? (0.18 + t * 0.28).toFixed(2) : '0'}"/>
+          <stop offset="100%" stop-color="#E5A84B" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="st-spine" x1="0" y1="${topY}" x2="0" y2="${botY}" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="${lampOn ? '#FFFBE8' : '#8A867E'}"/>
+          <stop offset="50%" stop-color="${lampOn ? '#F7D68E' : '#6F6C65'}"/>
+          <stop offset="100%" stop-color="${lampOn ? '#DFA244' : '#585650'}"/>
+        </linearGradient>
+      </defs>`);
+
+      // Ambient lamp glow
+      parts.push(`<ellipse cx="${cx}" cy="135" rx="${92 + t * 65}" ry="${88 + t * 32}" fill="url(#st-glow)"/>`);
+
+      const shiftX = angle < 75 ? -38 * (1 - Math.max(0, angle - 35) / 40) : 0;
+      const ox = cx + shiftX;
+
+      // Draw folded pierced-D paper leaves: tucked right at <= 55°, fanning symmetrically as book opens
+      const openRatio = Math.max(0, Math.min(1, (angle - 40) / 140));
+      for (let i = 0; i < numLeaves; i++) {
+        const u = i / (numLeaves - 1);
+        if (angle <= 55) {
+          const offset = 3 + u * 11;
+          const dPath = `M ${ox + 5 + offset * 0.4} ${topY - 1} H ${ox + 37 + offset} A ${62} ${R} 0 0 1 ${ox + 37 + offset} ${botY - 1} H ${ox + 5 + offset * 0.4} Z ` +
+                        `M ${ox + 26 + offset * 0.4} ${topY + 32} H ${ox + 37 + offset * 0.7} A ${37} ${r} 0 0 1 ${ox + 37 + offset * 0.7} ${botY - 32} H ${ox + 26 + offset * 0.4} Z`;
+          parts.push(`<path d="${dPath}" fill="${i % 2 === 0 ? litColor : paperMid}" fill-opacity="${(0.32 + u * 0.42).toFixed(2)}" fill-rule="evenodd" stroke="${paperEdge}" stroke-opacity="0.35" stroke-width="0.7"/>`);
+        } else {
+          const sym = u * 2 - 1;
+          const spanRad = (angle / 2) * (Math.PI / 180);
+          const theta = sym * spanRad;
+          const proj = Math.sin(theta);
+          const dir = proj >= 0 ? 1 : -1;
+          const wOuter = (Math.abs(proj) * 94 + 14) * (0.65 + 0.35 * openRatio);
+          const xEnd = ox + dir * (24 + wOuter * 0.85);
+          const shade = 0.55 + 0.38 * (1 - Math.abs(sym) * 0.45);
+          const fillCol = Math.cos(theta) >= 0 ? paperMid : paperEdge;
+          const dPath = `M ${ox} ${topY} L ${ox + dir * 16} ${topY} C ${xEnd} ${topY}, ${xEnd} ${botY}, ${ox + dir * 16} ${botY} L ${ox} ${botY} Z ` +
+                        `M ${ox + dir * 18} ${topY + 33} C ${ox + dir * (18 + wOuter * 0.55)} ${topY + 33}, ${ox + dir * (18 + wOuter * 0.55)} ${botY - 33}, ${ox + dir * 18} ${botY - 33} Z`;
+          parts.push(`<path d="${dPath}" fill="${fillCol}" fill-opacity="${(shade * 0.64).toFixed(2)}" fill-rule="evenodd" stroke="${i % 2 === 0 ? litColor : paperMid}" stroke-opacity="0.46" stroke-width="0.85"/>`);
+        }
+      }
+
+      // Left cover appears cleanly as angle opens past ~50°
+      if (angle >= 55) {
+        const leftScale = Math.min(1, (angle - 45) / 135) * (angle > 240 ? Math.max(0.28, 1 - (angle - 240) / 140) : 1);
+        const lw = 86 * leftScale;
+        const liw = 50 * leftScale;
+        const leftCover = `M ${ox - 5} ${topY} H ${ox - 5 - lw * 0.36} A ${lw * 0.64} ${R} 0 0 0 ${ox - 5 - lw * 0.36} ${botY} H ${ox - 5} Z ` +
+                          `M ${ox - 5 - lw * 0.22} ${topY + 32} H ${ox - 5 - lw * 0.36} A ${liw * 0.64} ${r} 0 0 0 ${ox - 5 - lw * 0.36} ${botY - 32} H ${ox - 5 - lw * 0.22} Z`;
+        parts.push(`<path d="${leftCover}" fill="${coverFill}" fill-rule="evenodd" stroke="${coverStroke}" stroke-width="1.3"/>`);
+      }
+
+      // Right front hardcover pierced uppercase D
+      const rightScale = angle > 240 ? Math.max(0.45, 1 - (angle - 240) / 210) : 1;
+      const rw = 94 * rightScale;
+      const riw = 56 * rightScale;
+      const rightCover = `M ${ox + 5} ${topY} H ${ox + 5 + rw * 0.34} A ${rw * 0.66} ${R} 0 0 1 ${ox + 5 + rw * 0.34} ${botY} H ${ox + 5} Z ` +
+                         `M ${ox + 5 + rw * 0.22} ${topY + 32} H ${ox + 5 + rw * 0.34} A ${riw * 0.66} ${r} 0 0 1 ${ox + 5 + rw * 0.34} ${botY - 32} H ${ox + 5 + rw * 0.22} Z`;
+      parts.push(`<path d="${rightCover}" fill="${coverFill}" fill-rule="evenodd" stroke="${coverStroke}" stroke-width="1.4"/>`);
+
+      // Glowing vertical spine hinge
+      parts.push(`<rect x="${ox - 4.5}" y="${topY}" width="9" height="${h}" rx="4.5" fill="url(#st-spine)"/>`);
+      if (lampOn) {
+        parts.push(`<rect x="${ox - 1.4}" y="${topY + 6}" width="2.8" height="${h - 12}" rx="1.4" fill="#FFFDF6" opacity="0.88"/>`);
+      }
+
+      svg.innerHTML = parts.join('');
+      readout.textContent = `${angle}°`;
+      if (angle <= 60) stateLabel.textContent = 'Emblem State · 标志识别态';
+      else if (angle <= 210) stateLabel.textContent = 'Open Book State · 跨平台展卷态';
+      else stateLabel.textContent = 'Lantern State · 全景灯笼态';
+    }
+
+    slider.addEventListener('input', (e) => {
+      const val = Number(e.target.value);
+      segBtns.forEach(b => b.classList.toggle('active', Number(b.dataset.angle) === val));
+      renderFoldLamp(val);
+    });
+    segBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const val = Number(btn.dataset.angle);
+        slider.value = val;
+        segBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        renderFoldLamp(val);
+      });
+    });
+    lampBtn.addEventListener('click', () => {
+      lampOn = !lampOn;
+      lampBtn.textContent = lampOn ? '亮灯 ON' : '熄灯 OFF';
+      lampBtn.classList.toggle('off', !lampOn);
+      renderFoldLamp(Number(slider.value));
+    });
+    renderFoldLamp(35);
+
+    // Render Color Token Swatches
+    const colorGroups = [
+      {
+        title: 'Surface · 纸页与夜幕层级',
+        items: [
+          { name: 'surface.canvas', light: '#FAF8F4', dark: '#111317', role: '主画布：暖和纸 / 暗室夜幕', wcag: 'Base' },
+          { name: 'surface.elevated', light: '#FFFFFF', dark: '#191C22', role: '卡片与硬壳抬升面板', wcag: 'L1' },
+          { name: 'surface.subtle', light: '#F2EDE3', dark: '#22262E', role: '折纸分组与分段控件底', wcag: 'L2' },
+          { name: 'surface.inset', light: '#E8E1D3', dark: '#0C0E12', role: '折痕凹槽、代码区与输入框', wcag: 'Well' }
+        ]
+      },
+      {
+        title: 'Brand & Ink · 硬壳墨色与灯丝暖光',
+        items: [
+          { name: 'ink.primary', light: '#18191C', dark: '#F5F2EB', role: '主正文：哑光硬壳黑 / 透光纸白', wcag: 'AAA 16:1' },
+          { name: 'ink.secondary', light: '#55524C', dark: '#A6A197', role: '次级说明与元数据', wcag: 'AAA 7.3:1' },
+          { name: 'brand.spine', light: '#9A5D0A', dark: '#F5CE87', role: '核心品牌色：温润黄铜 / 暖光灯丝', wcag: 'AA 5.3:1' },
+          { name: 'brand.glow', light: '#E5AF52', dark: '#FFF3CE', role: '装饰灯芯高光与光晕', wcag: 'Decor' }
+        ]
+      },
+      {
+        title: 'Semantic & Border · 语义状态与折痕边线',
+        items: [
+          { name: 'semantic.accent', light: '#B5451B', dark: '#F08A5D', role: '社论强调与链接：窑红 / 陶橙', wcag: 'AA 5.1:1' },
+          { name: 'semantic.success', light: '#1F6E58', dark: '#6AD1AE', role: '验证通过与同步状态：苔松绿', wcag: 'AA 5.8:1' },
+          { name: 'semantic.danger', light: '#B82E2E', dark: '#F27979', role: '危险操作与校验错误：朱砂红', wcag: 'AA 5.7:1' },
+          { name: 'border.lit', light: '#C98B2B', dark: '#F5CE87', role: '激活态暖光折痕边线（40% 透）', wcag: 'Focus' }
+        ]
+      }
+    ];
+
+    const swatchContainer = document.getElementById('swatchContainer');
+    colorGroups.forEach(group => {
+      const h = document.createElement('div');
+      h.className = 'color-group-title';
+      h.textContent = group.title;
+      swatchContainer.appendChild(h);
+
+      const grid = document.createElement('div');
+      grid.className = 'swatch-grid';
+      group.items.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'swatch-card';
+        card.innerHTML = `
+          <div class="swatch-split">
+            <div class="swatch-half" style="background:${item.light}; color:${isLight(item.light) ? '#18191C' : '#FFFFFF'}">DAY</div>
+            <div class="swatch-half" style="background:${item.dark}; color:${isLight(item.dark) ? '#161410' : '#F5F2EB'}">NIGHT</div>
+          </div>
+          <div class="swatch-body">
+            <div class="swatch-name">
+              <span>${item.name}</span>
+              <span class="wcag-pill">${item.wcag}</span>
+            </div>
+            <div class="swatch-role">${item.role}</div>
+            <div class="swatch-hexes"><span>☀ ${item.light}</span><span>☾ ${item.dark}</span></div>
+          </div>`;
+        card.addEventListener('click', () => {
+          const mode = html.getAttribute('data-theme');
+          const hex = mode === 'dark' ? item.dark : item.light;
+          if (navigator.clipboard) navigator.clipboard.writeText(hex).catch(() => {});
+          showToast(`已复制 ${item.name} (${mode}): ${hex}`);
+        });
+        grid.appendChild(card);
+      });
+      swatchContainer.appendChild(grid);
+    });
+
+    function isLight(hex) {
+      const c = hex.replace('#', '');
+      const r = parseInt(c.substr(0, 2), 16);
+      const g = parseInt(c.substr(2, 2), 16);
+      const b = parseInt(c.substr(4, 2), 16);
+      return (0.299 * r + 0.587 * g + 0.114 * b) > 155;
+    }
+  </script>
+</body>
+</html>

@@ -941,11 +941,102 @@ private struct DengShaderEffectKey: EnvironmentKey {
   static let defaultValue: DengShaderEffectBox? = nil
 }
 
+private struct DengMatchedNamespaceKey: EnvironmentKey {
+  static let defaultValue: Namespace.ID? = nil
+}
+
+@MainActor
+@Observable
+final class DengHostVarStore {
+  private(set) var values: [String: Double] = [:]
+
+  func set(_ key: String, _ value: Double) {
+    guard value.isFinite else { return }
+    if let existing = values[key], abs(existing - value) < 0.0005 { return }
+    values[key] = value
+  }
+
+  func value(for source: DengHostVarSource) -> Double {
+    if let exact = values[source.key] { return exact }
+    if source.kind == "scroll", let main = values["scroll:main:\(source.channel)"] {
+      return main
+    }
+    return 0.0
+  }
+}
+
+private struct DengHostVarsKey: EnvironmentKey {
+  static let defaultValue: DengHostVarStore? = nil
+}
+
+extension EnvironmentValues {
+  var dengMatchedNamespace: Namespace.ID? {
+    get { self[DengMatchedNamespaceKey.self] }
+    set { self[DengMatchedNamespaceKey.self] = newValue }
+  }
+
+  var dengHostVars: DengHostVarStore? {
+    get { self[DengHostVarsKey.self] }
+    set { self[DengHostVarsKey.self] = newValue }
+  }
+}
+
+@MainActor
+func resolveDengHostVar(
+  _ source: DengHostVarSource,
+  hovered: Bool,
+  pressed: Bool,
+  focused: Bool,
+  frame: CGRect,
+  elapsedSec: Double,
+  store: DengHostVarStore?
+) -> Double {
+  switch source.kind {
+  case "interaction":
+    switch source.channel {
+    case "hovered": return hovered ? 1.0 : 0.0
+    case "pressed": return pressed ? 1.0 : 0.0
+    case "focused": return focused ? 1.0 : 0.0
+    default: return 0.0
+    }
+  case "geometry":
+    switch source.channel {
+    case "width": return Double(frame.width)
+    case "height": return Double(frame.height)
+    case "min_x": return Double(frame.minX)
+    case "min_y": return Double(frame.minY)
+    default: return 0.0
+    }
+  case "clock":
+    return source.channel == "elapsed_sec" ? elapsedSec : 0.0
+  default:
+    return store?.value(for: source) ?? 0.0
+  }
+}
+
 private struct DengHostBindModifier: ViewModifier {
   let bindings: [DengHostBinding]
+  @Environment(\.dengHostVars) private var hostVars
   @State private var isHovered = false
+  @State private var isPressed = false
+  @FocusState private var isFocused: Bool
+  @State private var frame: CGRect = .zero
+  @State private var startDate = Date()
 
-  func body(content: Content) -> some View {
+  private var needsClock: Bool {
+    bindings.contains { $0.source.kind == "clock" }
+  }
+  private var needsGeometry: Bool {
+    bindings.contains { $0.source.kind == "geometry" }
+  }
+  private var needsPressed: Bool {
+    bindings.contains { $0.source.kind == "interaction" && $0.source.channel == "pressed" }
+  }
+  private var needsFocused: Bool {
+    bindings.contains { $0.source.kind == "interaction" && $0.source.channel == "focused" }
+  }
+
+  private func applyBindings(to content: Content, elapsedSec: Double) -> AnyView {
     var ox: CGFloat = 0
     var oy: CGFloat = 0
     var sc: CGFloat = 1
@@ -954,7 +1045,15 @@ private struct DengHostBindModifier: ViewModifier {
     var cr: CGFloat = 0
     var br: CGFloat = 0
     for b in bindings {
-      let input: Double = (b.source.kind == "interaction" && b.source.channel == "hovered") ? (isHovered ? 1.0 : 0.0) : 0.0
+      let input = resolveDengHostVar(
+        b.source,
+        hovered: isHovered,
+        pressed: isPressed,
+        focused: isFocused,
+        frame: frame,
+        elapsedSec: elapsedSec,
+        store: hostVars
+      )
       let v = b.expr.evaluate(input)
       switch b.target {
       case "offset_x": ox = CGFloat(v)
@@ -974,7 +1073,105 @@ private struct DengHostBindModifier: ViewModifier {
     if op != 1 { out = AnyView(out.opacity(op)) }
     if cr > 0 { out = AnyView(out.clipShape(RoundedRectangle(cornerRadius: cr))) }
     if br > 0 { out = AnyView(out.blur(radius: br)) }
-    return out.onHover { isHovered = $0 }
+    out = AnyView(out.onHover { isHovered = $0 })
+    if needsPressed {
+      out = AnyView(out.simultaneousGesture(
+        DragGesture(minimumDistance: 0)
+          .onChanged { _ in if !isPressed { isPressed = true } }
+          .onEnded { _ in isPressed = false }
+      ))
+    }
+    if needsFocused {
+      out = AnyView(out.focused($isFocused))
+    }
+    if needsGeometry {
+      out = AnyView(out.background(
+        GeometryReader { proxy in
+          Color.clear
+            .onAppear { frame = proxy.frame(in: .global) }
+            .onChange(of: proxy.frame(in: .global)) { _, next in frame = next }
+        }
+      ))
+    }
+    return out
+  }
+
+  func body(content: Content) -> some View {
+    if needsClock {
+      TimelineView(.animation) { context in
+        applyBindings(to: content, elapsedSec: max(0, context.date.timeIntervalSince(startDate)))
+      }
+    } else {
+      applyBindings(to: content, elapsedSec: 0)
+    }
+  }
+}
+
+struct DengBuiltInShaderModifier: ViewModifier {
+  let effect: DengShaderEffect
+  @Environment(\.dengHostVars) private var hostVars
+  @Environment(\.dengReduceMotion) private var reduceMotion
+  @State private var isHovered = false
+  @State private var isPressed = false
+  @State private var frame: CGRect = .zero
+  @State private var startDate = Date()
+
+  static func supports(_ id: String) -> Bool {
+    id == "liquid_aurora" || id == "prism_grid"
+  }
+
+  private func resolvedFloat(_ name: String, default fallback: Double, elapsedSec: Double) -> Double {
+    var value = effect.uniforms.first(where: { $0.name == name && $0.kind == "float" })?.value ?? fallback
+    let target = "uniform:\(name)"
+    for b in effect.bindings where b.target == target {
+      let input = resolveDengHostVar(
+        b.source,
+        hovered: isHovered,
+        pressed: isPressed,
+        focused: false,
+        frame: frame,
+        elapsedSec: elapsedSec,
+        store: hostVars
+      )
+      value = b.expr.evaluate(input)
+    }
+    return value
+  }
+
+  @ViewBuilder
+  private func applyShader(to content: Content, elapsedSec: Double) -> some View {
+    let time = reduceMotion ? 0.0 : resolvedFloat("u_time", default: elapsedSec, elapsedSec: elapsedSec)
+    let intensity = resolvedFloat("u_intensity", default: 0.65, elapsedSec: elapsedSec)
+    let blur = resolvedFloat("u_blur", default: 0.0, elapsedSec: elapsedSec)
+    let w = Float(max(1, frame.width))
+    let h = Float(max(1, frame.height))
+    let lib = ShaderLibrary.bundle(.module)
+    Group {
+      if effect.id == "prism_grid" {
+        content.colorEffect(lib.prismGrid(.float2(w, h), .float(Float(time)), .float(Float(intensity))))
+      } else {
+        content.colorEffect(lib.liquidAurora(.float2(w, h), .float(Float(time)), .float(Float(intensity))))
+      }
+    }
+    .blur(radius: blur > 0 ? CGFloat(blur) : 0)
+    .onHover { isHovered = $0 }
+    .background(
+      GeometryReader { proxy in
+        Color.clear
+          .onAppear { frame = proxy.frame(in: .global) }
+          .onChange(of: proxy.frame(in: .global)) { _, next in frame = next }
+      }
+    )
+  }
+
+  func body(content: Content) -> some View {
+    if reduceMotion {
+      applyShader(to: content, elapsedSec: 0)
+    } else {
+      TimelineView(.animation) { context in
+        applyShader(to: content, elapsedSec: max(0, context.date.timeIntervalSince(startDate)))
+      }
+    }
   }
 }
 
@@ -1952,6 +2149,7 @@ struct DengNodeView: View {
   @Environment(\.colorScheme) private var scheme
   @Environment(\.dengCustomSlot) private var customSlotBox
   @Environment(\.dengShaderEffect) private var shaderEffectBox
+  @Environment(\.dengMatchedNamespace) private var envMatchedNamespace
   @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
   @Namespace private var matchedNamespace
 
@@ -2372,7 +2570,7 @@ struct DengNodeView: View {
       case "matched_id":
         if let id = m.id {
           let key = "\(m.group ?? "default"):\(id)"
-          current = AnyView(current.matchedGeometryEffect(id: key, in: matchedNamespace))
+          current = AnyView(current.matchedGeometryEffect(id: key, in: envMatchedNamespace ?? matchedNamespace))
         }
       case "draggable":
         if let id = m.id, let dt = m.drag_type, let payload = m.payload {
@@ -2438,6 +2636,8 @@ struct DengNodeView: View {
           let info = DengShaderEffect(id: id, uniforms: m.uniforms ?? [], bindings: m.bindings ?? [])
           if let customView = shaderEffectBox?.render(info, current) {
             current = customView
+          } else if DengBuiltInShaderModifier.supports(id) {
+            current = AnyView(current.modifier(DengBuiltInShaderModifier(effect: info)))
           } else if let blurUniform = info.uniforms.first(where: { $0.name == "u_blur" && $0.kind == "float" }),
                     let r = blurUniform.value, r > 0 {
             current = AnyView(current.blur(radius: CGFloat(r)))
