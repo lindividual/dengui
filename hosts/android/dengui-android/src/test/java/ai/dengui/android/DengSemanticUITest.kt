@@ -1685,4 +1685,86 @@ class DengSemanticUITest {
     assertEquals(listOf("task"), dndNode.children[1].modifiers.first().accepts)
     assertTrue(runCatching { DengNode.fromPassiveJson(dndJson) }.isFailure)
   }
+
+  @Test fun phaseDHostBindAndEffectModifiers() {
+    val json = JSONObject("""
+      {
+        "kind": "column",
+        "slot": -1,
+        "gap": 8,
+        "run_gap": 0,
+        "align": "stretch",
+        "axis": "",
+        "below": 0,
+        "weight": 0,
+        "children": [],
+        "modifiers": [
+          {
+            "kind": "host_bind",
+            "bindings": [
+              {
+                "source": {"kind": "scroll", "id": "feed", "channel": "offset_y"},
+                "expr": {"kind": "clamp", "scale": -0.5, "offset": 100.0, "min": 0.0, "max": 100.0},
+                "target": "offset_y"
+              },
+              {
+                "source": {"kind": "interaction", "id": "hero", "channel": "hovered"},
+                "expr": {"kind": "interpolate", "stops": [[0.0, 1.0], [1.0, 1.08]]},
+                "target": "scale"
+              }
+            ]
+          },
+          {
+            "kind": "effect",
+            "id": "glass_blur",
+            "uniforms": [
+              {"name": "u_blur", "kind": "float", "value": 8.0},
+              {"name": "u_center", "kind": "vec2", "x": 0.5, "y": 0.5},
+              {"name": "u_tint", "kind": "color", "paint": {"light": 16777215, "dark": 0, "opacity": 40}}
+            ],
+            "bindings": [
+              {
+                "source": {"kind": "scroll", "id": "feed", "channel": "progress"},
+                "expr": {"kind": "spring", "scale": 12.0, "offset": 2.0, "stiffness": 220.0, "damping": 24.0},
+                "target": "uniform:u_blur"
+              }
+            ]
+          }
+        ]
+      }
+    """.trimIndent())
+    val node = DengNode.fromJson(json, emptyList())
+    val passive = DengNode.fromPassiveJson(json)
+    assertEquals(2, node.modifiers.size)
+    assertEquals(2, passive.modifiers.size)
+    assertEquals(75.0, node.modifiers[0].bindings[0].expr.eval(50.0), 0.001)
+    assertEquals(0.0, node.modifiers[0].bindings[0].expr.eval(400.0), 0.001)
+    assertEquals(1.04, node.modifiers[0].bindings[1].expr.eval(0.5), 0.001)
+    assertEquals(8.0, node.modifiers[1].bindings[0].expr.eval(0.5), 0.001)
+
+    val badJson = JSONObject("""
+      {
+        "kind": "column",
+        "slot": -1,
+        "gap": 0,
+        "run_gap": 0,
+        "align": "stretch",
+        "axis": "",
+        "below": 0,
+        "weight": 0,
+        "children": [],
+        "modifiers": [
+          {
+            "kind": "effect",
+            "id": "dup_test",
+            "uniforms": [
+              {"name": "u_a", "kind": "float", "value": 1.0},
+              {"name": "u_a", "kind": "float", "value": 2.0}
+            ]
+          }
+        ]
+      }
+    """.trimIndent())
+    assertTrue(runCatching { DengNode.fromJson(badJson, emptyList()) }.isFailure)
+  }
 }

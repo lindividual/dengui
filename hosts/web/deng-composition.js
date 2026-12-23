@@ -249,11 +249,11 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
     if (n.gesture || el.duGestures) bindGestures(el, n.gesture, ctx.emitGesture);
     if (n.pager) bindPager(el, n.pager, ctx.activateContainer);
     if (n.refresh) bindRefresh(el, n.refresh, () => ctx.activateContainer(el, n.refresh.action));
-    applyModifiers(el, n.modifiers, ctx.activateContainer);
+    applyModifiers(el, n.modifiers, ctx.activateContainer, ctx.renderShaderEffect);
     return el;
   }
 
-  function applyModifiers(el, modifiers, activateContainer) {
+  function applyModifiers(el, modifiers, activateContainer, renderShaderEffect) {
     if (el.duTapCleanup) {
       el.duTapCleanup();
       delete el.duTapCleanup;
@@ -274,6 +274,14 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
       el.duDropCleanup();
       delete el.duDropCleanup;
     }
+    if (el.duHostBindCleanup) {
+      el.duHostBindCleanup();
+      delete el.duHostBindCleanup;
+    }
+    if (el.duEffectCleanup) {
+      el.duEffectCleanup();
+      delete el.duEffectCleanup;
+    }
     el.draggable = false;
     el.style.minWidth = '';
     el.style.minHeight = '';
@@ -281,6 +289,7 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
     el.style.maxHeight = '';
     el.style.opacity = '';
     el.style.transform = '';
+    el.style.filter = '';
     el.style.boxShadow = '';
     el.style.cursor = '';
     el.style.transition = '';
@@ -294,6 +303,8 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
     delete el.dataset.duDragType;
     delete el.dataset.duDropTarget;
     delete el.dataset.duAccepts;
+    delete el.dataset.duHostBind;
+    delete el.dataset.duEffect;
     el.classList.remove('du-drop-over');
     if (!Array.isArray(modifiers) || modifiers.length === 0) return;
     const cssEasing = (m) => {
@@ -649,6 +660,73 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
             };
           }
           break;
+        case 'host_bind':
+          if (Array.isArray(m.bindings) && m.bindings.length > 0) {
+            el.dataset.duHostBind = m.bindings.map(b => b.target).join(',');
+            const vars = {};
+            const boundTargets = new Set(m.bindings.map(b => b.target));
+            const baseTransforms = transforms.slice();
+            const applyEvaluated = () => {
+              const res = evaluateHostBindings(m.bindings, vars);
+              const parts = baseTransforms.slice();
+              if (res.offsetX !== 0 || res.offsetY !== 0) parts.push(`translate(${res.offsetX}px, ${res.offsetY}px)`);
+              if (res.scale !== 1) parts.push(`scale(${res.scale})`);
+              if (res.rotation !== 0) parts.push(`rotate(${res.rotation}deg)`);
+              if (boundTargets.has('offset_x') || boundTargets.has('offset_y') || boundTargets.has('scale') || boundTargets.has('rotation')) {
+                el.style.transform = parts.join(' ');
+              }
+              if (boundTargets.has('opacity')) el.style.opacity = res.opacity === 1 ? '' : String(res.opacity);
+              if (boundTargets.has('corner_radius')) el.style.borderRadius = res.cornerRadius > 0 ? `${res.cornerRadius}px` : '';
+              if (boundTargets.has('blur_radius')) el.style.filter = res.blurRadius > 0 ? `blur(${res.blurRadius}px)` : '';
+            };
+            const setInteraction = (ch, val) => {
+              for (const b of m.bindings) {
+                if (b.source?.kind === 'interaction' && b.source.channel === ch) {
+                  vars[`interaction:${b.source.id}:${ch}`] = val;
+                }
+              }
+              applyEvaluated();
+            };
+            const onEnter = () => setInteraction('hovered', 1);
+            const onLeave = () => setInteraction('hovered', 0);
+            const onDown = () => setInteraction('pressed', 1);
+            const onUp = () => setInteraction('pressed', 0);
+            el.addEventListener('pointerenter', onEnter);
+            el.addEventListener('pointerleave', onLeave);
+            el.addEventListener('pointerdown', onDown);
+            el.addEventListener('pointerup', onUp);
+            applyEvaluated();
+            el.duHostBindCleanup = () => {
+              el.removeEventListener('pointerenter', onEnter);
+              el.removeEventListener('pointerleave', onLeave);
+              el.removeEventListener('pointerdown', onDown);
+              el.removeEventListener('pointerup', onUp);
+            };
+          }
+          break;
+        case 'effect':
+          if (m.id) {
+            el.dataset.duEffect = m.id;
+            const uniforms = Array.isArray(m.uniforms) ? m.uniforms : [];
+            const bindings = Array.isArray(m.bindings) ? m.bindings : [];
+            for (const u of uniforms) {
+              if (u.kind === 'float' && Number.isFinite(u.value)) {
+                el.style.setProperty(`--du-uniform-${u.name}`, String(u.value));
+              } else if (u.kind === 'vec2' && Number.isFinite(u.x) && Number.isFinite(u.y)) {
+                el.style.setProperty(`--du-uniform-${u.name}`, `${u.x} ${u.y}`);
+              }
+            }
+            let cleanup = null;
+            if (typeof renderShaderEffect === 'function') {
+              const r = renderShaderEffect({ id: m.id, uniforms, bindings }, el);
+              if (typeof r === 'function') cleanup = r;
+            } else {
+              const blurU = uniforms.find(u => u.name === 'u_blur' && u.kind === 'float' && u.value > 0);
+              if (blurU) el.style.filter = `blur(${blurU.value}px)`;
+            }
+            if (cleanup) el.duEffectCleanup = cleanup;
+          }
+          break;
       }
     }
     if (transforms.length > 0) el.style.transform = transforms.join(' ');
@@ -662,6 +740,58 @@ function clampWithRubberBand(value, min, max, rubberBand) {
   if (value < min) return min + (value - min) * rubberBand;
   if (value > max) return max + (value - max) * rubberBand;
   return value;
+}
+
+export function evaluateHostExpr(expr, input) {
+  if (!expr) return input;
+  if (expr.kind === 'clamp') {
+    const raw = input * (expr.scale ?? 1) + (expr.offset ?? 0);
+    return Math.min(expr.max ?? raw, Math.max(expr.min ?? raw, raw));
+  }
+  if (expr.kind === 'interpolate') {
+    const pts = expr.stops;
+    if (!Array.isArray(pts) || pts.length === 0) return input;
+    if (input <= pts[0][0]) return pts[0][1];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x0, y0] = pts[i];
+      const [x1, y1] = pts[i + 1];
+      if (input <= x1) {
+        const span = x1 - x0;
+        const t = span === 0 ? 0 : (input - x0) / span;
+        return y0 + (y1 - y0) * t;
+      }
+    }
+    return pts[pts.length - 1][1];
+  }
+  if (expr.kind === 'spring') {
+    return input * (expr.scale ?? 1) + (expr.offset ?? 0);
+  }
+  return input;
+}
+
+export function evaluateHostBindings(bindings, vars = {}) {
+  const out = { offsetX: 0, offsetY: 0, scale: 1, rotation: 0, opacity: 1, cornerRadius: 0, blurRadius: 0, uniforms: {} };
+  if (!Array.isArray(bindings)) return out;
+  for (const b of bindings) {
+    const key = b.source ? `${b.source.kind}:${b.source.id}:${b.source.channel}` : '';
+    const input = Number.isFinite(vars[key]) ? vars[key] : 0;
+    const v = evaluateHostExpr(b.expr, input);
+    switch (b.target) {
+      case 'offset_x': out.offsetX = v; break;
+      case 'offset_y': out.offsetY = v; break;
+      case 'scale': out.scale = Math.max(0.01, v); break;
+      case 'rotation': out.rotation = v; break;
+      case 'opacity': out.opacity = Math.min(1, Math.max(0, v)); break;
+      case 'corner_radius': out.cornerRadius = Math.max(0, v); break;
+      case 'blur_radius': out.blurRadius = Math.max(0, v); break;
+      default:
+        if (typeof b.target === 'string' && b.target.startsWith('uniform:')) {
+          out.uniforms[b.target.slice(8)] = v;
+        }
+        break;
+    }
+  }
+  return out;
 }
 
 export function evaluateGestureBindings(spec, delta, scale = 1, rotation = 0) {

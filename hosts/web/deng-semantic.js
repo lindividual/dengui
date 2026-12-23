@@ -31,7 +31,7 @@ import { createSemanticControls } from './deng-semantic-controls.js';
 
 export { SLIDER_THROTTLE_MS, createSliderThrottle };
 
-export function mountSemantic(root, core, key, { resolveText = defaultText, resolveAsset, embeddedDialogs = false, sheetPlacement, avatar, renderRow, renderCustomSlot, destinationHref, historyHost, onRouteRestore, onError = console.error } = {}) {
+export function mountSemantic(root, core, key, { resolveText = defaultText, resolveAsset, embeddedDialogs = false, sheetPlacement, avatar, renderRow, renderCustomSlot, renderShaderEffect, destinationHref, historyHost, onRouteRestore, onError = console.error } = {}) {
   const session = createSession();
   const text = (label) => label?.kind === 'key' ? resolveText(label.key, label.args ?? {}) : label?.kind === 'rich' ? (label.spans ?? []).map((s) => s.text ?? '').join('') : label?.text ?? '';
   const main = node('div', 'du-screen');
@@ -627,6 +627,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
       getDarkMedia: () => darkMedia,
       revealChange,
       mountCustomSlot,
+      renderShaderEffect,
       registerSlot(slotKey, applyFn) {
         registerScopeSlot(scope, slotKey, (rawVal, now) => {
           applyFn(rawVal, decodeCompactUiText, motion, now);

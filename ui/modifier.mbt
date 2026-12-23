@@ -48,6 +48,12 @@ pub(all) enum UiModifier {
   MatchedId(id~ : String, group~ : String)
   Draggable(id~ : String, drag_type~ : String, payload~ : String)
   DropTarget(id~ : String, accepts~ : Array[String], on_drop~ : UiAction?)
+  HostBind(Array[UiHostBinding])
+  Effect(
+    id~ : String,
+    uniforms~ : Array[UiShaderUniform],
+    bindings~ : Array[UiHostBinding],
+  )
 }
 
 ///|
@@ -85,6 +91,8 @@ priv struct ModifierSpec {
   drag_type : String?
   payload : String?
   accepts : Array[String]?
+  bindings : Array[HostBindingSpec]?
+  uniforms : Array[ShaderUniformSpec]?
 }
 
 ///|
@@ -122,6 +130,8 @@ fn empty_modifier_spec(kind : String) -> ModifierSpec {
     drag_type: None,
     payload: None,
     accepts: None,
+    bindings: None,
+    uniforms: None,
   }
 }
 
@@ -335,6 +345,26 @@ fn ModifierSpec::from_ui(m : UiModifier) -> ModifierSpec {
         accepts: Some(accepts.copy()),
         action: on_drop.map(UiAction::to_json_value),
       }
+    HostBind(bindings) =>
+      {
+        ..empty_modifier_spec("host_bind"),
+        bindings: Some(bindings.map(HostBindingSpec::from_ui)),
+      }
+    Effect(id~, uniforms~, bindings~) =>
+      {
+        ..empty_modifier_spec("effect"),
+        id: Some(id),
+        uniforms: if uniforms.is_empty() {
+          None
+        } else {
+          Some(uniforms.map(ShaderUniformSpec::from_ui))
+        },
+        bindings: if bindings.is_empty() {
+          None
+        } else {
+          Some(bindings.map(HostBindingSpec::from_ui))
+        },
+      }
   }
 }
 
@@ -470,6 +500,54 @@ fn ModifierSpec::valid(self : ModifierSpec, passive : Bool) -> Bool {
             }
           _ => false
         }
+      }
+    "host_bind" =>
+      match self.bindings {
+        Some(arr) if !arr.is_empty() && arr.length() <= 16 => {
+          let mut ok = true
+          for b in arr {
+            if !b.valid() {
+              ok = false
+              break
+            }
+          }
+          ok
+        }
+        _ => false
+      }
+    "effect" =>
+      match self.id {
+        Some(id) if valid_slot_ident(id) => {
+          let mut ok = true
+          if self.uniforms is Some(us) {
+            if us.length() > 16 {
+              ok = false
+            } else {
+              let seen : Map[String, Bool] = Map([])
+              for u in us {
+                if !u.valid() || seen.contains(u.name) {
+                  ok = false
+                  break
+                }
+                seen[u.name] = true
+              }
+            }
+          }
+          if ok && self.bindings is Some(bs) {
+            if bs.length() > 8 {
+              ok = false
+            } else {
+              for b in bs {
+                if !b.valid() {
+                  ok = false
+                  break
+                }
+              }
+            }
+          }
+          ok
+        }
+        _ => false
       }
     _ => false
   }
@@ -745,4 +823,39 @@ pub fn UiNode::drop_target(
   on_drop? : UiAction,
 ) -> UiNode {
   self.modify([DropTarget(id~, accepts~, on_drop~)])
+}
+
+///|
+/// Attach one or more host-local reactive variable bindings evaluated at 120 Hz
+/// on the host UI thread without synchronous FFI round-trips.
+pub fn UiNode::bind_host_vars(
+  self : UiNode,
+  bindings : Array[UiHostBinding],
+) -> UiNode {
+  if bindings.is_empty() {
+    return self
+  }
+  self.modify([HostBind(bindings.copy())])
+}
+
+///|
+/// Convenience helper to attach a single `UiHostBinding`.
+pub fn UiNode::bind_host_var(
+  self : UiNode,
+  binding : UiHostBinding,
+) -> UiNode {
+  self.modify([HostBind([binding])])
+}
+
+///|
+/// Wrap this `UiNode` subtree in a declarative native shader/filter effect
+/// (Apple Metal `ShaderLibrary`, Android AGSL `RuntimeShader`, Web CSS/SVG/WebGL
+/// effect hook) with optional static `uniforms` and reactive `bindings`.
+pub fn UiNode::effect(
+  self : UiNode,
+  id : String,
+  uniforms~ : Array[UiShaderUniform] = [],
+  bindings~ : Array[UiHostBinding] = [],
+) -> UiNode {
+  self.modify([Effect(id~, uniforms=uniforms.copy(), bindings=bindings.copy())])
 }

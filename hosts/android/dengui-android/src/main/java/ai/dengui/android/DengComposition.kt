@@ -65,8 +65,13 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
@@ -108,6 +113,72 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 @Immutable
+data class DengHostVarSource(val kind: String, val id: String, val channel: String) {
+  val key: String get() = "$kind:$id:$channel"
+}
+
+@Immutable
+data class DengHostExpr(
+  val kind: String,
+  val scale: Double? = null,
+  val offset: Double? = null,
+  val min: Double? = null,
+  val max: Double? = null,
+  val stops: List<Pair<Double, Double>> = emptyList(),
+  val stiffness: Double? = null,
+  val damping: Double? = null,
+) {
+  fun eval(input: Double): Double = when (kind) {
+    "clamp" -> {
+      val raw = input * (scale ?: 1.0) + (offset ?: 0.0)
+      raw.coerceIn(min ?: raw, max ?: raw)
+    }
+    "interpolate" -> {
+      if (stops.isEmpty()) input
+      else if (input <= stops.first().first) stops.first().second
+      else {
+        var out = stops.last().second
+        for (i in 0 until stops.size - 1) {
+          val (x0, y0) = stops[i]
+          val (x1, y1) = stops[i + 1]
+          if (input <= x1) {
+            val span = x1 - x0
+            val t = if (span == 0.0) 0.0 else (input - x0) / span
+            out = y0 + (y1 - y0) * t
+            break
+          }
+        }
+        out
+      }
+    }
+    "spring" -> input * (scale ?: 1.0) + (offset ?: 0.0)
+    else -> input
+  }
+}
+
+@Immutable
+data class DengHostBinding(val source: DengHostVarSource, val expr: DengHostExpr, val target: String)
+
+@Immutable
+data class DengShaderUniform(
+  val name: String,
+  val kind: String,
+  val value: Double? = null,
+  val x: Double? = null,
+  val y: Double? = null,
+  val paint: DengNode.Paint? = null,
+)
+
+@Immutable
+data class DengShaderEffect(
+  val id: String,
+  val uniforms: List<DengShaderUniform>,
+  val bindings: List<DengHostBinding>,
+)
+
+val LocalDengShaderEffect = staticCompositionLocalOf<(@Composable (DengShaderEffect, Modifier) -> Modifier?)?> { null }
+
+@Immutable
 @ConsistentCopyVisibility
 data class DengNode internal constructor(
   val kind: String, val slot: Int, val children: List<DengNode>,
@@ -139,6 +210,8 @@ data class DengNode internal constructor(
     val fade: Boolean? = null, val group: String? = null,
     val dragType: String? = null, val payload: String? = null,
     val accepts: List<String> = emptyList(),
+    val bindings: List<DengHostBinding> = emptyList(),
+    val uniforms: List<DengShaderUniform> = emptyList(),
   )
   data class Pager(val id: String, val selected: Int, val actions: List<DengUiAction>)
   data class Refresh(val id: String, val refreshing: Boolean, val action: DengUiAction)
@@ -415,6 +488,97 @@ data class DengNode internal constructor(
       }
     }
 
+    private fun parseHostSource(obj: JSONObject): DengHostVarSource {
+      val kind = obj.getString("kind")
+      val id = obj.getString("id").also { require(it.isValidSlotIdent()) }
+      val channel = obj.getString("channel")
+      val valid = when (kind) {
+        "gesture" -> channel in setOf("dx", "dy", "scale", "rotation", "velocity_x", "velocity_y")
+        "scroll" -> channel in setOf("offset_x", "offset_y", "progress")
+        "geometry" -> channel in setOf("width", "height", "min_x", "min_y")
+        "interaction" -> channel in setOf("hovered", "pressed", "focused")
+        "clock" -> channel == "elapsed_sec"
+        else -> false
+      }
+      require(valid)
+      return DengHostVarSource(kind, id, channel)
+    }
+
+    private fun parseHostExpr(obj: JSONObject): DengHostExpr {
+      val kind = obj.getString("kind")
+      return when (kind) {
+        "clamp" -> {
+          val s = obj.getDouble("scale").also { require(it.isFinite()) }
+          val o = obj.getDouble("offset").also { require(it.isFinite()) }
+          val lo = obj.getDouble("min").also { require(it.isFinite()) }
+          val hi = obj.getDouble("max").also { require(it.isFinite() && lo <= it) }
+          DengHostExpr(kind, scale = s, offset = o, min = lo, max = hi)
+        }
+        "interpolate" -> {
+          val rawStops = obj.getJSONArray("stops")
+          require(rawStops.length() in 2..16)
+          var prevX: Double? = null
+          val stops = List(rawStops.length()) { i ->
+            val pair = rawStops.getJSONArray(i)
+            require(pair.length() == 2)
+            val x = pair.getDouble(0).also { require(it.isFinite()) }
+            val y = pair.getDouble(1).also { require(it.isFinite()) }
+            prevX?.let { require(x > it) }
+            prevX = x
+            x to y
+          }
+          DengHostExpr(kind, stops = stops)
+        }
+        "spring" -> {
+          val s = obj.getDouble("scale").also { require(it.isFinite()) }
+          val o = obj.getDouble("offset").also { require(it.isFinite()) }
+          val k = obj.getDouble("stiffness").also { require(it.isFinite() && it in 10.0..2000.0) }
+          val c = obj.getDouble("damping").also { require(it.isFinite() && it in 1.0..100.0) }
+          DengHostExpr(kind, scale = s, offset = o, stiffness = k, damping = c)
+        }
+        else -> error("Unknown host expr kind: $kind")
+      }
+    }
+
+    private fun parseHostBindings(raw: org.json.JSONArray?, minCount: Int, maxCount: Int): List<DengHostBinding> {
+      if (raw == null) {
+        require(minCount == 0)
+        return emptyList()
+      }
+      require(raw.length() in minCount..maxCount)
+      return List(raw.length()) { i ->
+        val b = raw.getJSONObject(i)
+        val source = parseHostSource(b.getJSONObject("source"))
+        val expr = parseHostExpr(b.getJSONObject("expr"))
+        val target = b.getString("target")
+        val validTarget = target in setOf(
+          "offset_x", "offset_y", "scale", "rotation", "opacity", "corner_radius", "blur_radius",
+        ) || (target.startsWith("uniform:") && target.removePrefix("uniform:").isValidSlotIdent())
+        require(validTarget)
+        DengHostBinding(source, expr, target)
+      }
+    }
+
+    private fun parseShaderUniforms(raw: org.json.JSONArray?): List<DengShaderUniform> {
+      if (raw == null) return emptyList()
+      require(raw.length() <= 16)
+      val seen = mutableSetOf<String>()
+      return List(raw.length()) { i ->
+        val u = raw.getJSONObject(i)
+        val name = u.getString("name").also { require(it.isValidSlotIdent() && seen.add(it)) }
+        when (val uk = u.getString("kind")) {
+          "float" -> DengShaderUniform(name, uk, value = u.getDouble("value").also { require(it.isFinite()) })
+          "vec2" -> DengShaderUniform(
+            name, uk,
+            x = u.getDouble("x").also { require(it.isFinite()) },
+            y = u.getDouble("y").also { require(it.isFinite()) },
+          )
+          "color" -> DengShaderUniform(name, uk, paint = requireNotNull(u.paint("paint")))
+          else -> error("Unknown shader uniform kind: $uk")
+        }
+      }
+    }
+
     private fun parseModifiers(arr: org.json.JSONArray, passive: Boolean): List<NodeModifier> {
       require(arr.length() <= 32)
       return List(arr.length()) { idx ->
@@ -516,6 +680,16 @@ data class DengNode internal constructor(
             }
             val action = if (m.isNull("action")) null else m.optJSONObject("action")?.let(DengUiAction::fromJson)
             NodeModifier(mk, id = id, action = action, accepts = accepts)
+          }
+          "host_bind" -> {
+            val bindings = parseHostBindings(m.optJSONArray("bindings"), minCount = 1, maxCount = 16)
+            NodeModifier(mk, bindings = bindings)
+          }
+          "effect" -> {
+            val id = m.getString("id").also { require(it.isValidSlotIdent()) }
+            val uniforms = parseShaderUniforms(m.optJSONArray("uniforms"))
+            val bindings = parseHostBindings(m.optJSONArray("bindings"), minCount = 0, maxCount = 8)
+            NodeModifier(mk, id = id, uniforms = uniforms, bindings = bindings)
           }
           else -> error("Unknown modifier kind: $mk")
         }
@@ -755,6 +929,63 @@ private fun NodeScope.Node(n: DengNode, modifier: Modifier = Modifier) {
             shouldStartDragAndDrop = { event -> event.mimeTypes().contains(ClipDescription.MIMETYPE_TEXT_PLAIN) },
             target = target,
           )
+        } else box
+      }
+      "host_bind" -> {
+        if (m.bindings.isNotEmpty()) {
+          val interactionSource = remember { MutableInteractionSource() }
+          val hovered by interactionSource.collectIsHoveredAsState()
+          val pressed by interactionSource.collectIsPressedAsState()
+          var ox = 0f
+          var oy = 0f
+          var sc = 1f
+          var rot = 0f
+          var op = 1f
+          var cr = 0f
+          var br = 0f
+          for (b in m.bindings) {
+            val input = when {
+              b.source.kind == "interaction" && b.source.channel == "hovered" -> if (hovered) 1.0 else 0.0
+              b.source.kind == "interaction" && b.source.channel == "pressed" -> if (pressed) 1.0 else 0.0
+              else -> 0.0
+            }
+            val v = b.expr.eval(input).toFloat()
+            when (b.target) {
+              "offset_x" -> ox = v
+              "offset_y" -> oy = v
+              "scale" -> sc = v.coerceAtLeast(0.01f)
+              "rotation" -> rot = v
+              "opacity" -> op = v.coerceIn(0f, 1f)
+              "corner_radius" -> cr = v.coerceAtLeast(0f)
+              "blur_radius" -> br = v.coerceAtLeast(0f)
+            }
+          }
+          var next = box.hoverable(interactionSource)
+          if (ox != 0f || oy != 0f || sc != 1f || rot != 0f || op != 1f) {
+            next = next.graphicsLayer {
+              translationX = ox
+              translationY = oy
+              scaleX = sc
+              scaleY = sc
+              rotationZ = rot
+              alpha = op
+            }
+          }
+          if (cr > 0f) next = next.clip(RoundedCornerShape(cr.dp))
+          if (br > 0f) next = next.blur(br.dp)
+          next
+        } else box
+      }
+      "effect" -> {
+        val id = m.id
+        if (id != null) {
+          val info = DengShaderEffect(id = id, uniforms = m.uniforms, bindings = m.bindings)
+          val hook = LocalDengShaderEffect.current
+          val custom = hook?.invoke(info, box)
+          if (custom != null) custom else {
+            val blurVal = m.uniforms.firstOrNull { it.name == "u_blur" && it.kind == "float" }?.value
+            if (blurVal != null && blurVal > 0.0) box.blur(blurVal.toFloat().dp) else box
+          }
         } else box
       }
       else -> box

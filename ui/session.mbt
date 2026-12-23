@@ -678,6 +678,10 @@ pub fn UiSession::inspect_ui(self : UiSession) -> Json {
     }
   }
   out["controls"] = Json::array(controls)
+  let effects = self.collect_effects()
+  if !effects.is_empty() {
+    out["effects"] = Json::array(effects)
+  }
   Json::object(out)
 }
 
@@ -1050,6 +1054,11 @@ pub fn UiSession::command(
             Ok(result) => return result
             Err(msg) => Err(msg)
           }
+        Some(String("simulate_host_var")) =>
+          match self.simulate_host_var(obj) {
+            Ok(result) => return result
+            Err(msg) => Err(msg)
+          }
         Some(String("control")) =>
           match self.lookup(obj, "control") {
             Err(msg) => Err(msg)
@@ -1193,4 +1202,150 @@ fn UiSession::add_composition_modifier_targets(
   for child in node.children {
     self.add_composition_modifier_targets(child)
   }
+}
+
+///|
+fn UiSession::active_sections(self : UiSession) -> Array[UiSection] {
+  guard self.screen is Some(screen) else { return [] }
+  if self.sheet is Some(id) {
+    match screen.sheets.iter().find_first(fn(s) { s.id == id }) {
+      Some(sheet) =>
+        if self.is_split() {
+          screen.sections + sheet.sections
+        } else {
+          sheet.sections
+        }
+      None => screen.sections
+    }
+  } else if self.layout is Some(page) {
+    if page.popover is Some(pop) {
+      pop.sections
+    } else if page.nav_stack is Some(ns) && !ns.entries.is_empty() {
+      ns.entries[ns.entries.length() - 1].sections
+    } else {
+      screen.sections
+    }
+  } else {
+    screen.sections
+  }
+}
+
+///|
+fn collect_node_effects(node : NodeSpec, out : Array[Json]) -> Unit {
+  if node.modifiers is Some(mods) {
+    for m in mods {
+      if m.kind == "effect" && m.id is Some(id) {
+        let uniforms : Array[Json] = match m.uniforms {
+          Some(us) => us.map(u => Json(u))
+          None => []
+        }
+        let bindings_count = match m.bindings {
+          Some(bs) => bs.length()
+          None => 0
+        }
+        out.push(
+          Json::object({
+            "id": Json::string(id),
+            "uniforms": Json::array(uniforms),
+            "bindings_count": Json::number(bindings_count.to_double()),
+          }),
+        )
+      }
+    }
+  }
+  for child in node.children {
+    collect_node_effects(child, out)
+  }
+}
+
+///|
+fn UiSession::collect_effects(self : UiSession) -> Array[Json] {
+  let out : Array[Json] = []
+  for section in self.active_sections() {
+    if section.composition is Some(tree) {
+      collect_node_effects(tree, out)
+    }
+  }
+  out
+}
+
+///|
+fn eval_node_host_bindings(
+  node : NodeSpec,
+  vars : Map[String, Double],
+  out : Array[Json],
+) -> Unit {
+  if node.modifiers is Some(mods) {
+    for m in mods {
+      match m.kind {
+        "host_bind" =>
+          if m.bindings is Some(bs) {
+            for b in bs {
+              let key = b.source.key()
+              let input = vars.get(key).unwrap_or(0.0)
+              let value = b.expr.eval(input)
+              out.push(
+                Json::object({
+                  "source": Json::string(key),
+                  "input": Json::number(input),
+                  "target": Json::string(b.target),
+                  "value": Json::number(value),
+                }),
+              )
+            }
+          }
+        "effect" =>
+          if m.bindings is Some(bs) {
+            let effect_id = m.id.unwrap_or("")
+            for b in bs {
+              let key = b.source.key()
+              let input = vars.get(key).unwrap_or(0.0)
+              let value = b.expr.eval(input)
+              out.push(
+                Json::object({
+                  "source": Json::string(key),
+                  "input": Json::number(input),
+                  "target": Json::string(b.target),
+                  "value": Json::number(value),
+                  "effect_id": Json::string(effect_id),
+                }),
+              )
+            }
+          }
+        _ => ()
+      }
+    }
+  }
+  for child in node.children {
+    eval_node_host_bindings(child, vars, out)
+  }
+}
+
+///|
+fn UiSession::simulate_host_var(
+  self : UiSession,
+  obj : Map[String, Json],
+) -> Result[Json, String] {
+  guard self.screen is Some(_) else { return Err("no screen presented") }
+  let vars : Map[String, Double] = Map([])
+  match obj.get("vars") {
+    None | Some(Null) => ()
+    Some(Object(map)) =>
+      for k, v in map {
+        match v {
+          Number(n, ..) if n.is_finite() => vars[k] = n
+          _ => return Err("expected finite number for vars." + k)
+        }
+      }
+    Some(_) => return Err("expected object for vars")
+  }
+  let targets : Array[Json] = []
+  for section in self.active_sections() {
+    if section.composition is Some(tree) {
+      eval_node_host_bindings(tree, vars, targets)
+    }
+  }
+  let out = self.state()
+  out["targets"] = Json::array(targets)
+  Ok(Json::object(out))
 }

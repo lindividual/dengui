@@ -154,6 +154,14 @@ pub fn ui_grid_adaptive(Int32, spacing? : Int32) -> UiGridLayout
 
 pub fn ui_grid_fixed(Int32, spacing? : Int32) -> UiGridLayout
 
+pub fn ui_host_binding(UiHostVarSource, UiHostExpr, UiHostVarTarget) -> UiHostBinding
+
+pub fn ui_host_clamp(scale? : Double, offset? : Double, min? : Double, max? : Double) -> UiHostExpr
+
+pub fn ui_host_interpolate(Array[(Double, Double)]) -> UiHostExpr
+
+pub fn ui_host_spring(scale? : Double, offset? : Double, stiffness? : Double, damping? : Double) -> UiHostExpr
+
 pub fn ui_lazy_grid(String, Array[UiItem], columns? : Int32, min_width? : Int32, spacing? : Int32, header? : UiText?, footer? : UiText?, sticky_header? : Bool) -> UiSection
 
 pub fn ui_nav_entry(String, UiText, Array[UiSection]) -> UiNavEntry
@@ -187,6 +195,12 @@ pub fn ui_span(String, bold? : Bool, italic? : Bool, code? : Bool, strikethrough
 pub fn ui_spring_snap(threshold? : Double, velocity_threshold? : Double, stiffness? : Double, damping? : Double, commit_target? : Double) -> UiSpringSnap
 
 pub fn ui_toast(String, UiText, tone? : UiTone, duration_ms? : Int32, action? : UiButton, on_dismiss? : UiAction) -> UiToast
+
+pub fn ui_uniform_color(String, UiPaint) -> UiShaderUniform
+
+pub fn ui_uniform_float(String, Double) -> UiShaderUniform
+
+pub fn ui_uniform_vec2(String, Double, Double) -> UiShaderUniform
 
 pub fn wrap(Array[UiNode], gap? : Int32, run_gap? : Int32, align? : UiAlign) -> UiNode
 
@@ -552,6 +566,42 @@ pub struct UiGroup {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct UiHostBinding {
+  source : UiHostVarSource
+  expr : UiHostExpr
+  target : UiHostVarTarget
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UiHostExpr {
+  Clamp(scale~ : Double, offset~ : Double, min~ : Double, max~ : Double)
+  Interpolate(stops~ : Array[(Double, Double)])
+  Spring(scale~ : Double, offset~ : Double, stiffness~ : Double, damping~ : Double)
+}
+pub fn UiHostExpr::eval(Self, Double) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UiHostVarSource {
+  Gesture(id~ : String, channel~ : String)
+  Scroll(id~ : String, channel~ : String)
+  Geometry(id~ : String, channel~ : String)
+  Interaction(id~ : String, channel~ : String)
+  Clock(id~ : String, channel~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UiHostVarTarget {
+  OffsetX
+  OffsetY
+  Scale
+  Rotation
+  Opacity
+  CornerRadius
+  BlurRadius
+  ShaderUniform(String)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum UiIcon {
   Sparkles
   Person
@@ -721,6 +771,8 @@ pub(all) enum UiModifier {
   MatchedId(id~ : String, group~ : String)
   Draggable(id~ : String, drag_type~ : String, payload~ : String)
   DropTarget(id~ : String, accepts~ : Array[String], on_drop~ : UiAction?)
+  HostBind(Array[UiHostBinding])
+  Effect(id~ : String, uniforms~ : Array[UiShaderUniform], bindings~ : Array[UiHostBinding])
 }
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
@@ -784,6 +836,8 @@ pub fn UiNode::animate_spring(Self, stiffness? : Double, damping? : Double) -> S
 pub fn UiNode::aspect_ratio(Self, Double) -> Self
 pub fn UiNode::background(Self, UiPaint) -> Self
 pub fn UiNode::background_gradient(Self, UiGradient) -> Self
+pub fn UiNode::bind_host_var(Self, UiHostBinding) -> Self
+pub fn UiNode::bind_host_vars(Self, Array[UiHostBinding]) -> Self
 pub fn UiNode::border(Self, UiPaint, width? : Int32, radius? : Int32) -> Self
 pub fn UiNode::button_style(Self, UiButtonStyle) -> Self
 pub fn UiNode::clip_circle(Self) -> Self
@@ -792,6 +846,7 @@ pub fn UiNode::content(Self, (UiControlLabel) -> Self, vertical? : Bool, gap? : 
 pub fn UiNode::context_menu(Self, Array[UiButton]) -> Self
 pub fn UiNode::draggable(Self, String, String, drag_type? : String) -> Self
 pub fn UiNode::drop_target(Self, String, accepts? : Array[String], on_drop? : UiAction) -> Self
+pub fn UiNode::effect(Self, String, uniforms? : Array[UiShaderUniform], bindings? : Array[UiHostBinding]) -> Self
 pub fn UiNode::elevation(Self, Int32) -> Self
 pub fn UiNode::gestures(Self, String, Array[UiGesture], axis? : UiScrollAxis, live? : Bool, preview? : Bool, bindings? : Array[UiGestureBinding], snap? : UiSpringSnap) -> Self
 pub fn UiNode::grow(Self) -> Self
@@ -988,6 +1043,13 @@ pub fn UiSession::present(Self, UiScreen) -> Result[Unit, String]
 pub fn UiSession::present_json(Self, @json.Json) -> Result[Unit, String]
 pub fn UiSession::present_layout(Self, UiLayout) -> Result[Unit, String]
 pub fn UiSession::style(Self) -> UiStyle?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UiShaderUniform {
+  Float(name~ : String, value~ : Double)
+  Vec2(name~ : String, x~ : Double, y~ : Double)
+  Color(name~ : String, paint~ : UiPaint)
+}
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub struct UiShape {

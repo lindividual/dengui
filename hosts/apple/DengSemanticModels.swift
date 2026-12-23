@@ -796,6 +796,188 @@ private struct DengCustomSlotKey: EnvironmentKey {
   static let defaultValue: DengCustomSlotBox? = nil
 }
 
+public struct DengHostVarSource: Codable, Equatable, Sendable {
+  public let kind: String
+  public let id: String
+  public let channel: String
+
+  public var key: String { "\(kind):\(id):\(channel)" }
+
+  var valid: Bool {
+    guard DengGestureSpec.validID(id) else { return false }
+    switch kind {
+    case "gesture":
+      return ["dx", "dy", "scale", "rotation", "velocity_x", "velocity_y"].contains(channel)
+    case "scroll":
+      return ["offset_x", "offset_y", "progress"].contains(channel)
+    case "geometry":
+      return ["width", "height", "min_x", "min_y"].contains(channel)
+    case "interaction":
+      return ["hovered", "pressed", "focused"].contains(channel)
+    case "clock":
+      return channel == "elapsed_sec"
+    default:
+      return false
+    }
+  }
+}
+
+public struct DengHostExpr: Codable, Equatable, Sendable {
+  public let kind: String
+  public let scale: Double?
+  public let offset: Double?
+  public let min: Double?
+  public let max: Double?
+  public let stops: [[Double]]?
+  public let stiffness: Double?
+  public let damping: Double?
+
+  var valid: Bool {
+    switch kind {
+    case "clamp":
+      guard let s = scale, let o = offset, let lo = min, let hi = max,
+            s.isFinite, o.isFinite, lo.isFinite, hi.isFinite, lo <= hi else { return false }
+      return true
+    case "interpolate":
+      guard let pts = stops, pts.count >= 2, pts.count <= 16 else { return false }
+      var prevX: Double? = nil
+      for p in pts {
+        guard p.count == 2, p[0].isFinite, p[1].isFinite else { return false }
+        if let px = prevX, p[0] <= px { return false }
+        prevX = p[0]
+      }
+      return true
+    case "spring":
+      guard let s = scale, let o = offset, let k = stiffness, let c = damping,
+            s.isFinite, o.isFinite, k.isFinite, c.isFinite,
+            (10.0...2000.0).contains(k), (1.0...100.0).contains(c) else { return false }
+      return true
+    default:
+      return false
+    }
+  }
+
+  public func evaluate(_ input: Double) -> Double {
+    switch kind {
+    case "clamp":
+      let raw = input * (scale ?? 1) + (offset ?? 0)
+      return Swift.min(max ?? raw, Swift.max(min ?? raw, raw))
+    case "interpolate":
+      guard let pts = stops, !pts.isEmpty else { return input }
+      if input <= pts[0][0] { return pts[0][1] }
+      for i in 0..<(pts.count - 1) {
+        let x0 = pts[i][0], y0 = pts[i][1]
+        let x1 = pts[i + 1][0], y1 = pts[i + 1][1]
+        if input <= x1 {
+          let span = x1 - x0
+          let t = span == 0 ? 0 : (input - x0) / span
+          return y0 + (y1 - y0) * t
+        }
+      }
+      return pts[pts.count - 1][1]
+    case "spring":
+      return input * (scale ?? 1) + (offset ?? 0)
+    default:
+      return input
+    }
+  }
+}
+
+public struct DengHostBinding: Codable, Equatable, Sendable {
+  public let source: DengHostVarSource
+  public let expr: DengHostExpr
+  public let target: String
+
+  var valid: Bool {
+    guard source.valid, expr.valid else { return false }
+    if ["offset_x", "offset_y", "scale", "rotation", "opacity", "corner_radius", "blur_radius"].contains(target) {
+      return true
+    }
+    if target.hasPrefix("uniform:") {
+      return DengGestureSpec.validID(String(target.dropFirst(8)))
+    }
+    return false
+  }
+}
+
+public struct DengShaderUniform: Codable, Equatable, Sendable {
+  public let name: String
+  public let kind: String
+  public let value: Double?
+  public let x: Double?
+  public let y: Double?
+  let paint: DengNode.Paint?
+
+  var valid: Bool {
+    guard DengGestureSpec.validID(name) else { return false }
+    switch kind {
+    case "float":
+      return value.map { $0.isFinite } ?? false
+    case "vec2":
+      return (x.map { $0.isFinite } ?? false) && (y.map { $0.isFinite } ?? false)
+    case "color":
+      return paint?.valid == true
+    default:
+      return false
+    }
+  }
+}
+
+public struct DengShaderEffect: Equatable, Sendable {
+  public let id: String
+  public let uniforms: [DengShaderUniform]
+  public let bindings: [DengHostBinding]
+}
+
+@MainActor
+final class DengShaderEffectBox {
+  let render: @MainActor (DengShaderEffect, AnyView) -> AnyView?
+  init(_ render: @escaping @MainActor (DengShaderEffect, AnyView) -> AnyView?) {
+    self.render = render
+  }
+}
+
+private struct DengShaderEffectKey: EnvironmentKey {
+  static let defaultValue: DengShaderEffectBox? = nil
+}
+
+private struct DengHostBindModifier: ViewModifier {
+  let bindings: [DengHostBinding]
+  @State private var isHovered = false
+
+  func body(content: Content) -> some View {
+    var ox: CGFloat = 0
+    var oy: CGFloat = 0
+    var sc: CGFloat = 1
+    var rot: Double = 0
+    var op: Double = 1
+    var cr: CGFloat = 0
+    var br: CGFloat = 0
+    for b in bindings {
+      let input: Double = (b.source.kind == "interaction" && b.source.channel == "hovered") ? (isHovered ? 1.0 : 0.0) : 0.0
+      let v = b.expr.evaluate(input)
+      switch b.target {
+      case "offset_x": ox = CGFloat(v)
+      case "offset_y": oy = CGFloat(v)
+      case "scale": sc = CGFloat(Swift.max(0.01, v))
+      case "rotation": rot = v
+      case "opacity": op = Swift.min(1.0, Swift.max(0.0, v))
+      case "corner_radius": cr = CGFloat(Swift.max(0.0, v))
+      case "blur_radius": br = CGFloat(Swift.max(0.0, v))
+      default: break
+      }
+    }
+    var out = AnyView(content)
+    if ox != 0 || oy != 0 { out = AnyView(out.offset(x: ox, y: oy)) }
+    if sc != 1 { out = AnyView(out.scaleEffect(sc)) }
+    if rot != 0 { out = AnyView(out.rotationEffect(.degrees(rot))) }
+    if op != 1 { out = AnyView(out.opacity(op)) }
+    if cr > 0 { out = AnyView(out.clipShape(RoundedRectangle(cornerRadius: cr))) }
+    if br > 0 { out = AnyView(out.blur(radius: br)) }
+    return out.onHover { isHovered = $0 }
+  }
+}
+
 // DengUiOption is generated in DengSemanticProtocol.generated.swift.
 extension DengUiOption: Hashable {
   func hash(into hasher: inout Hasher) {
@@ -1382,6 +1564,8 @@ struct DengNode: Codable, Equatable, Sendable {
     let group: String?
     let drag_type, payload: String?
     let accepts: [String]?
+    let bindings: [DengHostBinding]?
+    let uniforms: [DengShaderUniform]?
 
     private static func validAnimCurve(curve: String?, ms: Int?, stiffness: Double?, damping: Double?) -> Bool {
       switch curve {
@@ -1472,6 +1656,20 @@ struct DengNode: Codable, Equatable, Sendable {
         return !passive &&
           id.map(DengGestureSpec.validID) == true &&
           (accepts.map { !$0.isEmpty && $0.count <= 16 && $0.allSatisfy(DengGestureSpec.validID) } ?? false)
+      case "host_bind":
+        guard let list = bindings, !list.isEmpty, list.count <= 16 else { return false }
+        return list.allSatisfy(\.valid)
+      case "effect":
+        guard let id, DengGestureSpec.validID(id) else { return false }
+        let us = uniforms ?? []
+        guard us.count <= 16 else { return false }
+        var seenNames = Set<String>()
+        for u in us {
+          guard u.valid, seenNames.insert(u.name).inserted else { return false }
+        }
+        let bs = bindings ?? []
+        guard bs.count <= 8, bs.allSatisfy(\.valid) else { return false }
+        return true
       default:
         return false
       }
@@ -1753,6 +1951,7 @@ struct DengNodeView: View {
   let selectedRoute: String?
   @Environment(\.colorScheme) private var scheme
   @Environment(\.dengCustomSlot) private var customSlotBox
+  @Environment(\.dengShaderEffect) private var shaderEffectBox
   @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
   @Namespace private var matchedNamespace
 
@@ -2230,6 +2429,20 @@ struct DengNodeView: View {
             .dengControlID(id, takesTap: false)
           )
         }
+      case "host_bind":
+        if let list = m.bindings, !list.isEmpty {
+          current = AnyView(current.modifier(DengHostBindModifier(bindings: list)))
+        }
+      case "effect":
+        if let id = m.id {
+          let info = DengShaderEffect(id: id, uniforms: m.uniforms ?? [], bindings: m.bindings ?? [])
+          if let customView = shaderEffectBox?.render(info, current) {
+            current = customView
+          } else if let blurUniform = info.uniforms.first(where: { $0.name == "u_blur" && $0.kind == "float" }),
+                    let r = blurUniform.value, r > 0 {
+            current = AnyView(current.blur(radius: CGFloat(r)))
+          }
+        }
       default:
         break
       }
@@ -2678,6 +2891,17 @@ extension EnvironmentValues {
   var dengCustomSlot: DengCustomSlotBox? {
     get { self[DengCustomSlotKey.self] }
     set { self[DengCustomSlotKey.self] = newValue }
+  }
+
+  var dengShaderEffect: DengShaderEffectBox? {
+    get { self[DengShaderEffectKey.self] }
+    set { self[DengShaderEffectKey.self] = newValue }
+  }
+}
+
+public extension View {
+  func dengShaderEffect(_ render: @escaping @MainActor (DengShaderEffect, AnyView) -> AnyView?) -> some View {
+    environment(\.dengShaderEffect, DengShaderEffectBox(render))
   }
 }
 

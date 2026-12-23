@@ -1874,3 +1874,88 @@ test("mountSemantic renders Phase C-2 nav_stack, popover, and presentation.place
     restore();
   }
 });
+
+test("Phase D: host_bind evaluator and effect modifier hook", async () => {
+  const { evaluateHostExpr, evaluateHostBindings } = await import("./deng-composition.js");
+
+  assert.equal(evaluateHostExpr({ kind: "clamp", scale: -0.5, offset: 100, min: 0, max: 100 }, 50), 75);
+  assert.equal(evaluateHostExpr({ kind: "clamp", scale: -0.5, offset: 100, min: 0, max: 100 }, 400), 0);
+  assert.ok(Math.abs(evaluateHostExpr({ kind: "interpolate", stops: [[0, 1], [1, 1.08]] }, 0.5) - 1.04) < 1e-6);
+  assert.equal(evaluateHostExpr({ kind: "spring", scale: 12, offset: 2, stiffness: 220, damping: 24 }, 0.5), 8);
+
+  const bindings = [
+    {
+      source: { kind: "scroll", id: "feed", channel: "offset_y" },
+      expr: { kind: "clamp", scale: -0.5, offset: 100, min: 0, max: 100 },
+      target: "offset_y",
+    },
+    {
+      source: { kind: "scroll", id: "feed", channel: "progress" },
+      expr: { kind: "interpolate", stops: [[0, 0], [1, 16]] },
+      target: "uniform:u_blur",
+    },
+  ];
+  const res = evaluateHostBindings(bindings, { "scroll:feed:offset_y": 80, "scroll:feed:progress": 0.25 });
+  assert.equal(res.offsetY, 60);
+  assert.equal(res.uniforms.u_blur, 4);
+
+  const restore = installFakeDom();
+  try {
+    const effectsSeen = [];
+    const root = document.createElement("div");
+    document.body.append(root);
+    let present;
+    const host = mountSemantic(root, {
+      subscribeSlice(_key, callback) { present = callback; return () => {}; },
+      dispatch(ev) { assert.fail("Purely visual host bindings must not dispatch: " + JSON.stringify(ev)); },
+    }, "phase-d", {
+      onError(error) { throw error; },
+      renderShaderEffect(info, el) {
+        effectsSeen.push(info.id);
+        el.dataset.duCustomEffect = "applied";
+      },
+    });
+    const screen = sampleScreen();
+    screen.sections = [
+      {
+        ...screen.sections[1],
+        id: "hero",
+        header: { kind: "literal", text: "Hero" },
+        composition: {
+          ...screen.sections[1].composition,
+          modifiers: [
+            {
+              kind: "host_bind",
+              bindings: [
+                {
+                  source: { kind: "interaction", id: "card", channel: "hovered" },
+                  expr: { kind: "interpolate", stops: [[0, 1], [1, 1.1]] },
+                  target: "scale",
+                },
+              ],
+            },
+            {
+              kind: "effect",
+              id: "glass_blur",
+              uniforms: [{ name: "u_blur", kind: "float", value: 6 }],
+              bindings: [],
+            },
+          ],
+        },
+      },
+    ];
+    present(screen);
+    assert.deepEqual(effectsSeen, ["glass_blur"]);
+    const fxEl = root.querySelectorAll(".du-node").find(el => el.dataset.duEffect === "glass_blur");
+    assert.ok(fxEl);
+    assert.equal(fxEl.dataset.duCustomEffect, "applied");
+    assert.equal(fxEl.dataset.duHostBind, "scale");
+    fxEl.dispatchEvent({ type: "pointerenter" });
+    assert.equal(fxEl.style.transform, "scale(1.1)");
+    fxEl.dispatchEvent({ type: "pointerleave" });
+    assert.equal(fxEl.style.transform, "");
+    host.destroy();
+  } finally {
+    restore();
+  }
+});

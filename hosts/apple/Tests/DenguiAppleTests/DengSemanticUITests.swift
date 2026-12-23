@@ -1631,4 +1631,92 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertEqual(dndNode.children[0].modifiers?.first?.payload, "t-101")
     XCTAssertEqual(dndNode.children[1].modifiers?.first?.accepts, ["task"])
   }
+
+  func testPhaseDHostBindAndEffectModifiers() throws {
+    let phaseDJSON = """
+    {
+      "kind": "column",
+      "slot": -1,
+      "gap": 8,
+      "run_gap": 0,
+      "align": "stretch",
+      "axis": "",
+      "below": 0,
+      "weight": 0,
+      "children": [],
+      "modifiers": [
+        {
+          "kind": "host_bind",
+          "bindings": [
+            {
+              "source": {"kind": "scroll", "id": "feed", "channel": "offset_y"},
+              "expr": {"kind": "clamp", "scale": -0.5, "offset": 100.0, "min": 0.0, "max": 100.0},
+              "target": "offset_y"
+            },
+            {
+              "source": {"kind": "interaction", "id": "hero", "channel": "hovered"},
+              "expr": {"kind": "interpolate", "stops": [[0.0, 1.0], [1.0, 1.08]]},
+              "target": "scale"
+            }
+          ]
+        },
+        {
+          "kind": "effect",
+          "id": "glass_blur",
+          "uniforms": [
+            {"name": "u_blur", "kind": "float", "value": 8.0},
+            {"name": "u_center", "kind": "vec2", "x": 0.5, "y": 0.5},
+            {"name": "u_tint", "kind": "color", "paint": {"light": 16777215, "dark": 0, "opacity": 40}}
+          ],
+          "bindings": [
+            {
+              "source": {"kind": "scroll", "id": "feed", "channel": "progress"},
+              "expr": {"kind": "spring", "scale": 12.0, "offset": 2.0, "stiffness": 220.0, "damping": 24.0},
+              "target": "uniform:u_blur"
+            }
+          ]
+        }
+      ]
+    }
+    """
+    let node = try JSONDecoder().decode(DengNode.self, from: Data(phaseDJSON.utf8))
+    XCTAssertTrue(node.valid(for: []))
+    XCTAssertTrue(node.validPassive)
+    let mods = try XCTUnwrap(node.modifiers)
+    XCTAssertEqual(mods.count, 2)
+    XCTAssertEqual(mods[0].kind, "host_bind")
+    let clampExpr = try XCTUnwrap(mods[0].bindings?[0].expr)
+    XCTAssertEqual(clampExpr.evaluate(50.0), 75.0, accuracy: 0.001)
+    XCTAssertEqual(clampExpr.evaluate(400.0), 0.0, accuracy: 0.001)
+    let interpExpr = try XCTUnwrap(mods[0].bindings?[1].expr)
+    XCTAssertEqual(interpExpr.evaluate(0.5), 1.04, accuracy: 0.001)
+    let springExpr = try XCTUnwrap(mods[1].bindings?[0].expr)
+    XCTAssertEqual(springExpr.evaluate(0.5), 8.0, accuracy: 0.001)
+
+    let badJSON = """
+    {
+      "kind": "column",
+      "slot": -1,
+      "gap": 0,
+      "run_gap": 0,
+      "align": "stretch",
+      "axis": "",
+      "below": 0,
+      "weight": 0,
+      "children": [],
+      "modifiers": [
+        {
+          "kind": "effect",
+          "id": "dup_test",
+          "uniforms": [
+            {"name": "u_a", "kind": "float", "value": 1.0},
+            {"name": "u_a", "kind": "float", "value": 2.0}
+          ]
+        }
+      ]
+    }
+    """
+    let badNode = try JSONDecoder().decode(DengNode.self, from: Data(badJSON.utf8))
+    XCTAssertFalse(badNode.valid(for: []))
+  }
 }
