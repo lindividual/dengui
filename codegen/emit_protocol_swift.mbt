@@ -362,12 +362,16 @@ pub fn emit_protocol_swift(schema : ProtocolSchema) -> String {
 fn swift_dto_type(t : String, swift_optional : Bool) -> String {
   let is_opt = t.has_suffix("?")
   let core = if is_opt { t[:t.length() - 1].to_owned() } else { t }
-  let mapped = match core {
-    "string" => "String"
-    "int" => "Int"
-    "bool" => "Bool"
-    "double" => "Double"
-    _ => core
+  let mapped = if core.has_prefix("[") && core.has_suffix("]") {
+    "[" + swift_dto_type(core[1:core.length() - 1].to_owned(), false) + "]"
+  } else {
+    match core {
+      "string" => "String"
+      "int" => "Int"
+      "bool" => "Bool"
+      "double" => "Double"
+      _ => core
+    }
   }
   if is_opt || swift_optional {
     mapped + "?"

@@ -1,37 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="DengUI App Icon">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="DengUI Porcelain & Warm Wood App Icon">
   <defs>
-    <linearGradient id="icon-bg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#1C1F26"/>
-      <stop offset="100%" stop-color="#0E1014"/>
-    </linearGradient>
-    <radialGradient id="icon-glow" cx="28%" cy="50%" r="58%">
-      <stop offset="0%" stop-color="#F6CE82" stop-opacity="0.34"/>
-      <stop offset="100%" stop-color="#F6CE82" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="icon-spine" x1="30" y1="24" x2="30" y2="104" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFF9E3"/>
-      <stop offset="50%" stop-color="#F6D188"/>
-      <stop offset="100%" stop-color="#DFA142"/>
-    </linearGradient>
-    <linearGradient id="icon-paper" x1="64" y1="24" x2="104" y2="104" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FCE7B6"/>
-      <stop offset="100%" stop-color="#D49C45"/>
+    <linearGradient id="porc-bg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E427C"/>
+      <stop offset="100%" stop-color="#11274C"/>
     </linearGradient>
   </defs>
-
-  <!-- Squircle obsidian tile -->
-  <rect width="128" height="128" rx="28" fill="url(#icon-bg)"/>
-  <rect width="128" height="128" rx="28" fill="url(#icon-glow)"/>
-  <rect x="0.75" y="0.75" width="126.5" height="126.5" rx="27.25" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="1.5"/>
-
-  <!-- Paper fold outer reveal -->
-  <path d="M 41 24 H 66 A 40 40 0 0 1 66 104 H 41 Z" fill="url(#icon-paper)"/>
-
-  <!-- Bold pierced D cover (simplified for 16px-512px legibility) -->
+  <rect width="128" height="128" rx="30" fill="url(#porc-bg)"/>
   <path fill-rule="evenodd" clip-rule="evenodd"
-        d="M 36 24 H 61 A 40 40 0 0 1 61 104 H 36 Z M 51 40 H 61 A 24 24 0 0 1 61 88 H 51 Z"
-        fill="#1E1D1B" stroke="#47433B" stroke-width="1.2"/>
-
-  <!-- Luminous spine -->
-  <rect x="24" y="24" width="8.5" height="80" rx="4.25" fill="url(#icon-spine)"/>
+        d="M 35 24 H 60 A 40 40 0 0 1 60 104 H 35 Q 29 104 29 98 V 30 Q 29 24 35 24 Z
+           M 47 42 H 60 A 22 22 0 0 1 60 86 H 47 Z"
+        fill="#FFFFFF"/>
+  <path d="M 60 42 A 22 22 0 0 1 60 86 A 12 22 0 0 0 60 42 Z" fill="#F2C56D"/>
 </svg>

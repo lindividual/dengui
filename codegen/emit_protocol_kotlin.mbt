@@ -432,8 +432,24 @@ fn kotlin_from_json_expr(
   let is_enum = enums.iter().any(fn(e) { e.name == core })
   if core.has_prefix("[") && core.has_suffix("]") {
     let elem = core[1:core.length() - 1].to_owned()
-    let arr_expr = "obj.getJSONArray(\"\{f.wire}\")"
-    return "List(\{arr_expr}.length()) { idx -> \{elem}.fromJson(\{arr_expr}.getJSONObject(idx)) }"
+    let elem_is_enum = enums.iter().any(fn(e) { e.name == elem })
+    let elem_expr = match elem {
+      "string" => "arr.getString(idx)"
+      "int" => "arr.getInt(idx)"
+      "bool" => "arr.getBoolean(idx)"
+      "double" => "arr.getDouble(idx)"
+      _ =>
+        if elem_is_enum {
+          "\{elem}.fromWire(arr.getString(idx))"
+        } else {
+          "\{elem}.fromJson(arr.getJSONObject(idx))"
+        }
+    }
+    if is_opt {
+      return "if (obj.isNull(\"\{f.wire}\")) null else obj.optJSONArray(\"\{f.wire}\")?.let { arr -> List(arr.length()) { idx -> \{elem_expr} } }"
+    } else {
+      return "obj.optJSONArray(\"\{f.wire}\")?.let { arr -> List(arr.length()) { idx -> \{elem_expr} } } ?: emptyList()"
+    }
   }
   if is_opt {
     match core {
@@ -458,13 +474,20 @@ fn kotlin_from_json_expr(
     match core {
       "string" =>
         if f.non_empty {
-          "(obj.opt(\"\{f.wire}\") as? String)?.takeIf { it.isNotEmpty() } ?: return null"
+          if nullable_dto {
+            "(obj.opt(\"\{f.wire}\") as? String)?.takeIf { it.isNotEmpty() } ?: return null"
+          } else {
+            "obj.getString(\"\{f.wire}\")"
+          }
         } else if f.slot_id || f.single_line {
           "obj.opt(\"\{f.wire}\") as? String ?: throw IllegalArgumentException(\"Missing \{f.name}\")"
         } else if f.name == "value" {
           "obj.optString(\"\{f.wire}\", \"\")"
         } else {
-          "obj.getString(\"\{f.wire}\")"
+          match f.default_value {
+            Some(String(s)) => "obj.optString(\"\{f.wire}\", \"\{s}\")"
+            _ => "obj.getString(\"\{f.wire}\")"
+          }
         }
       "int" => {
         let raw_expr = "(obj.opt(\"\{f.wire}\") as? Number)?.let { n -> val d = n.toDouble(); if (d.isFinite() && d == n.toInt().toDouble()) n.toInt() else null }"
@@ -514,6 +537,9 @@ fn emit_dto_kotlin(dto : ProtocolDtoDef, enums : Array[ProtocolEnumDef]) -> Stri
   for f in dto.fields {
     if f.slot_id {
       reqs.push("\{f.name}.isNotEmpty() && !\{f.name}.startsWith(\"\\$\") && !\{f.name}.contains(\".\\$\")")
+    }
+    if f.non_empty && !dto.kotlin_nullable_from_json {
+      reqs.push("\{f.name}.isNotEmpty()")
     }
     if f.single_line {
       reqs.push("!\{f.name}.contains('\\n') && !\{f.name}.contains('\\r')")

@@ -823,20 +823,7 @@ internal fun DengUiItem.rawItemId(): String? = when (this) {
   DengUiItem.Divider -> null
 }
 
-@Immutable
-data class DengUiSheet(
-  val id: String,
-  val title: DengUiText,
-  val sections: List<DengUiSection>,
-) {
-  companion object {
-    fun fromJson(obj: JSONObject): DengUiSheet = DengUiSheet(
-      id = obj.optString("id", ""),
-      title = DengUiText.fromJson(obj.getJSONObject("title")),
-      sections = obj.optJSONArray("sections").toList { DengUiSection.fromJson(it) },
-    )
-  }
-}
+// DengUiSheet is generated in DengSemanticProtocol.generated.kt.
 
 @Immutable
 data class DengUiPalette(
@@ -1044,66 +1031,7 @@ data class DengUiPresentation(
   }
 }
 
-@Immutable
-data class DengUiNavEntry(
-  val id: String,
-  val title: DengUiText,
-  val sections: List<DengUiSection>,
-) {
-  companion object {
-    fun fromJson(obj: JSONObject): DengUiNavEntry = DengUiNavEntry(
-      id = obj.getString("id").also { require(it.isNotEmpty()) },
-      title = DengUiText.fromJson(obj.getJSONObject("title")),
-      sections = obj.optJSONArray("sections").toList { DengUiSection.fromJson(it) },
-    )
-  }
-}
-
-@Immutable
-data class DengUiNavStack(
-  val entries: List<DengUiNavEntry>,
-  val onPop: DengUiAction,
-) {
-  companion object {
-    fun fromJson(obj: JSONObject): DengUiNavStack {
-      val entries = obj.optJSONArray("entries").toList { DengUiNavEntry.fromJson(it) }
-      require(entries.size <= 32) { "Too many nav_stack entries" }
-      return DengUiNavStack(
-        entries = entries,
-        onPop = DengUiAction.fromJson(obj.getJSONObject("on_pop")),
-      )
-    }
-  }
-}
-
-@Immutable
-data class DengUiPopover(
-  val id: String,
-  val anchorId: String,
-  val edge: String,
-  val sections: List<DengUiSection>,
-  val onDismiss: DengUiAction,
-) {
-  companion object {
-    fun fromJson(obj: JSONObject): DengUiPopover {
-      val id = obj.getString("id").also { require(it.isNotEmpty()) }
-      val anchorId = obj.getString("anchor_id").also { require(it.isNotEmpty()) }
-      val edge = obj.optString("edge", "bottom").also {
-        require(it in setOf("top", "bottom", "leading", "trailing")) { "Invalid popover edge: $it" }
-      }
-      return DengUiPopover(
-        id = id,
-        anchorId = anchorId,
-        edge = edge,
-        sections = obj.optJSONArray("sections").toList { DengUiSection.fromJson(it) },
-        onDismiss = DengUiAction.fromJson(obj.getJSONObject("on_dismiss")),
-      )
-    }
-  }
-}
-
-@Immutable
-data class DengUiLabels(val done: String, val cancel: String, val retry: String)
+// DengUiNavEntry, DengUiNavStack, DengUiPopover, and DengUiLabels are generated in DengSemanticProtocol.generated.kt.
 
 @Immutable
 data class DengUiScreen(
@@ -1246,11 +1174,13 @@ data class DengUiScreen(
         }
       },
       navStack = if (!obj.has("nav_stack") || obj.isNull("nav_stack")) null
-        else obj.optJSONObject("nav_stack")?.let(DengUiNavStack::fromJson)
-          ?: throw IllegalArgumentException("Invalid UiScreen.nav_stack"),
+        else obj.optJSONObject("nav_stack")?.let(DengUiNavStack::fromJson)?.also {
+          require(it.entries.size <= 32) { "Too many nav_stack entries" }
+        } ?: throw IllegalArgumentException("Invalid UiScreen.nav_stack"),
       popover = if (!obj.has("popover") || obj.isNull("popover")) null
-        else obj.optJSONObject("popover")?.let(DengUiPopover::fromJson)
-          ?: throw IllegalArgumentException("Invalid UiScreen.popover"),
+        else obj.optJSONObject("popover")?.let(DengUiPopover::fromJson)?.also {
+          require(it.edge in setOf("top", "bottom", "leading", "trailing")) { "Invalid popover edge: ${it.edge}" }
+        } ?: throw IllegalArgumentException("Invalid UiScreen.popover"),
     )
   }
 

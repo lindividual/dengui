@@ -1,5 +1,5 @@
 {
-  "name": "DengUIFoldD",
+  "name": "DengUIPorcelainWood",
   "css_prefix": "dg",
   "colors": [
     {
@@ -7,38 +7,38 @@
       "tokens": [
         {
           "name": "canvas",
-          "light": "#FAF8F4",
-          "dark": "#111317",
+          "light": "#FFFFFF",
+          "dark": "#0B1322",
           "ios": "system:systemBackground",
           "android": "m3:background",
-          "doc": "Primary page surface: Warm Washi Paper (light) / Studio Night (dark)"
+          "doc": "Porcelain white (light) / Deep kiln night (dark)"
         },
         {
           "name": "elevated",
           "light": "#FFFFFF",
-          "dark": "#191C22",
+          "dark": "#121D32",
           "ios": "system:secondarySystemBackground",
           "android": "m3:surface",
-          "doc": "Elevated card and hardcover panel surface"
+          "doc": "Cards, sheets, and elevated panels"
         },
         {
           "name": "subtle",
-          "light": "#F2EDE3",
-          "dark": "#22262E",
+          "light": "#F4F6FA",
+          "dark": "#1A2842",
           "ios": "system:tertiarySystemBackground",
           "android": "m3:surfaceVariant",
-          "doc": "Folded parchment / recessed control group surface"
+          "doc": "Porcelain mist container fill"
         },
         {
           "name": "inset",
-          "light": "#E8E1D3",
-          "dark": "#0C0E12",
-          "doc": "Deep paper crease / code block / input well"
+          "light": "#EBF0F7",
+          "dark": "#070D18",
+          "doc": "Recessed input wells and code surfaces"
         },
         {
           "name": "scrim",
-          "fixed": "#0B0D1180",
-          "doc": "50% studio night modal backdrop"
+          "fixed": "#0B132280",
+          "doc": "50% deep porcelain backdrop"
         }
       ]
     },
@@ -47,26 +47,27 @@
       "tokens": [
         {
           "name": "primary",
-          "light": "#18191C",
-          "dark": "#F5F2EB",
+          "light": "#10203A",
+          "dark": "#F5F8FC",
           "ios": "system:label",
           "android": "m3:onSurface",
-          "doc": "Primary reading ink: Matte Hardcover Charcoal / Lit Paper White"
+          "doc": "Primary reading ink: Deep Porcelain Ink / Porcelain White"
         },
         {
           "name": "secondary",
-          "light": "#55524C",
-          "dark": "#A6A197",
+          "light": "#4A5B76",
+          "dark": "#9DB0CC",
           "ios": "system:secondaryLabel",
           "android": "m3:onSurfaceVariant",
-          "doc": "Secondary descriptions, metadata, and captions"
+          "doc": "Secondary copy and descriptions"
         },
         {
           "name": "muted",
-          "light": "#716C63",
-          "dark": "#7B776F",
+          "light": "#70819B",
+          "dark": "#6B7E9B",
           "ios": "system:tertiaryLabel",
-          "doc": "Subtle labels, placeholders, and disabled chrome"
+          "android": "m3:outline",
+          "doc": "Captions, placeholders, and metadata"
         }
       ]
     },
@@ -74,28 +75,34 @@
       "group": "brand",
       "tokens": [
         {
-          "name": "spine",
-          "light": "#9A5D0A",
-          "dark": "#F5CE87",
-          "doc": "Primary interactive brand color: Honed Brass (light) / Warm Filament (dark)"
+          "name": "porcelain",
+          "light": "#1B3B6F",
+          "dark": "#6B9BF2",
+          "doc": "Primary brand color: Porcelain Deep Blue (light) / Glazed Sky Blue (dark)"
         },
         {
-          "name": "on_spine",
+          "name": "on_porcelain",
           "light": "#FFFFFF",
-          "dark": "#161410",
-          "doc": "High-contrast foreground on brand.spine buttons and badges"
+          "dark": "#0B1322",
+          "doc": "Foreground on brand.porcelain surfaces"
         },
         {
-          "name": "glow",
-          "light": "#E5AF52",
-          "dark": "#FFF3CE",
-          "doc": "Decorative lamp filament highlight and active spine halo"
+          "name": "wood",
+          "light": "#E9B95B",
+          "dark": "#F2C56D",
+          "doc": "Signature warm wood-floor yellow for the inner moon crescent and warm highlights"
         },
         {
-          "name": "glow_tint",
-          "light": "#E5AF5229",
-          "dark": "#F5CE8724",
-          "doc": "Soft warm lamp wash for active tabs, selected states, and focus halos"
+          "name": "wood_ink",
+          "light": "#9E6C12",
+          "dark": "#F2C56D",
+          "doc": "Text-safe warm oak accent passing WCAG AA on light & dark surfaces"
+        },
+        {
+          "name": "wood_tint",
+          "light": "#E9B95B26",
+          "dark": "#F2C56D24",
+          "doc": "Soft sunlit birch-wood wash for active pills and highlights"
         }
       ]
     },
@@ -104,31 +111,31 @@
       "tokens": [
         {
           "name": "accent",
-          "light": "#B5451B",
-          "dark": "#F08A5D",
-          "doc": "Editorial highlight & link accent: Kiln Vermilion / Warm Terracotta"
+          "light": "#2558B0",
+          "dark": "#76A8FF",
+          "doc": "Cobalt glaze links and interactive focus"
         },
         {
           "name": "success",
-          "light": "#1F6E58",
-          "dark": "#6AD1AE",
+          "light": "#1B7A5E",
+          "dark": "#4FD1A5",
           "ios": "system:systemGreen",
-          "doc": "Verified, passing, and synced states"
+          "doc": "Celadon jade verified and passing states"
         },
         {
           "name": "warning",
-          "light": "#9A5D0A",
-          "dark": "#F5C469",
+          "light": "#A67114",
+          "dark": "#F2C56D",
           "ios": "system:systemOrange",
-          "doc": "Cautionary notices and pending folds"
+          "doc": "Warm oak cautionary status"
         },
         {
           "name": "danger",
-          "light": "#B82E2E",
-          "dark": "#F27979",
+          "light": "#C83246",
+          "dark": "#FB7185",
           "ios": "system:systemRed",
           "android": "m3:error",
-          "doc": "Destructive actions and validation errors"
+          "doc": "Kiln crimson destructive actions and errors"
         }
       ]
     },
@@ -137,24 +144,24 @@
       "tokens": [
         {
           "name": "subtle",
-          "light": "#E5DFD2",
-          "dark": "#2A2E37",
+          "light": "#E2E8F2",
+          "dark": "#20304D",
           "ios": "system:separator",
           "android": "m3:outlineVariant",
-          "doc": "Default hairline divider and card stroke"
+          "doc": "Crisp 1px structural hairline"
         },
         {
           "name": "strong",
-          "light": "#C9C0B0",
-          "dark": "#3D4350",
+          "light": "#C5D0E2",
+          "dark": "#32486E",
           "android": "m3:outline",
-          "doc": "Input borders and structural boundaries"
+          "doc": "Interactive input and control borders"
         },
         {
           "name": "lit",
-          "light": "#C98B2B66",
-          "dark": "#F5CE8766",
-          "doc": "Illuminated focus crease and active card outline"
+          "light": "#E9B95B80",
+          "dark": "#F2C56D66",
+          "doc": "Warm wood-yellow active outline and focus highlight"
         }
       ]
     }
@@ -164,62 +171,59 @@
       "group": "space",
       "unit": "pt",
       "tokens": [
-        { "name": "xs", "value": 4, "doc": "Half paper grid unit" },
-        { "name": "sm", "value": 8, "doc": "Compact inner gap" },
-        { "name": "md", "value": 12, "doc": "Control padding and list rhythm" },
-        { "name": "lg", "value": 16, "doc": "Standard card padding and gutter" },
-        { "name": "xl", "value": 24, "doc": "Section inner spacing" },
-        { "name": "xxl", "value": 32, "doc": "Major layout block gap" },
-        { "name": "xxxl", "value": 48, "doc": "Editorial section rhythm" }
+        { "name": "xs", "value": 4 },
+        { "name": "sm", "value": 8 },
+        { "name": "md", "value": 12 },
+        { "name": "lg", "value": 16 },
+        { "name": "xl", "value": 24 },
+        { "name": "xxl", "value": 32 },
+        { "name": "xxxl", "value": 48 }
       ]
     },
     {
       "group": "radius",
       "unit": "pt",
       "tokens": [
-        { "name": "sm", "value": 6, "doc": "Inputs, badges, and small buttons" },
-        { "name": "md", "value": 10, "doc": "Primary buttons and segmented controls" },
-        { "name": "lg", "value": 16, "doc": "Cards, sheets, and hardcover panels" },
-        { "name": "xl", "value": 24, "doc": "Hero containers and app icon tiles" },
-        { "name": "pill", "value": 999, "doc": "Full pill capsules and spine indicators" }
+        { "name": "sm", "value": 8 },
+        { "name": "md", "value": 12 },
+        { "name": "lg", "value": 18 },
+        { "name": "xl", "value": 24 },
+        { "name": "pill", "value": 999 }
       ]
     },
     {
       "group": "stroke",
       "unit": "px",
       "tokens": [
-        { "name": "hairline", "value": 1, "doc": "Standard crisp fold border" },
-        { "name": "focus", "value": 2, "doc": "Illuminated focus ring width" }
+        { "name": "hairline", "value": 1 },
+        { "name": "focus", "value": 2 }
       ]
     }
   ],
   "typography": [
     {
       "name": "display",
-      "size": 40,
-      "weight": 700,
-      "line_height": 46,
+      "size": 44,
+      "weight": 800,
+      "line_height": 48,
       "ios": "largeTitle",
-      "android": "displaySmall",
-      "doc": "Editorial serif hero display"
+      "android": "displaySmall"
     },
     {
       "name": "title_lg",
       "size": 28,
-      "weight": 600,
+      "weight": 700,
       "line_height": 34,
       "ios": "title",
-      "android": "headlineMedium",
-      "doc": "Page titles and major section headings"
+      "android": "headlineMedium"
     },
     {
       "name": "title_md",
       "size": 20,
-      "weight": 600,
+      "weight": 700,
       "line_height": 26,
       "ios": "title3",
-      "android": "titleLarge",
-      "doc": "Card titles and dialog headers"
+      "android": "titleLarge"
     },
     {
       "name": "headline",
@@ -227,8 +231,7 @@
       "weight": 600,
       "line_height": 22,
       "ios": "headline",
-      "android": "titleMedium",
-      "doc": "Row titles, tabs, and primary control labels"
+      "android": "titleMedium"
     },
     {
       "name": "body",
@@ -236,8 +239,7 @@
       "weight": 400,
       "line_height": 24,
       "ios": "body",
-      "android": "bodyLarge",
-      "doc": "Primary reading body text"
+      "android": "bodyLarge"
     },
     {
       "name": "callout",
@@ -245,8 +247,7 @@
       "weight": 500,
       "line_height": 20,
       "ios": "callout",
-      "android": "bodyMedium",
-      "doc": "Compact UI descriptions and secondary buttons"
+      "android": "bodyMedium"
     },
     {
       "name": "caption",
@@ -254,8 +255,7 @@
       "weight": 500,
       "line_height": 16,
       "ios": "caption",
-      "android": "labelMedium",
-      "doc": "Metadata, timestamps, and field helpers"
+      "android": "labelMedium"
     },
     {
       "name": "code",
@@ -264,56 +264,15 @@
       "line_height": 20,
       "monospaced": true,
       "ios": "footnote",
-      "android": "labelSmall",
-      "doc": "MoonBit snippets, CLI commands, and token names"
-    },
-    {
-      "name": "metric",
-      "size": 24,
-      "weight": 600,
-      "line_height": 28,
-      "monospaced_digit": true,
-      "ios": "title2",
-      "android": "headlineSmall",
-      "doc": "Tabular numeric readouts such as fold angles (35° / 180° / 342°)"
+      "android": "labelSmall"
     }
   ],
   "contrast_checks": [
-    {
-      "fg": "ink.primary",
-      "bg": "surface.canvas",
-      "mode": "both",
-      "min_ratio": 7.0
-    },
-    {
-      "fg": "ink.secondary",
-      "bg": "surface.canvas",
-      "mode": "both",
-      "min_ratio": 4.5
-    },
-    {
-      "fg": "brand.on_spine",
-      "bg": "brand.spine",
-      "mode": "both",
-      "min_ratio": 4.5
-    },
-    {
-      "fg": "brand.spine",
-      "bg": "surface.canvas",
-      "mode": "both",
-      "min_ratio": 4.5
-    },
-    {
-      "fg": "semantic.accent",
-      "bg": "surface.canvas",
-      "mode": "both",
-      "min_ratio": 4.5
-    },
-    {
-      "fg": "semantic.danger",
-      "bg": "surface.canvas",
-      "mode": "both",
-      "min_ratio": 4.5
-    }
+    { "fg": "ink.primary", "bg": "surface.canvas", "mode": "both", "min_ratio": 7.0 },
+    { "fg": "ink.secondary", "bg": "surface.canvas", "mode": "both", "min_ratio": 4.5 },
+    { "fg": "brand.on_porcelain", "bg": "brand.porcelain", "mode": "both", "min_ratio": 4.5 },
+    { "fg": "brand.wood_ink", "bg": "surface.canvas", "mode": "both", "min_ratio": 4.5 },
+    { "fg": "semantic.accent", "bg": "surface.canvas", "mode": "both", "min_ratio": 4.5 },
+    { "fg": "semantic.danger", "bg": "surface.canvas", "mode": "both", "min_ratio": 4.5 }
   ]
 }

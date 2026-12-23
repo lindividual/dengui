@@ -619,7 +619,7 @@ struct DengSemanticListView: View {
         )
       })
       .overlayPreferenceValue(DengAnchorBoundsKey.self) { anchors in
-        if !isModalSheet, let pop = screen.popover, anchors[pop.anchorID] == nil {
+        if !isModalSheet, let pop = screen.popover, anchors[pop.anchorId] == nil {
           popoverOverlay(pop, anchor: nil)
         }
       }
@@ -1243,16 +1243,16 @@ private struct DengNativePopoverModifier: ViewModifier {
 
   func body(content: Content) -> some View {
     let isPresented = Binding<Bool>(
-      get: { activePopover?.popover.anchorID == controlID },
+      get: { activePopover?.popover.anchorId == controlID },
       set: { next in
-        if !next, activePopover?.popover.anchorID == controlID {
+        if !next, activePopover?.popover.anchorId == controlID {
           activePopover?.dismiss()
         }
       }
     )
     let arrowEdge = DengPopoverLayout.arrowEdge(for: activePopover?.popover.edge ?? "bottom")
     content.popover(isPresented: isPresented, arrowEdge: arrowEdge) {
-      if let activePopover, activePopover.popover.anchorID == controlID {
+      if let activePopover, activePopover.popover.anchorId == controlID {
         activePopover.renderContent()
       }
     }

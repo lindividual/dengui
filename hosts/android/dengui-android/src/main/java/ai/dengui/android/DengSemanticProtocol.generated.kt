@@ -424,6 +424,137 @@ data class DengUiGridLayout(
   }
 }
 
+@Immutable
+data class DengUiLabels(
+  val done: String,
+  val cancel: String,
+  val retry: String,
+) {
+  companion object {
+    fun fromJson(obj: JSONObject): DengUiLabels {
+      return DengUiLabels(
+        done = obj.getString("done"),
+        cancel = obj.getString("cancel"),
+        retry = obj.getString("retry"),
+      )
+    }
+  }
+}
+
+@Immutable
+data class DengUiFloatingBars(
+  val navigation: String? = null,
+  val toolbar: String? = null,
+) {
+  companion object {
+    fun fromJson(obj: JSONObject): DengUiFloatingBars {
+      return DengUiFloatingBars(
+        navigation = if (obj.isNull("navigation")) null else obj.optString("navigation", "").takeIf { it.isNotEmpty() },
+        toolbar = if (obj.isNull("toolbar")) null else obj.optString("toolbar", "").takeIf { it.isNotEmpty() },
+      )
+    }
+  }
+}
+
+@Immutable
+data class DengUiSheet(
+  val id: String,
+  val title: DengUiText,
+  val sections: List<DengUiSection>,
+) {
+  companion object {
+    fun fromJson(obj: JSONObject): DengUiSheet {
+      return DengUiSheet(
+        id = obj.getString("id"),
+        title = DengUiText.fromJson(obj.getJSONObject("title")),
+        sections = obj.optJSONArray("sections")?.let { arr -> List(arr.length()) { idx -> DengUiSection.fromJson(arr.getJSONObject(idx)) } } ?: emptyList(),
+      )
+    }
+  }
+}
+
+@Immutable
+data class DengUiNavEntry(
+  val id: String,
+  val title: DengUiText,
+  val sections: List<DengUiSection>,
+) {
+  init {
+    require(id.isNotEmpty())
+  }
+
+  companion object {
+    fun fromJson(obj: JSONObject): DengUiNavEntry {
+      return DengUiNavEntry(
+        id = obj.getString("id"),
+        title = DengUiText.fromJson(obj.getJSONObject("title")),
+        sections = obj.optJSONArray("sections")?.let { arr -> List(arr.length()) { idx -> DengUiSection.fromJson(arr.getJSONObject(idx)) } } ?: emptyList(),
+      )
+    }
+  }
+}
+
+@Immutable
+data class DengUiNavStack(
+  val entries: List<DengUiNavEntry>,
+  val onPop: DengUiAction,
+) {
+  companion object {
+    fun fromJson(obj: JSONObject): DengUiNavStack {
+      return DengUiNavStack(
+        entries = obj.optJSONArray("entries")?.let { arr -> List(arr.length()) { idx -> DengUiNavEntry.fromJson(arr.getJSONObject(idx)) } } ?: emptyList(),
+        onPop = DengUiAction.fromJson(obj.getJSONObject("on_pop")),
+      )
+    }
+  }
+}
+
+@Immutable
+data class DengUiPopover(
+  val id: String,
+  val anchorId: String,
+  val edge: String = "bottom",
+  val sections: List<DengUiSection>,
+  val onDismiss: DengUiAction,
+) {
+  init {
+    require(id.isNotEmpty() && anchorId.isNotEmpty())
+  }
+
+  companion object {
+    fun fromJson(obj: JSONObject): DengUiPopover {
+      return DengUiPopover(
+        id = obj.getString("id"),
+        anchorId = obj.getString("anchor_id"),
+        edge = obj.optString("edge", "bottom"),
+        sections = obj.optJSONArray("sections")?.let { arr -> List(arr.length()) { idx -> DengUiSection.fromJson(arr.getJSONObject(idx)) } } ?: emptyList(),
+        onDismiss = DengUiAction.fromJson(obj.getJSONObject("on_dismiss")),
+      )
+    }
+  }
+}
+
+@Immutable
+data class DengUiNavigation(
+  val section: String,
+  val selected: String,
+  val railWidth: Int,
+  val style: String? = null,
+  val destinations: List<String>? = null,
+) {
+  companion object {
+    fun fromJson(obj: JSONObject): DengUiNavigation {
+      return DengUiNavigation(
+        section = obj.getString("section"),
+        selected = obj.getString("selected"),
+        railWidth = (obj.opt("rail_width") as? Number)?.let { n -> val d = n.toDouble(); if (d.isFinite() && d == n.toInt().toDouble()) n.toInt() else null } ?: throw IllegalArgumentException("Invalid rail_width"),
+        style = if (obj.isNull("style")) null else obj.optString("style", "").takeIf { it.isNotEmpty() },
+        destinations = if (obj.isNull("destinations")) null else obj.optJSONArray("destinations")?.let { arr -> List(arr.length()) { idx -> arr.getString(idx) } },
+      )
+    }
+  }
+}
+
 internal object DengSemanticProtocol {
   const val PROTOCOL_VERSION: Int = 1
   val builtinIconsList: List<String> = listOf("sparkles", "person", "globe", "buildings", "chat", "wrench", "sign_out", "search", "check", "refresh", "info", "warning", "shield", "clock", "home", "bookmark", "settings", "heart", "plus", "trash", "calendar", "mail")

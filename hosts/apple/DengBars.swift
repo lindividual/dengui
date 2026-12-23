@@ -247,10 +247,7 @@ public struct DengFloatingNavigationBar<Content: View>: View {
 
 // MARK: - Semantic pages
 
-struct DengUiFloatingBars: Codable, Equatable, Sendable {
-  let navigation: String?
-  let toolbar: String?
-}
+// DengUiFloatingBars is generated in DengSemanticProtocol.generated.swift.
 
 struct DengBarPlacement {
   let navigation: DengUiDestinations?

@@ -46,6 +46,16 @@ export interface DengUiTableRow {
   action: DengUiAction | null;
   cell_contents?: Record<string, unknown>;
 }
+export interface DengUiSection {
+  id: string;
+  header: DengUiText | null;
+  footer: DengUiText | null;
+  items: unknown[];
+  sticky_header?: boolean | null;
+  reorderable?: boolean | null;
+  grid?: DengUiGridLayout | null;
+  composition?: unknown | null;
+}
 export interface DengUiConfirm {
   title: DengUiText;
   body: DengUiText | null;
@@ -138,6 +148,50 @@ export interface DengUiGridLayout {
   columns: number | null;
   min_width: number | null;
   spacing: number;
+}
+
+export interface DengUiLabels {
+  done: string;
+  cancel: string;
+  retry: string;
+}
+
+export interface DengUiFloatingBars {
+  navigation: string | null;
+  toolbar: string | null;
+}
+
+export interface DengUiSheet {
+  id: string;
+  title: DengUiText;
+  sections: DengUiSection[];
+}
+
+export interface DengUiNavEntry {
+  id: string;
+  title: DengUiText;
+  sections: DengUiSection[];
+}
+
+export interface DengUiNavStack {
+  entries: DengUiNavEntry[];
+  on_pop: DengUiAction;
+}
+
+export interface DengUiPopover {
+  id: string;
+  anchor_id: string;
+  edge: string;
+  sections: DengUiSection[];
+  on_dismiss: DengUiAction;
+}
+
+export interface DengUiNavigation {
+  section: string;
+  selected: string;
+  rail_width: number;
+  style: string | null;
+  destinations: string[] | null;
 }
 
 export function isValidSvgPath(d: unknown): d is string;

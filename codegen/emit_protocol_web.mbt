@@ -301,6 +301,16 @@ pub fn emit_protocol_dts(schema : ProtocolSchema) -> String {
     #|  action: DengUiAction | null;
     #|  cell_contents?: Record<string, unknown>;
     #|}
+    #|export interface DengUiSection {
+    #|  id: string;
+    #|  header: DengUiText | null;
+    #|  footer: DengUiText | null;
+    #|  items: unknown[];
+    #|  sticky_header?: boolean | null;
+    #|  reorderable?: boolean | null;
+    #|  grid?: DengUiGridLayout | null;
+    #|  composition?: unknown | null;
+    #|}
   let mut dto_ts = ""
   for dto in schema.dtos {
     dto_ts = dto_ts + "\nexport interface \{dto.name} {\n"
@@ -312,7 +322,14 @@ pub fn emit_protocol_dts(schema : ProtocolSchema) -> String {
         f.field_type
       }
       let ts_ty = if core.has_prefix("[") && core.has_suffix("]") {
-        core[1:core.length() - 1].to_owned() + "[]"
+        let elem = core[1:core.length() - 1].to_owned()
+        let elem_ts = match elem {
+          "string" => "string"
+          "int" | "double" => "number"
+          "bool" => "boolean"
+          _ => elem
+        }
+        elem_ts + "[]"
       } else {
         match core {
           "string" => "string"

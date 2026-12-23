@@ -549,6 +549,134 @@ struct DengUiGridLayout: Codable, Equatable, Hashable, Sendable {
   }
 }
 
+struct DengUiLabels: Codable, Equatable, Sendable {
+  let done: String
+  let cancel: String
+  let retry: String
+}
+
+struct DengUiFloatingBars: Codable, Equatable, Sendable {
+  let navigation: String?
+  let toolbar: String?
+
+  init(navigation: String? = nil, toolbar: String? = nil) {
+    self.navigation = navigation
+    self.toolbar = toolbar
+  }
+}
+
+struct DengUiSheet: Codable, Equatable, Sendable {
+  let id: String
+  let title: DengUiText
+  let sections: [DengUiSection]
+}
+
+struct DengUiNavEntry: Codable, Equatable, Sendable {
+  let id: String
+  let title: DengUiText
+  let sections: [DengUiSection]
+
+  private enum CodingKeys: String, CodingKey {
+    case id
+    case title
+    case sections
+  }
+
+  init(id: String, title: DengUiText, sections: [DengUiSection]) {
+    self.id = id
+    self.title = title
+    self.sections = sections
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    let id = try c.decode(String.self, forKey: .id)
+    let title = try c.decode(DengUiText.self, forKey: .title)
+    let sections = try c.decode([DengUiSection].self, forKey: .sections)
+    guard !id.isEmpty else {
+      throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "Invalid DengUiNavEntry")
+    }
+    self.id = id
+    self.title = title
+    self.sections = sections
+  }
+}
+
+struct DengUiNavStack: Codable, Equatable, Sendable {
+  let entries: [DengUiNavEntry]
+  let onPop: DengUiAction
+
+  private enum CodingKeys: String, CodingKey {
+    case entries
+    case onPop = "on_pop"
+  }
+}
+
+struct DengUiPopover: Codable, Equatable, Sendable {
+  let id: String
+  let anchorId: String
+  let edge: String
+  let sections: [DengUiSection]
+  let onDismiss: DengUiAction
+
+  private enum CodingKeys: String, CodingKey {
+    case id
+    case anchorId = "anchor_id"
+    case edge
+    case sections
+    case onDismiss = "on_dismiss"
+  }
+
+  init(id: String, anchorId: String, edge: String = "bottom", sections: [DengUiSection], onDismiss: DengUiAction) {
+    self.id = id
+    self.anchorId = anchorId
+    self.edge = edge
+    self.sections = sections
+    self.onDismiss = onDismiss
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    let id = try c.decode(String.self, forKey: .id)
+    let anchorId = try c.decode(String.self, forKey: .anchorId)
+    let edge = try c.decodeIfPresent(String.self, forKey: .edge) ?? "bottom"
+    let sections = try c.decode([DengUiSection].self, forKey: .sections)
+    let onDismiss = try c.decode(DengUiAction.self, forKey: .onDismiss)
+    guard !id.isEmpty, !anchorId.isEmpty else {
+      throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "Invalid DengUiPopover")
+    }
+    self.id = id
+    self.anchorId = anchorId
+    self.edge = edge
+    self.sections = sections
+    self.onDismiss = onDismiss
+  }
+}
+
+struct DengUiNavigation: Codable, Equatable, Sendable {
+  let section: String
+  let selected: String
+  let railWidth: Int
+  let style: String?
+  let destinations: [String]?
+
+  private enum CodingKeys: String, CodingKey {
+    case section
+    case selected
+    case railWidth = "rail_width"
+    case style
+    case destinations
+  }
+
+  init(section: String, selected: String, railWidth: Int, style: String? = nil, destinations: [String]? = nil) {
+    self.section = section
+    self.selected = selected
+    self.railWidth = railWidth
+    self.style = style
+    self.destinations = destinations
+  }
+}
+
 enum DengSemanticProtocol {
   static let protocolVersion: Int = 1
   static let builtinIconsList: [String] = ["sparkles", "person", "globe", "buildings", "chat", "wrench", "sign_out", "search", "check", "refresh", "info", "warning", "shield", "clock", "home", "bookmark", "settings", "heart", "plus", "trash", "calendar", "mail"]

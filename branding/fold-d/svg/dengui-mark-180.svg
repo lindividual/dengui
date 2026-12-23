@@ -1,54 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 120" fill="none" role="img" aria-label="DengUI Fold-D 180° Open Book Emblem">
-  <defs>
-    <radialGradient id="dg180-glow" cx="50%" cy="50%" r="52%">
-      <stop offset="0%" stop-color="#FFF2C6" stop-opacity="0.38"/>
-      <stop offset="60%" stop-color="#E8B254" stop-opacity="0.12"/>
-      <stop offset="100%" stop-color="#E8B254" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="dg180-spine" x1="90" y1="14" x2="90" y2="106" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFBE8"/>
-      <stop offset="50%" stop-color="#F7D58B"/>
-      <stop offset="100%" stop-color="#DFA547"/>
-    </linearGradient>
-    <linearGradient id="dg180-pages-l" x1="84" y1="60" x2="36" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFF3CE"/>
-      <stop offset="60%" stop-color="#E9C888"/>
-      <stop offset="100%" stop-color="#C9A262"/>
-    </linearGradient>
-    <linearGradient id="dg180-pages-r" x1="96" y1="60" x2="144" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFF3CE"/>
-      <stop offset="60%" stop-color="#E9C888"/>
-      <stop offset="100%" stop-color="#C9A262"/>
-    </linearGradient>
-  </defs>
-
-  <ellipse cx="90" cy="60" rx="82" ry="54" fill="url(#dg180-glow)"/>
-
-  <!-- Glowing pleated paper domes visible through both pierced D apertures -->
-  <path d="M 75 31 H 64 A 29 29 0 0 0 64 89 H 75 Z" fill="url(#dg180-pages-l)"/>
-  <path d="M 105 31 H 116 A 29 29 0 0 1 116 89 H 105 Z" fill="url(#dg180-pages-r)"/>
-
-  <!-- Subtle accordion rib curves inside both counters -->
-  <g stroke="#9D7A42" stroke-opacity="0.32" stroke-width="1" fill="none">
-    <path d="M 70 31.5 C 58 43 58 77 70 88.5"/>
-    <path d="M 64 31.5 C 48 43 48 77 64 88.5"/>
-    <path d="M 58 33.5 C 41 45 41 75 58 86.5"/>
-    <path d="M 110 31.5 C 122 43 122 77 110 88.5"/>
-    <path d="M 116 31.5 C 132 43 132 77 116 88.5"/>
-    <path d="M 122 33.5 C 139 45 139 75 122 86.5"/>
-  </g>
-
-  <!-- Left mirrored pierced D cover -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 120" fill="none" role="img" aria-label="DengUI 180° Symmetric Emblem">
+  <!-- Unified Porcelain Deep Blue double-D open book silhouette -->
   <path fill-rule="evenodd" clip-rule="evenodd"
-        d="M 85 14 H 64 A 46 46 0 0 0 64 106 H 85 Z M 72 31 H 64 A 29 29 0 0 0 64 89 H 72 Z"
-        fill="#1E1D1A" stroke="#3C3933" stroke-width="1.1"/>
+        d="M 64 16 H 116 A 44 44 0 0 1 116 104 H 64 A 44 44 0 0 1 64 16 Z
+           M 78 34 H 64 A 26 26 0 0 0 64 86 H 78 Z
+           M 102 34 H 116 A 26 26 0 0 1 116 86 H 102 Z"
+        fill="#1B3B6F"/>
 
-  <!-- Right pierced D cover -->
-  <path fill-rule="evenodd" clip-rule="evenodd"
-        d="M 95 14 H 116 A 46 46 0 0 1 116 106 H 95 Z M 108 31 H 116 A 29 29 0 0 1 116 89 H 108 Z"
-        fill="#1E1D1A" stroke="#3C3933" stroke-width="1.1"/>
-
-  <!-- Central luminous vertical spine -->
-  <rect x="86.5" y="14" width="7" height="92" rx="3.5" fill="url(#dg180-spine)"/>
-  <rect x="89" y="18" width="2" height="84" rx="1" fill="#FFFDF5" opacity="0.85"/>
+  <!-- Symmetrical warm wood-floor yellow moon crescents -->
+  <path d="M 64 34 A 26 26 0 0 0 64 86 A 14 26 0 0 1 64 34 Z" fill="#E9B95B"/>
+  <path d="M 116 34 A 26 26 0 0 1 116 86 A 14 26 0 0 0 116 34 Z" fill="#E9B95B"/>
 </svg>

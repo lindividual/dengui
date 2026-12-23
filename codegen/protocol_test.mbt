@@ -211,3 +211,53 @@ test "emit_protocol emits DTOs and binary enum ordinals across Swift, Kotlin, an
   let dts = @codegen.emit_protocol_dts(schema)
   assert_true(dts.contains("export interface DengUiFocus"))
 }
+
+///|
+test "emit_protocol handles array fields, non_empty checks, and string defaults" {
+  let json_with_arrays =
+    #|{
+    #|  "version": 1,
+    #|  "name": "DengSemanticProtocol",
+    #|  "enums": [],
+    #|  "icons": { "builtin": ["home"], "svg_max_length": 2048, "asset_max_length": 512 },
+    #|  "date_validation": { "min_year": 1, "max_year": 9999 },
+    #|  "values_patch": {
+    #|    "screen_title_key": "$title",
+    #|    "items": [{ "kinds": ["row"], "fields": [{ "suffix": "", "target": "title", "transform": "raw" }] }]
+    #|  },
+    #|  "dtos": [
+    #|    {
+    #|      "name": "DengUiPopover",
+    #|      "kotlin_immutable": true,
+    #|      "fields": [
+    #|        { "name": "id", "type": "string", "non_empty": true },
+    #|        { "name": "anchorId", "wire": "anchor_id", "type": "string", "non_empty": true },
+    #|        { "name": "edge", "type": "string", "default": "bottom" },
+    #|        { "name": "sections", "type": "[DengUiSection]" },
+    #|        { "name": "tags", "type": "[string]?" }
+    #|      ]
+    #|    }
+    #|  ]
+    #|}
+  guard @codegen.parse_protocol_schema(json_with_arrays) is Ok(schema) else {
+    fail("expected valid schema with array dto fields")
+  }
+  let swift = @codegen.emit_protocol_swift(schema)
+  assert_true(swift.contains("let sections: [DengUiSection]"))
+  assert_true(swift.contains("let tags: [String]?"))
+  assert_true(swift.contains("try c.decodeIfPresent(String.self, forKey: .edge) ?? \"bottom\""))
+  assert_true(swift.contains("guard !id.isEmpty, !anchorId.isEmpty else"))
+
+  let kt = @codegen.emit_protocol_kotlin(schema)
+  assert_true(kt.contains("val sections: List<DengUiSection>,"))
+  assert_true(kt.contains("val tags: List<String>? = null,"))
+  assert_true(kt.contains("require(id.isNotEmpty() && anchorId.isNotEmpty())"))
+  assert_true(kt.contains("obj.optString(\"edge\", \"bottom\")"))
+  assert_true(kt.contains("DengUiSection.fromJson(arr.getJSONObject(idx))"))
+  assert_true(kt.contains("arr.getString(idx)"))
+
+  let dts = @codegen.emit_protocol_dts(schema)
+  assert_true(dts.contains("export interface DengUiSection"))
+  assert_true(dts.contains("sections: DengUiSection[];"))
+  assert_true(dts.contains("tags: string[] | null;"))
+}

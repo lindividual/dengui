@@ -2739,11 +2739,8 @@ struct DengUiSection: Codable, Equatable, Sendable, Identifiable {
   }
 }
 
-struct DengUiSheet: Codable, Equatable, Sendable, Identifiable {
-  let id: String
-  let title: DengUiText
-  let sections: [DengUiSection]
-}
+// DengUiSheet is generated in DengSemanticProtocol.generated.swift.
+extension DengUiSheet: Identifiable {}
 
 struct DengUiPresentation: Codable, Equatable, Sendable {
   let id: String
@@ -2757,35 +2754,9 @@ struct DengUiPresentation: Codable, Equatable, Sendable {
   }
 }
 
-struct DengUiNavEntry: Codable, Equatable, Sendable, Identifiable {
-  let id: String
-  let title: DengUiText
-  let sections: [DengUiSection]
-}
-
-struct DengUiNavStack: Codable, Equatable, Sendable {
-  let entries: [DengUiNavEntry]
-  let onPop: DengUiAction
-
-  private enum CodingKeys: String, CodingKey {
-    case entries
-    case onPop = "on_pop"
-  }
-}
-
-struct DengUiPopover: Codable, Equatable, Sendable, Identifiable {
-  let id: String
-  let anchorId: String
-  let edge: String
-  let sections: [DengUiSection]
-  let onDismiss: DengUiAction
-
-  private enum CodingKeys: String, CodingKey {
-    case id, edge, sections
-    case anchorId = "anchor_id"
-    case onDismiss = "on_dismiss"
-  }
-}
+// DengUiNavEntry, DengUiNavStack, and DengUiPopover are generated in DengSemanticProtocol.generated.swift.
+extension DengUiNavEntry: Identifiable {}
+extension DengUiPopover: Identifiable {}
 
 struct DengUiPalette: Codable, Equatable, Sendable {
   let page, surface, ink, muted, accent: Int
@@ -2962,12 +2933,8 @@ extension Color {
   }
 }
 
-struct DengUiNavigation: Codable, Equatable, Sendable {
-  let section, selected: String
-  let railWidth: Int
-  var style: String? = nil
-  var destinations: [String]? = nil
-
+// DengUiNavigation is generated in DengSemanticProtocol.generated.swift.
+extension DengUiNavigation {
   var validPlacement: Bool {
     switch style {
     case nil: return railWidth == 0 || (208...320).contains(railWidth)
@@ -2976,11 +2943,6 @@ struct DengUiNavigation: Codable, Equatable, Sendable {
     case "tabs", "top", "bottom", "menu": return railWidth == 0
     default: return false
     }
-  }
-
-  private enum CodingKeys: String, CodingKey {
-    case section, selected, style, destinations
-    case railWidth = "rail_width"
   }
 }
 
@@ -2993,11 +2955,7 @@ struct DengUiDestinations {
   var top: Bool { spec.style == "top" || spec.style == "tabs" || spec.style == "menu" }
 }
 
-struct DengUiLabels: Codable, Equatable, Sendable {
-  let done: String
-  let cancel: String
-  let retry: String
-}
+// DengUiLabels is generated in DengSemanticProtocol.generated.swift.
 
 private struct DengButtonPaletteKey: EnvironmentKey {
   static let defaultValue: DengUiPalette? = nil
@@ -3628,6 +3586,7 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
     selectedRow: String? = nil,
     presentation: DengUiPresentation? = nil,
     navigation: DengUiNavigation? = nil,
+    floatingBars: DengUiFloatingBars? = nil,
     route: DengRoutePath? = nil,
     allowsExit: Bool? = nil,
     motionTheme: DengMotionTheme? = nil,
@@ -3653,6 +3612,7 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
     self.selectedRow = selectedRow
     self.presentation = presentation
     self.navigation = navigation
+    self.floatingBars = floatingBars
     self.route = route
     self.allowsExit = allowsExit
     self.motionTheme = motionTheme

@@ -97,17 +97,26 @@ final class DengSemanticUITests: XCTestCase {
   func testCustomNavigationSeparatesDestinationsFromAccessoryControls() throws {
     let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
       .appendingPathComponent("../../../../ui/__snapshot__/navigation_content.json")
-    var screen = try JSONDecoder().decode(DengUiScreen.self, from: Data(contentsOf: url))
+    let screen = try JSONDecoder().decode(DengUiScreen.self, from: Data(contentsOf: url))
     let routes = try XCTUnwrap(screen.destinations)
     XCTAssertTrue(routes.top && !routes.rail)
     XCTAssertEqual(routes.buttons.map(\.id), ["shop", "cart", "later"])
     XCTAssertEqual(routes.spec.selected, "cart")
     XCTAssertTrue(routes.buttons.last?.disabled == true)
-    screen.navigation?.style = "sidebar"
-    XCTAssertNil(screen.destinations)
-    screen.navigation?.style = "top"
-    screen.navigation?.destinations = ["cart", "unknown"]
-    XCTAssertNil(screen.destinations)
+    let nav = routes.spec
+    var invalidStyle = screen
+    invalidStyle.navigation = DengUiNavigation(
+      section: nav.section, selected: nav.selected, railWidth: nav.railWidth,
+      style: "sidebar", destinations: nav.destinations
+    )
+    XCTAssertNil(invalidStyle.destinations)
+    var invalidDestinations = screen
+    invalidDestinations.navigation = DengUiNavigation(
+      section: nav.section, selected: nav.selected, railWidth: nav.railWidth,
+      style: nav.style, destinations: ["cart", "unknown"]
+    )
+    XCTAssertNil(invalidDestinations.destinations)
+    XCTAssertEqual(screen.destinations?.buttons.map(\.id), ["shop", "cart", "later"])
   }
 
   func testCompositionUsesExistingItemsAndValidatesReferences() throws {

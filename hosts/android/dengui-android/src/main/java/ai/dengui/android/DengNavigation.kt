@@ -54,18 +54,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-@Immutable
-data class DengUiNavigation(
-  val section: String, val selected: String, val railWidth: Int,
-  val style: String? = null, val destinations: List<String>? = null,
-) {
-  internal val valid get() = when (style) {
-    null -> railWidth == 0 || railWidth in 208..320
-    "rail" -> railWidth in 80..128
-    "sidebar" -> railWidth in 208..320
-    "top", "bottom", "tabs", "menu" -> railWidth == 0
-    else -> false
-  }
+// DengUiNavigation is generated in DengSemanticProtocol.generated.kt.
+internal val DengUiNavigation.valid get() = when (style) {
+  null -> railWidth == 0 || railWidth in 208..320
+  "rail" -> railWidth in 80..128
+  "sidebar" -> railWidth in 208..320
+  "top", "bottom", "tabs", "menu" -> railWidth == 0
+  else -> false
 }
 
 @Immutable

@@ -476,7 +476,8 @@ fn is_valid_dto_base_type(
     | "DengUiText"
     | "DengUiIcon"
     | "DengUiAction"
-    | "DengUiButton" => true
+    | "DengUiButton"
+    | "DengUiSection" => true
     _ => seen_enums.contains(t) || seen_dtos.contains(t)
   }
 }

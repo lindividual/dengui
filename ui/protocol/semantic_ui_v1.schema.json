@@ -286,6 +286,73 @@
         { "name": "minWidth", "wire": "min_width", "type": "int?", "exact_int": true },
         { "name": "spacing", "type": "int", "default": 12, "exact_int": true, "min": 0, "max": 64 }
       ]
+    },
+    {
+      "name": "DengUiLabels",
+      "kotlin_immutable": true,
+      "fields": [
+        { "name": "done", "type": "string" },
+        { "name": "cancel", "type": "string" },
+        { "name": "retry", "type": "string" }
+      ]
+    },
+    {
+      "name": "DengUiFloatingBars",
+      "kotlin_immutable": true,
+      "swift_custom_init": true,
+      "fields": [
+        { "name": "navigation", "type": "string?" },
+        { "name": "toolbar", "type": "string?" }
+      ]
+    },
+    {
+      "name": "DengUiSheet",
+      "kotlin_immutable": true,
+      "fields": [
+        { "name": "id", "type": "string" },
+        { "name": "title", "type": "DengUiText" },
+        { "name": "sections", "type": "[DengUiSection]" }
+      ]
+    },
+    {
+      "name": "DengUiNavEntry",
+      "kotlin_immutable": true,
+      "fields": [
+        { "name": "id", "type": "string", "non_empty": true },
+        { "name": "title", "type": "DengUiText" },
+        { "name": "sections", "type": "[DengUiSection]" }
+      ]
+    },
+    {
+      "name": "DengUiNavStack",
+      "kotlin_immutable": true,
+      "fields": [
+        { "name": "entries", "type": "[DengUiNavEntry]" },
+        { "name": "onPop", "wire": "on_pop", "type": "DengUiAction" }
+      ]
+    },
+    {
+      "name": "DengUiPopover",
+      "kotlin_immutable": true,
+      "fields": [
+        { "name": "id", "type": "string", "non_empty": true },
+        { "name": "anchorId", "wire": "anchor_id", "type": "string", "non_empty": true },
+        { "name": "edge", "type": "string", "default": "bottom" },
+        { "name": "sections", "type": "[DengUiSection]" },
+        { "name": "onDismiss", "wire": "on_dismiss", "type": "DengUiAction" }
+      ]
+    },
+    {
+      "name": "DengUiNavigation",
+      "kotlin_immutable": true,
+      "swift_custom_init": true,
+      "fields": [
+        { "name": "section", "type": "string" },
+        { "name": "selected", "type": "string" },
+        { "name": "railWidth", "wire": "rail_width", "type": "int", "exact_int": true },
+        { "name": "style", "type": "string?" },
+        { "name": "destinations", "type": "[string]?" }
+      ]
     }
   ]
 }

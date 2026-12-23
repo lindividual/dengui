@@ -1,38 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 96" fill="none" role="img" aria-label="DengUI Horizontal Lockup (Dark)">
-  <defs>
-    <radialGradient id="ld-ambient" cx="14%" cy="50%" r="28%">
-      <stop offset="0%" stop-color="#F6CE82" stop-opacity="0.32"/>
-      <stop offset="100%" stop-color="#F6CE82" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="ld-spine" x1="20" y1="12" x2="20" y2="84" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFF9E2"/>
-      <stop offset="50%" stop-color="#F8D894"/>
-      <stop offset="100%" stop-color="#E4AE52"/>
-    </linearGradient>
-    <linearGradient id="ld-paper" x1="48" y1="12" x2="86" y2="84" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFF0C6"/>
-      <stop offset="60%" stop-color="#EDC274"/>
-      <stop offset="100%" stop-color="#C68E3B"/>
-    </linearGradient>
-    <linearGradient id="ld-cover" x1="24" y1="12" x2="82" y2="84" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#292723"/>
-      <stop offset="100%" stop-color="#171614"/>
-    </linearGradient>
-  </defs>
-
-  <circle cx="38" cy="48" r="44" fill="url(#ld-ambient)"/>
-
-  <!-- Mark scaled into 96px height -->
-  <g transform="translate(8, 2) scale(0.7667)">
-    <path d="M 35 13 L 62 13 A 46 46 0 0 1 62 105 L 35 105 Z" fill="#A97B37" opacity="0.5"/>
-    <path d="M 32 13.5 L 59 13.5 A 46 46 0 0 1 59 105.5 L 32 105.5 Z" fill="url(#ld-paper)"/>
-    <path d="M 46 31 L 59 31 A 29 29 0 0 1 59 89 L 46 89 Z M 43 31 L 55 31 A 27.5 27.5 0 0 1 55 86 L 43 86 Z" fill="#E6B96B" fill-rule="evenodd"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 332 96" fill="none" role="img" aria-label="DengUI Horizontal Lockup (Dark)">
+  <g transform="translate(2, 4) scale(0.733)">
     <path fill-rule="evenodd" clip-rule="evenodd"
-          d="M 27 14 H 55 A 46 46 0 0 1 55 106 H 27 Z M 43 31 H 55 A 29 29 0 0 1 55 89 H 43 Z"
-          fill="url(#ld-cover)" stroke="#4C473F" stroke-width="1.3"/>
-    <rect x="15" y="14" width="8.5" height="92" rx="4.25" fill="url(#ld-spine)"/>
+          d="M 28 14 H 56 A 46 46 0 0 1 56 106 H 28 Q 22 106 22 100 V 20 Q 22 14 28 14 Z
+             M 42 34 H 56 A 26 26 0 0 1 56 86 H 42 Z"
+          fill="#F8FAFC"/>
+    <path d="M 56 34 A 26 26 0 0 1 56 86 A 14 26 0 0 0 56 34 Z" fill="#F2C56D"/>
   </g>
-
-  <!-- Wordmark: Deng (warm paper) + UI (filament amber) -->
-  <text x="114" y="65" font-family="'Iowan Old Style', 'Newsreader', Georgia, serif" font-size="50" font-weight="700" letter-spacing="-0.8" fill="#F5F2EB">Deng<tspan fill="#F5CE87" font-family="'Inter', -apple-system, BlinkMacSystemFont, sans-serif" font-size="42" font-weight="600" letter-spacing="1.5" dx="3">UI</tspan></text>
+  <text x="102" y="65" font-family="'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif" font-size="48" font-weight="800" letter-spacing="-1.6" fill="#F8FAFC">Deng<tspan fill="#F2C56D" font-weight="700" letter-spacing="-0.5" dx="1">UI</tspan></text>
 </svg>

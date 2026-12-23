@@ -1,42 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" role="img" aria-label="DengUI Fold-D Mark (Light)">
-  <defs>
-    <linearGradient id="dg-spine-light" x1="19" y1="14" x2="19" y2="106" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F2BF60"/>
-      <stop offset="48%" stop-color="#D99126"/>
-      <stop offset="100%" stop-color="#AE6910"/>
-    </linearGradient>
-    <linearGradient id="dg-paper-outer-light" x1="56" y1="14" x2="108" y2="106" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F8DC9F"/>
-      <stop offset="55%" stop-color="#E7BA68"/>
-      <stop offset="100%" stop-color="#C68E35"/>
-    </linearGradient>
-    <linearGradient id="dg-paper-inner-light" x1="43" y1="30" x2="86" y2="90" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F2CE84"/>
-      <stop offset="100%" stop-color="#C48A30"/>
-    </linearGradient>
-    <linearGradient id="dg-cover-light" x1="27" y1="14" x2="102" y2="106" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#222326"/>
-      <stop offset="100%" stop-color="#141518"/>
-    </linearGradient>
-  </defs>
-
-  <!-- Folded paper pages: backmost pleated arc -->
-  <path d="M 35 13 L 62 13 A 46 46 0 0 1 62 105 L 35 105 Z" fill="#B57B27" opacity="0.42"/>
-  <path d="M 32 13.5 L 59 13.5 A 46 46 0 0 1 59 105.5 L 32 105.5 Z" fill="url(#dg-paper-outer-light)"/>
-
-  <!-- Pleat crease highlights -->
-  <path d="M 60 15.5 A 44.5 44.5 0 0 1 60 103.5" stroke="#FFF4D4" stroke-width="1.1" stroke-opacity="0.75" fill="none"/>
-  <path d="M 57.5 15 A 45 45 0 0 1 57.5 104" stroke="#8C5916" stroke-width="0.9" stroke-opacity="0.38" fill="none"/>
-
-  <!-- Inner hollow counter paper edge -->
-  <path d="M 46 31 L 59 31 A 29 29 0 0 1 59 89 L 46 89 Z M 43 31 L 55 31 A 27.5 27.5 0 0 1 55 86 L 43 86 Z" fill="url(#dg-paper-inner-light)" fill-rule="evenodd"/>
-
-  <!-- Front charcoal hardcover pierced uppercase D -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" role="img" aria-label="DengUI Porcelain & Warm Wood Mark (Light)">
+  <!-- Monolithic Porcelain Deep Blue pierced uppercase D (no left spine bar) -->
   <path fill-rule="evenodd" clip-rule="evenodd"
-        d="M 27 14 H 55 A 46 46 0 0 1 55 106 H 27 Z M 43 31 H 55 A 29 29 0 0 1 55 89 H 43 Z"
-        fill="url(#dg-cover-light)"/>
+        d="M 28 14 H 56 A 46 46 0 0 1 56 106 H 28 Q 22 106 22 100 V 20 Q 22 14 28 14 Z
+           M 42 34 H 56 A 26 26 0 0 1 56 86 H 42 Z"
+        fill="#1B3B6F"/>
 
-  <!-- Honed amber-gold vertical lamp spine -->
-  <rect x="15" y="14" width="8.5" height="92" rx="4.25" fill="url(#dg-spine-light)"/>
-  <rect x="17.5" y="18" width="2.2" height="84" rx="1.1" fill="#FFF7DC" opacity="0.65"/>
+  <!-- Warm wood-floor yellow moon crescent nested inside the pierced D counter -->
+  <path d="M 56 34 A 26 26 0 0 1 56 86 A 14 26 0 0 0 56 34 Z" fill="#E9B95B"/>
 </svg>

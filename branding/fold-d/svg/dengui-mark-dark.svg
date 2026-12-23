@@ -1,57 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" role="img" aria-label="DengUI Fold-D Mark (Dark)">
-  <defs>
-    <radialGradient id="dg-ambient-dark" cx="24%" cy="50%" r="62%">
-      <stop offset="0%" stop-color="#F6CE82" stop-opacity="0.34"/>
-      <stop offset="55%" stop-color="#E5A84B" stop-opacity="0.10"/>
-      <stop offset="100%" stop-color="#E5A84B" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="dg-spine-dark" x1="20" y1="14" x2="20" y2="106" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFF9E2"/>
-      <stop offset="50%" stop-color="#F8D894"/>
-      <stop offset="100%" stop-color="#E4AE52"/>
-    </linearGradient>
-    <linearGradient id="dg-paper-outer-dark" x1="60" y1="14" x2="108" y2="106" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFF1C9"/>
-      <stop offset="55%" stop-color="#F0C77B"/>
-      <stop offset="100%" stop-color="#C99342"/>
-    </linearGradient>
-    <linearGradient id="dg-paper-inner-dark" x1="43" y1="30" x2="86" y2="90" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FCE6B4"/>
-      <stop offset="65%" stop-color="#E5B769"/>
-      <stop offset="100%" stop-color="#B58238"/>
-    </linearGradient>
-    <linearGradient id="dg-cover-dark" x1="27" y1="14" x2="102" y2="106" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#272522"/>
-      <stop offset="100%" stop-color="#171614"/>
-    </linearGradient>
-    <linearGradient id="dg-rim-dark" x1="27" y1="14" x2="96" y2="106" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F7D996" stop-opacity="0.55"/>
-      <stop offset="35%" stop-color="#58524A" stop-opacity="0.38"/>
-      <stop offset="100%" stop-color="#2E2C28" stop-opacity="0.25"/>
-    </linearGradient>
-  </defs>
-
-  <!-- Ambient warm lamp halo -->
-  <circle cx="38" cy="60" r="54" fill="url(#dg-ambient-dark)"/>
-
-  <!-- Folded paper pages: backmost pleated arc (35 deg reveal) -->
-  <path d="M 35 13 L 62 13 A 46 46 0 0 1 62 105 L 35 105 Z" fill="#A97B37" opacity="0.55"/>
-  <path d="M 32 13.5 L 59 13.5 A 46 46 0 0 1 59 105.5 L 32 105.5 Z" fill="url(#dg-paper-outer-dark)"/>
-
-  <!-- Subtle pleat lines on exposed outer paper edge -->
-  <path d="M 60 15.5 A 44.5 44.5 0 0 1 60 103.5" stroke="#FFF8E1" stroke-width="1.1" stroke-opacity="0.65" fill="none"/>
-  <path d="M 57.5 15 A 45 45 0 0 1 57.5 104" stroke="#8C6126" stroke-width="0.9" stroke-opacity="0.45" fill="none"/>
-
-  <!-- Inner hollow counter paper thickness (bottom-right bevel glow) -->
-  <path d="M 46 31 L 59 31 A 29 29 0 0 1 59 89 L 46 89 Z M 43 31 L 55 31 A 27.5 27.5 0 0 1 55 86 L 43 86 Z" fill="url(#dg-paper-inner-dark)" fill-rule="evenodd"/>
-
-  <!-- Front matte hardcover pierced uppercase D -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" role="img" aria-label="DengUI Porcelain & Warm Wood Mark (Dark)">
+  <!-- Monolithic Porcelain White pierced uppercase D (no left spine bar) -->
   <path fill-rule="evenodd" clip-rule="evenodd"
-        d="M 27 14 H 55 A 46 46 0 0 1 55 106 H 27 Z M 43 31 H 55 A 29 29 0 0 1 55 89 H 43 Z"
-        fill="url(#dg-cover-dark)" stroke="url(#dg-rim-dark)" stroke-width="1.2"/>
+        d="M 28 14 H 56 A 46 46 0 0 1 56 106 H 28 Q 22 106 22 100 V 20 Q 22 14 28 14 Z
+           M 42 34 H 56 A 26 26 0 0 1 56 86 H 42 Z"
+        fill="#F8FAFC"/>
 
-  <!-- Luminous vertical lamp spine -->
-  <rect x="15" y="14" width="8.5" height="92" rx="4.25" fill="url(#dg-spine-dark)"/>
-  <!-- Inner filament core highlight -->
-  <rect x="17.5" y="18" width="2.4" height="84" rx="1.2" fill="#FFFDF5" opacity="0.82"/>
+  <!-- Warm wood-floor yellow moon crescent nested inside the pierced D counter -->
+  <path d="M 56 34 A 26 26 0 0 1 56 86 A 14 26 0 0 0 56 34 Z" fill="#F2C56D"/>
 </svg>
