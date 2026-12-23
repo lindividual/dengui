@@ -22,6 +22,26 @@ private func makeMoonbitString(_ s: String) -> moonbit_string_t? {
   return ptr
 }
 
+private func takeMoonbitBytes(_ ptr: UnsafePointer<UInt8>?) -> Data? {
+  guard let ptr else { return nil }
+  let count = Int(deng_moonbit_bytes_len(ptr))
+  let data = Data(bytes: ptr, count: max(0, count))
+  moonbit_decref(UnsafeMutablePointer(mutating: ptr))
+  return data
+}
+
+private func makeMoonbitBytes(_ data: Data) -> moonbit_bytes_t? {
+  guard let ptr = moonbit_make_bytes(Int32(data.count), 0) else { return nil }
+  if !data.isEmpty {
+    data.withUnsafeBytes { raw in
+      if let base = raw.baseAddress {
+        memcpy(ptr, base, data.count)
+      }
+    }
+  }
+  return ptr
+}
+
 private struct StepEnvelope<VM: Decodable>: Decodable {
   let rev: Int32
   let changed: Bool
@@ -86,6 +106,7 @@ private struct SliceObserver {
   weak var owner: AnyObject?
   typealias Publish = @MainActor () -> Void
   let prepare: (KeyedDecodingContainer<SliceKey>, SliceKey, JSONValue) -> Publish
+  let decodeData: (Data, JSONValue) -> Publish
   let applyMerged: @MainActor (JSONValue) -> Void
 }
 
@@ -102,6 +123,7 @@ private struct WeakScreenObserver {
   weak var owner: AnyObject?
   typealias Publish = @MainActor () -> Void
   let prepare: ((KeyedDecodingContainer<SliceKey>, SliceKey) -> Publish?)?
+  let decodeData: ((Data) -> Publish?)?
   let apply: @MainActor (JSONValue) -> Void
 }
 
@@ -271,6 +293,75 @@ extension View {
   }
 }
 
+/// Coalesces high-frequency events (e.g. sliders, gestures, scroll sync) into at most
+/// one batch per frame. Entries with the same non-nil `key` overwrite in-place at the
+/// tail (last-wins), preserving causal order of last writes across keys.
+@MainActor
+final class DengFrameCoalescer<Payload> {
+  typealias CancelFrame = () -> Void
+  typealias FrameScheduler = (@escaping @MainActor () -> Void) -> CancelFrame
+
+  private struct Entry {
+    let key: String?
+    let payload: Payload
+  }
+
+  private let onFlush: @MainActor ([Payload]) -> Void
+  private let scheduleFrame: FrameScheduler
+  private var queue: [Entry] = []
+  private var cancelPending: CancelFrame?
+
+  init(
+    scheduleFrame: @escaping FrameScheduler = { cb in
+      var cancelled = false
+      let item = DispatchWorkItem {
+        guard !cancelled else { return }
+        MainActor.assumeIsolated { cb() }
+      }
+      DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(16), execute: item)
+      return {
+        cancelled = true
+        item.cancel()
+      }
+    },
+    onFlush: @escaping @MainActor ([Payload]) -> Void
+  ) {
+    self.scheduleFrame = scheduleFrame
+    self.onFlush = onFlush
+  }
+
+  var pendingCount: Int { queue.count }
+
+  func enqueue(_ payload: Payload, key: String? = nil) {
+    if let key {
+      queue.removeAll { $0.key == key }
+    }
+    queue.append(Entry(key: key, payload: payload))
+    if cancelPending == nil {
+      cancelPending = scheduleFrame { [weak self] in
+        self?.flush()
+      }
+    }
+  }
+
+  func flush() {
+    let cancel = cancelPending
+    cancelPending = nil
+    cancel?()
+    guard !queue.isEmpty else { return }
+    let batch = queue.map(\.payload)
+    queue.removeAll(keepingCapacity: true)
+    onFlush(batch)
+  }
+
+  func cancel() {
+    let cancel = cancelPending
+    cancelPending = nil
+    cancel?()
+    queue.removeAll(keepingCapacity: false)
+  }
+}
+
 @MainActor
 public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   @Published private(set) var viewModel: VM
@@ -289,12 +380,23 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   private var debugServerStarted = false
   private var opQueue: [() -> Void] = []
   private var isDraining = false
+  private var isFlushingCoalesced = false
+  private lazy var coalescer: DengFrameCoalescer<String> = DengFrameCoalescer { [weak self] batch in
+    guard let self else { return }
+    self.isFlushingCoalesced = true
+    if batch.count == 1 {
+      self.dispatchJSON(batch[0])
+    } else {
+      self.dispatchJSON("[" + batch.joined(separator: ",") + "]")
+    }
+    self.isFlushingCoalesced = false
+  }
   private var effectTasks: [Int32: Task<Void, Never>] = [:]
   private var sliceObservers: [String: [SliceObserver]] = [:]
   private var screenObservers: [String: [WeakScreenObserver]] = [:]
 
   func observeScreen(key: String, owner: AnyObject, apply: @escaping @MainActor (JSONValue) -> Void) {
-    screenObservers[key, default: []].append(WeakScreenObserver(owner: owner, prepare: nil, apply: apply))
+    screenObservers[key, default: []].append(WeakScreenObserver(owner: owner, prepare: nil, decodeData: nil, apply: apply))
     if let current = publishingSlices?[key] ?? slices[key] {
       apply(current)
     }
@@ -313,6 +415,10 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
       owner: owner,
       prepare: { slices, name in
         guard let decoded = try? slices.decode(S.self, forKey: name) else { return nil }
+        return { applyDecoded(decoded) }
+      },
+      decodeData: { data in
+        guard let decoded = try? JSONDecoder().decode(S.self, from: data) else { return nil }
         return { applyDecoded(decoded) }
       },
       apply: applyRaw
@@ -358,11 +464,19 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     drainQueue()
   }
 
+  private var useBinaryWire: Bool {
+    deng_bridge_has_binary() != 0
+  }
+
   func start() {
     guard !started else { return }
     started = true
     moonbit_init()
     deng_setup()
+    if useBinaryWire, let frame = takeMoonbitBytes(deng_bridge_snapshot_bin()) {
+      applyBinaryStep(frame)
+      return
+    }
     let raw = takeMoonbitString(deng_snapshot())
     applyBridgeStepJSON(raw)
   }
@@ -428,12 +542,43 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   }
 
   public func dispatchJSON(_ json: String) {
+    if !isFlushingCoalesced { coalescer.flush() }
     enqueueOp {
+      if self.useBinaryWire, let ptr = makeMoonbitBytes(Data(json.utf8)) {
+        let frame = takeMoonbitBytes(deng_bridge_dispatch_bin(ptr))
+        moonbit_decref(ptr)
+        if let frame {
+          self.applyBinaryStep(frame)
+          return
+        }
+      }
       guard let ptr = makeMoonbitString(json) else { return }
       let raw = takeMoonbitString(deng_dispatch(ptr))
       moonbit_decref(ptr)
       self.applyBridgeStepJSON(raw)
     }
+  }
+
+  func dispatchCoalesced<E: Encodable>(_ event: E, key: String? = nil) {
+    guard let data = try? encoder.encode(event),
+          let json = String(data: data, encoding: .utf8) else { return }
+    dispatchCoalescedJSON(json, key: key)
+  }
+
+  public func dispatchCoalescedJSON(_ json: String, key: String? = nil) {
+    if json.contains("$dengui_row"),
+       let data = json.data(using: .utf8),
+       let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+       obj["$dengui_row"] != nil {
+      flushCoalesced()
+      dispatchJSON(json)
+      return
+    }
+    coalescer.enqueue(json, key: key)
+  }
+
+  public func flushCoalesced() {
+    coalescer.flush()
   }
 
   func dispatchBatch<E: Encodable>(_ events: [E]) {
@@ -443,10 +588,19 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   }
 
   func setEnvironment(_ env: [String: JSONValue]) {
-    guard let data = try? encoder.encode(env),
-          let json = String(data: data, encoding: .utf8) else { return }
+    if !isFlushingCoalesced { coalescer.flush() }
+    guard let data = try? encoder.encode(env) else { return }
     enqueueOp {
-      guard let ptr = makeMoonbitString(json) else { return }
+      if self.useBinaryWire, let ptr = makeMoonbitBytes(data) {
+        let frame = takeMoonbitBytes(deng_bridge_set_env_bin(ptr))
+        moonbit_decref(ptr)
+        if let frame {
+          self.applyBinaryStep(frame)
+          return
+        }
+      }
+      guard let json = String(data: data, encoding: .utf8),
+            let ptr = makeMoonbitString(json) else { return }
       let raw = takeMoonbitString(deng_set_env(ptr))
       moonbit_decref(ptr)
       self.applyBridgeStepJSON(raw)
@@ -454,14 +608,17 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   }
 
   func resolve(effectId: Int32, result: JSONValue) {
-    let resultJSON: String
-    if let data = try? encoder.encode(result),
-       let text = String(data: data, encoding: .utf8) {
-      resultJSON = text
-    } else {
-      resultJSON = "null"
-    }
+    let resultData = (try? encoder.encode(result)) ?? Data("null".utf8)
     enqueueOp {
+      if self.useBinaryWire, let ptr = makeMoonbitBytes(resultData) {
+        let frame = takeMoonbitBytes(deng_bridge_resolve_bin(effectId, ptr))
+        moonbit_decref(ptr)
+        if let frame {
+          self.applyBinaryStep(frame)
+          return
+        }
+      }
+      let resultJSON = String(data: resultData, encoding: .utf8) ?? "null"
       guard let ptr = makeMoonbitString(resultJSON) else { return }
       let raw = takeMoonbitString(deng_resolve(effectId, ptr))
       moonbit_decref(ptr)
@@ -625,6 +782,24 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
           }
         }
       },
+      decodeData: { [weak box, weak self] data, value in
+        if value == .null {
+          return { [weak box] in box?.update(initial) }
+        }
+        do {
+          let decoded = try JSONDecoder().decode(S.self, from: data)
+          return { [weak box] in box?.update(decoded) }
+        } catch {
+          return { [weak box, weak self] in
+            guard box != nil else { return }
+            self?.recordDecodeError(
+              context: "slice observer '\(key)' as \(S.self)",
+              payloadValue: value,
+              error: error
+            )
+          }
+        }
+      },
       applyMerged: { [weak box, weak self] merged in
         guard let box else { return }
         if merged == .null {
@@ -716,6 +891,132 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     for effect in step.effects {
       scheduleEffect(effect)
     }
+  }
+
+  /// Apply a compact `DGW1` UTF-8/TLV binary `StepReply` (or `ErrorReply`) frame
+  /// directly without UTF-16 copying or outer JSON envelope decoding.
+  func applyBinaryStep(_ data: Data) {
+    let frame: DengBinaryStepFrame
+    do {
+      frame = try DengBinaryWire.decodeStep(data)
+    } catch {
+      recordDecodeError(context: "binary_step", payloadSnippet: "DGW1(\(data.count) bytes)", error: error)
+      return
+    }
+    guard frame.ok else {
+      let msg = frame.error ?? "unknown binary error"
+      recordDecodeError(
+        context: "binary_step",
+        payloadSnippet: msg,
+        error: NSError(domain: "DengBinaryWire", code: 1, userInfo: [NSLocalizedDescriptionKey: msg])
+      )
+      return
+    }
+    let previous = publishingSlices
+    var rawMap: [String: JSONValue] = [:]
+    var snapshotMap: [String: JSONValue] = [:]
+    var sliceUpdates: [String: [SliceObserver.Publish]] = [:]
+    var screenUpdates: [String: [WeakScreenObserver.Publish?]] = [:]
+
+    for entry in frame.slices {
+      let isNullBytes = entry.payload.isEmpty || entry.payload == Data("null".utf8)
+      let value: JSONValue
+      if isNullBytes {
+        value = .null
+      } else if let decodedVal = try? decoder.decode(JSONValue.self, from: entry.payload) {
+        value = decodedVal
+      } else {
+        continue
+      }
+      rawMap[entry.key] = value
+      if let patch = extractValuesPatch(value), let base = slices[entry.key] {
+        snapshotMap[entry.key] = Self.applyingValuesPatchJSON(patch, to: base)
+      } else {
+        snapshotMap[entry.key] = value
+        if let observers = sliceObservers[entry.key] {
+          sliceUpdates[entry.key] = observers.compactMap { observer in
+            observer.owner == nil ? nil : observer.decodeData(entry.payload, value)
+          }
+        }
+        if value != .null, let scrObservers = screenObservers[entry.key] {
+          screenUpdates[entry.key] = scrObservers.map { observer in
+            guard observer.owner != nil, let dec = observer.decodeData else { return nil }
+            return dec(entry.payload)
+          }
+        }
+      }
+    }
+
+    publishingSlices = snapshotMap.isEmpty ? nil : snapshotMap
+    defer { publishingSlices = previous }
+    rev = frame.rev
+    pendingEffects = frame.pendingEffects
+    activeSubscriptions = frame.activeSubscriptions
+    lastChangedSlices = frame.changedSlices
+    for effectId in frame.cancelledEffects {
+      effectTasks[effectId]?.cancel()
+      effectTasks.removeValue(forKey: effectId)
+    }
+    for (key, value) in rawMap {
+      let patchValues = extractValuesPatch(value)
+      if value == .null {
+        slices.removeValue(forKey: key)
+      } else {
+        slices[key] = snapshotMap[key]
+      }
+      if patchValues != nil, let merged = slices[key] {
+        if let observers = sliceObservers[key] {
+          for entry in observers where entry.owner != nil {
+            entry.applyMerged(merged)
+          }
+        }
+      } else if let updates = sliceUpdates[key] {
+        for publish in updates { publish() }
+      }
+      sliceObservers[key]?.removeAll { $0.owner == nil }
+      if sliceObservers[key]?.isEmpty == true { sliceObservers[key] = nil }
+      if let boxes = screenObservers[key] {
+        let decodedUpdates = screenUpdates[key]
+        for (idx, entry) in boxes.enumerated() where entry.owner != nil {
+          if patchValues == nil, value != .null,
+             let decodedUpdates, idx < decodedUpdates.count,
+             let publish = decodedUpdates[idx] {
+            publish()
+          } else {
+            entry.apply(value)
+          }
+        }
+        screenObservers[key]?.removeAll { $0.owner == nil }
+        if screenObservers[key]?.isEmpty == true { screenObservers[key] = nil }
+      }
+    }
+    if let vmData = frame.viewModel, frame.changed || rev <= 1 {
+      do {
+        viewModel = try decoder.decode(VM.self, from: vmData)
+      } catch {
+        recordDecodeError(context: "binary_view_model", payloadSnippet: String(decoding: vmData, as: UTF8.self), error: error)
+      }
+    }
+    if !frame.subOps.isEmpty {
+      let ops = frame.subOps.compactMap { try? decoder.decode(SubOpModel.self, from: $0) }
+      if !ops.isEmpty {
+        subscriptionRuntime.apply(ops) { [weak self] subId, payload in
+          Task { @MainActor [weak self] in
+            self?.resolve(effectId: subId, result: payload)
+          }
+        }
+      }
+    }
+    for effData in frame.effects {
+      if let effect = try? decoder.decode(EffectRequestModel.self, from: effData) {
+        scheduleEffect(effect)
+      }
+    }
+  }
+
+  /// Decode a compact `DGW1` `RowPageReply` (or `ErrorReply`) frame.
+  func decodeBinaryRowPage(_ data: Data) -> DengBinaryRowPage? {
+    try? DengBinaryWire.decodeRowPage(data)
   }
 
   private func scheduleEffect(_ effect: EffectRequestModel) {

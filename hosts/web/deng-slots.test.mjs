@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   applyValuesPatchToScreen,
   createDengCore,
+  createFrameCoalescer,
   isValuesPatch,
 } from "./deng-core.js";
 import {
@@ -1482,4 +1483,143 @@ test("mobile sheet placement follows the active sheet without leaking to other d
     }
     host.destroy();
   } finally { restore(); }
+});
+
+test("mountSemantic applies $values + $lists patches while preserving untouched row DOM nodes", () => {
+  const restore = installFakeDom();
+  try {
+    const makeRow = (id, title) => ({
+      kind: "row",
+      id,
+      title: { kind: "literal", text: title },
+      subtitle: null,
+      value: null,
+      icon: null,
+      tone: "default",
+      accessory: { kind: "none" },
+      disabled: false,
+      action: null,
+      actions: [],
+    });
+    const baseScreen = {
+      id: "list-demo",
+      title: { kind: "literal", text: "List" },
+      title_mode: "large",
+      sections: [
+        { id: "tasks", header: null, footer: null, items: [makeRow("t-1", "One"), makeRow("t-2", "Two"), makeRow("t-3", "Three")] },
+        { id: "other", header: null, footer: null, items: [makeRow("u-1", "Keep me")] },
+      ],
+      sheets: [],
+    };
+    let present;
+    const root = document.createElement("div");
+    const host = mountSemantic(root, {
+      subscribeSlice(_key, callback) { present = callback; return () => {}; },
+      dispatch() {},
+    }, "main");
+    present(baseScreen);
+
+    const groupsBefore = root.querySelectorAll(".du-group");
+    const taskRowsBefore = groupsBefore[0].querySelectorAll(".du-row");
+    const untouchedBefore = groupsBefore[1].querySelectorAll(".du-row")[0];
+    const movedBefore = taskRowsBefore[2];
+    assert.ok(untouchedBefore);
+    assert.ok(movedBefore);
+
+    const patch = {
+      $values: {
+        $lists: [
+          {
+            section: "tasks",
+            ops: [
+              { op: "remove", id: "t-2" },
+              { op: "move", id: "t-3", index: 0 },
+              { op: "insert", index: 1, item: makeRow("t-4", "Four") },
+            ],
+          },
+        ],
+        "t-1": "One *",
+      },
+    };
+    const merged = applyValuesPatchToScreen(baseScreen, patch.$values);
+    present(patch, { slices: { main: merged } });
+
+    const groupsAfter = root.querySelectorAll(".du-group");
+    const taskRowsAfter = groupsAfter[0].querySelectorAll(".du-row");
+    assert.deepEqual(taskRowsAfter.map((el) => el.querySelector("strong").textContent), ["Three", "Four", "One *"]);
+    assert.strictEqual(taskRowsAfter[0], movedBefore);
+    assert.strictEqual(groupsAfter[1].querySelectorAll(".du-row")[0], untouchedBefore);
+
+    host.destroy();
+  } finally {
+    restore();
+  }
+});
+
+test("createFrameCoalescer and createDengCore dispatchCoalesced batch and preserve causal order", () => {
+  const scheduled = [];
+  let cancels = 0;
+  const flushed = [];
+  const coalescer = createFrameCoalescer(
+    (batch) => flushed.push(batch),
+    (cb) => {
+      scheduled.push(cb);
+      return () => { cancels += 1; };
+    },
+  );
+  coalescer.enqueue({ v: 1 }, "slider");
+  coalescer.enqueue({ v: 2 }, "other");
+  coalescer.enqueue({ v: 3 }, "slider");
+  assert.equal(scheduled.length, 1);
+  assert.equal(coalescer.pendingCount, 2);
+  scheduled[0]();
+  assert.deepEqual(flushed, [[{ v: 2 }, { v: 3 }]]);
+  assert.equal(cancels, 1);
+
+  const calls = [];
+  const coreScheduled = [];
+  const core = createDengCore(
+    {
+      deng_snapshot: () => JSON.stringify({
+        rev: 1, changed: true, pending_effects: 0, active_subscriptions: 0,
+        changed_slices: [], slices: {}, effects: [], view_model: { n: 0 },
+      }),
+      deng_dispatch: (raw) => {
+        calls.push(JSON.parse(raw));
+        return JSON.stringify({
+          rev: calls.length + 1, changed: false, pending_effects: 0, active_subscriptions: 0,
+          changed_slices: [], slices: {}, effects: [],
+        });
+      },
+    },
+    {
+      scheduleFrame: (cb) => {
+        coreScheduled.push(cb);
+        return () => {};
+      },
+    },
+  );
+  core.start();
+
+  // Multiple keyed updates coalesce into 1 batch call on frame flush.
+  core.dispatchCoalesced({ type: "slide", v: 10 }, "vol");
+  core.dispatchCoalesced({ type: "pan", x: 1 }, "cam");
+  core.dispatchCoalesced({ type: "slide", v: 20 }, "vol");
+  assert.equal(calls.length, 0);
+  assert.equal(coreScheduled.length, 1);
+  coreScheduled.pop()();
+  assert.deepEqual(calls, [[{ type: "pan", x: 1 }, { type: "slide", v: 20 }]]);
+
+  // Discrete dispatch auto-flushes pending coalesced events first (causal ordering).
+  core.dispatchCoalesced({ type: "slide", v: 30 }, "vol");
+  core.dispatch({ type: "submit" });
+  assert.deepEqual(calls.slice(1), [{ type: "slide", v: 30 }, { type: "submit" }]);
+
+  // $dengui_row flushes pending coalesced events and dispatches individually (never inside batch).
+  core.dispatchCoalesced({ type: "slide", v: 40 }, "vol");
+  core.dispatchCoalesced({ $dengui_row: { key: "rows", index: 0, generation: 1 } }, "row");
+  assert.deepEqual(calls.slice(3), [
+    { type: "slide", v: 40 },
+    { $dengui_row: { key: "rows", index: 0, generation: 1 } },
+  ]);
 });

@@ -52,4 +52,44 @@ class DengGestureTest {
       DengGestureSpec.read(JSONObject("""{"id":"x","axis":"both","live":true,"preview":false,"kinds":["Tap","Tap"]}"""))
     }
   }
+
+  @Test fun declarativeBindingsAndSpringSnapConformance() {
+    val fixture = JSONObject(File("../../../testing/conformance/gesture_bindings_v1.json").readText())
+    val bindingCases = fixture.getJSONArray("binding_cases")
+    for (i in 0 until bindingCases.length()) {
+      val c = bindingCases.getJSONObject(i)
+      val name = c.getString("name")
+      val spec = DengGestureSpec.read(c.getJSONObject("spec"))
+      val delta = c.getJSONObject("delta")
+      val exp = c.getJSONObject("expected")
+      val t = spec.evaluateBindings(
+        Offset(delta.getDouble("x").toFloat(), delta.getDouble("y").toFloat()),
+        c.getDouble("scale").toFloat(),
+        c.getDouble("rotation").toFloat(),
+      )
+      assertEquals(name, exp.getDouble("offsetX"), t.offsetX.toDouble(), 1e-4)
+      assertEquals(name, exp.getDouble("offsetY"), t.offsetY.toDouble(), 1e-4)
+      assertEquals(name, exp.getDouble("scale"), t.scale.toDouble(), 1e-4)
+      assertEquals(name, exp.getDouble("rotation"), t.rotation.toDouble(), 1e-4)
+      assertEquals(name, exp.getDouble("opacity"), t.opacity.toDouble(), 1e-4)
+    }
+
+    val snapCases = fixture.getJSONArray("snap_cases")
+    for (i in 0 until snapCases.length()) {
+      val c = snapCases.getJSONObject(i)
+      val name = c.getString("name")
+      val snap = DengSpringSnap.read(c.getJSONObject("snap"))
+      val spec = DengGestureSpec("card", setOf("Drag", "Swipe"), c.getString("axis"), false, false, snap = snap)
+      val d = c.getJSONObject("delta")
+      val v = c.getJSONObject("velocity")
+      val exp = c.getJSONObject("expected")
+      val decision = requireNotNull(spec.evaluateSnap(
+        Offset(d.getDouble("x").toFloat(), d.getDouble("y").toFloat()),
+        Offset(v.getDouble("x").toFloat(), v.getDouble("y").toFloat()),
+      ))
+      assertEquals(name, exp.getBoolean("committed"), decision.committed)
+      assertEquals(name, exp.getDouble("direction"), decision.direction, 1e-6)
+      assertEquals(name, exp.getDouble("targetOffset"), decision.targetOffset, 1e-6)
+    }
+  }
 }

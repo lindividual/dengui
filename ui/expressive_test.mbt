@@ -528,14 +528,17 @@ test "custom_slot and ui_toast encode, validate, and integrate with UiSession an
     is { "event_json": { "event": "Refresh", .. }, "rev": 4, .. },
   )
 
-  // Toast changes must bail out of $values diff and emit full UiLayout.
+  // Toast changes emit a $values patch with $toast instead of falling back to full UiLayout.
   let page2 = @ui.ui_page(
     "slot-toast",
     Literal("Slot & Toast"),
     [@ui.stack([@ui.composed_section("slot-sec", slot_node)])],
     toast=@ui.ui_toast("t2", Literal("Updated"), tone=Warning),
   )
-  assert_true(page1.diff_values_patch(page2) is None)
+  assert_true(
+    page1.diff_values_patch(page2) is Some((_, wire)) &&
+    wire.contains("\"$toast\":"),
+  )
 
   // Reject malformed custom slot identifier & invalid toast duration.
   let bad_custom : Json = {
@@ -760,7 +763,7 @@ test "page search, programmatic focus, and shortcuts wire parity and validation"
   )
   assert_true(page1.diff_values_patch(page_slid) is Some(_))
 
-  // Incrementing focus.seq must bail out of $values diff and emit full layout.
+  // Incrementing focus.seq emits a $values patch with $focus instead of falling back to full layout.
   let page_refocus = @ui.ui_page(
     "studio",
     Literal("Studio · 77%"),
@@ -769,7 +772,10 @@ test "page search, programmatic focus, and shortcuts wire parity and validation"
     focus=@ui.ui_focus("channel-search", 2),
     shortcuts=[sc1, sc2],
   )
-  assert_true(page_slid.diff_values_patch(page_refocus) is None)
+  assert_true(
+    page_slid.diff_values_patch(page_refocus) is Some((_, wire)) &&
+    wire.contains("\"$focus\":{\"id\":\"channel-search\",\"seq\":2}"),
+  )
 
   // Validation rejections.
   fn screen_with(key : String, val : Json) -> Json {

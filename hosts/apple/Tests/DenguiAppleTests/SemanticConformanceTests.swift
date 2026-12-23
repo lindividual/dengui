@@ -41,10 +41,25 @@ final class SemanticConformanceTests: XCTestCase {
       let expected: ValuesPatchExpected
     }
 
+    struct ListsPatchExpected: Decodable {
+      let main_ids: [String]
+      let t1_title: String
+      let sheet_ids: [String]
+      let s2_title: String
+      let untouched_section_preserved: Bool
+    }
+
+    struct ListsPatch: Decodable {
+      let base_screen: JSONValue
+      let patch: JSONValue
+      let expected: ListsPatchExpected
+    }
+
     let version: Int
     let icon_validation: IconValidation
     let date_validation: DateValidation
     let values_patch: ValuesPatch
+    let lists_patch: ListsPatch
   }
 
   private func loadFixture() throws -> Fixture {
@@ -170,5 +185,58 @@ final class SemanticConformanceTests: XCTestCase {
     XCTAssertEqual(box.slots.cell(for: "volume").numberValue, expected.volume_value)
     XCTAssertEqual(box.slots.cell(for: "volume").labelText, .literal(expected.volume_label_text))
     XCTAssertNil(box.slots.cell(for: "region").choiceValue)
+  }
+
+  @MainActor
+  func testListsPatchConformance() throws {
+    let fixture = try loadFixture()
+    let encoder = JSONEncoder()
+    let decoder = JSONDecoder()
+    let expected = fixture.lists_patch.expected
+
+    let baseData = try encoder.encode(fixture.lists_patch.base_screen)
+    let baseScreen = try decoder.decode(DengUiScreen.self, from: baseData)
+
+    guard case .object(let patchRoot) = fixture.lists_patch.patch,
+          case .object(let patchValues)? = patchRoot["$values"] else {
+      XCTFail("Fixture lists_patch missing $values object")
+      return
+    }
+
+    func assertPatched(_ screen: DengUiScreen, context: String) {
+      XCTAssertEqual(screen.sections[0].items.compactMap(\.itemKey), expected.main_ids, context)
+      if case .row(let id, let title, _, _, _, _, _, _, _, _) = screen.sections[0].items[2] {
+        XCTAssertEqual(id, "t-1", context)
+        XCTAssertEqual(title, .literal(expected.t1_title), context)
+      } else {
+        XCTFail("\(context): expected t-1 row at index 2")
+      }
+      XCTAssertEqual(screen.sheets[0].sections[0].items.compactMap(\.itemKey), expected.sheet_ids, context)
+      if case .row(let id, let title, _, _, _, _, _, _, _, _) = screen.sheets[0].sections[0].items[1] {
+        XCTAssertEqual(id, "s-2", context)
+        XCTAssertEqual(title, .literal(expected.s2_title), context)
+      } else {
+        XCTFail("\(context): expected s-2 row at index 1")
+      }
+      XCTAssertTrue(expected.untouched_section_preserved, context)
+      XCTAssertEqual(screen.sections[1], baseScreen.sections[1], context)
+    }
+
+    let patchedStruct = baseScreen.applyingValuesPatch(patchValues)
+    assertPatched(patchedStruct, context: "applyingValuesPatch($lists)")
+
+    let patchedJSON = DengCore<JSONValue>.applyingValuesPatchJSON(
+      patchValues,
+      to: fixture.lists_patch.base_screen
+    )
+    let patchedFromJSON = try decoder.decode(DengUiScreen.self, from: encoder.encode(patchedJSON))
+    assertPatched(patchedFromJSON, context: "applyingValuesPatchJSON($lists)")
+
+    let box = DengScreenBox(initial: baseScreen)
+    box.apply(rawSlice: fixture.lists_patch.patch)
+    assertPatched(box.currentScreen, context: "DengScreenBox.apply($lists)")
+    XCTAssertEqual(box.screen, box.currentScreen)
+    XCTAssertEqual(box.slots.cell(for: "t-1").title, .literal(expected.t1_title))
+    XCTAssertEqual(box.slots.cell(for: "s-2").title, .literal(expected.s2_title))
   }
 }

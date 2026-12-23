@@ -71,7 +71,14 @@ fun DenguiView(
           slotStore.reset()
           screen = DengUiScreen.Empty
         } else if (isValuesPatchJson(raw) && screen.id.isNotEmpty()) {
-          slotStore.applyPatch(raw.getJSONObject("\$values"))
+          val values = raw.getJSONObject("\$values")
+          if (values.has("\$lists")) {
+            val next = screen.applyValuesPatch(values)
+            slotStore.syncFrom(next)
+            screen = next
+          } else {
+            slotStore.applyPatch(values)
+          }
         } else {
           val next = DengUiScreen.fromJson(raw)
           slotStore.syncFrom(next)

@@ -214,7 +214,9 @@ private fun LazyListScope.dengRows(
         onTrigger(rowAction, cache, index)
       }
     } else null
-    DengPagedRow(label, selectedRow != null && selectedRow == label?.id,
+    val slots = LocalDengSlots.current
+    val activeSelectedRow = if (slots?.hasTransient == true) slots.selectedRow else selectedRow
+    DengPagedRow(label, activeSelectedRow != null && activeSelectedRow == label?.id,
       style?.radius ?: 0, style == null && index + 1 < cache.count, resolveText, click)
   }
 }
@@ -391,28 +393,13 @@ private fun DengScreenContent(
   }
 
   val executeOrConfirm = rememberActionHandler { request(it) }
-  var dismissedToastId by remember { mutableStateOf<String?>(null) }
-  val activeToast = screen.toast
-  LaunchedEffect(activeToast?.id) {
-    val toast = activeToast ?: return@LaunchedEffect
-    if (dismissedToastId != toast.id) dismissedToastId = null
-    if (toast.durationMs > 0) {
-      delay(toast.durationMs.toLong())
-      if (dismissedToastId != toast.id) {
-        dismissedToastId = toast.id
-        toast.onDismiss?.let(executeOrConfirm)
-      }
-    }
-  }
 
   val style = screen.style
   val detail = if (sheet != null && style != null) remember(sheet, style) {
     DengUiScreen(sheet.id, sheet.title, DengUiTitleMode.Inline, sheet.sections, emptyList(), style)
   } else null
   val focusRegistry = remember(screen.id) { DengFocusRegistry() }
-  LaunchedEffect(screen.focus) {
-    focusRegistry.dispatch(screen.focus)
-  }
+  DengFocusEffect(screen.focus, focusRegistry)
   CompositionLocalProvider(LocalDengFocusRegistry provides focusRegistry) {
   Box(
     modifier
@@ -560,66 +547,13 @@ private fun DengScreenContent(
       }
     }
   }
-  if (activeToast != null && dismissedToastId != activeToast.id) {
-    Surface(
-      shape = RoundedCornerShape(14.dp),
-      shadowElevation = 6.dp,
-      color = MaterialTheme.colorScheme.surfaceContainerLow,
-      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-      modifier = Modifier
-        .align(Alignment.BottomCenter)
-        .padding(start = 16.dp, end = 16.dp, bottom = bottomContentPadding + 8.dp)
-        .widthIn(max = 460.dp),
-    ) {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-      ) {
-        Icon(
-          imageVector = when (activeToast.tone) {
-            DengUiTone.Positive -> Icons.Rounded.CheckCircle
-            DengUiTone.Warning -> Icons.Rounded.WarningAmber
-            DengUiTone.Destructive -> Icons.Rounded.WarningAmber
-            else -> Icons.Rounded.Info
-          },
-          contentDescription = null,
-          tint = activeToast.tone.color(),
-          modifier = Modifier.size(18.dp),
-        )
-        Text(
-          text = activeToast.message.resolve(resolveText),
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurface,
-          modifier = Modifier.weight(1f),
-        )
-        activeToast.action?.let { btn ->
-          TextButton(
-            enabled = !btn.disabled,
-            onClick = {
-              dismissedToastId = activeToast.id
-              executeOrConfirm(btn.action)
-            },
-          ) {
-            Text(btn.label.resolve(resolveText))
-          }
-        }
-        IconButton(
-          onClick = {
-            dismissedToastId = activeToast.id
-            activeToast.onDismiss?.let(executeOrConfirm)
-          },
-          modifier = Modifier.size(32.dp),
-        ) {
-          Icon(
-            Icons.Rounded.Close,
-            contentDescription = LocalLabels.current?.done ?: resolveText("app.done", emptyMap()),
-            modifier = Modifier.size(16.dp),
-          )
-        }
-      }
-    }
-  }
+  DengToastHost(
+    fallback = screen.toast,
+    bottomContentPadding = bottomContentPadding,
+    resolveText = resolveText,
+    executeOrConfirm = executeOrConfirm,
+    modifier = Modifier.align(Alignment.BottomCenter),
+  )
   }
   }
 
@@ -830,6 +764,101 @@ private fun DengSemanticSectionView(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 4.dp),
       )
+    }
+  }
+}
+
+@Composable
+private fun DengFocusEffect(
+  fallback: DengUiFocus?,
+  focusRegistry: DengFocusRegistry,
+) {
+  val slots = LocalDengSlots.current
+  val activeFocus = if (slots?.hasTransient == true) slots.focus else fallback
+  LaunchedEffect(activeFocus) {
+    focusRegistry.dispatch(activeFocus)
+  }
+}
+
+@Composable
+private fun DengToastHost(
+  fallback: DengUiToast?,
+  bottomContentPadding: Dp,
+  resolveText: (String, Map<String, String>) -> String,
+  executeOrConfirm: (DengUiAction) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val slots = LocalDengSlots.current
+  val activeToast = if (slots?.hasTransient == true) slots.toast else fallback
+  var dismissedToastId by remember { mutableStateOf<String?>(null) }
+  LaunchedEffect(activeToast?.id) {
+    val toast = activeToast ?: return@LaunchedEffect
+    if (dismissedToastId != toast.id) dismissedToastId = null
+    if (toast.durationMs > 0) {
+      delay(toast.durationMs.toLong())
+      if (dismissedToastId != toast.id) {
+        dismissedToastId = toast.id
+        toast.onDismiss?.let(executeOrConfirm)
+      }
+    }
+  }
+  if (activeToast != null && dismissedToastId != activeToast.id) {
+    Surface(
+      shape = RoundedCornerShape(14.dp),
+      shadowElevation = 6.dp,
+      color = MaterialTheme.colorScheme.surfaceContainerLow,
+      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+      modifier = modifier
+        .padding(start = 16.dp, end = 16.dp, bottom = bottomContentPadding + 8.dp)
+        .widthIn(max = 460.dp),
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+      ) {
+        Icon(
+          imageVector = when (activeToast.tone) {
+            DengUiTone.Positive -> Icons.Rounded.CheckCircle
+            DengUiTone.Warning -> Icons.Rounded.WarningAmber
+            DengUiTone.Destructive -> Icons.Rounded.WarningAmber
+            else -> Icons.Rounded.Info
+          },
+          contentDescription = null,
+          tint = activeToast.tone.color(),
+          modifier = Modifier.size(18.dp),
+        )
+        Text(
+          text = activeToast.message.resolve(resolveText),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurface,
+          modifier = Modifier.weight(1f),
+        )
+        activeToast.action?.let { btn ->
+          TextButton(
+            enabled = !btn.disabled,
+            onClick = {
+              dismissedToastId = activeToast.id
+              executeOrConfirm(btn.action)
+            },
+          ) {
+            Text(btn.label.resolve(resolveText))
+          }
+        }
+        IconButton(
+          onClick = {
+            dismissedToastId = activeToast.id
+            activeToast.onDismiss?.let(executeOrConfirm)
+          },
+          modifier = Modifier.size(32.dp),
+        ) {
+          Icon(
+            Icons.Rounded.Close,
+            contentDescription = LocalLabels.current?.done ?: resolveText("app.done", emptyMap()),
+            modifier = Modifier.size(16.dp),
+          )
+        }
+      }
     }
   }
 }

@@ -52,6 +52,129 @@ fn valid_slot_id(id : String) -> Bool {
 }
 
 ///|
+fn item_to_json_with_styles(
+  item : UiItem,
+  styles : Map[String, UiButtonStyle],
+) -> Json {
+  let value = item.to_json_value()
+  if item is Button(b) &&
+    styles.get(b.id) is Some(style) &&
+    value is { "button": Object(button), .. } {
+    button["appearance"] = Json(style.looks.variants)
+  }
+  value
+}
+
+///|
+fn reserve_item_ids(item : UiItem, reserve_id : (String) -> Bool) -> Bool {
+  match item {
+    Button(b) => reserve_id(b.id)
+    Row(id~, ..)
+    | TextField(id~, ..)
+    | TextArea(id~, ..)
+    | SearchPicker(id~, ..)
+    | DatePicker(id~, ..)
+    | Toggle(id~, ..)
+    | Slider(id~, ..)
+    | Picker(id~, ..)
+    | Menu(id~, ..) => reserve_id(id)
+    Progress(p) => reserve_id(p.id)
+    Banner(b) => reserve_id(b.id)
+    Graphic(g) => reserve_id(g.id)
+    Table(id~, rows~, ..) => {
+      if !reserve_id(id) {
+        return false
+      }
+      for r in rows {
+        if r.action is Some(_) && !reserve_id(r.id) {
+          return false
+        }
+      }
+      true
+    }
+    Divider => true
+  }
+}
+
+///|
+fn lis_anchored_ids(
+  cur : Array[String],
+  rank : Map[String, Int],
+) -> Map[String, Bool] {
+  let anchored : Map[String, Bool] = Map([])
+  let n = cur.length()
+  if n == 0 {
+    return anchored
+  }
+  let tail_idx : Array[Int] = []
+  let prev_idx : Array[Int] = Array::make(n, -1)
+  for i = 0; i < n; i = i + 1 {
+    let r = rank.get(cur[i]).unwrap_or(-1)
+    let mut lo = 0
+    let mut hi = tail_idx.length()
+    while lo < hi {
+      let mid = (lo + hi) / 2
+      if rank.get(cur[tail_idx[mid]]).unwrap_or(-1) < r {
+        lo = mid + 1
+      } else {
+        hi = mid
+      }
+    }
+    if lo > 0 {
+      prev_idx[i] = tail_idx[lo - 1]
+    }
+    if lo == tail_idx.length() {
+      tail_idx.push(i)
+    } else {
+      tail_idx[lo] = i
+    }
+  }
+  let mut k = tail_idx[tail_idx.length() - 1]
+  while k >= 0 {
+    anchored[cur[k]] = true
+    k = prev_idx[k]
+  }
+  anchored
+}
+
+///|
+fn index_of_id(arr : Array[String], target : String) -> Int {
+  for i, id in arr {
+    if id == target {
+      return i
+    }
+  }
+  -1
+}
+
+///|
+fn find_item_index_by_id(items : Array[UiItem], target : String) -> Int {
+  for i, item in items {
+    if item_id(item) == Some(target) {
+      return i
+    }
+  }
+  -1
+}
+
+///|
+fn parse_list_index(raw : Json?, max_inclusive : Int) -> Result[Int, String] {
+  match raw {
+    Some(Number(n, ..)) =>
+      if !n.is_nan() &&
+        !n.is_inf() &&
+        n.floor() == n &&
+        n >= 0.0 &&
+        n <= max_inclusive.to_double() {
+        Ok(n.to_int())
+      } else {
+        Err("list op index out of bounds")
+      }
+    _ => Err("invalid list op index")
+  }
+}
+
+///|
 fn encode_values_patch(pairs : Array[(String, String)]) -> String {
   let buf = StringBuilder(capacity=96)
   buf.write_string("{\"$values\":{")
@@ -83,12 +206,9 @@ fn collect_values_diff(
     prev.motion_theme != next.motion_theme ||
     prev.presentation != next.presentation ||
     prev.row_source != next.row_source ||
-    prev.selected_row != next.selected_row ||
     prev.sheet_rows != next.sheet_rows ||
     prev.refresh != next.refresh ||
-    prev.toast != next.toast ||
     prev.search != next.search ||
-    prev.focus != next.focus ||
     prev.shortcuts != next.shortcuts ||
     prev.groups != next.groups ||
     prev.screen.sections.length() != next.screen.sections.length() ||
@@ -98,6 +218,8 @@ fn collect_values_diff(
   let seen : Map[String, Bool] = Map([])
   let json_entries : Array[(String, Json)] = []
   let wire_entries : Array[(String, String)] = []
+  let list_json_entries : Array[Json] = []
+  let list_wire_entries : Array[String] = []
   fn push_entry(key : String, json_val : Json, wire_val : String) -> Unit {
     json_entries.push((key, json_val))
     wire_entries.push((key, wire_val))
@@ -122,15 +244,34 @@ fn collect_values_diff(
     write_compact_text(buf, next.screen.title)
     push_entry("$title", compact_text_json(next.screen.title), buf.to_string())
   }
-  fn diff_items(
-    prev_items : Array[UiItem],
-    next_items : Array[UiItem],
-  ) -> Bool {
-    if prev_items.length() != next_items.length() {
-      return false
+  if prev.selected_row != next.selected_row {
+    let buf = StringBuilder(capacity=32)
+    write_opt_string(buf, next.selected_row)
+    push_entry("$selected_row", opt_to_json(next.selected_row), buf.to_string())
+  }
+  if prev.toast != next.toast {
+    let (j, w) = match next.toast {
+      Some(t) => {
+        let buf = StringBuilder(capacity=96)
+        write_ui_toast(buf, t)
+        (t.to_json_value(), buf.to_string())
+      }
+      None => (Json::null(), "null")
     }
-    for i, p_item in prev_items {
-      let n_item = next_items[i]
+    push_entry("$toast", j, w)
+  }
+  if prev.focus != next.focus {
+    let (j, w) = match next.focus {
+      Some(f) => {
+        let buf = StringBuilder(capacity=48)
+        write_ui_focus(buf, f)
+        (f.to_json_value(), buf.to_string())
+      }
+      None => (Json::null(), "null")
+    }
+    push_entry("$focus", j, w)
+  }
+  fn diff_single_item(p_item : UiItem, n_item : UiItem) -> Bool {
       match (p_item, n_item) {
         (
           Row(
@@ -465,36 +606,204 @@ fn collect_values_diff(
           }
         }
         _ => {
-          match n_item {
-            Button(b) => if !reserve_id(b.id) { return false }
-            Picker(id~, ..) | Menu(id~, ..) =>
-              if !reserve_id(id) {
-                return false
-              }
-            Table(id~, rows~, ..) => {
-              if !reserve_id(id) {
-                return false
-              }
-              for r in rows {
-                if r.action is Some(_) && !reserve_id(r.id) {
-                  return false
-                }
-              }
-            }
-            Banner(b) => if !reserve_id(b.id) { return false }
-            Graphic(g) => if !reserve_id(g.id) { return false }
-            Divider => ()
-            _ => return false
+          if !reserve_item_ids(n_item, reserve_id) {
+            return false
           }
           if p_item != n_item {
             return false
           }
         }
       }
+      true
+  }
+  fn same_order_keys(
+    prev_items : Array[UiItem],
+    next_items : Array[UiItem],
+  ) -> Bool {
+    if prev_items.length() != next_items.length() {
+      return false
+    }
+    for i, p_item in prev_items {
+      if item_id(p_item) != item_id(next_items[i]) {
+        return false
+      }
+    }
+    true
+  }
+  fn diff_items(
+    prev_items : Array[UiItem],
+    next_items : Array[UiItem],
+  ) -> Bool {
+    for i, p_item in prev_items {
+      if !diff_single_item(p_item, next_items[i]) {
+        return false
+      }
+    }
+    true
+  }
+  fn diff_keyed_list(
+    sheet_id : String?,
+    n_sec : UiSection,
+    prev_items : Array[UiItem],
+    next_items : Array[UiItem],
+  ) -> Bool {
+    // Composition slots are index-addressed, so keyed list ops cannot apply.
+    if n_sec.composition is Some(_) {
+      return false
+    }
+    let prev_ids : Array[String] = []
+    let prev_map : Map[String, UiItem] = Map([])
+    for item in prev_items {
+      guard item_id(item) is Some(id) && valid_slot_id(id) else {
+        return false
+      }
+      if prev_map.contains(id) {
+        return false
+      }
+      prev_ids.push(id)
+      prev_map[id] = item
+    }
+    let next_ids : Array[String] = []
+    let next_set : Map[String, Bool] = Map([])
+    for item in next_items {
+      guard item_id(item) is Some(id) && valid_slot_id(id) else {
+        return false
+      }
+      if next_set.contains(id) {
+        return false
+      }
+      next_ids.push(id)
+      next_set[id] = true
+    }
+    // Pass 1: removals & surviving IDs in previous order.
+    let ops_json : Array[Json] = []
+    let ops_wire : Array[String] = []
+    let cur : Array[String] = []
+    for id in prev_ids {
+      if next_set.contains(id) {
+        cur.push(id)
+      } else {
+        ops_json.push(
+          Json::object({
+            "op": Json::string("remove"),
+            "id": Json::string(id),
+          }),
+        )
+        let buf = StringBuilder(capacity=48)
+        buf.write_string("{\"op\":\"remove\",\"id\":")
+        write_json_string(buf, id)
+        buf.write_char('}')
+        ops_wire.push(buf.to_string())
+      }
+    }
+    // Replacing 100% of the sole section is smaller as a full screen.
+    if !prev_items.is_empty() &&
+      !next_items.is_empty() &&
+      cur.is_empty() &&
+      prev.screen.sections.length() == 1 &&
+      prev.screen.sheets.is_empty() {
+      return false
+    }
+    // Pass 2: minimal moves via LIS over surviving IDs.
+    let target_surviving : Array[String] = []
+    let rank : Map[String, Int] = Map([])
+    for id in next_ids {
+      if prev_map.contains(id) {
+        rank[id] = target_surviving.length()
+        target_surviving.push(id)
+      }
+    }
+    let anchored = lis_anchored_ids(cur, rank)
+    let mut idx = target_surviving.length() - 1
+    while idx >= 0 {
+      let u = target_surviving[idx]
+      if !anchored.contains(u) {
+        let old_pos = index_of_id(cur, u)
+        let _ = cur.remove(old_pos)
+        let pos = if idx == target_surviving.length() - 1 {
+          cur.length()
+        } else {
+          index_of_id(cur, target_surviving[idx + 1])
+        }
+        cur.insert(pos, u)
+        ops_json.push(
+          Json::object({
+            "op": Json::string("move"),
+            "id": Json::string(u),
+            "index": Json(pos),
+          }),
+        )
+        let buf = StringBuilder(capacity=64)
+        buf.write_string("{\"op\":\"move\",\"id\":")
+        write_json_string(buf, u)
+        buf.write_string(",\"index\":")
+        write_int32(buf, pos)
+        buf.write_char('}')
+        ops_wire.push(buf.to_string())
+      }
+      idx = idx - 1
+    }
+    // Pass 3: insertions in final index order.
+    for i, item in next_items {
+      let id = next_ids[i]
+      if !prev_map.contains(id) {
+        if !reserve_item_ids(item, reserve_id) {
+          return false
+        }
+        ops_json.push(
+          Json::object({
+            "op": Json::string("insert"),
+            "index": Json(i),
+            "item": item_to_json_with_styles(item, n_sec.button_styles),
+          }),
+        )
+        let buf = StringBuilder(capacity=128)
+        buf.write_string("{\"op\":\"insert\",\"index\":")
+        write_int32(buf, i)
+        buf.write_string(",\"item\":")
+        write_ui_item(buf, item, n_sec.button_styles)
+        buf.write_char('}')
+        ops_wire.push(buf.to_string())
+      }
+    }
+    // Pass 4: surviving leaf diffs.
+    for i, n_item in next_items {
+      let id = next_ids[i]
+      if prev_map.get(id) is Some(p_item) {
+        if !diff_single_item(p_item, n_item) {
+          return false
+        }
+      }
+    }
+    if !ops_wire.is_empty() {
+      let entry_map : Map[String, Json] = Map([])
+      let buf = StringBuilder(capacity=128)
+      buf.write_char('{')
+      if sheet_id is Some(sid) {
+        entry_map["sheet"] = Json::string(sid)
+        buf.write_string("\"sheet\":")
+        write_json_string(buf, sid)
+        buf.write_char(',')
+      }
+      entry_map["section"] = Json::string(n_sec.id)
+      entry_map["ops"] = Json::array(ops_json)
+      buf.write_string("\"section\":")
+      write_json_string(buf, n_sec.id)
+      buf.write_string(",\"ops\":[")
+      for j, op_wire in ops_wire {
+        if j > 0 {
+          buf.write_char(',')
+        }
+        buf.write_string(op_wire)
+      }
+      buf.write_string("]}")
+      list_json_entries.push(Json::object(entry_map))
+      list_wire_entries.push(buf.to_string())
     }
     true
   }
   fn diff_sections(
+    sheet_id : String?,
     prev_secs : Array[UiSection],
     next_secs : Array[UiSection],
   ) -> Bool {
@@ -515,22 +824,38 @@ fn collect_values_diff(
       if n_sec.reorderable && !reserve_id(n_sec.id) {
         return false
       }
-      if !diff_items(p_sec.items, n_sec.items) {
+      if same_order_keys(p_sec.items, n_sec.items) {
+        if !diff_items(p_sec.items, n_sec.items) {
+          return false
+        }
+      } else if !diff_keyed_list(sheet_id, n_sec, p_sec.items, n_sec.items) {
         return false
       }
     }
     true
   }
-  if !diff_sections(prev.screen.sections, next.screen.sections) {
+  if !diff_sections(None, prev.screen.sections, next.screen.sections) {
     return (false, [], [])
   }
   for i, p_sheet in prev.screen.sheets {
     let n_sheet = next.screen.sheets[i]
     if p_sheet.id != n_sheet.id ||
       p_sheet.title != n_sheet.title ||
-      !diff_sections(p_sheet.sections, n_sheet.sections) {
+      !diff_sections(Some(n_sheet.id), p_sheet.sections, n_sheet.sections) {
       return (false, [], [])
     }
+  }
+  if !list_wire_entries.is_empty() {
+    let buf = StringBuilder(capacity=160)
+    buf.write_char('[')
+    for i, w in list_wire_entries {
+      if i > 0 {
+        buf.write_char(',')
+      }
+      buf.write_string(w)
+    }
+    buf.write_char(']')
+    push_entry("$lists", Json::array(list_json_entries), buf.to_string())
   }
   (true, json_entries, wire_entries)
 }
@@ -886,12 +1211,164 @@ pub fn UiScreen::apply_values_patch(
     }
     Ok(out)
   }
-  let sections = match patch_sections(self.sections) {
+  let base_sections = self.sections.copy()
+  let base_sheets = self.sheets.copy()
+  match remaining.get("$lists") {
+    None => ()
+    Some(raw_lists) => {
+      remaining.remove("$lists")
+      guard raw_lists is Array(entries) && !entries.is_empty() else {
+        return Err("invalid $lists patch")
+      }
+      let touched : Map[(String?, String), Bool] = Map([])
+      fn apply_ops_to_section(
+        sec : UiSection,
+        ops : Array[Json],
+      ) -> Result[UiSection, String] {
+        guard sec.composition is None else {
+          return Err("cannot apply $lists patch to composition section: " + sec.id)
+        }
+        guard !ops.is_empty() else {
+          return Err("empty $lists ops for section: " + sec.id)
+        }
+        let items = sec.items.copy()
+        for raw_op in ops {
+          guard raw_op is Object(op_obj) else {
+            return Err("invalid $lists op object")
+          }
+          match op_obj.get("op") {
+            Some(String("remove")) => {
+              guard op_obj.get("id") is Some(String(id)) && !id.is_empty() else {
+                return Err("invalid $lists remove id")
+              }
+              let pos = find_item_index_by_id(items, id)
+              if pos < 0 {
+                return Err("unknown $lists remove id: " + id)
+              }
+              let _ = items.remove(pos)
+            }
+            Some(String("move")) => {
+              guard op_obj.get("id") is Some(String(id)) && !id.is_empty() else {
+                return Err("invalid $lists move id")
+              }
+              let old_pos = find_item_index_by_id(items, id)
+              if old_pos < 0 {
+                return Err("unknown $lists move id: " + id)
+              }
+              let new_pos = match
+                parse_list_index(op_obj.get("index"), items.length() - 1) {
+                Ok(idx) => idx
+                Err(msg) => return Err(msg)
+              }
+              let moved = items.remove(old_pos)
+              items.insert(new_pos, moved)
+            }
+            Some(String("insert")) => {
+              let idx = match
+                parse_list_index(op_obj.get("index"), items.length()) {
+                Ok(v) => v
+                Err(msg) => return Err(msg)
+              }
+              guard op_obj.get("item") is Some(raw_item) else {
+                return Err("missing $lists insert item")
+              }
+              let decoded = match UiItem::from_json_value(raw_item) {
+                Ok(it) => it
+                Err(msg) => return Err("invalid $lists insert item: " + msg)
+              }
+              guard item_id(decoded) is Some(new_id) && valid_slot_id(new_id) else {
+                return Err("invalid $lists insert item id")
+              }
+              if find_item_index_by_id(items, new_id) >= 0 {
+                return Err("duplicate $lists insert item id: " + new_id)
+              }
+              items.insert(idx, decoded)
+            }
+            _ => return Err("unknown $lists op")
+          }
+        }
+        Ok({ ..sec, items, })
+      }
+      for raw_entry in entries {
+        guard raw_entry is Object(entry_obj) else {
+          return Err("invalid $lists entry")
+        }
+        let sheet_id : String? = match entry_obj.get("sheet") {
+          None | Some(Null) => None
+          Some(String(sid)) if !sid.is_empty() => Some(sid)
+          _ => return Err("invalid $lists sheet id")
+        }
+        guard entry_obj.get("section") is Some(String(sec_id)) &&
+          !sec_id.is_empty() else {
+          return Err("invalid $lists section id")
+        }
+        let key = (sheet_id, sec_id)
+        if touched.contains(key) {
+          return Err("duplicate $lists target section: " + sec_id)
+        }
+        touched[key] = true
+        guard entry_obj.get("ops") is Some(Array(ops)) else {
+          return Err("invalid $lists ops array")
+        }
+        match sheet_id {
+          None => {
+            let mut found = false
+            for i, sec in base_sections {
+              if sec.id == sec_id {
+                match apply_ops_to_section(sec, ops) {
+                  Ok(updated_sec) => {
+                    base_sections[i] = updated_sec
+                    found = true
+                    break
+                  }
+                  Err(msg) => return Err(msg)
+                }
+              }
+            }
+            if !found {
+              return Err("unknown $lists section: " + sec_id)
+            }
+          }
+          Some(sid) => {
+            let mut found_sheet = false
+            for s_i, sheet in base_sheets {
+              if sheet.id == sid {
+                found_sheet = true
+                let sheet_secs = sheet.sections.copy()
+                let mut found_sec = false
+                for i, sec in sheet_secs {
+                  if sec.id == sec_id {
+                    match apply_ops_to_section(sec, ops) {
+                      Ok(updated_sec) => {
+                        sheet_secs[i] = updated_sec
+                        found_sec = true
+                        break
+                      }
+                      Err(msg) => return Err(msg)
+                    }
+                  }
+                }
+                if !found_sec {
+                  return Err("unknown $lists sheet section: " + sec_id)
+                }
+                base_sheets[s_i] = { ..sheet, sections: sheet_secs, }
+                break
+              }
+            }
+            if !found_sheet {
+              return Err("unknown $lists sheet: " + sid)
+            }
+          }
+        }
+      }
+    }
+  }
+  let sections = match patch_sections(base_sections) {
     Ok(s) => s
     Err(msg) => return Err(msg)
   }
   let sheets : Array[UiSheet] = []
-  for sheet in self.sheets {
+  for sheet in base_sheets {
     match patch_sections(sheet.sections) {
       Ok(s) => sheets.push({ ..sheet, sections: s, })
       Err(msg) => return Err(msg)
@@ -934,8 +1411,55 @@ pub fn UiLayout::apply_values_patch(
   self : UiLayout,
   values : Map[String, Json],
 ) -> Result[UiLayout, String] {
-  match self.screen.apply_values_patch(values) {
-    Ok(screen) => Ok({ ..self, screen, })
+  let remaining : Map[String, Json] = Map([])
+  for k, v in values {
+    remaining[k] = v
+  }
+  let selected_row = match remaining.get("$selected_row") {
+    None => self.selected_row
+    Some(Null) => {
+      remaining.remove("$selected_row")
+      None
+    }
+    Some(String(s)) => {
+      remaining.remove("$selected_row")
+      guard !s.trim().is_empty() && self.row_source is Some(_) else {
+        return Err("invalid $selected_row patch")
+      }
+      Some(s)
+    }
+    Some(_) => return Err("invalid $selected_row patch")
+  }
+  let toast = match remaining.get("$toast") {
+    None => self.toast
+    Some(Null) => {
+      remaining.remove("$toast")
+      None
+    }
+    Some(raw) => {
+      remaining.remove("$toast")
+      match UiToast::from_json_value(raw) {
+        Ok(t) => Some(t)
+        Err(msg) => return Err("invalid $toast patch: " + msg)
+      }
+    }
+  }
+  let focus = match remaining.get("$focus") {
+    None => self.focus
+    Some(Null) => {
+      remaining.remove("$focus")
+      None
+    }
+    Some(raw) => {
+      remaining.remove("$focus")
+      match UiFocus::from_json_value(raw) {
+        Ok(f) => Some(f)
+        Err(msg) => return Err("invalid $focus patch: " + msg)
+      }
+    }
+  }
+  match self.screen.apply_values_patch(remaining) {
+    Ok(screen) => Ok({ ..self, screen, selected_row, toast, focus })
     Err(msg) => Err(msg)
   }
 }

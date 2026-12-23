@@ -1,13 +1,15 @@
 package ai.dengui.android
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -23,11 +25,84 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.sqrt
+
+data class DengGestureBinding(
+  val property: String,
+  val source: String,
+  val factor: Double,
+  val min: Double,
+  val max: Double,
+  val rubberBand: Double,
+) {
+  companion object {
+    private val props = setOf("OffsetX", "OffsetY", "Scale", "Rotation", "Opacity")
+    private val sources = setOf("Drag", "Pinch", "Rotate")
+    internal fun read(json: JSONObject): DengGestureBinding = with(json) {
+      val property = getString("property")
+      val source = getString("source")
+      val factor = getDouble("factor")
+      val min = getDouble("min")
+      val max = getDouble("max")
+      val rubberBand = getDouble("rubber_band")
+      require(property in props && source in sources)
+      require(factor.isFinite() && min.isFinite() && max.isFinite() && rubberBand.isFinite())
+      require(min <= max && rubberBand in 0.0..1.0)
+      require(property != "Scale" || min > 0.0)
+      require(property != "Opacity" || (min >= 0.0 && max <= 1.0))
+      DengGestureBinding(property, source, factor, min, max, rubberBand)
+    }
+  }
+}
+
+data class DengSpringSnap(
+  val threshold: Double,
+  val velocityThreshold: Double,
+  val stiffness: Double,
+  val damping: Double,
+  val commitTarget: Double,
+) {
+  companion object {
+    internal fun read(json: JSONObject): DengSpringSnap = with(json) {
+      val threshold = getDouble("threshold")
+      val velocityThreshold = getDouble("velocity_threshold")
+      val stiffness = getDouble("stiffness")
+      val damping = getDouble("damping")
+      val commitTarget = getDouble("commit_target")
+      require(
+        threshold.isFinite() && velocityThreshold.isFinite() &&
+          stiffness.isFinite() && damping.isFinite() && commitTarget.isFinite(),
+      )
+      require(threshold > 0.0 && velocityThreshold >= 0.0 && stiffness > 0.0 && damping > 0.0)
+      DengSpringSnap(threshold, velocityThreshold, stiffness, damping, commitTarget)
+    }
+  }
+}
+
+data class DengGestureTransform(
+  val offsetX: Float = 0f,
+  val offsetY: Float = 0f,
+  val scale: Float = 1f,
+  val rotation: Float = 0f,
+  val opacity: Float = 1f,
+) {
+  companion object {
+    val Identity = DengGestureTransform()
+  }
+}
+
+data class DengSnapDecision(
+  val committed: Boolean,
+  val direction: Double,
+  val targetOffset: Double,
+)
 
 @ConsistentCopyVisibility
 data class DengGestureSpec internal constructor(
   val id: String, val kinds: Set<String>, val axis: String, val live: Boolean,
   val preview: Boolean,
+  val bindings: List<DengGestureBinding>? = null,
+  val snap: DengSpringSnap? = null,
 ) {
   companion object {
     private val allowed = setOf("Tap", "DoubleTap", "LongPress", "Drag", "Swipe", "Pinch", "Rotate")
@@ -40,8 +115,72 @@ data class DengGestureSpec internal constructor(
       require(kinds.size == raw.length() && allowed.containsAll(kinds))
       val axis = get("axis") as String
       require(axis in setOf("both", "horizontal", "vertical"))
-      DengGestureSpec(id, kinds, axis, get("live") as Boolean, get("preview") as Boolean)
+      val bindings = if (has("bindings") && !isNull("bindings")) {
+        val arr = getJSONArray("bindings")
+        require(arr.length() in 1..8)
+        val parsed = List(arr.length()) { DengGestureBinding.read(arr.getJSONObject(it)) }
+        require(parsed.map { it.property }.toSet().size == parsed.size)
+        require(parsed.all { it.source in kinds })
+        parsed
+      } else null
+      val snap = if (has("snap") && !isNull("snap")) {
+        DengSpringSnap.read(getJSONObject("snap"))
+      } else null
+      DengGestureSpec(id, kinds, axis, get("live") as Boolean, get("preview") as Boolean, bindings, snap)
     }
+
+    private fun clampWithRubberBand(value: Double, min: Double, max: Double, rubberBand: Double): Double = when {
+      value < min -> min + (value - min) * rubberBand
+      value > max -> max + (value - max) * rubberBand
+      else -> value
+    }
+  }
+
+  internal fun evaluateBindings(delta: Offset, scale: Float = 1f, rotation: Float = 0f): DengGestureTransform {
+    var ox = 0.0
+    var oy = 0.0
+    var sc = 1.0
+    var rot = 0.0
+    var op = 1.0
+    val bs = bindings
+    if (!bs.isNullOrEmpty()) {
+      for (b in bs) {
+        val rawInput = when (b.source) {
+          "Drag" -> if (b.property == "OffsetY") delta.y.toDouble() else if (axis == "vertical") delta.y.toDouble() else delta.x.toDouble()
+          "Pinch" -> scale.toDouble() - 1.0
+          "Rotate" -> rotation.toDouble()
+          else -> continue
+        }
+        val base = if (b.property == "Scale" || b.property == "Opacity") 1.0 else 0.0
+        val signedInput = if (b.property == "Opacity" && b.factor < 0.0) abs(rawInput) else rawInput
+        val rawVal = base + signedInput * b.factor
+        val clamped = clampWithRubberBand(rawVal, b.min, b.max, b.rubberBand)
+        when (b.property) {
+          "OffsetX" -> ox = clamped
+          "OffsetY" -> oy = clamped
+          "Scale" -> sc = max(0.0001, clamped)
+          "Rotation" -> rot = clamped
+          "Opacity" -> op = clamped.coerceIn(0.0, 1.0)
+        }
+      }
+      return DengGestureTransform(ox.toFloat(), oy.toFloat(), sc.toFloat(), rot.toFloat(), op.toFloat())
+    }
+    if (preview) {
+      return DengGestureTransform(delta.x, delta.y, max(0.0001f, scale), rotation, 1f)
+    }
+    return DengGestureTransform.Identity
+  }
+
+  internal fun evaluateSnap(delta: Offset, velocity: Offset): DengSnapDecision? {
+    val s = snap ?: return null
+    val useY = axis == "vertical" || (axis == "both" && abs(delta.y) > abs(delta.x))
+    val primaryDelta = if (useY) delta.y.toDouble() else delta.x.toDouble()
+    val primaryVelocity = if (useY) velocity.y.toDouble() else velocity.x.toDouble()
+    val committed = abs(primaryDelta) >= s.threshold ||
+      (s.velocityThreshold > 0.0 && abs(primaryVelocity) >= s.velocityThreshold && primaryDelta * primaryVelocity >= 0.0)
+    val direction = if (primaryDelta >= 0.0) 1.0 else -1.0
+    val targetOffset = if (committed) direction * s.commitTarget else 0.0
+    return DengSnapDecision(committed, direction, targetOffset)
   }
 
   internal fun accepts(delta: Offset) = axis == "both" ||
@@ -62,10 +201,14 @@ data class DengGestureSpec internal constructor(
 @Composable
 internal fun Modifier.dengGestures(spec: DengGestureSpec, activate: (DengUiAction) -> Unit): Modifier {
   val dispatch by rememberUpdatedState(activate)
+  val scope = rememberCoroutineScope()
   val kinds = spec.kinds
-  val shift = remember(spec) { mutableStateOf(Offset.Zero) }
-  val zoom = remember(spec) { mutableStateOf(1f) }
-  val turn = remember(spec) { mutableStateOf(0f) }
+  val hasLocal = !spec.bindings.isNullOrEmpty() || spec.preview
+  val offsetX = remember(spec) { Animatable(0f) }
+  val offsetY = remember(spec) { Animatable(0f) }
+  val zoom = remember(spec) { Animatable(1f) }
+  val turn = remember(spec) { Animatable(0f) }
+  val opacity = remember(spec) { Animatable(1f) }
   return semantics(mergeDescendants = true) {
     spec.action("Tap")?.let { onClick { dispatch(it); true } }
     spec.action("LongPress")?.let { onLongClick { dispatch(it); true } }
@@ -78,6 +221,9 @@ internal fun Modifier.dengGestures(spec: DengGestureSpec, activate: (DengUiActio
         // Child buttons own clicks. Wait for motion before consuming their stream.
         val childPressed = down.isConsumed
         var delta = Offset.Zero
+        var prevDelta = Offset.Zero
+        var prevTime = down.uptimeMillis
+        var velocity = Offset.Zero
         var scale = 1f
         var radians = 0f
         var dragging = false
@@ -85,22 +231,60 @@ internal fun Modifier.dengGestures(spec: DengGestureSpec, activate: (DengUiActio
         var pinching = false
         var rotating = false
         var held = false
-        fun send(kind: String, phase: String = "Ended") {
-          if (spec.preview && kind in kinds) {
-            val reset = phase == "Ended" || phase == "Cancelled"
-            when (kind) {
-              "Drag" -> shift.value = if (reset) Offset.Zero else delta
-              "Pinch" -> zoom.value = if (reset) 1f else scale
-              "Rotate" -> turn.value = if (reset) 0f else radians
+        fun settle(target: DengGestureTransform) {
+          if (!hasLocal) return
+          val s = spec.snap
+          scope.launch {
+            if (s != null) {
+              val ratio = (s.damping / (2.0 * sqrt(s.stiffness))).toFloat().coerceIn(0.1f, 2f)
+              val specAnim = spring<Float>(dampingRatio = ratio, stiffness = s.stiffness.toFloat())
+              launch { offsetX.animateTo(target.offsetX, specAnim) }
+              launch { offsetY.animateTo(target.offsetY, specAnim) }
+              launch { zoom.animateTo(target.scale, specAnim) }
+              launch { turn.animateTo(target.rotation, specAnim) }
+              launch { opacity.animateTo(target.opacity, specAnim) }
+            } else {
+              offsetX.snapTo(target.offsetX)
+              offsetY.snapTo(target.offsetY)
+              zoom.snapTo(target.scale)
+              turn.snapTo(target.rotation)
+              opacity.snapTo(target.opacity)
             }
           }
-          spec.action(kind, phase, delta, scale, radians)?.let(dispatch)
+        }
+        fun send(kind: String, phase: String = "Ended", decision: DengSnapDecision? = null) {
+          if (hasLocal && (!spec.bindings.isNullOrEmpty() || kind in kinds)) {
+            val reset = phase == "Ended" || phase == "Cancelled"
+            if (reset) {
+              val target = if (decision?.committed == true) {
+                if (spec.axis == "vertical") DengGestureTransform(offsetY = decision.targetOffset.toFloat())
+                else DengGestureTransform(offsetX = decision.targetOffset.toFloat())
+              } else DengGestureTransform.Identity
+              settle(target)
+            } else {
+              val next = spec.evaluateBindings(delta, scale, radians)
+              scope.launch {
+                offsetX.snapTo(next.offsetX)
+                offsetY.snapTo(next.offsetY)
+                zoom.snapTo(next.scale)
+                turn.snapTo(next.rotation)
+                opacity.snapTo(next.opacity)
+              }
+            }
+          }
+          val allowDispatch = spec.snap == null || spec.live || kind != "Drag" && kind != "Swipe" || (decision?.committed == true)
+          if (allowDispatch) {
+            spec.action(kind, phase, delta, scale, radians)?.let(dispatch)
+          }
         }
         fun finish(phase: String) {
           if (dragging) {
             dragging = false
-            send("Drag", phase)
-            if (phase == "Ended" && max(abs(delta.x), abs(delta.y)) >= 48f) send("Swipe")
+            val decision = if (phase == "Ended") spec.evaluateSnap(delta, velocity) else null
+            send("Drag", phase, decision)
+            if (phase == "Ended" && max(abs(delta.x), abs(delta.y)) >= 48f) {
+              send("Swipe", "Ended", decision)
+            }
           }
           if (transforming) {
             transforming = false
@@ -154,6 +338,12 @@ internal fun Modifier.dengGestures(spec: DengGestureSpec, activate: (DengUiActio
             }
             val change = event.changes.firstOrNull { it.id == down.id } ?: break
             delta = (change.position - down.position) / density
+            val dt = change.uptimeMillis - prevTime
+            if (dt > 0) {
+              velocity = (delta - prevDelta) * (1000f / dt.toFloat())
+              prevDelta = delta
+              prevTime = change.uptimeMillis
+            }
             if (!dragging && delta.getDistance() >= 8f) {
               hold?.cancel()
               if (("Drag" !in kinds && "Swipe" !in kinds) || !spec.accepts(delta)) break
@@ -191,11 +381,12 @@ internal fun Modifier.dengGestures(spec: DengGestureSpec, activate: (DengUiActio
         }
       }
     }
-  }.then(if (spec.preview) Modifier.graphicsLayer {
-    translationX = shift.value.x * density
-    translationY = shift.value.y * density
+  }.then(if (hasLocal) Modifier.graphicsLayer {
+    translationX = offsetX.value * density
+    translationY = offsetY.value * density
     scaleX = zoom.value
     scaleY = zoom.value
     rotationZ = Math.toDegrees(turn.value.toDouble()).toFloat()
+    alpha = opacity.value
   } else Modifier)
 }

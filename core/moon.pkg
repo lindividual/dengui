@@ -3,10 +3,12 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonbitlang/core/string",
+  "moonbitlang/core/encoding/utf8",
 }
 
 import {
   "moonbitlang/core/bench",
+  "moonbitlang/core/encoding/base64",
   "moonbitlang/quickcheck" @qc,
   "moonbitlang/quickcheck/modifiers" @qcm,
 } for "test"

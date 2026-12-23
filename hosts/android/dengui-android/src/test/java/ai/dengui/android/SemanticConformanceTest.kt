@@ -109,4 +109,44 @@ class SemanticConformanceTest {
     assertEquals(DengUiText.Literal(expected.getString("volume_label_text")), store.cell("volume").labelText)
     assertNull(store.cell("region").choiceValue)
   }
+
+  @Test fun listsPatchConformance() {
+    val listsPatch = loadFixture().getJSONObject("lists_patch")
+    val baseJson = listsPatch.getJSONObject("base_screen")
+    val patchValues = listsPatch.getJSONObject("patch").getJSONObject("\$values")
+    val expected = listsPatch.getJSONObject("expected")
+
+    val baseScreen = DengUiScreen.fromJson(baseJson)
+    val patchedJson = applyValuesPatchJson(baseJson, patchValues)
+
+    // Untouched section preserves reference under structural CoW.
+    assertNotSame(baseJson, patchedJson)
+    assertSame(
+      baseJson.getJSONArray("sections").getJSONObject(1),
+      patchedJson.getJSONArray("sections").getJSONObject(1),
+    )
+
+    val expectedMainIds = (0 until expected.getJSONArray("main_ids").length()).map {
+      expected.getJSONArray("main_ids").getString(it)
+    }
+    val expectedSheetIds = (0 until expected.getJSONArray("sheet_ids").length()).map {
+      expected.getJSONArray("sheet_ids").getString(it)
+    }
+
+    fun assertPatched(screen: DengUiScreen) {
+      assertEquals(expectedMainIds, screen.sections[0].items.mapNotNull { it.itemKey })
+      val t1 = screen.sections[0].items[2] as DengUiItem.Row
+      assertEquals("t-1", t1.id)
+      assertEquals(DengUiText.Literal(expected.getString("t1_title")), t1.title)
+      assertEquals(expectedSheetIds, screen.sheets[0].sections[0].items.mapNotNull { it.itemKey })
+      val s2 = screen.sheets[0].sections[0].items[1] as DengUiItem.Row
+      assertEquals("s-2", s2.id)
+      assertEquals(DengUiText.Literal(expected.getString("s2_title")), s2.title)
+      assertTrue(expected.getBoolean("untouched_section_preserved"))
+      assertEquals(baseScreen.sections[1], screen.sections[1])
+    }
+
+    assertPatched(DengUiScreen.fromJson(patchedJson))
+    assertPatched(baseScreen.applyValuesPatch(patchValues))
+  }
 }

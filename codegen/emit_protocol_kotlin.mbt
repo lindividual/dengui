@@ -186,18 +186,99 @@ pub fn emit_protocol_kotlin(
     #|    return copy
     #|  }
     #|
-    #|  // Structural copy-on-write: only clone sections and items touched by `values`,
+    #|  private fun rawItemId(item: JSONObject): String? {
+    #|    val direct = item.optString("id", "")
+    #|    if (direct.isNotEmpty()) return direct
+    #|    for (wrapper in arrayOf("button", "banner", "graphic")) {
+    #|      val inner = item.optJSONObject(wrapper) ?: continue
+    #|      val id = inner.optString("id", "")
+    #|      if (id.isNotEmpty()) return id
+    #|    }
+    #|    return null
+    #|  }
+    #|
+    #|  private fun indexOfRawItem(items: MutableList<Any?>, targetId: String): Int {
+    #|    for (i in items.indices) {
+    #|      val obj = items[i] as? JSONObject ?: continue
+    #|      if (rawItemId(obj) == targetId) return i
+    #|    }
+    #|    return -1
+    #|  }
+    #|
+    #|  private fun applyListOpsJson(items: JSONArray, ops: JSONArray): JSONArray {
+    #|    val out = ArrayList<Any?>(items.length() + ops.length())
+    #|    for (i in 0 until items.length()) out.add(items.get(i))
+    #|    for (i in 0 until ops.length()) {
+    #|      val opObj = ops.optJSONObject(i) ?: continue
+    #|      when (opObj.optString("op", "")) {
+    #|        "remove" -> {
+    #|          val id = opObj.optString("id", "")
+    #|          if (id.isEmpty()) continue
+    #|          val idx = indexOfRawItem(out, id)
+    #|          if (idx >= 0) out.removeAt(idx)
+    #|        }
+    #|        "move" -> {
+    #|          val id = opObj.optString("id", "")
+    #|          val rawIdx = opObj.opt("index") as? Number ?: continue
+    #|          val d = rawIdx.toDouble()
+    #|          if (id.isEmpty() || !d.isFinite() || kotlin.math.floor(d) != d) continue
+    #|          val newIdx = d.toInt()
+    #|          val oldIdx = indexOfRawItem(out, id)
+    #|          if (oldIdx < 0 || newIdx < 0 || newIdx >= out.size) continue
+    #|          val moved = out.removeAt(oldIdx)
+    #|          out.add(newIdx, moved)
+    #|        }
+    #|        "insert" -> {
+    #|          val rawIdx = opObj.opt("index") as? Number ?: continue
+    #|          val d = rawIdx.toDouble()
+    #|          val newItem = opObj.optJSONObject("item") ?: continue
+    #|          val newId = rawItemId(newItem) ?: continue
+    #|          if (!d.isFinite() || kotlin.math.floor(d) != d) continue
+    #|          val idx = d.toInt()
+    #|          if (idx < 0 || idx > out.size || indexOfRawItem(out, newId) >= 0) continue
+    #|          out.add(idx, newItem)
+    #|        }
+    #|      }
+    #|    }
+    #|    val result = JSONArray()
+    #|    for (entry in out) result.put(entry)
+    #|    return result
+    #|  }
+    #|
+    #|  private fun collectListOpsMap(values: JSONObject): Map<Pair<String?, String>, JSONArray>? {
+    #|    val entries = values.optJSONArray("\$lists") ?: return null
+    #|    if (entries.length() == 0) return null
+    #|    val map = HashMap<Pair<String?, String>, JSONArray>(entries.length())
+    #|    for (i in 0 until entries.length()) {
+    #|      val e = entries.optJSONObject(i) ?: continue
+    #|      val sec = e.optString("section", "")
+    #|      val ops = e.optJSONArray("ops") ?: continue
+    #|      if (sec.isEmpty()) continue
+    #|      val rawSheet = if (e.isNull("sheet")) null else e.optString("sheet", "").takeIf { it.isNotEmpty() }
+    #|      map[rawSheet to sec] = ops
+    #|    }
+    #|    return map.ifEmpty { null }
+    #|  }
+    #|
+    #|  // Structural copy-on-write: only clone sections and items touched by `values` or `\$lists`,
     #|  // avoiding full-screen JSONObject.toString() re-serialization and re-parsing.
-    #|  private fun patchJsonSectionArrayCow(sections: JSONArray?, values: JSONObject): JSONArray? {
+    #|  private fun patchJsonSectionArrayCow(
+    #|    sheetId: String?,
+    #|    sections: JSONArray?,
+    #|    values: JSONObject,
+    #|    listOpsMap: Map<Pair<String?, String>, JSONArray>?,
+    #|  ): JSONArray? {
     #|    if (sections == null) return null
     #|    var copiedSections: JSONArray? = null
     #|    for (sIdx in 0 until sections.length()) {
     #|      val sec = sections.getJSONObject(sIdx)
-    #|      val items = sec.optJSONArray("items")
-    #|      if (items == null) {
+    #|      val rawItems = sec.optJSONArray("items")
+    #|      if (rawItems == null) {
     #|        copiedSections?.put(sec)
     #|        continue
     #|      }
+    #|      val listOps = listOpsMap?.get(sheetId to sec.optString("id", ""))
+    #|      val items = if (listOps != null) applyListOpsJson(rawItems, listOps) else rawItems
     #|      var copiedItems: JSONArray? = null
     #|      for (iIdx in 0 until items.length()) {
     #|        val item = items.getJSONObject(iIdx)
@@ -211,13 +292,14 @@ pub fn emit_protocol_kotlin(
     #|          copiedItems.put(item)
     #|        }
     #|      }
-    #|      if (copiedItems != null) {
+    #|      val finalItems = copiedItems ?: if (listOps != null) items else null
+    #|      if (finalItems != null) {
     #|        if (copiedSections == null) {
     #|          copiedSections = JSONArray()
     #|          for (j in 0 until sIdx) copiedSections.put(sections.get(j))
     #|        }
     #|        val secCopy = shallowCopyJsonObject(sec)
-    #|        secCopy.put("items", copiedItems)
+    #|        secCopy.put("items", finalItems)
     #|        copiedSections.put(secCopy)
     #|      } else if (copiedSections != null) {
     #|        copiedSections.put(sec)
@@ -234,7 +316,20 @@ pub fn emit_protocol_kotlin(
   out = out +
     "      next.put(\"title\", compactTextToJsonValue(values.get(\"\{escaped_title}\")))\n    }\n"
   let screen_tail =
-    #|    patchJsonSectionArrayCow(next.optJSONArray("sections"), values)?.let {
+    #|    if (values.has("\$selected_row")) {
+    #|      val v = values.get("\$selected_row")
+    #|      if (v === JSONObject.NULL) next.remove("selected_row") else next.put("selected_row", v)
+    #|    }
+    #|    if (values.has("\$toast")) {
+    #|      val v = values.get("\$toast")
+    #|      if (v === JSONObject.NULL) next.remove("toast") else next.put("toast", v)
+    #|    }
+    #|    if (values.has("\$focus")) {
+    #|      val v = values.get("\$focus")
+    #|      if (v === JSONObject.NULL) next.remove("focus") else next.put("focus", v)
+    #|    }
+    #|    val listOpsMap = collectListOpsMap(values)
+    #|    patchJsonSectionArrayCow(null, next.optJSONArray("sections"), values, listOpsMap)?.let {
     #|      next.put("sections", it)
     #|    }
     #|    val sheets = next.optJSONArray("sheets")
@@ -242,7 +337,8 @@ pub fn emit_protocol_kotlin(
     #|      var copiedSheets: JSONArray? = null
     #|      for (i in 0 until sheets.length()) {
     #|        val sheet = sheets.getJSONObject(i)
-    #|        val patchedSheetSections = patchJsonSectionArrayCow(sheet.optJSONArray("sections"), values)
+    #|        val sheetId = sheet.optString("id", "").takeIf { it.isNotEmpty() }
+    #|        val patchedSheetSections = patchJsonSectionArrayCow(sheetId, sheet.optJSONArray("sections"), values, listOpsMap)
     #|        if (patchedSheetSections != null) {
     #|          if (copiedSheets == null) {
     #|            copiedSheets = JSONArray()

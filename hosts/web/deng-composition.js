@@ -259,6 +259,60 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
   for (const [el, below] of collapsible) applyCollapse(el, below);
 }
 
+function clampWithRubberBand(value, min, max, rubberBand) {
+  if (value < min) return min + (value - min) * rubberBand;
+  if (value > max) return max + (value - max) * rubberBand;
+  return value;
+}
+
+export function evaluateGestureBindings(spec, delta, scale = 1, rotation = 0) {
+  const out = { offsetX: 0, offsetY: 0, scale: 1, rotation: 0, opacity: 1 };
+  if (Array.isArray(spec?.bindings) && spec.bindings.length > 0) {
+    for (const b of spec.bindings) {
+      let rawInput;
+      if (b.source === 'Drag') {
+        rawInput = b.property === 'OffsetY' ? delta.y : (spec.axis === 'vertical' ? delta.y : delta.x);
+      } else if (b.source === 'Pinch') {
+        rawInput = scale - 1;
+      } else if (b.source === 'Rotate') {
+        rawInput = rotation;
+      } else {
+        continue;
+      }
+      const base = (b.property === 'Scale' || b.property === 'Opacity') ? 1 : 0;
+      const signedInput = (b.property === 'Opacity' && b.factor < 0) ? Math.abs(rawInput) : rawInput;
+      const rawVal = base + signedInput * b.factor;
+      const val = clampWithRubberBand(rawVal, b.min, b.max, b.rubber_band);
+      if (b.property === 'OffsetX') out.offsetX = val;
+      else if (b.property === 'OffsetY') out.offsetY = val;
+      else if (b.property === 'Scale') out.scale = Math.max(0.0001, val);
+      else if (b.property === 'Rotation') out.rotation = val;
+      else if (b.property === 'Opacity') out.opacity = Math.min(1, Math.max(0, val));
+    }
+    return out;
+  }
+  if (spec?.preview) {
+    out.offsetX = delta.x;
+    out.offsetY = delta.y;
+    out.scale = Math.max(0.0001, scale);
+    out.rotation = rotation;
+  }
+  return out;
+}
+
+export function evaluateGestureSnap(spec, delta, velocity) {
+  const snap = spec?.snap;
+  if (!snap) return null;
+  const useY = spec.axis === 'vertical' || (spec.axis === 'both' && Math.abs(delta.y) > Math.abs(delta.x));
+  const primaryDelta = useY ? delta.y : delta.x;
+  const primaryVelocity = useY ? velocity.y : velocity.x;
+  const committed = Math.abs(primaryDelta) >= snap.threshold ||
+    (snap.velocity_threshold > 0 && Math.abs(primaryVelocity) >= snap.velocity_threshold && primaryDelta * primaryVelocity >= 0);
+  const direction = primaryDelta >= 0 ? 1 : -1;
+  const targetOffset = committed ? direction * snap.commit_target : 0;
+  return { committed, direction, targetOffset };
+}
+
 // Keep pointer capture and pending taps across keyed layout updates.
 export function bindGestures(el, spec, emit) {
   const buttons = !!el.querySelector?.('button');
@@ -269,20 +323,44 @@ export function bindGestures(el, spec, emit) {
   const has = k => spec.kinds.includes(k);
   const pan = has('Drag') || has('Swipe');
   const multi = has('Pinch') || has('Rotate');
+  const hasBindings = Array.isArray(spec.bindings) && spec.bindings.length > 0;
+  const hasLocal = hasBindings || !!spec.preview;
   const points = new Map();
   let mode, origin, base, lastAngle, rotation, dx, dy, scale;
+  let vx = 0, vy = 0, prevX = 0, prevY = 0, prevTime = 0;
   let hold, pending, firstTap, childPress, pinching, rotating;
   const clickGuard = guardClicks(el);
   const distance = (a, b) => Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
   const angle = (a, b) => Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX);
-  const send = (kind, phase = 'Ended') => {
-    if (spec.preview && has(kind)) {
-      const reset = phase === "Ended" || phase === "Cancelled";
-      if (kind === "Drag") el.style.translate = reset ? "" : dx + "px " + dy + "px";
-      if (kind === "Pinch") el.style.scale = reset ? "" : String(scale);
-      if (kind === "Rotate") el.style.rotate = reset ? "" : rotation + "rad";
+  const applyTransform = (t, animate = false) => {
+    if (!hasLocal) return;
+    if (animate && spec.snap) {
+      el.style.transition = 'translate 240ms cubic-bezier(0.22, 1, 0.36, 1), scale 240ms cubic-bezier(0.22, 1, 0.36, 1), rotate 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out';
+    } else if (el.style.transition) {
+      el.style.transition = '';
     }
-    if (!has(kind) || (!spec.live && phase !== 'Ended') || !el.isConnected) return;
+    if (t.offsetX === 0 && t.offsetY === 0) el.style.translate = '';
+    else el.style.translate = t.offsetX + 'px ' + t.offsetY + 'px';
+    el.style.scale = t.scale === 1 ? '' : String(t.scale);
+    el.style.rotate = t.rotation === 0 ? '' : t.rotation + 'rad';
+    if (hasBindings || t.opacity !== 1) el.style.opacity = t.opacity === 1 ? '' : String(t.opacity);
+  };
+  const send = (kind, phase = 'Ended', decision = null) => {
+    if (hasLocal && (hasBindings || has(kind))) {
+      const reset = phase === 'Ended' || phase === 'Cancelled';
+      if (reset) {
+        const target = { offsetX: 0, offsetY: 0, scale: 1, rotation: 0, opacity: 1 };
+        if (decision?.committed) {
+          if (spec.axis === 'vertical') target.offsetY = decision.targetOffset;
+          else target.offsetX = decision.targetOffset;
+        }
+        applyTransform(target, true);
+      } else {
+        applyTransform(evaluateGestureBindings(spec, { x: dx, y: dy }, scale, rotation), false);
+      }
+    }
+    const allowDispatch = !spec.snap || spec.live || (kind !== 'Drag' && kind !== 'Swipe') || Boolean(decision?.committed);
+    if (!allowDispatch || !has(kind) || (!spec.live && phase !== 'Ended') || !el.isConnected) return;
     const move = kind === 'Drag' || kind === 'Swipe';
     emit({ id: spec.id, kind, phase, dx: move ? dx : 0, dy: move ? dy : 0,
       scale: kind === 'Pinch' ? scale : 1, rotation: kind === 'Rotate' ? rotation : 0 });
@@ -303,8 +381,9 @@ export function bindGestures(el, spec, emit) {
     const previous = mode;
     mode = 'done';
     if (previous === 'drag') {
-      send('Drag', phase);
-      if (phase === 'Ended' && Math.max(Math.abs(dx), Math.abs(dy)) >= 48) send('Swipe');
+      const decision = phase === 'Ended' ? evaluateGestureSnap(spec, { x: dx, y: dy }, { x: vx, y: vy }) : null;
+      send('Drag', phase, decision);
+      if (phase === 'Ended' && Math.max(Math.abs(dx), Math.abs(dy)) >= 48) send('Swipe', 'Ended', decision);
     } else if (previous === 'transform') {
       if (pinching) send('Pinch', phase);
       if (rotating) send('Rotate', phase);
@@ -320,6 +399,8 @@ export function bindGestures(el, spec, emit) {
       origin = e;
       childPress = !!child;
       dx = dy = rotation = 0;
+      vx = vy = prevX = prevY = 0;
+      prevTime = e.timeStamp ?? 0;
       scale = 1;
       mode = 'press';
       if (!childPress && has('LongPress')) hold = setTimeout(() => {
@@ -361,6 +442,15 @@ export function bindGestures(el, spec, emit) {
     }
     dx = e.clientX - origin.clientX;
     dy = e.clientY - origin.clientY;
+    const now = e.timeStamp ?? prevTime;
+    const dt = now - prevTime;
+    if (dt > 0) {
+      vx = ((dx - prevX) / dt) * 1000;
+      vy = ((dy - prevY) / dt) * 1000;
+      prevX = dx;
+      prevY = dy;
+      prevTime = now;
+    }
     if (mode === 'press' && Math.hypot(dx, dy) >= 8) {
       clearTimeout(hold);
       clickGuard.block();

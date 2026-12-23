@@ -63,11 +63,16 @@ async fn dashboard() -> String {
   let proto_url = "'data:text/javascript;base64," +
     @base64.encode(@fs.read_binary("hosts/web/deng-semantic-protocol.generated.js")) +
     "'"
+  let bin_url = "'data:text/javascript;base64," +
+    @base64.encode(@fs.read_binary("hosts/web/deng-wire-binary.js")) +
+    "'"
   for name in ["deng-core.js", "deng-keyed.js"] {
     let raw_bytes = if name == "deng-core.js" {
       let core_src = @fs.read_text("hosts/web/" + name)
         .replace(old="'./deng-semantic-protocol.generated.js'", new=proto_url)
         .replace(old="\"./deng-semantic-protocol.generated.js\"", new=proto_url)
+        .replace(old="'./deng-wire-binary.js'", new=bin_url)
+        .replace(old="\"./deng-wire-binary.js\"", new=bin_url)
       @utf8.encode(core_src)
     } else {
       @fs.read_binary("hosts/web/" + name)

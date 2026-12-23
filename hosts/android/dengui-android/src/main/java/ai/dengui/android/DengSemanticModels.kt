@@ -775,6 +775,23 @@ sealed interface DengUiItem {
 
   data object Divider : DengUiItem
 
+  val itemKey: String? get() = when (this) {
+    is Row -> id
+    is TextField -> id
+    is Toggle -> id
+    is Picker -> id
+    is Slider -> id
+    is DatePicker -> id
+    is Menu -> id
+    is SearchPicker -> id
+    is Table -> id
+    is Banner -> banner.id
+    is Graphic -> graphic.id
+    is Progress -> id
+    is Button -> button.id
+    Divider -> null
+  }
+
   companion object {
     fun fromJson(obj: JSONObject): DengUiItem = when (val kind = obj.optString("kind")) {
       "row" -> Row(
@@ -1301,6 +1318,18 @@ data class DengUiScreen(
     val nextTitle = if (values.has("\$title")) {
       decodeCompactUiText(values.get("\$title")) ?: title
     } else title
+    val nextSelectedRow = if (values.has("\$selected_row")) {
+      val raw = values.get("\$selected_row")
+      if (raw === JSONObject.NULL) null else (raw as? String)?.takeIf { it.isNotBlank() } ?: selectedRow
+    } else selectedRow
+    val nextToast = if (values.has("\$toast")) {
+      val raw = values.get("\$toast")
+      if (raw === JSONObject.NULL) null else (raw as? JSONObject)?.let { DengUiToast.fromJson(it) } ?: toast
+    } else toast
+    val nextFocus = if (values.has("\$focus")) {
+      val raw = values.get("\$focus")
+      if (raw === JSONObject.NULL) null else (raw as? JSONObject)?.let { runCatching { DengUiFocus.fromJson(it) }.getOrNull() } ?: focus
+    } else focus
 
     fun patchItems(items: List<DengUiItem>): List<DengUiItem> = items.map { item ->
       when (item) {
@@ -1352,11 +1381,76 @@ data class DengUiScreen(
       }
     }
 
-    val nextSections = sections.map { sec -> sec.copy(items = patchItems(sec.items)) }
-    val nextSheets = sheets.map { sheet ->
-      sheet.copy(sections = sheet.sections.map { sec -> sec.copy(items = patchItems(sec.items)) })
+    fun applyListOps(items: List<DengUiItem>, ops: JSONArray): List<DengUiItem> {
+      val out = items.toMutableList()
+      for (i in 0 until ops.length()) {
+        val opObj = ops.optJSONObject(i) ?: continue
+        when (opObj.optString("op", "")) {
+          "remove" -> {
+            val targetId = opObj.optString("id", "")
+            if (targetId.isEmpty()) continue
+            val idx = out.indexOfFirst { it.itemKey == targetId }
+            if (idx >= 0) out.removeAt(idx)
+          }
+          "move" -> {
+            val targetId = opObj.optString("id", "")
+            val rawIdx = opObj.opt("index") as? Number ?: continue
+            val d = rawIdx.toDouble()
+            if (targetId.isEmpty() || !d.isFinite() || kotlin.math.floor(d) != d) continue
+            val newIdx = d.toInt()
+            val oldIdx = out.indexOfFirst { it.itemKey == targetId }
+            if (oldIdx < 0 || newIdx < 0 || newIdx >= out.size) continue
+            val moved = out.removeAt(oldIdx)
+            out.add(newIdx, moved)
+          }
+          "insert" -> {
+            val rawIdx = opObj.opt("index") as? Number ?: continue
+            val d = rawIdx.toDouble()
+            val rawItem = opObj.optJSONObject("item") ?: continue
+            if (!d.isFinite() || kotlin.math.floor(d) != d) continue
+            val decoded = runCatching { DengUiItem.fromJson(rawItem) }.getOrNull() ?: continue
+            val newId = decoded.itemKey ?: continue
+            val idx = d.toInt()
+            if (idx < 0 || idx > out.size || out.any { it.itemKey == newId }) continue
+            out.add(idx, decoded)
+          }
+        }
+      }
+      return out
     }
-    return copy(title = nextTitle, sections = nextSections, sheets = nextSheets)
+    val listOpsMap: Map<Pair<String?, String>, JSONArray>? = values.optJSONArray("\$lists")?.let { arr ->
+      if (arr.length() == 0) null
+      else buildMap {
+        for (i in 0 until arr.length()) {
+          val e = arr.optJSONObject(i) ?: continue
+          val secId = e.optString("section", "")
+          val ops = e.optJSONArray("ops") ?: continue
+          if (secId.isEmpty()) continue
+          val sheetId = if (e.isNull("sheet")) null else e.optString("sheet", "").takeIf { it.isNotEmpty() }
+          put(sheetId to secId, ops)
+        }
+      }.ifEmpty { null }
+    }
+
+    val nextSections = sections.map { sec ->
+      val baseItems = listOpsMap?.get(null to sec.id)?.let { applyListOps(sec.items, it) } ?: sec.items
+      sec.copy(items = patchItems(baseItems))
+    }
+    val nextSheets = sheets.map { sheet ->
+      val sheetId = sheet.id.takeIf { it.isNotEmpty() }
+      sheet.copy(sections = sheet.sections.map { sec ->
+        val baseItems = listOpsMap?.get(sheetId to sec.id)?.let { applyListOps(sec.items, it) } ?: sec.items
+        sec.copy(items = patchItems(baseItems))
+      })
+    }
+    return copy(
+      title = nextTitle,
+      sections = nextSections,
+      sheets = nextSheets,
+      selectedRow = nextSelectedRow,
+      toast = nextToast,
+      focus = nextFocus,
+    )
   }
 }
 
@@ -1407,17 +1501,29 @@ class DengSlotCell {
 @Stable
 class DengSlotStore {
   val titleCell = DengSlotCell()
+  var hasTransient by mutableStateOf(false)
+  var selectedRow by mutableStateOf<String?>(null)
+  var toast by mutableStateOf<DengUiToast?>(null)
+  var focus by mutableStateOf<DengUiFocus?>(null)
   private val cells = mutableMapOf<String, DengSlotCell>()
 
   fun cell(id: String): DengSlotCell = cells.getOrPut(id) { DengSlotCell() }
 
   fun reset() {
     titleCell.reset()
+    hasTransient = false
+    selectedRow = null
+    toast = null
+    focus = null
     cells.values.forEach { it.reset() }
   }
 
   fun syncFrom(screen: DengUiScreen) {
     titleCell.title = screen.title
+    hasTransient = true
+    selectedRow = screen.selectedRow
+    toast = screen.toast
+    focus = screen.focus
     fun syncSections(sections: List<DengUiSection>) {
       for (section in sections) {
         for (item in section.items) {
@@ -1469,6 +1575,18 @@ class DengSlotStore {
       val raw = values.get(key)
       when {
         key == "\$title" -> decodeCompactUiText(raw)?.let { titleCell.title = it }
+        key == "\$selected_row" -> {
+          hasTransient = true
+          selectedRow = if (raw === JSONObject.NULL) null else (raw as? String)?.takeIf { it.isNotBlank() }
+        }
+        key == "\$toast" -> {
+          hasTransient = true
+          toast = if (raw === JSONObject.NULL) null else (raw as? JSONObject)?.let { DengUiToast.fromJson(it) }
+        }
+        key == "\$focus" -> {
+          hasTransient = true
+          focus = if (raw === JSONObject.NULL) null else (raw as? JSONObject)?.let { runCatching { DengUiFocus.fromJson(it) }.getOrNull() }
+        }
         key.endsWith(".\$subtitle") -> {
           val id = key.removeSuffix(".\$subtitle")
           val c = cell(id)

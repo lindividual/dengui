@@ -873,6 +873,26 @@ enum DengUiItem: Codable, Equatable, Sendable {
   case button(DengUiButton)
   case divider
 
+  var itemKey: String? {
+    switch self {
+    case .row(let id, _, _, _, _, _, _, _, _, _),
+         .textField(let id, _, _, _, _, _, _, _, _, _, _, _),
+         .toggle(let id, _, _, _, _),
+         .picker(let id, _, _, _, _),
+         .slider(let id, _, _, _, _, _, _, _),
+         .datePicker(let id, _, _, _, _, _, _),
+         .menu(let id, _, _, _, _),
+         .searchPicker(let id, _, _, _, _, _, _),
+         .table(let id, _, _, _, _, _),
+         .progress(let id, _, _, _, _):
+      return id
+    case .banner(let b): return b.id
+    case .graphic(let g): return g.id
+    case .button(let b): return b.id
+    case .divider: return nil
+    }
+  }
+
   private static func inputAction(id: String, kind: String, value: JSONValue) -> DengUiAction {
     DengUiAction(
       eventJson: .object([
@@ -2348,8 +2368,52 @@ final class DengSlotCell {
 }
 
 @MainActor
+@Observable
+final class DengTransientSlots {
+  var hasSynced = false
+  var selectedRow: String?
+  var toast: DengUiToast?
+  var focus: DengUiFocus?
+
+  func setSelectedRow(_ v: String?) {
+    if !hasSynced || selectedRow != v {
+      hasSynced = true
+      selectedRow = v
+    }
+  }
+
+  func setToast(_ v: DengUiToast?) {
+    if !hasSynced || toast != v {
+      hasSynced = true
+      toast = v
+    }
+  }
+
+  func setFocus(_ v: DengUiFocus?) {
+    if !hasSynced || focus != v {
+      hasSynced = true
+      focus = v
+    }
+  }
+
+  func sync(from screen: DengUiScreen) {
+    setSelectedRow(screen.selectedRow)
+    setToast(screen.toast)
+    setFocus(screen.focus)
+  }
+
+  func reset() {
+    hasSynced = false
+    selectedRow = nil
+    toast = nil
+    focus = nil
+  }
+}
+
+@MainActor
 final class DengSlotStore {
   let titleCell = DengSlotCell()
+  let transient = DengTransientSlots()
   private var cells: [String: DengSlotCell] = [:]
 
   func cell(for id: String) -> DengSlotCell {
@@ -2361,11 +2425,13 @@ final class DengSlotStore {
 
   func reset() {
     titleCell.reset()
+    transient.reset()
     for cell in cells.values { cell.reset() }
   }
 
   func sync(from screen: DengUiScreen) {
     titleCell.setTitle(screen.title)
+    transient.sync(from: screen)
     func syncSections(_ sections: [DengUiSection]) {
       for section in sections {
         for item in section.items {
@@ -2409,6 +2475,30 @@ final class DengSlotStore {
     for (key, raw) in values {
       if key == "$title" {
         if let t = DengUiScreen.decodeCompactText(raw) { titleCell.setTitle(t) }
+        continue
+      }
+      if key == "$selected_row" {
+        if raw == .null {
+          transient.setSelectedRow(nil)
+        } else if case .string(let s) = raw {
+          transient.setSelectedRow(s)
+        }
+        continue
+      }
+      if key == "$toast" {
+        if raw == .null {
+          transient.setToast(nil)
+        } else if let decoded = DengUiScreen.decodeValue(DengUiToast.self, from: raw) {
+          transient.setToast(decoded)
+        }
+        continue
+      }
+      if key == "$focus" {
+        if raw == .null {
+          transient.setFocus(nil)
+        } else if let decoded = DengUiScreen.decodeValue(DengUiFocus.self, from: raw) {
+          transient.setFocus(decoded)
+        }
         continue
       }
       if key.hasSuffix(".$subtitle") {
@@ -2493,7 +2583,14 @@ final class DengScreenBox: ObservableObject {
        case .object(let values)? = obj["$values"],
        !currentScreen.id.isEmpty {
       currentScreen = currentScreen.applyingValuesPatch(values)
-      slots.applyPatch(values)
+      if values["$lists"] != nil {
+        slots.sync(from: currentScreen)
+        if screen != currentScreen {
+          screen = currentScreen
+        }
+      } else {
+        slots.applyPatch(values)
+      }
       return
     }
     guard let data = try? encoder.encode(rawSlice),
@@ -2759,12 +2856,38 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
     return .some(decoded)
   }
 
+  static func decodeValue<T: Decodable>(_ type: T.Type, from raw: JSONValue) -> T? {
+    guard let data = try? JSONEncoder().encode(raw) else { return nil }
+    return try? JSONDecoder().decode(type, from: data)
+  }
+
   func applyingValuesPatch(_ values: [String: JSONValue]) -> DengUiScreen {
     let nextTitle: DengUiText = if let rawTitle = values["$title"],
                                    let decoded = Self.decodeCompactText(rawTitle) {
       decoded
     } else {
       title
+    }
+    let nextSelectedRow: String? = if let rawSelected = values["$selected_row"] {
+      if rawSelected == .null { nil }
+      else if case .string(let s) = rawSelected { s }
+      else { selectedRow }
+    } else {
+      selectedRow
+    }
+    let nextToast: DengUiToast? = if let rawToast = values["$toast"] {
+      if rawToast == .null { nil }
+      else if let decoded = Self.decodeValue(DengUiToast.self, from: rawToast) { decoded }
+      else { toast }
+    } else {
+      toast
+    }
+    let nextFocus: DengUiFocus? = if let rawFocus = values["$focus"] {
+      if rawFocus == .null { nil }
+      else if let decoded = Self.decodeValue(DengUiFocus.self, from: rawFocus) { decoded }
+      else { focus }
+    } else {
+      focus
     }
     func patchItems(_ items: [DengUiItem]) -> [DengUiItem] {
       items.map { item in
@@ -2834,26 +2957,81 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
         }
       }
     }
-    let nextSections = sections.map {
-      DengUiSection(id: $0.id, header: $0.header, footer: $0.footer, items: patchItems($0.items),
-                    stickyHeader: $0.stickyHeader, reorderable: $0.reorderable, composition: $0.composition)
+    func applyListOps(_ items: [DengUiItem], ops: [JSONValue]) -> [DengUiItem] {
+      var out = items
+      for rawOp in ops {
+        guard case .object(let opObj) = rawOp,
+              case .string(let op)? = opObj["op"] else { continue }
+        switch op {
+        case "remove":
+          guard case .string(let targetId)? = opObj["id"],
+                let idx = out.firstIndex(where: { $0.itemKey == targetId }) else { continue }
+          out.remove(at: idx)
+        case "move":
+          guard case .string(let targetId)? = opObj["id"],
+                case .number(let rawIdx)? = opObj["index"],
+                rawIdx.isFinite, rawIdx.rounded(.towardZero) == rawIdx,
+                let oldIdx = out.firstIndex(where: { $0.itemKey == targetId }) else { continue }
+          let newIdx = Int(rawIdx)
+          guard newIdx >= 0 && newIdx < out.count else { continue }
+          let moved = out.remove(at: oldIdx)
+          out.insert(moved, at: newIdx)
+        case "insert":
+          guard case .number(let rawIdx)? = opObj["index"],
+                rawIdx.isFinite, rawIdx.rounded(.towardZero) == rawIdx,
+                let rawItem = opObj["item"],
+                let decoded = Self.decodeValue(DengUiItem.self, from: rawItem),
+                let newId = decoded.itemKey,
+                !out.contains(where: { $0.itemKey == newId }) else { continue }
+          let idx = Int(rawIdx)
+          guard idx >= 0 && idx <= out.count else { continue }
+          out.insert(decoded, at: idx)
+        default:
+          break
+        }
+      }
+      return out
+    }
+    let listEntries: [JSONValue]? = {
+      if case .array(let arr)? = values["$lists"] { return arr }
+      return nil
+    }()
+    func findListOps(sheetID: String?, sectionID: String) -> [JSONValue]? {
+      guard let listEntries else { return nil }
+      for rawEntry in listEntries {
+        guard case .object(let e) = rawEntry,
+              case .string(let targetSec)? = e["section"], targetSec == sectionID,
+              case .array(let ops)? = e["ops"] else { continue }
+        let targetSheet: String? = {
+          if case .string(let s)? = e["sheet"], !s.isEmpty { return s }
+          return nil
+        }()
+        if targetSheet == sheetID { return ops }
+      }
+      return nil
+    }
+    let nextSections = sections.map { sec -> DengUiSection in
+      let baseItems = findListOps(sheetID: nil, sectionID: sec.id).map { applyListOps(sec.items, ops: $0) } ?? sec.items
+      return DengUiSection(id: sec.id, header: sec.header, footer: sec.footer, items: patchItems(baseItems),
+                           stickyHeader: sec.stickyHeader, reorderable: sec.reorderable, composition: sec.composition)
     }
     let nextSheets = sheets.map { sheet in
       DengUiSheet(
         id: sheet.id,
         title: sheet.title,
-        sections: sheet.sections.map {
-          DengUiSection(id: $0.id, header: $0.header, footer: $0.footer, items: patchItems($0.items),
-                        stickyHeader: $0.stickyHeader, reorderable: $0.reorderable, composition: $0.composition)
+        sections: sheet.sections.map { sec -> DengUiSection in
+          let baseItems = findListOps(sheetID: sheet.id, sectionID: sec.id).map { applyListOps(sec.items, ops: $0) } ?? sec.items
+          return DengUiSection(id: sec.id, header: sec.header, footer: sec.footer, items: patchItems(baseItems),
+                               stickyHeader: sec.stickyHeader, reorderable: sec.reorderable, composition: sec.composition)
         }
       )
     }
     return DengUiScreen(
       id: id, title: nextTitle, titleMode: titleMode, sections: nextSections, sheets: nextSheets,
-      style: style, layout: layout, sheetRows: sheetRows, rowSource: rowSource, selectedRow: selectedRow,
+      style: style, layout: layout, sheetRows: sheetRows, rowSource: rowSource, selectedRow: nextSelectedRow,
       presentation: presentation, navigation: navigation, route: route, allowsExit: allowsExit,
-      motionTheme: motionTheme, labels: labels, refresh: refresh, toast: toast,
-      search: search, focus: focus, shortcuts: shortcuts
+      motionTheme: motionTheme, labels: labels, refresh: refresh, toast: nextToast,
+      search: search, focus: nextFocus, shortcuts: shortcuts
     )
   }
 

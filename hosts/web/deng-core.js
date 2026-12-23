@@ -219,11 +219,88 @@ import {
   isValidDateValue,
   applyValuesPatchToScreen,
 } from './deng-semantic-protocol.generated.js';
+import { decodeBinaryStep, decodeBinaryRowPage } from './deng-wire-binary.js';
 
 export { isValuesPatch, decodeCompactUiText, isValidDateValue, applyValuesPatchToScreen };
 
+export function createFrameCoalescer(onFlush, scheduleFrame) {
+  const defaultSchedule = (cb) => {
+    if (typeof requestAnimationFrame === 'function') {
+      const id = requestAnimationFrame(cb);
+      return () => {
+        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(id);
+      };
+    }
+    const id = setTimeout(cb, 16);
+    return () => clearTimeout(id);
+  };
+  const schedule = scheduleFrame ?? defaultSchedule;
+  const queue = [];
+  let cancelPending = null;
+
+  function flush() {
+    const cancel = cancelPending;
+    cancelPending = null;
+    if (cancel) cancel();
+    if (queue.length === 0) return;
+    const batch = queue.map((e) => e.payload);
+    queue.length = 0;
+    onFlush(batch);
+  }
+
+  function enqueue(payload, key = null) {
+    if (key != null) {
+      for (let i = queue.length - 1; i >= 0; i -= 1) {
+        if (queue[i].key === key) queue.splice(i, 1);
+      }
+    }
+    queue.push({ key, payload });
+    if (cancelPending == null) {
+      cancelPending = schedule(() => flush());
+    }
+  }
+
+  function cancel() {
+    const cancelFn = cancelPending;
+    cancelPending = null;
+    if (cancelFn) cancelFn();
+    queue.length = 0;
+  }
+
+  return {
+    enqueue,
+    flush,
+    cancel,
+    get pendingCount() {
+      return queue.length;
+    },
+  };
+}
+
+const utf8Encoder = new TextEncoder();
+
 export function createDengCore(bundle, options = {}) {
   const directRows = bundle.deng_web_host?.().readRows;
+  const useBinary =
+    options.binary !== false &&
+    typeof bundle.deng_snapshot_bin === 'function' &&
+    typeof bundle.deng_dispatch_bin === 'function' &&
+    typeof bundle.deng_resolve_bin === 'function' &&
+    typeof bundle.deng_set_env_bin === 'function';
+  const callSnapshot = () =>
+    useBinary ? decodeBinaryStep(bundle.deng_snapshot_bin()) : JSON.parse(bundle.deng_snapshot());
+  const callDispatch = (json) =>
+    useBinary
+      ? decodeBinaryStep(bundle.deng_dispatch_bin(utf8Encoder.encode(json)))
+      : JSON.parse(bundle.deng_dispatch(json));
+  const callResolve = (id, json) =>
+    useBinary
+      ? decodeBinaryStep(bundle.deng_resolve_bin(id, utf8Encoder.encode(json)))
+      : JSON.parse(bundle.deng_resolve(id, json));
+  const callSetEnv = (json) =>
+    useBinary
+      ? decodeBinaryStep(bundle.deng_set_env_bin(utf8Encoder.encode(json)))
+      : JSON.parse(bundle.deng_set_env(json));
   let viewModel = null;
   let rev = 0;
   let pendingEffects = 0;
@@ -256,9 +333,7 @@ export function createDengCore(bundle, options = {}) {
 
   const subs = createSubscriptions((subId, payload) => {
     runSerialized(() => {
-      const step = JSON.parse(
-        bundle.deng_resolve(subId, JSON.stringify(payload ?? null))
-      );
+      const step = callResolve(subId, JSON.stringify(payload ?? null));
       applyStep(step);
     });
   });
@@ -283,9 +358,7 @@ export function createDengCore(bundle, options = {}) {
         if (controller.signal.aborted) return;
         if (eff.expects_result) {
           runSerialized(() => {
-            const step = JSON.parse(
-              bundle.deng_resolve(eff.id, JSON.stringify(result ?? null))
-            );
+            const step = callResolve(eff.id, JSON.stringify(result ?? null));
             applyStep(step);
           });
         }
@@ -364,25 +437,50 @@ export function createDengCore(bundle, options = {}) {
       }
       // The first environment step includes every surviving slice plus
       // startup effects. Publish it once at the real window size.
-      const raw = env === undefined ? bundle.deng_snapshot() : bundle.deng_set_env(JSON.stringify(env));
-      applyStep(JSON.parse(raw));
+      const step = env === undefined ? callSnapshot() : callSetEnv(JSON.stringify(env));
+      applyStep(step);
       return viewModel;
     });
   }
 
   function start() { return bootstrap(); }
 
+  let isFlushingCoalesced = false;
+  const coalescer = createFrameCoalescer((batch) => {
+    isFlushingCoalesced = true;
+    try {
+      if (batch.length === 1) dispatch(batch[0]);
+      else dispatchBatch(batch);
+    } finally {
+      isFlushingCoalesced = false;
+    }
+  }, options.scheduleFrame);
+
+  function flushCoalesced() {
+    coalescer.flush();
+  }
+
   function dispatch(event) {
+    if (!isFlushingCoalesced) coalescer.flush();
     return runSerialized(() => {
-      const step = JSON.parse(bundle.deng_dispatch(JSON.stringify(event)));
+      const step = callDispatch(JSON.stringify(event));
       applyStep(step);
       return step;
     });
   }
 
+  function dispatchCoalesced(event, key = null) {
+    if (event && typeof event === 'object' && Object.hasOwn(event, '$dengui_row')) {
+      coalescer.flush();
+      return dispatch(event);
+    }
+    coalescer.enqueue(event, key);
+  }
+
   function dispatchBatch(events) {
+    if (!isFlushingCoalesced) coalescer.flush();
     return runSerialized(() => {
-      const step = JSON.parse(bundle.deng_dispatch(JSON.stringify(events)));
+      const step = callDispatch(JSON.stringify(events));
       applyStep(step);
       return step;
     });
@@ -391,14 +489,20 @@ export function createDengCore(bundle, options = {}) {
   // A row generation changes only when the selected list input changes.
   // Unrelated revisions (e.g. a clock tick) keep an outstanding range valid.
   function readRows(key, offset = 0, limit = 20, generation = slices[key]?.generation) {
-    if (typeof bundle.deng_rows !== 'function') throw new Error('Bundle has no row binding');
+    const hasBinRows = options.binary !== false && typeof bundle.deng_rows_bin === 'function';
+    if (!directRows && !hasBinRows && typeof bundle.deng_rows !== 'function') {
+      throw new Error('Bundle has no row binding');
+    }
     if (!Object.hasOwn(slices, key) || typeof key !== 'string' ||
         !Number.isInteger(generation) || generation < 1 || generation > 2147483647 ||
         slices[key]?.generation !== generation) throw new Error('Missing or stale row source');
     if (!Number.isInteger(offset) || offset < 0 || offset > 2147483647 ||
         !Number.isInteger(limit) || limit < 1 || limit > 100) throw new RangeError('Invalid row range');
-    const reply = directRows ? directRows(key,offset,limit,generation)
-      : JSON.parse(bundle.deng_rows(key,offset,limit,generation));
+    const reply = directRows
+      ? directRows(key, offset, limit, generation)
+      : hasBinRows
+        ? decodeBinaryRowPage(bundle.deng_rows_bin(key, offset, limit, generation))
+        : JSON.parse(bundle.deng_rows(key, offset, limit, generation));
     if (!reply.ok || reply.generation !== generation || reply.offset !== offset ||
         reply.total !== slices[key].count || !Array.isArray(reply.items) ||
         reply.items.length !== Math.min(limit,Math.max(0,reply.total - offset))) {
@@ -408,8 +512,9 @@ export function createDengCore(bundle, options = {}) {
   }
 
   function setEnv(env) {
+    if (!isFlushingCoalesced) coalescer.flush();
     return runSerialized(() => {
-      const step = JSON.parse(bundle.deng_set_env(JSON.stringify(env)));
+      const step = callSetEnv(JSON.stringify(env));
       applyStep(step);
       return step;
     });
@@ -600,6 +705,8 @@ export function createDengCore(bundle, options = {}) {
     start,
     startBrowser: (viewport, options) => bindBrowserEnvironment(viewport, {...options, start:true}),
     dispatch,
+    dispatchCoalesced,
+    flushCoalesced,
     dispatchBatch,
     readRows,
     setEnv,

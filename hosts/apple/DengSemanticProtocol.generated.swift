@@ -184,12 +184,103 @@ enum DengSemanticProtocol {
     }
   }
 
+  static func rawItemID(_ item: JSONValue) -> String? {
+    guard case .object(let obj) = item else { return nil }
+    if case .string(let id)? = obj["id"], !id.isEmpty { return id }
+    for wrapper in ["button", "banner", "graphic"] {
+      if case .object(let inner)? = obj[wrapper],
+         case .string(let id)? = inner["id"], !id.isEmpty {
+        return id
+      }
+    }
+    return nil
+  }
+
+  static func applyListOpsJSON(_ items: [JSONValue], ops: [JSONValue]) -> [JSONValue] {
+    var out = items
+    for rawOp in ops {
+      guard case .object(let opObj) = rawOp,
+            case .string(let op)? = opObj["op"] else { continue }
+      switch op {
+      case "remove":
+        guard case .string(let id)? = opObj["id"],
+              let idx = out.firstIndex(where: { rawItemID($0) == id }) else { continue }
+        out.remove(at: idx)
+      case "move":
+        guard case .string(let id)? = opObj["id"],
+              case .number(let rawIdx)? = opObj["index"],
+              rawIdx.isFinite, rawIdx.rounded(.towardZero) == rawIdx,
+              let oldIdx = out.firstIndex(where: { rawItemID($0) == id }) else { continue }
+        let newIdx = Int(rawIdx)
+        guard newIdx >= 0 && newIdx < out.count else { continue }
+        let moved = out.remove(at: oldIdx)
+        out.insert(moved, at: newIdx)
+      case "insert":
+        guard case .number(let rawIdx)? = opObj["index"],
+              rawIdx.isFinite, rawIdx.rounded(.towardZero) == rawIdx,
+              let newItem = opObj["item"],
+              let newId = rawItemID(newItem),
+              !out.contains(where: { rawItemID($0) == newId }) else { continue }
+        let idx = Int(rawIdx)
+        guard idx >= 0 && idx <= out.count else { continue }
+        out.insert(newItem, at: idx)
+      default:
+        break
+      }
+    }
+    return out
+  }
+
+  static func applyListPatchesJSON(_ sections: [JSONValue], sheetID: String?, entries: [JSONValue]) -> [JSONValue] {
+    sections.map { sec in
+      guard case .object(var secObj) = sec,
+            case .string(let secID)? = secObj["id"],
+            case .array(let items)? = secObj["items"] else { return sec }
+      var matchedOps: [JSONValue]? = nil
+      for rawEntry in entries {
+        guard case .object(let e) = rawEntry,
+              case .string(let targetSec)? = e["section"], targetSec == secID,
+              case .array(let ops)? = e["ops"] else { continue }
+        let targetSheet: String? = {
+          if case .string(let s)? = e["sheet"], !s.isEmpty { return s }
+          return nil
+        }()
+        if targetSheet == sheetID {
+          matchedOps = ops
+          break
+        }
+      }
+      guard let ops = matchedOps else { return sec }
+      secObj["items"] = .array(applyListOpsJSON(items, ops: ops))
+      return .object(secObj)
+    }
+  }
+
   static func applyValuesPatchJSON(_ values: [String: JSONValue], to prev: JSONValue) -> JSONValue {
     guard case .object(var screen) = prev else { return prev }
     if let title = values["$title"] {
       screen["title"] = compactTextJSON(title)
     }
-    if case .array(let sections)? = screen["sections"] {
+    if let selectedRow = values["$selected_row"] {
+      if selectedRow == .null { screen.removeValue(forKey: "selected_row") }
+      else { screen["selected_row"] = selectedRow }
+    }
+    if let toast = values["$toast"] {
+      if toast == .null { screen.removeValue(forKey: "toast") }
+      else { screen["toast"] = toast }
+    }
+    if let focus = values["$focus"] {
+      if focus == .null { screen.removeValue(forKey: "focus") }
+      else { screen["focus"] = focus }
+    }
+    let listEntries: [JSONValue]? = {
+      if case .array(let arr)? = values["$lists"] { return arr }
+      return nil
+    }()
+    if case .array(var sections)? = screen["sections"] {
+      if let listEntries {
+        sections = applyListPatchesJSON(sections, sheetID: nil, entries: listEntries)
+      }
       screen["sections"] = .array(sections.map { sec in
         guard case .object(var secObj) = sec,
               case .array(let items)? = secObj["items"] else { return sec }
@@ -200,7 +291,11 @@ enum DengSemanticProtocol {
     if case .array(let sheets)? = screen["sheets"] {
       screen["sheets"] = .array(sheets.map { sheet in
         guard case .object(var sheetObj) = sheet,
-              case .array(let sections)? = sheetObj["sections"] else { return sheet }
+              case .string(let sheetID)? = sheetObj["id"],
+              case .array(var sections)? = sheetObj["sections"] else { return sheet }
+        if let listEntries {
+          sections = applyListPatchesJSON(sections, sheetID: sheetID, entries: listEntries)
+        }
         sheetObj["sections"] = .array(sections.map { sec in
           guard case .object(var secObj) = sec,
                 case .array(let items)? = secObj["items"] else { return sec }

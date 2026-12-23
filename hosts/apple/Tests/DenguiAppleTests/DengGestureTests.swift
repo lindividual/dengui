@@ -46,4 +46,69 @@ final class DengGestureTests: XCTestCase {
     XCTAssertNotNil(endOnly.action("Rotate", rotation: 1))
     XCTAssertFalse(DengGestureSpec(id: "card", kinds: ["Tap", "Tap"], axis: "both", live: true, preview: false).valid)
   }
+
+  func testDeclarativeBindingsAndSpringSnapConformance() throws {
+    struct Vec: Decodable { let x: Double; let y: Double }
+    struct ExpectedTransform: Decodable {
+      let offsetX: Double
+      let offsetY: Double
+      let scale: Double
+      let rotation: Double
+      let opacity: Double
+    }
+    struct BindingCase: Decodable {
+      let name: String
+      let spec: DengGestureSpec
+      let delta: Vec
+      let scale: Double
+      let rotation: Double
+      let expected: ExpectedTransform
+    }
+    struct ExpectedSnap: Decodable {
+      let committed: Bool
+      let direction: Double
+      let targetOffset: Double
+    }
+    struct SnapCase: Decodable {
+      let name: String
+      let axis: String
+      let snap: DengSpringSnap
+      let delta: Vec
+      let velocity: Vec
+      let expected: ExpectedSnap
+    }
+    struct Fixture: Decodable {
+      let binding_cases: [BindingCase]
+      let snap_cases: [SnapCase]
+    }
+    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appendingPathComponent("../../../../testing/conformance/gesture_bindings_v1.json")
+    let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: url))
+
+    for c in fixture.binding_cases {
+      XCTAssertTrue(c.spec.valid, c.name)
+      let t = c.spec.evaluateBindings(
+        delta: CGPoint(x: c.delta.x, y: c.delta.y),
+        scale: CGFloat(c.scale),
+        rotation: CGFloat(c.rotation)
+      )
+      XCTAssertEqual(Double(t.offsetX), c.expected.offsetX, accuracy: 1e-6, c.name)
+      XCTAssertEqual(Double(t.offsetY), c.expected.offsetY, accuracy: 1e-6, c.name)
+      XCTAssertEqual(Double(t.scale), c.expected.scale, accuracy: 1e-6, c.name)
+      XCTAssertEqual(Double(t.rotation), c.expected.rotation, accuracy: 1e-6, c.name)
+      XCTAssertEqual(t.opacity, c.expected.opacity, accuracy: 1e-6, c.name)
+    }
+
+    for c in fixture.snap_cases {
+      let spec = DengGestureSpec(id: "card", kinds: ["Drag", "Swipe"], axis: c.axis, live: false, preview: false, snap: c.snap)
+      XCTAssertTrue(spec.valid, c.name)
+      let decision = try XCTUnwrap(spec.evaluateSnap(
+        delta: CGPoint(x: c.delta.x, y: c.delta.y),
+        velocity: CGPoint(x: c.velocity.x, y: c.velocity.y)
+      ), c.name)
+      XCTAssertEqual(decision.committed, c.expected.committed, c.name)
+      XCTAssertEqual(decision.direction, c.expected.direction, accuracy: 1e-6, c.name)
+      XCTAssertEqual(decision.targetOffset, c.expected.targetOffset, accuracy: 1e-6, c.name)
+    }
+  }
 }

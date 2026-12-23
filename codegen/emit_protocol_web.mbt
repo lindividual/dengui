@@ -146,6 +146,54 @@ pub fn emit_protocol_js(schema : ProtocolSchema) -> String {
     #|  return mutated ? nextItems : items;
     #|}
     #|
+    #|function rawItemId(item) {
+    #|  if (!item || typeof item !== 'object') return null;
+    #|  if (typeof item.id === 'string' && item.id) return item.id;
+    #|  for (const wrapper of ['button', 'banner', 'graphic']) {
+    #|    const inner = item[wrapper];
+    #|    if (inner && typeof inner === 'object' && typeof inner.id === 'string' && inner.id) {
+    #|      return inner.id;
+    #|    }
+    #|  }
+    #|  return null;
+    #|}
+    #|
+    #|function applyListOps(items, ops) {
+    #|  const out = items.slice();
+    #|  for (const opObj of ops) {
+    #|    if (!opObj || typeof opObj !== 'object') continue;
+    #|    if (opObj.op === 'remove') {
+    #|      if (typeof opObj.id !== 'string' || !opObj.id) continue;
+    #|      const idx = out.findIndex((it) => rawItemId(it) === opObj.id);
+    #|      if (idx >= 0) out.splice(idx, 1);
+    #|    } else if (opObj.op === 'move') {
+    #|      if (typeof opObj.id !== 'string' || !opObj.id || !Number.isInteger(opObj.index)) continue;
+    #|      const oldIdx = out.findIndex((it) => rawItemId(it) === opObj.id);
+    #|      if (oldIdx < 0 || opObj.index < 0 || opObj.index >= out.length) continue;
+    #|      const [moved] = out.splice(oldIdx, 1);
+    #|      out.splice(opObj.index, 0, moved);
+    #|    } else if (opObj.op === 'insert') {
+    #|      if (!Number.isInteger(opObj.index) || !opObj.item || typeof opObj.item !== 'object') continue;
+    #|      const newId = rawItemId(opObj.item);
+    #|      if (!newId || opObj.index < 0 || opObj.index > out.length) continue;
+    #|      if (out.some((it) => rawItemId(it) === newId)) continue;
+    #|      out.splice(opObj.index, 0, opObj.item);
+    #|    }
+    #|  }
+    #|  return out;
+    #|}
+    #|
+    #|function findListOps(listEntries, sheetId, sectionId) {
+    #|  if (!Array.isArray(listEntries)) return null;
+    #|  for (const entry of listEntries) {
+    #|    if (!entry || typeof entry !== 'object' || !Array.isArray(entry.ops)) continue;
+    #|    if (entry.section !== sectionId) continue;
+    #|    const targetSheet = typeof entry.sheet === 'string' && entry.sheet ? entry.sheet : null;
+    #|    if (targetSheet === sheetId) return entry.ops;
+    #|  }
+    #|  return null;
+    #|}
+    #|
     #|export function applyValuesPatchToScreen(prev, values) {
     #|  if (!prev || typeof prev !== 'object' || !values || typeof values !== 'object') return prev;
     #|  const next = { ...prev };
@@ -154,20 +202,36 @@ pub fn emit_protocol_js(schema : ProtocolSchema) -> String {
   out = out + "  if (Object.hasOwn(values, '\{tk}')) {\n"
   out = out + "    next.title = decodeCompactUiText(values['\{tk}']);\n  }\n"
   let screen_tail =
+    #|  if (Object.hasOwn(values, '$selected_row')) {
+    #|    next.selected_row = values['$selected_row'] == null ? null : String(values['$selected_row']);
+    #|  }
+    #|  if (Object.hasOwn(values, '$toast')) {
+    #|    next.toast = values['$toast'] ?? null;
+    #|  }
+    #|  if (Object.hasOwn(values, '$focus')) {
+    #|    next.focus = values['$focus'] ?? null;
+    #|  }
+    #|  const listEntries = Array.isArray(values.$lists) ? values.$lists : null;
     #|  if (Array.isArray(prev.sections)) {
     #|    next.sections = prev.sections.map((sec) => {
-    #|      const nextItems = patchUiItems(sec.items, values);
-    #|      return nextItems === sec.items ? sec : { ...sec, items: nextItems };
+    #|      const ops = findListOps(listEntries, null, sec.id);
+    #|      const baseItems = ops && Array.isArray(sec.items) ? applyListOps(sec.items, ops) : sec.items;
+    #|      const nextItems = patchUiItems(baseItems, values);
+    #|      return (ops == null && nextItems === sec.items) ? sec : { ...sec, items: nextItems };
     #|    });
     #|  }
     #|  if (Array.isArray(prev.sheets)) {
     #|    next.sheets = prev.sheets.map((sheet) => {
     #|      if (!Array.isArray(sheet.sections)) return sheet;
+    #|      const sheetId = typeof sheet.id === 'string' && sheet.id ? sheet.id : null;
     #|      let changed = false;
     #|      const nextSections = sheet.sections.map((sec) => {
-    #|        const nextItems = patchUiItems(sec.items, values);
-    #|        if (nextItems !== sec.items) changed = true;
-    #|        return nextItems === sec.items ? sec : { ...sec, items: nextItems };
+    #|        const ops = findListOps(listEntries, sheetId, sec.id);
+    #|        const baseItems = ops && Array.isArray(sec.items) ? applyListOps(sec.items, ops) : sec.items;
+    #|        const nextItems = patchUiItems(baseItems, values);
+    #|        const secChanged = ops != null || nextItems !== sec.items;
+    #|        if (secChanged) changed = true;
+    #|        return secChanged ? { ...sec, items: nextItems } : sec;
     #|      });
     #|      return changed ? { ...sheet, sections: nextSections } : sheet;
     #|    });

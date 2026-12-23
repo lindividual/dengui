@@ -218,12 +218,14 @@ private struct DengDeferredRow: View {
   let selectedRow: String?
   let onTrigger: (DengUiAction) -> Void
   let load: @MainActor () -> DengUiItem?
+  @Environment(\.dengSlots) private var slots
 
   private func isSelected(_ item: DengUiItem) -> Bool {
-    guard let selectedRow else { return false }
+    let activeSelected = (slots?.transient.hasSynced == true) ? slots?.transient.selectedRow : selectedRow
+    guard let activeSelected else { return false }
     switch item {
     case .row(let id, _, _, _, _, _, _, _, _, _):
-      return selectedRow == id
+      return activeSelected == id
     default: return false
     }
   }
@@ -402,7 +404,6 @@ struct DengSemanticListView: View {
   @State private var rowActions = DengRowActions()
   @State private var gate = DengActionGate()
   @State private var showingConfirmation = false
-  @State private var dismissedToastId: String? = nil
   @StateObject private var focusRelay = DengFocusRelay()
   @Environment(\.dengLabels) private var labels
   #if (DENGUI_IOS_CAPTURE && targetEnvironment(simulator)) || (DENGUI_SEMANTIC_PROBE && os(macOS))
@@ -488,8 +489,8 @@ struct DengSemanticListView: View {
       }
     }
       .environment(\.dengFocusRelay, focusRelay)
-      .onChange(of: screen.focus, initial: true) { _, next in
-        focusRelay.request(next)
+      .background {
+        DengFocusObserverView(fallback: screen.focus, focusRelay: focusRelay)
       }
       .onReceive(rowActions.events, perform: handleAction)
       #if (DENGUI_IOS_CAPTURE && targetEnvironment(simulator)) || (DENGUI_SEMANTIC_PROBE && os(macOS))
@@ -586,22 +587,15 @@ struct DengSemanticListView: View {
         .tint(palette.map { Color(rgb: $0.accent) })
       }
       .overlay(alignment: .bottom) {
-        if !isModalSheet, let toast = screen.toast, dismissedToastId != toast.id {
-          toastOverlay(toast)
-            .padding(.horizontal, 16)
-            .padding(.bottom, max(16, bottomContentInset + 12))
-            .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
+        if !isModalSheet {
+          DengToastOverlayView(
+            fallback: screen.toast,
+            style: screen.style,
+            bottomContentInset: bottomContentInset,
+            resolveText: resolveText,
+            onAction: handleAction
+          )
         }
-      }
-      .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: screen.toast?.id)
-      .task(id: screen.toast?.id) {
-        guard !isModalSheet, let toast = screen.toast else { return }
-        if dismissedToastId != toast.id { dismissedToastId = nil }
-        guard toast.durationMs > 0 else { return }
-        try? await Task.sleep(for: .milliseconds(toast.durationMs))
-        guard !Task.isCancelled, screen.toast?.id == toast.id, dismissedToastId != toast.id else { return }
-        dismissedToastId = toast.id
-        if let onDismiss = toast.onDismiss { handleAction(onDismiss) }
       }
       .background { shortcutLayer }
   }
@@ -650,60 +644,7 @@ struct DengSemanticListView: View {
     }
   }
 
-  @ViewBuilder
-  private func toastOverlay(_ toast: DengUiToast) -> some View {
-    let iconName: String = switch toast.tone {
-    case .positive: "checkmark.circle.fill"
-    case .warning: "exclamationmark.triangle.fill"
-    case .destructive: "exclamationmark.circle.fill"
-    case .default, .secondary, .accent: "info.circle.fill"
-    }
-    let palette = screen.style.map { scheme == .dark ? $0.dark : $0.light }
-    let tint: Color = switch toast.tone {
-    case .positive: .green
-    case .warning: .orange
-    case .destructive: .red
-    case .default, .secondary, .accent: palette.map { Color(rgb: $0.accent) } ?? .accentColor
-    }
-    HStack(spacing: 10) {
-      Image(systemName: iconName)
-        .foregroundStyle(tint)
-        .font(.body.weight(.semibold))
-      Text(verbatim: toast.message.resolve(resolveText))
-        .font(.subheadline.weight(.medium))
-        .lineLimit(3)
-      Spacer(minLength: 8)
-      if let btn = toast.action {
-        Button(btn.label.resolve(resolveText)) {
-          dismissedToastId = toast.id
-          handleAction(btn.action)
-        }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.small)
-        .disabled(btn.disabled)
-      }
-      Button {
-        dismissedToastId = toast.id
-        if let onDismiss = toast.onDismiss { handleAction(onDismiss) }
-      } label: {
-        Image(systemName: "xmark")
-          .font(.caption.weight(.bold))
-          .foregroundStyle(.secondary)
-          .padding(4)
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel(labels?.done ?? resolveText("app.done", [:]))
-    }
-    .padding(.horizontal, 14)
-    .padding(.vertical, 10)
-    .frame(maxWidth: 480)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    .overlay {
-      RoundedRectangle(cornerRadius: 14, style: .continuous)
-        .strokeBorder(Color.primary.opacity(scheme == .dark ? 0.16 : 0.08), lineWidth: 1)
-    }
-    .shadow(color: Color.black.opacity(scheme == .dark ? 0.36 : 0.14), radius: 12, x: 0, y: 4)
-  }
+
 
   @ViewBuilder
   private func styledBody(_ style: DengUiStyle, _ palette: DengUiPalette) -> some View {
@@ -1066,6 +1007,119 @@ extension View {
       .background(DengControlFrame(id: id, disabled: disabled, takesTap: takesTap).allowsHitTesting(false))
       #endif
     #endif
+  }
+}
+
+private struct DengFocusObserverView: View {
+  let fallback: DengUiFocus?
+  let focusRelay: DengFocusRelay
+  @Environment(\.dengSlots) private var slots
+
+  private var activeFocus: DengUiFocus? {
+    (slots?.transient.hasSynced == true) ? slots?.transient.focus : fallback
+  }
+
+  var body: some View {
+    Color.clear
+      .frame(width: 0, height: 0)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+      .onChange(of: activeFocus, initial: true) { _, next in
+        focusRelay.request(next)
+      }
+  }
+}
+
+private struct DengToastOverlayView: View {
+  let fallback: DengUiToast?
+  let style: DengUiStyle?
+  let bottomContentInset: CGFloat
+  let resolveText: (String, [String: String]) -> String
+  let onAction: (DengUiAction) -> Void
+  @State private var dismissedToastId: String? = nil
+  @Environment(\.dengSlots) private var slots
+  @Environment(\.dengLabels) private var labels
+  @Environment(\.colorScheme) private var scheme
+  @Environment(\.dengReduceMotion) private var reduceMotion
+
+  private var activeToast: DengUiToast? {
+    (slots?.transient.hasSynced == true) ? slots?.transient.toast : fallback
+  }
+
+  var body: some View {
+    Group {
+      if let toast = activeToast, dismissedToastId != toast.id {
+        toastCard(toast)
+          .padding(.horizontal, 16)
+          .padding(.bottom, max(16, bottomContentInset + 12))
+          .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
+      }
+    }
+    .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: activeToast?.id)
+    .task(id: activeToast?.id) {
+      guard let toast = activeToast else { return }
+      if dismissedToastId != toast.id { dismissedToastId = nil }
+      guard toast.durationMs > 0 else { return }
+      try? await Task.sleep(for: .milliseconds(toast.durationMs))
+      guard !Task.isCancelled, activeToast?.id == toast.id, dismissedToastId != toast.id else { return }
+      dismissedToastId = toast.id
+      if let onDismiss = toast.onDismiss { onAction(onDismiss) }
+    }
+  }
+
+  @ViewBuilder
+  private func toastCard(_ toast: DengUiToast) -> some View {
+    let iconName: String = switch toast.tone {
+    case .positive: "checkmark.circle.fill"
+    case .warning: "exclamationmark.triangle.fill"
+    case .destructive: "exclamationmark.circle.fill"
+    case .default, .secondary, .accent: "info.circle.fill"
+    }
+    let palette = style.map { scheme == .dark ? $0.dark : $0.light }
+    let tint: Color = switch toast.tone {
+    case .positive: .green
+    case .warning: .orange
+    case .destructive: .red
+    case .default, .secondary, .accent: palette.map { Color(rgb: $0.accent) } ?? .accentColor
+    }
+    HStack(spacing: 10) {
+      Image(systemName: iconName)
+        .foregroundStyle(tint)
+        .font(.body.weight(.semibold))
+      Text(verbatim: toast.message.resolve(resolveText))
+        .font(.subheadline.weight(.medium))
+        .lineLimit(3)
+      Spacer(minLength: 8)
+      if let btn = toast.action {
+        Button(btn.label.resolve(resolveText)) {
+          dismissedToastId = toast.id
+          onAction(btn.action)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.small)
+        .disabled(btn.disabled)
+      }
+      Button {
+        dismissedToastId = toast.id
+        if let onDismiss = toast.onDismiss { onAction(onDismiss) }
+      } label: {
+        Image(systemName: "xmark")
+          .font(.caption.weight(.bold))
+          .foregroundStyle(.secondary)
+          .padding(4)
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(labels?.done ?? resolveText("app.done", [:]))
+    }
+    .padding(.horizontal, 14)
+    .padding(.vertical, 10)
+    .frame(maxWidth: 480)
+    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    .overlay {
+      RoundedRectangle(cornerRadius: 14, style: .continuous)
+        .strokeBorder(Color.primary.opacity(scheme == .dark ? 0.16 : 0.08), lineWidth: 1)
+    }
+    .shadow(color: Color.black.opacity(scheme == .dark ? 0.36 : 0.14), radius: 12, x: 0, y: 4)
   }
 }
 

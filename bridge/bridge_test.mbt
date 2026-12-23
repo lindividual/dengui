@@ -117,4 +117,49 @@ test "bridge unregistered returns error json and registered routes round trips" 
       @bridge.read_rows("rows", offset, limit, generation),
     )
   }
+
+  // Binary DGW1 bridge parity checks
+  let bin_core = @core.Core::with_slices(mini_spec(), {
+    "count": @core.Slice::select(fn(m, _) { m.value }, fn(v) {
+      Json::number(v.to_double())
+    }),
+    "rows": @core.Slice::rows(fn(m, _) { m.value }, count=fn(_) { 5 }, item=fn(
+      k,
+      i,
+    ) {
+      Json(k + i)
+    }),
+  })
+  @bridge.register_core(bin_core)
+  guard @core.decode_step_binary(@bridge.snapshot_bin()) is Ok(bsnap) else {
+    fail("expected valid binary snapshot")
+  }
+  assert_true(bsnap.ok)
+  assert_eq(bsnap.rev, 1)
+  assert_true(bsnap.changed)
+  guard @core.decode_step_binary(
+    @bridge.dispatch_bin(@utf8.encode("{\"type\":\"bump\"}")),
+  )
+    is Ok(bd1) else {
+    fail("expected valid binary dispatch")
+  }
+  assert_true(bd1.ok)
+  assert_eq(bd1.rev, 2)
+  assert_true(bd1.changed)
+  guard @core.decode_step_binary(
+    @bridge.dispatch_bin(@utf8.encode("{\"type\":\"bad\"}")),
+  )
+    is Ok(b_err) else {
+    fail("expected valid binary error frame")
+  }
+  assert_true(!b_err.ok)
+  guard @core.decode_row_page_binary(@bridge.read_rows_bin("rows", 1, 2, 2))
+    is Ok(bpage) else {
+    fail("expected valid binary row page")
+  }
+  assert_true(bpage.ok)
+  assert_eq(bpage.offset, 1)
+  assert_eq(bpage.total, 5)
+  assert_eq(bpage.next_offset, Some(3))
+  assert_eq(bpage.items.length(), 2)
 }

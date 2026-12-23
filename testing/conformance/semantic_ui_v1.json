@@ -110,5 +110,164 @@
       "region_selected": null,
       "untouched_section_preserved": true
     }
+  },
+  "lists_patch": {
+    "base_screen": {
+      "id": "tasks-demo",
+      "title": { "kind": "literal", "text": "Tasks" },
+      "title_mode": "large",
+      "sections": [
+        {
+          "id": "tasks",
+          "items": [
+            {
+              "kind": "row",
+              "id": "t-1",
+              "title": { "kind": "literal", "text": "Alpha" },
+              "subtitle": null,
+              "value": null,
+              "icon": null,
+              "tone": "default",
+              "accessory": { "kind": "none" },
+              "disabled": false,
+              "action": null,
+              "actions": []
+            },
+            {
+              "kind": "row",
+              "id": "t-2",
+              "title": { "kind": "literal", "text": "Beta" },
+              "subtitle": null,
+              "value": null,
+              "icon": null,
+              "tone": "default",
+              "accessory": { "kind": "none" },
+              "disabled": false,
+              "action": null,
+              "actions": []
+            },
+            {
+              "kind": "row",
+              "id": "t-3",
+              "title": { "kind": "literal", "text": "Gamma" },
+              "subtitle": null,
+              "value": null,
+              "icon": null,
+              "tone": "default",
+              "accessory": { "kind": "none" },
+              "disabled": false,
+              "action": null,
+              "actions": []
+            }
+          ]
+        },
+        {
+          "id": "untouched",
+          "items": [
+            {
+              "kind": "row",
+              "id": "u-1",
+              "title": { "kind": "literal", "text": "Static" },
+              "subtitle": null,
+              "value": null,
+              "icon": null,
+              "tone": "default",
+              "accessory": { "kind": "none" },
+              "disabled": false,
+              "action": null,
+              "actions": []
+            }
+          ]
+        }
+      ],
+      "sheets": [
+        {
+          "id": "detail",
+          "title": { "kind": "literal", "text": "Detail" },
+          "sections": [
+            {
+              "id": "subitems",
+              "items": [
+                {
+                  "kind": "row",
+                  "id": "s-1",
+                  "title": { "kind": "literal", "text": "Sub 1" },
+                  "subtitle": null,
+                  "value": null,
+                  "icon": null,
+                  "tone": "default",
+                  "accessory": { "kind": "none" },
+                  "disabled": false,
+                  "action": null,
+                  "actions": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "patch": {
+      "$values": {
+        "$lists": [
+          {
+            "section": "tasks",
+            "ops": [
+              { "op": "remove", "id": "t-2" },
+              { "op": "move", "id": "t-3", "index": 0 },
+              {
+                "op": "insert",
+                "index": 1,
+                "item": {
+                  "kind": "row",
+                  "id": "t-4",
+                  "title": { "kind": "literal", "text": "Delta" },
+                  "subtitle": null,
+                  "value": null,
+                  "icon": null,
+                  "tone": "default",
+                  "accessory": { "kind": "none" },
+                  "disabled": false,
+                  "action": null,
+                  "actions": []
+                }
+              }
+            ]
+          },
+          {
+            "sheet": "detail",
+            "section": "subitems",
+            "ops": [
+              {
+                "op": "insert",
+                "index": 1,
+                "item": {
+                  "kind": "row",
+                  "id": "s-2",
+                  "title": { "kind": "literal", "text": "Sub 2" },
+                  "subtitle": null,
+                  "value": null,
+                  "icon": null,
+                  "tone": "default",
+                  "accessory": { "kind": "none" },
+                  "disabled": false,
+                  "action": null,
+                  "actions": []
+                }
+              }
+            ]
+          }
+        ],
+        "t-1": "Alpha *",
+        "s-2": "Sub 2 *"
+      }
+    },
+    "expected": {
+      "main_ids": ["t-3", "t-4", "t-1"],
+      "t1_title": "Alpha *",
+      "sheet_ids": ["s-1", "s-2"],
+      "s2_title": "Sub 2 *",
+      "untouched_section_preserved": true
+    }
   }
 }

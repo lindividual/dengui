@@ -300,8 +300,8 @@ async fn DevBuilder::init_sdk_assets(self : DevBuilder) -> Unit {
   @fs.mkdir(self.out, recursive=true, allow_existing=true)
   for
     name in [
-      "deng-core.js", "deng-semantic-protocol.generated.js", "deng-keyed.js", "deng-icons.js", "deng-graphic.js",
-      "deng-composition.js", "deng-navigation.mjs", "deng-semantic.js",
+      "deng-core.js", "deng-wire-binary.js", "deng-semantic-protocol.generated.js", "deng-keyed.js", "deng-icons.js", "deng-graphic.js",
+      "deng-composition.js", "deng-navigation.mjs", "deng-semantic-models.js", "deng-semantic-controls.js", "deng-semantic.js",
       "deng-semantic.css",
     ] {
     @fs.write_text(self.out + "/" + name, @fs.read_text(host + name))

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "description": "Golden DGW1 UTF-8/TLV binary wire frames generated directly by MoonBit Core::host_step_binary and Core::read_rows_binary.",
+  "frames": {
+    "snapshot": "REdXMQEBAwABBAAAAAEAAAACBAAAAAAAAAADBAAAAAAAAAAEBAAAAG1haW4EBAAAAHJvd3MFOAEAAAQAbWFpbnsiaWQiOiJmb3JtLWRlbW8iLCJ0aXRsZSI6eyJraW5kIjoibGl0ZXJhbCIsInRleHQiOiJTZXR0aW5ncyJ9LCJ0aXRsZV9tb2RlIjoibGFyZ2UiLCJzZWN0aW9ucyI6W3siaWQiOiJwcm9maWxlIiwiaXRlbXMiOlt7ImtpbmQiOiJzbGlkZXIiLCJpZCI6InZvbHVtZSIsInRpdGxlIjp7ImtpbmQiOiJsaXRlcmFsIiwidGV4dCI6IlZvbHVtZSJ9LCJ2YWx1ZSI6MjUsIm1pbiI6MCwibWF4IjoxMDAsInN0ZXAiOjEsImxhYmVsIjp7ImtpbmQiOiJsaXRlcmFsIiwidGV4dCI6IjI1JSJ9LCJkaXNhYmxlZCI6ZmFsc2V9XX1dLCJzaGVldHMiOltdfQUgAAAABAByb3dzeyJjb3VudCI6MywiZ2VuZXJhdGlvbiI6MX0JCgAAAHsic3RlcCI6MH0=",
+    "patch": "REdXMQEBAwABBAAAAAIAAAACBAAAAAEAAAADBAAAAAAAAAAEBAAAAG1haW4EBAAAAHJvd3MFSAAAAAQAbWFpbnsiJHZhbHVlcyI6eyIkdGl0bGUiOiJVcGRhdGVkIiwidm9sdW1lIjo4MCwidm9sdW1lLiRsYWJlbCI6IjgwJSJ9fQUgAAAABAByb3dzeyJjb3VudCI6MywiZ2VuZXJhdGlvbiI6Mn0GSQAAAHsiaWQiOjEsImtpbmQiOiJzdG9yYWdlLmdldCIsInBheWxvYWQiOnsia2V5IjoiayJ9LCJleHBlY3RzX3Jlc3VsdCI6dHJ1ZX0JCgAAAHsic3RlcCI6MX0=",
+    "error": "REdXMQEDAAAfCQAAAGJhZCBldmVudA==",
+    "row_page": "REdXMQECAwAQFAAAAAIAAAACAAAAAAAAAAMAAAACAAAAERIAAAB7ImlkIjoici0wIiwibiI6MX0REgAAAHsiaWQiOiJyLTEiLCJuIjoyfQ==",
+    "row_page_error": "REdXMQEDAAAfFAAAAHN0YWxlIHJvdyBnZW5lcmF0aW9u"
+  },
+  "expected": {
+    "snapshot_rev": 1,
+    "snapshot_title": "Settings",
+    "snapshot_step": 0,
+    "patch_rev": 2,
+    "patch_title": "Updated",
+    "patch_volume": 80.0,
+    "patch_volume_label": "80%",
+    "patch_pending_effects": 1,
+    "patch_step": 1,
+    "error_message": "bad event",
+    "row_page_rev": 2,
+    "row_page_generation": 2,
+    "row_page_offset": 0,
+    "row_page_total": 3,
+    "row_page_next_offset": 2,
+    "row_page_error_message": "stale row generation"
+  }
+}

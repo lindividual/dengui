@@ -36,6 +36,7 @@ let package = Package(
         "EffectRuntime.swift",
         "HostPlugins.swift",
         "DengCore.swift",
+        "DengWireBinary.swift",
         "DengSemanticProtocol.generated.swift",
         "DengSemanticModels.swift",
         "DengSemanticControls.swift",

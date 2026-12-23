@@ -155,6 +155,7 @@ async fn AppBuild::web(
   let modules : Map[String, String] = {
     "bundle.js": @fs.read_text(app),
     "deng-core.js": @fs.read_text(host + "deng-core.js"),
+    "deng-wire-binary.js": @fs.read_text(host + "deng-wire-binary.js"),
     "deng-semantic-protocol.generated.js": @fs.read_text(
       host + "deng-semantic-protocol.generated.js",
     ),
@@ -163,6 +164,8 @@ async fn AppBuild::web(
     "deng-graphic.js": @fs.read_text(host + "deng-graphic.js"),
     "deng-composition.js": @fs.read_text(host + "deng-composition.js"),
     "deng-navigation.mjs": @fs.read_text(host + "deng-navigation.mjs"),
+    "deng-semantic-models.js": @fs.read_text(host + "deng-semantic-models.js"),
+    "deng-semantic-controls.js": @fs.read_text(host + "deng-semantic-controls.js"),
     "deng-semantic.js": @fs.read_text(host + "deng-semantic.js"),
   }
   let has_slots = match self.project.web_slots {
@@ -206,10 +209,22 @@ async fn AppBuild::web(
       |> inline_dependency("deng-core")
       |> inline_dependency("deng-keyed")
       |> inline_dependency("deng-icons")
-      |> inline_dependency("deng-graphic")
       |> inline_dependency("deng-composition")
+      |> inline_dependency("deng-semantic-models")
+      |> inline_dependency("deng-semantic-controls")
       |> inline_module("deng-navigation.mjs")
-    } else if name == "deng-core.js" || name == "deng-icons.js" {
+    } else if name == "deng-semantic-controls.js" {
+      inline_dependency(source, "deng-keyed")
+      |> inline_dependency("deng-icons")
+      |> inline_dependency("deng-graphic")
+      |> inline_dependency("deng-core")
+      |> inline_dependency("deng-semantic-models")
+    } else if name == "deng-semantic-models.js" {
+      inline_dependency(source, "deng-composition")
+    } else if name == "deng-core.js" {
+      inline_dependency(source, "deng-semantic-protocol.generated")
+      |> inline_dependency("deng-wire-binary")
+    } else if name == "deng-icons.js" {
       inline_dependency(source, "deng-semantic-protocol.generated")
     } else if linked && (name == "semantic.js" || name == "measured.js") {
       inline_dependency(source, "bundle")
@@ -217,8 +232,8 @@ async fn AppBuild::web(
       source
     }
     let key = if [
-        "semantic.js", "measured.js", "deng-core.js", "deng-semantic-protocol.generated.js", "deng-keyed.js", "deng-icons.js",
-        "deng-graphic.js", "deng-composition.js", "deng-navigation.mjs",
+        "semantic.js", "measured.js", "deng-core.js", "deng-wire-binary.js", "deng-semantic-protocol.generated.js", "deng-keyed.js", "deng-icons.js",
+        "deng-graphic.js", "deng-composition.js", "deng-navigation.mjs", "deng-semantic-models.js", "deng-semantic-controls.js",
       ].contains(name) ||
       (linked && name == "bundle.js") {
       "dengui/" + name

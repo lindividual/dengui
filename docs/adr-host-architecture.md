@@ -1,7 +1,7 @@
 # ADR: Host Modularization & Wire Decode Optimization
 
 **Branch**: `arch/host-modular-and-fast-decode`  
-**Status**: Phases 1–2 implemented; Phase 3 specified below
+**Status**: Phases 1–3 implemented
 
 ## Context
 
@@ -51,8 +51,24 @@ Split the 4,093-line `DengSemanticUI.kt` along the same 3-file boundary as Apple
   - Web: `hosts/web/deng-semantic-protocol.generated.js` and `.d.ts` (re-exported by `deng-icons.js` and `deng-core.js`, wired into all 6 Web bundling/inlining manifests).
 - **CI drift gate**: Added `dengui codegen --protocol ... --check` to `.github/workflows/ci.yml` (alongside `hosts/web/deng-gestures.test.mjs`).
 
-## Next Phases (Follow-up Work)
+## Phase 3 Changes (Implemented)
 
-- **Phase 3 (Binary Production Wire & Declarative Gestures)**:
-  - Keep JSON on `deng_debug` / `dengui inspect` for Agent-Native ergonomics, while adding a compact UTF-8/TLV binary framing option for `deng_dispatch` / `deng_snapshot` / `readRows` to remove UTF-16↔UTF-8 copying and string-key parsing.
-  - Generalize `GesturePreview` (`DengGestures.swift` / `DengGestures.kt`) into declarative host-local gesture-to-property bindings with spring snap thresholds so 120 Hz direct manipulation stays local to the host and only dispatches state transitions to MoonBit Core.
+- **Compact UTF-8/TLV Binary Production Wire (`DGW1`)**:
+  - Kept `deng_debug` / `dengui inspect` strictly JSON and preserved the frozen v1.0 6-symbol ABI.
+  - Added `core/wire_binary.mbt` (`Core::host_step_binary`, `Core::read_rows_binary`, `decode_step_binary`, `decode_row_page_binary`, `encode_binary_error`) and additive `bridge` binary exports (`snapshot_bin`, `dispatch_bin`, `resolve_bin`, `set_env_bin`, `read_rows_bin`).
+  - Added zero-outer-JSON decoders and `applyBinaryStep` / `decodeBinaryRowPage` hooks on Apple (`hosts/apple/DengWireBinary.swift`, `DengCore.swift`, wired into all 5 Apple build manifests), Android (`hosts/android/.../DengWireBinary.kt`, `DengCore.kt`), and Web (`hosts/web/deng-wire-binary.js`).
+  - Added golden fixture `testing/conformance/wire_binary_v1.json` containing real MoonBit-encoded `DGW1` frames verified identically across MoonBit, Apple, Android, and Web.
+- **Declarative 120 Hz Host-Local Gestures & Spring Snap Thresholds**:
+  - Extended `ui/gesture.mbt` additively with `UiGestureProperty`, `UiGestureBinding` (factor, clamp bounds, rubber-band resistance), and `UiSpringSnap` (distance/velocity thresholds, stiffness, damping, commit target) while keeping `ui/__snapshot__/gestures.json` byte-for-byte unchanged.
+  - Implemented shared binding and snap evaluation across Apple (`DengGestures.swift`), Android (`DengGestures.kt`), and Web (`deng-composition.js`), keeping 120 Hz manipulation local and dispatching only committed state transitions when `snap` is set with `live = false`.
+  - Added cross-host fixture `testing/conformance/gesture_bindings_v1.json` consumed by Apple, Android, and Web test suites.
+
+## Phase 4 Changes (Implemented)
+
+- **Keyed List Incremental Patching (`$lists`)**:
+  - Extended `{"$values": { ... }}` with an optional `"$lists"` array addressing main-screen or sheet sections (`"sheet"?`, `"section"`, `"ops"` of `remove` / `move` / `insert`).
+  - `ui/patch.mbt` emits minimal move sequences using $O(K \log K)$ patience-sorting LIS over surviving item IDs, applies `$lists` ops before leaf `$values` slots, and bails out safely for `composition` sections, `Divider` items, duplicate/missing IDs, non-leaf surviving item changes, and 100% replacement of the sole section.
+  - Added `$lists` handling across `codegen/emit_protocol_{swift,kotlin,web}.mbt` (preserving Kotlin structural CoW), regenerated all 4 protocol files, wired Apple (`DengSemanticModels.swift`), Android (`DengSemanticModels.kt` / `DenguiView.kt`), and Web (`deng-semantic.js`), and extended `testing/conformance/semantic_ui_v1.json` with a shared `lists_patch` fixture.
+- **General Frame Coalescing (`DengFrameCoalescer` / `dispatchCoalesced`)**:
+  - Added keyed last-wins frame coalescing across Apple (`hosts/apple/DengCore.swift`), Android (`hosts/android/.../DengCore.kt`), and Web (`hosts/web/deng-core.js`).
+  - High-frequency updates collapse to at most one `dispatch` / `dispatchBatch` call per frame; discrete `dispatch` / `setEnvironment` calls auto-flush pending coalesced events first to preserve causal ordering; `$dengui_row` payloads bypass batching and dispatch individually.

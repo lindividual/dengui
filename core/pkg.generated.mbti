@@ -11,6 +11,10 @@ pub fn db_migration(Int32, Array[DbStatement]) -> DbMigration
 
 pub fn db_stmt(String, params? : Array[@json.Json]) -> DbStatement
 
+pub fn decode_row_page_binary(Bytes) -> Result[BinaryRowPageFrame, String]
+
+pub fn decode_step_binary(Bytes) -> Result[BinaryStepFrame, String]
+
 pub fn[Event] effect(String, @json.Json, on_result? : ((@json.Json) -> Event?)?) -> Effect[Event]
 
 pub fn[Event] effect_cancel(Int32) -> Effect[Event]
@@ -54,6 +58,8 @@ pub fn[Event] effect_storage_set(String, String, on_result? : ((@json.Json) -> E
 pub fn[Event] effect_timer_after(Int32, (@json.Json) -> Event?) -> Effect[Event]
 
 pub fn[Event] effect_ws_send(String, @json.Json, on_result? : ((@json.Json) -> Event?)?) -> Effect[Event]
+
+pub fn encode_binary_error(String) -> Bytes
 
 pub fn json_diff(@json.Json, @json.Json, String, Array[@json.Json]) -> Unit
 
@@ -105,6 +111,40 @@ pub(all) struct AppSpec[Model, Event] {
 pub fn[Model, Event] AppSpec::new(init~ : () -> UpdateResult[Model, Event], update~ : (Event, Model) -> UpdateResult[Model, Event], view_model~ : (Model, Environment) -> @json.Json, decode_event~ : (@json.Json) -> Result[Event, String], subscriptions? : (Model, Environment) -> Array[Sub[Event]], view_slices? : (Model, Environment) -> Map[String, @json.Json]) -> Self[Model, Event]
 pub fn[Model, Event, Data : Eq + @json.FromJson + @json.ToJson] AppSpec::with_storage(Self[Model, Event], Storage[Model, Data], storage_action? : (Event) -> StorageAction?) -> Self[Stored[Model, Data], StoredEvent[Event]]
 
+#derive(Eq, @debug.Debug)
+pub(all) struct BinaryRowPageFrame {
+  ok : Bool
+  error : String?
+  rev : Int32
+  generation : Int32
+  offset : Int32
+  total : Int32
+  next_offset : Int32?
+  items : Array[Bytes]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BinarySliceEntry {
+  key : String
+  payload : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BinaryStepFrame {
+  ok : Bool
+  error : String?
+  rev : Int32
+  changed : Bool
+  pending_effects : Int32
+  active_subscriptions : Int32
+  changed_slices : Array[String]
+  slices : Array[BinarySliceEntry]
+  effects : Array[Bytes]
+  sub_ops : Array[Bytes]
+  cancelled_effects : Array[Int32]
+  view_model : Bytes?
+}
+
 pub struct Core[Model, Event] {
   // private fields
 }
@@ -116,11 +156,13 @@ pub fn[Model, Event] Core::dispatch_json(Self[Model, Event], String) -> Result[S
 pub fn[Model, Event] Core::environment(Self[Model, Event]) -> Environment
 pub fn[Model, Event] Core::fork(Self[Model, Event]) -> Self[Model, Event]
 pub fn[Model, Event] Core::host_step(Self[Model, Event], HostRequest) -> String
+pub fn[Model, Event] Core::host_step_binary(Self[Model, Event], HostRequest) -> Bytes
 pub fn[Model, Event] Core::is_settled(Self[Model, Event]) -> Bool
 pub fn[Model, Event] Core::model(Self[Model, Event]) -> Model
 pub fn[Model, Event] Core::new(AppSpec[Model, Event]) -> Self[Model, Event]
 pub fn[Model, Event] Core::pending_effects(Self[Model, Event]) -> Array[PendingEffectInfo]
 pub fn[Model, Event] Core::read_rows(Self[Model, Event], String, offset? : Int32, limit? : Int32, generation? : Int32) -> Result[RowPage, String]
+pub fn[Model, Event] Core::read_rows_binary(Self[Model, Event], String, offset? : Int32, limit? : Int32, generation? : Int32) -> Bytes
 pub fn[Model, Event] Core::request_parent_id(Self[Model, Event], Int32) -> Int32?
 pub fn[Model, Event] Core::request_timeout_id(Self[Model, Event], Int32) -> Int32?
 pub fn[Model, Event] Core::resolve(Self[Model, Event], Int32, String) -> StepResult

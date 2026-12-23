@@ -31,7 +31,7 @@ test "studio tabs, sheet, and slider edit work through headless driver" {
   let preset_step = rt.host_step(
     Dispatch("{\"event\":[\"ApplyProfile\",\"Turbo\",92.0,24,true]}"),
   )
-  assert_true(preset_step.contains("\"toast\":"))
+  assert_true(preset_step.contains("\"$toast\":"))
   let drag_after = rt.host_step(
     Dispatch(
       "{\"$dengui_input\":{\"id\":\"gain\",\"kind\":\"slider\",\"value\":64.0}}",
@@ -51,7 +51,7 @@ test "studio search bar filters channels, shortcuts focus and refresh, and slide
 
   // Shortcut FocusSearch sets focus.seq == 1 for channel-search.
   let focus1 = rt.host_step(Dispatch("{\"event\":\"FocusSearch\"}"))
-  assert_true(focus1.contains("\"focus\":{\"id\":\"channel-search\",\"seq\":1}"))
+  assert_true(focus1.contains("\"$focus\":{\"id\":\"channel-search\",\"seq\":1}"))
 
   // Editing channel-search filters the telemetry list to channel 12.
   let filtered = rt.host_step(

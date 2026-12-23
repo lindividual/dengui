@@ -158,3 +158,21 @@ test("semantic_ui_v1 values_patch conformance", () => {
   assert.deepEqual(baseScreen.title, { kind: "literal", text: "Settings" });
   assert.equal(baseScreen.sections[0].items.find((i) => i.id === "email").value, "old@example.com");
 });
+
+test("semantic_ui_v1 lists_patch conformance", () => {
+  const baseScreen = structuredClone(fixture.lists_patch.base_screen);
+  const { patch, expected } = fixture.lists_patch;
+  const patched = applyValuesPatchToScreen(baseScreen, patch.$values);
+
+  assert.deepEqual(patched.sections[0].items.map((i) => i.id), expected.main_ids);
+  const t1 = patched.sections[0].items.find((i) => i.id === "t-1");
+  assert.deepEqual(t1.title, { kind: "literal", text: expected.t1_title });
+
+  assert.deepEqual(patched.sheets[0].sections[0].items.map((i) => i.id), expected.sheet_ids);
+  const s2 = patched.sheets[0].sections[0].items.find((i) => i.id === "s-2");
+  assert.deepEqual(s2.title, { kind: "literal", text: expected.s2_title });
+
+  assert.equal(expected.untouched_section_preserved, true);
+  assert.strictEqual(patched.sections[1], baseScreen.sections[1]);
+  assert.deepEqual(baseScreen.sections[0].items.map((i) => i.id), ["t-1", "t-2", "t-3"]);
+});

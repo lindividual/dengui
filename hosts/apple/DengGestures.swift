@@ -20,12 +20,82 @@ private typealias Pinch = UIPinchGestureRecognizer
 private typealias Rotate = UIRotationGestureRecognizer
 #endif
 
+struct DengGestureBinding: Codable, Hashable, Sendable {
+  let property: String
+  let source: String
+  let factor: Double
+  let min: Double
+  let max: Double
+  let rubber_band: Double
+
+  var valid: Bool {
+    let props = ["OffsetX", "OffsetY", "Scale", "Rotation", "Opacity"]
+    let sources = ["Drag", "Pinch", "Rotate"]
+    guard props.contains(property), sources.contains(source),
+          factor.isFinite, min.isFinite, max.isFinite, rubber_band.isFinite,
+          min <= max, (0.0...1.0).contains(rubber_band) else { return false }
+    if property == "Scale" && min <= 0 { return false }
+    if property == "Opacity" && (min < 0 || max > 1) { return false }
+    return true
+  }
+}
+
+struct DengSpringSnap: Codable, Hashable, Sendable {
+  let threshold: Double
+  let velocity_threshold: Double
+  let stiffness: Double
+  let damping: Double
+  let commit_target: Double
+
+  var valid: Bool {
+    threshold.isFinite && velocity_threshold.isFinite &&
+      stiffness.isFinite && damping.isFinite && commit_target.isFinite &&
+      threshold > 0 && velocity_threshold >= 0 && stiffness > 0 && damping > 0
+  }
+}
+
+struct DengGestureTransform: Equatable, Sendable {
+  var offsetX: CGFloat = 0
+  var offsetY: CGFloat = 0
+  var scale: CGFloat = 1
+  var rotation: CGFloat = 0
+  var opacity: Double = 1
+
+  static let identity = DengGestureTransform()
+}
+
+struct DengSnapDecision: Equatable, Sendable {
+  let committed: Bool
+  let direction: Double
+  let targetOffset: Double
+}
+
 struct DengGestureSpec: Codable, Hashable, Sendable {
   let id: String
   let kinds: [String]
   let axis: String
   let live: Bool
   let preview: Bool
+  let bindings: [DengGestureBinding]?
+  let snap: DengSpringSnap?
+
+  init(
+    id: String,
+    kinds: [String],
+    axis: String,
+    live: Bool,
+    preview: Bool,
+    bindings: [DengGestureBinding]? = nil,
+    snap: DengSpringSnap? = nil
+  ) {
+    self.id = id
+    self.kinds = kinds
+    self.axis = axis
+    self.live = live
+    self.preview = preview
+    self.bindings = bindings
+    self.snap = snap
+  }
 
   static func validID(_ id: String) -> Bool {
     (1...128).contains(id.utf8.count) &&
@@ -34,9 +104,78 @@ struct DengGestureSpec: Codable, Hashable, Sendable {
 
   var valid: Bool {
     let allowed = ["Tap", "DoubleTap", "LongPress", "Drag", "Swipe", "Pinch", "Rotate"]
-    return Self.validID(id) &&
-      (1...allowed.count).contains(kinds.count) && Set(kinds).count == kinds.count &&
-      kinds.allSatisfy(allowed.contains) && ["horizontal", "vertical", "both"].contains(axis)
+    guard Self.validID(id),
+          (1...allowed.count).contains(kinds.count), Set(kinds).count == kinds.count,
+          kinds.allSatisfy(allowed.contains), ["horizontal", "vertical", "both"].contains(axis) else {
+      return false
+    }
+    if let bindings {
+      guard (1...8).contains(bindings.count),
+            Set(bindings.map(\.property)).count == bindings.count,
+            bindings.allSatisfy({ $0.valid && kinds.contains($0.source) }) else {
+        return false
+      }
+    }
+    if let snap, !snap.valid { return false }
+    return true
+  }
+
+  private static func clampWithRubberBand(_ value: Double, min minV: Double, max maxV: Double, rubberBand: Double) -> Double {
+    if value < minV { return minV + (value - minV) * rubberBand }
+    if value > maxV { return maxV + (value - maxV) * rubberBand }
+    return value
+  }
+
+  func evaluateBindings(delta: CGPoint, scale: CGFloat = 1, rotation: CGFloat = 0) -> DengGestureTransform {
+    var out = DengGestureTransform.identity
+    if let bindings, !bindings.isEmpty {
+      for b in bindings {
+        let rawInput: Double
+        switch b.source {
+        case "Drag":
+          if b.property == "OffsetY" { rawInput = Double(delta.y) }
+          else { rawInput = axis == "vertical" ? Double(delta.y) : Double(delta.x) }
+        case "Pinch":
+          rawInput = Double(scale) - 1.0
+        case "Rotate":
+          rawInput = Double(rotation)
+        default:
+          continue
+        }
+        let base = (b.property == "Scale" || b.property == "Opacity") ? 1.0 : 0.0
+        let signedInput = (b.property == "Opacity" && b.factor < 0) ? abs(rawInput) : rawInput
+        let rawVal = base + signedInput * b.factor
+        let val = Self.clampWithRubberBand(rawVal, min: b.min, max: b.max, rubberBand: b.rubber_band)
+        switch b.property {
+        case "OffsetX": out.offsetX = CGFloat(val)
+        case "OffsetY": out.offsetY = CGFloat(val)
+        case "Scale": out.scale = CGFloat(max(0.0001, val))
+        case "Rotation": out.rotation = CGFloat(val)
+        case "Opacity": out.opacity = Swift.min(1.0, Swift.max(0.0, val))
+        default: break
+        }
+      }
+      return out
+    }
+    if preview {
+      out.offsetX = delta.x
+      out.offsetY = delta.y
+      out.scale = max(0.0001, scale)
+      out.rotation = rotation
+    }
+    return out
+  }
+
+  func evaluateSnap(delta: CGPoint, velocity: CGPoint) -> DengSnapDecision? {
+    guard let snap else { return nil }
+    let useY = axis == "vertical" || (axis == "both" && abs(delta.y) > abs(delta.x))
+    let primaryDelta = Double(useY ? delta.y : delta.x)
+    let primaryVelocity = Double(useY ? velocity.y : velocity.x)
+    let committed = abs(primaryDelta) >= snap.threshold ||
+      (snap.velocity_threshold > 0 && abs(primaryVelocity) >= snap.velocity_threshold && primaryDelta * primaryVelocity >= 0)
+    let direction = primaryDelta >= 0 ? 1.0 : -1.0
+    let targetOffset = committed ? direction * snap.commit_target : 0.0
+    return DengSnapDecision(committed: committed, direction: direction, targetOffset: targetOffset)
   }
 
   func accepts(_ delta: CGPoint) -> Bool {
@@ -95,19 +234,17 @@ struct DengGestures: ViewModifier {
 private struct GesturePreview: ViewModifier {
   let spec: DengGestureSpec
   let activate: (DengUiAction) -> Void
-  @State private var delta = CGPoint.zero
-  @State private var scale: CGFloat = 1
-  @State private var rotation: CGFloat = 0
+  @State private var transform = DengGestureTransform.identity
 
   func body(content: Content) -> some View {
     content
-      .scaleEffect(scale)
-      .rotationEffect(.radians(rotation))
-      .offset(x: delta.x, y: delta.y)
+      .scaleEffect(transform.scale)
+      .rotationEffect(.radians(transform.rotation))
+      .offset(x: transform.offsetX, y: transform.offsetY)
+      .opacity(transform.opacity)
       .overlayPreferenceValue(ButtonFrames.self) { anchors in
         GeometryReader { geometry in
-          DengGestureSurface(spec: spec, activate: activate, delta: $delta,
-                             scale: $scale, rotation: $rotation,
+          DengGestureSurface(spec: spec, activate: activate, transform: $transform,
                              buttons: anchors.map { geometry[$0] })
         }
       }
@@ -117,9 +254,7 @@ private struct GesturePreview: ViewModifier {
 private struct DengGestureSurface {
   let spec: DengGestureSpec
   let activate: (DengUiAction) -> Void
-  @Binding var delta: CGPoint
-  @Binding var scale: CGFloat
-  @Binding var rotation: CGFloat
+  @Binding var transform: DengGestureTransform
   let buttons: [CGRect]
 
   @MainActor final class Coordinator: NSObject, Delegate {
@@ -336,17 +471,41 @@ private struct DengGestureSurface {
         phase = "Cancelled"
       default: return
       }
-      let preview = spec.preview && spec.kinds.contains(kind)
+      let hasLocal = (spec.bindings != nil && !(spec.bindings?.isEmpty ?? true)) || (spec.preview && spec.kinds.contains(kind))
       let reset = phase == "Ended" || phase == "Cancelled"
+      func applyTransform(_ next: DengGestureTransform, animate: Bool) {
+        guard hasLocal else { return }
+        if animate, let snap = spec.snap {
+          withAnimation(.interpolatingSpring(stiffness: snap.stiffness, damping: snap.damping)) {
+            surface.transform = next
+          }
+        } else {
+          surface.transform = next
+        }
+      }
       if let pan = recognizer as? Pan {
         var d = pan.translation(in: pan.view)
+        var v = pan.velocity(in: pan.view)
         #if os(macOS)
-        if pan.view?.isFlipped == false { d.y = -d.y }
+        if pan.view?.isFlipped == false { d.y = -d.y; v.y = -v.y }
         #endif
-        if preview { surface.delta = reset ? .zero : d }
-        send(spec.action(kind, phase, delta: d))
-        if phase == "Ended", max(abs(d.x), abs(d.y)) >= 48 {
-          send(spec.action("Swipe", delta: d))
+        let decision = phase == "Ended" ? spec.evaluateSnap(delta: d, velocity: v) : nil
+        if reset {
+          var settled = DengGestureTransform.identity
+          if let decision, decision.committed {
+            if spec.axis == "vertical" { settled.offsetY = CGFloat(decision.targetOffset) }
+            else { settled.offsetX = CGFloat(decision.targetOffset) }
+          }
+          applyTransform(settled, animate: true)
+        } else {
+          applyTransform(spec.evaluateBindings(delta: d), animate: false)
+        }
+        let allowCommitDispatch = spec.snap == nil || spec.live || (decision?.committed ?? false)
+        if allowCommitDispatch {
+          send(spec.action(kind, phase, delta: d))
+          if phase == "Ended", max(abs(d.x), abs(d.y)) >= 48 {
+            send(spec.action("Swipe", delta: d))
+          }
         }
       } else if let zoom = recognizer as? Pinch {
         #if os(macOS)
@@ -354,7 +513,11 @@ private struct DengGestureSurface {
         #else
         let scale = zoom.scale
         #endif
-        if preview { surface.scale = reset ? 1 : max(0.0001, scale) }
+        if reset {
+          applyTransform(.identity, animate: true)
+        } else {
+          applyTransform(spec.evaluateBindings(delta: .zero, scale: max(0.0001, scale)), animate: false)
+        }
         send(spec.action(kind, phase, scale: scale))
       } else if let turn = recognizer as? Rotate {
         #if os(macOS)
@@ -362,7 +525,11 @@ private struct DengGestureSurface {
         #else
         let angle = measuredRotation
         #endif
-        if preview { surface.rotation = reset ? 0 : angle }
+        if reset {
+          applyTransform(.identity, animate: true)
+        } else {
+          applyTransform(spec.evaluateBindings(delta: .zero, rotation: angle), animate: false)
+        }
         send(spec.action(kind, phase, rotation: angle))
       }
     }

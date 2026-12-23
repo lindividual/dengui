@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "description": "Cross-host conformance fixtures for declarative 120 Hz gesture-to-property bindings and spring snap thresholds.",
+  "binding_cases": [
+    {
+      "name": "horizontal drag with hard clamp and opacity fade",
+      "spec": {
+        "id": "card",
+        "kinds": ["Drag", "Swipe"],
+        "axis": "horizontal",
+        "live": false,
+        "preview": false,
+        "bindings": [
+          { "property": "OffsetX", "source": "Drag", "factor": 1.0, "min": -100.0, "max": 100.0, "rubber_band": 0.0 },
+          { "property": "Opacity", "source": "Drag", "factor": -0.005, "min": 0.2, "max": 1.0, "rubber_band": 0.0 }
+        ]
+      },
+      "delta": { "x": 140.0, "y": 10.0 },
+      "scale": 1.0,
+      "rotation": 0.0,
+      "expected": { "offsetX": 100.0, "offsetY": 0.0, "scale": 1.0, "rotation": 0.0, "opacity": 0.3 }
+    },
+    {
+      "name": "horizontal drag with rubber band past max",
+      "spec": {
+        "id": "drawer",
+        "kinds": ["Drag"],
+        "axis": "horizontal",
+        "live": false,
+        "preview": false,
+        "bindings": [
+          { "property": "OffsetX", "source": "Drag", "factor": 1.0, "min": -80.0, "max": 80.0, "rubber_band": 0.25 }
+        ]
+      },
+      "delta": { "x": 120.0, "y": 0.0 },
+      "scale": 1.0,
+      "rotation": 0.0,
+      "expected": { "offsetX": 90.0, "offsetY": 0.0, "scale": 1.0, "rotation": 0.0, "opacity": 1.0 }
+    },
+    {
+      "name": "vertical drag with rubber band below min and pinch/rotate",
+      "spec": {
+        "id": "photo",
+        "kinds": ["Drag", "Pinch", "Rotate"],
+        "axis": "vertical",
+        "live": true,
+        "preview": false,
+        "bindings": [
+          { "property": "OffsetY", "source": "Drag", "factor": 1.0, "min": -40.0, "max": 200.0, "rubber_band": 0.5 },
+          { "property": "Scale", "source": "Pinch", "factor": 1.0, "min": 0.5, "max": 2.0, "rubber_band": 0.2 },
+          { "property": "Rotation", "source": "Rotate", "factor": 0.5, "min": -1.0, "max": 1.0, "rubber_band": 0.0 }
+        ]
+      },
+      "delta": { "x": 5.0, "y": -60.0 },
+      "scale": 2.5,
+      "rotation": 0.8,
+      "expected": { "offsetX": 0.0, "offsetY": -50.0, "scale": 2.1, "rotation": 0.4, "opacity": 1.0 }
+    }
+  ],
+  "snap_cases": [
+    {
+      "name": "distance threshold commits positive",
+      "axis": "horizontal",
+      "snap": { "threshold": 80.0, "velocity_threshold": 500.0, "stiffness": 320.0, "damping": 28.0, "commit_target": 160.0 },
+      "delta": { "x": 90.0, "y": 0.0 },
+      "velocity": { "x": 0.0, "y": 0.0 },
+      "expected": { "committed": true, "direction": 1.0, "targetOffset": 160.0 }
+    },
+    {
+      "name": "velocity threshold commits same-direction flick",
+      "axis": "horizontal",
+      "snap": { "threshold": 80.0, "velocity_threshold": 500.0, "stiffness": 320.0, "damping": 28.0, "commit_target": 160.0 },
+      "delta": { "x": -30.0, "y": 0.0 },
+      "velocity": { "x": -650.0, "y": 0.0 },
+      "expected": { "committed": true, "direction": -1.0, "targetOffset": -160.0 }
+    },
+    {
+      "name": "opposite-direction velocity does not commit",
+      "axis": "horizontal",
+      "snap": { "threshold": 80.0, "velocity_threshold": 500.0, "stiffness": 320.0, "damping": 28.0, "commit_target": 160.0 },
+      "delta": { "x": 30.0, "y": 0.0 },
+      "velocity": { "x": -700.0, "y": 0.0 },
+      "expected": { "committed": false, "direction": 1.0, "targetOffset": 0.0 }
+    },
+    {
+      "name": "below distance and velocity thresholds snaps back",
+      "axis": "vertical",
+      "snap": { "threshold": 96.0, "velocity_threshold": 500.0, "stiffness": 320.0, "damping": 28.0, "commit_target": 240.0 },
+      "delta": { "x": 0.0, "y": 40.0 },
+      "velocity": { "x": 0.0, "y": 150.0 },
+      "expected": { "committed": false, "direction": 1.0, "targetOffset": 0.0 }
+    }
+  ]
+}

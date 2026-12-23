@@ -44,6 +44,7 @@ PY
 
 cp "$JS_BUNDLE" "$OUT_DIR/bundle.js"
 cp hosts/web/deng-core.js "$OUT_DIR/deng-core.js"
+cp hosts/web/deng-wire-binary.js "$OUT_DIR/deng-wire-binary.js"
 cp hosts/web/deng-semantic-protocol.generated.js "$OUT_DIR/deng-semantic-protocol.generated.js"
 cp "$SCRIPT_SRC" "$OUT_DIR/$(basename "$SCRIPT_SRC")"
 cp "$HTML_SRC" "$OUT_DIR/index.html"

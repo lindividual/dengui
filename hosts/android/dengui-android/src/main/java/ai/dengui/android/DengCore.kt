@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.Choreographer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,75 @@ internal fun serializeJsonValue(value: Any?): String = when (value) {
   is Float -> if (value.isFinite()) value.toString() else "null"
   is Number -> value.toString()
   else -> JSONObject.quote(value.toString())
+}
+
+/**
+ * Coalesces high-frequency events (sliders, gestures, scroll sync) into at most
+ * one batch per frame. Entries with the same non-null [key] replace the prior entry
+ * at the tail (last-wins), preserving causal order of last writes across keys.
+ */
+class DengFrameCoalescer<T>(
+  private val scheduleFrame: (callback: () -> Unit) -> () -> Unit = { callback ->
+    val cancelled = AtomicBoolean(false)
+    val choreo = runCatching { Choreographer.getInstance() }.getOrNull()
+    if (choreo != null) {
+      val frameCallback = Choreographer.FrameCallback {
+        if (!cancelled.get()) callback()
+      }
+      choreo.postFrameCallback(frameCallback)
+      val cancel: () -> Unit = {
+        cancelled.set(true)
+        choreo.removeFrameCallback(frameCallback)
+      }
+      cancel
+    } else {
+      val handler = Handler(Looper.getMainLooper())
+      val runnable = Runnable {
+        if (!cancelled.get()) callback()
+      }
+      handler.postDelayed(runnable, 16L)
+      val cancel: () -> Unit = {
+        cancelled.set(true)
+        handler.removeCallbacks(runnable)
+      }
+      cancel
+    }
+  },
+  private val onFlush: (List<T>) -> Unit,
+) {
+  private data class Entry<T>(val key: String?, val payload: T)
+
+  private val queue = ArrayList<Entry<T>>()
+  private var cancelPending: (() -> Unit)? = null
+
+  val pendingCount: Int get() = queue.size
+
+  fun enqueue(payload: T, key: String? = null) {
+    if (key != null) {
+      queue.removeAll { it.key == key }
+    }
+    queue.add(Entry(key, payload))
+    if (cancelPending == null) {
+      cancelPending = scheduleFrame { flush() }
+    }
+  }
+
+  fun flush() {
+    val cancel = cancelPending
+    cancelPending = null
+    cancel?.invoke()
+    if (queue.isEmpty()) return
+    val batch = queue.map { it.payload }
+    queue.clear()
+    onFlush(batch)
+  }
+
+  fun cancel() {
+    val cancel = cancelPending
+    cancelPending = null
+    cancel?.invoke()
+    queue.clear()
+  }
 }
 
 /** Source for a semantic list. Publish a new count/generation descriptor
@@ -286,32 +356,125 @@ class DengCore<VM>(
     }
   }
 
+  private val useBinaryWire: Boolean by lazy {
+    try {
+      NativeBridge.nativeSupportsBinary()
+    } catch (_: UnsatisfiedLinkError) {
+      false
+    }
+  }
+
   fun start() {
     postMain {
       if (started) return@postMain
       started = true
       NativeBridge.nativeSetup()
+      if (useBinaryWire) {
+        NativeBridge.nativeSnapshotBin()?.let { frame ->
+          applyBinaryStep(frame)
+          return@postMain
+        }
+      }
       applyStepJson(NativeBridge.nativeSnapshot())
     }
   }
 
+  private var isFlushingCoalesced = false
+  private val coalescer = DengFrameCoalescer<JSONObject>(
+    scheduleFrame = { callback ->
+      val cancelled = AtomicBoolean(false)
+      val choreo = runCatching { Choreographer.getInstance() }.getOrNull()
+      if (choreo != null) {
+        val frameCallback = Choreographer.FrameCallback {
+          if (!cancelled.get()) callback()
+        }
+        choreo.postFrameCallback(frameCallback)
+        return@DengFrameCoalescer {
+          cancelled.set(true)
+          choreo.removeFrameCallback(frameCallback)
+        }
+      } else {
+        val runnable = Runnable {
+          if (!cancelled.get()) callback()
+        }
+        mainHandler.postDelayed(runnable, 16L)
+        return@DengFrameCoalescer {
+          cancelled.set(true)
+          mainHandler.removeCallbacks(runnable)
+        }
+      }
+    },
+    onFlush = { batch ->
+      isFlushingCoalesced = true
+      try {
+        if (batch.size == 1) {
+          dispatch(batch[0])
+        } else {
+          val arr = JSONArray()
+          batch.forEach { arr.put(it) }
+          dispatchBatch(arr)
+        }
+      } finally {
+        isFlushingCoalesced = false
+      }
+    },
+  )
+
   fun dispatch(event: JSONObject) {
+    if (!isFlushingCoalesced) coalescer.flush()
     val json = event.toString()
     postMain {
+      if (useBinaryWire) {
+        NativeBridge.nativeDispatchBin(json.toByteArray(Charsets.UTF_8))?.let { frame ->
+          applyBinaryStep(frame)
+          return@postMain
+        }
+      }
       applyStepJson(NativeBridge.nativeDispatch(json))
     }
   }
 
+  fun dispatchCoalesced(event: JSONObject, key: String? = null) {
+    if (event.has("\$dengui_row")) {
+      flushCoalesced()
+      dispatch(event)
+      return
+    }
+    postMain {
+      coalescer.enqueue(event, key)
+    }
+  }
+
+  fun flushCoalesced() {
+    postMain {
+      coalescer.flush()
+    }
+  }
+
   fun dispatchBatch(events: JSONArray) {
+    if (!isFlushingCoalesced) coalescer.flush()
     val json = events.toString()
     postMain {
+      if (useBinaryWire) {
+        NativeBridge.nativeDispatchBin(json.toByteArray(Charsets.UTF_8))?.let { frame ->
+          applyBinaryStep(frame)
+          return@postMain
+        }
+      }
       applyStepJson(NativeBridge.nativeDispatch(json))
     }
   }
 
   fun setEnvironment(env: JSONObject) {
+    if (!isFlushingCoalesced) coalescer.flush()
     val json = env.toString()
     postMain {
+      if (useBinaryWire) {
+        NativeBridge.nativeSetEnvBin(json.toByteArray(Charsets.UTF_8))?.let { frame ->
+          applyBinaryStep(frame)
+          return@postMain
+        }
+      }
       applyStepJson(NativeBridge.nativeSetEnv(json))
     }
   }
@@ -323,6 +486,12 @@ class DengCore<VM>(
   fun resolve(effectId: Int, result: Any?) {
     val json = serializeJsonValue(result)
     postMain {
+      if (useBinaryWire) {
+        NativeBridge.nativeResolveBin(effectId, json.toByteArray(Charsets.UTF_8))?.let { frame ->
+          applyBinaryStep(frame)
+          return@postMain
+        }
+      }
       applyStepJson(NativeBridge.nativeResolve(effectId, json))
     }
   }
@@ -373,6 +542,76 @@ class DengCore<VM>(
     }
     applyStep(step)
   }
+
+  /**
+   * Apply a compact `DGW1` UTF-8/TLV binary `StepReply` (or `ErrorReply`) frame
+   * without parsing an outer JSON envelope.
+   */
+  internal fun applyBinaryStep(frame: ByteArray, scheduleEffects: Boolean = true) {
+    val decoded = try {
+      DengBinaryWire.decodeStep(frame)
+    } catch (t: Throwable) {
+      recordDecodeError("binary_step", "DGW1(${frame.size} bytes)", t)
+      return
+    }
+    if (!decoded.ok) {
+      recordDecodeError("binary_step", decoded.error ?: "unknown binary error", IllegalStateException(decoded.error ?: "DGW1 error"))
+      return
+    }
+    val stepSlices = if (decoded.slices.isNotEmpty()) {
+      JSONObject().also { obj ->
+        for (entry in decoded.slices) {
+          val rawText = if (entry.payload.isEmpty()) "null" else String(entry.payload, Charsets.UTF_8)
+          obj.put(entry.key, org.json.JSONTokener(rawText).nextValue())
+        }
+      }
+    } else null
+    val previous = delivering
+    val updated = stepSlices?.let(::mergeSlices)
+    delivering = updated
+    try {
+      _rev.value = decoded.rev
+      _pendingEffects.value = decoded.pendingEffects
+      _activeSubscriptions.value = decoded.activeSubscriptions
+      for (effId in decoded.cancelledEffects) {
+        effectJobs.remove(effId)?.cancel()
+      }
+      if (stepSlices != null && updated != null) publishSlices(stepSlices, updated)
+    } finally {
+      delivering = previous
+    }
+    val vmBytes = decoded.viewModel
+    if (vmBytes != null && (decoded.changed || decoded.rev <= 1)) {
+      val vmText = String(vmBytes, Charsets.UTF_8)
+      try {
+        val vmObj = JSONObject(vmText)
+        _viewModel.value = decodeViewModel(vmObj)
+      } catch (t: Throwable) {
+        recordDecodeError("view_model", vmText, t)
+      }
+    }
+    if (decoded.subOps.isNotEmpty()) {
+      val subOpsArr = JSONArray()
+      for (opBytes in decoded.subOps) {
+        subOpsArr.put(JSONObject(String(opBytes, Charsets.UTF_8)))
+      }
+      subscriptionRuntime.apply(subOpsArr) { subId, payload ->
+        resolve(subId, payload)
+      }
+    }
+    if (scheduleEffects) {
+      for (effBytes in decoded.effects) {
+        scheduleEffect(JSONObject(String(effBytes, Charsets.UTF_8)))
+      }
+    }
+  }
+
+  /**
+   * Decode a compact `DGW1` UTF-8/TLV `RowPageReply` (or `ErrorReply`) frame into
+   * the `JSONObject` shape expected by `DengRowCache`.
+   */
+  internal fun decodeBinaryRowPage(frame: ByteArray): JSONObject =
+    DengBinaryWire.rowPageToJson(DengBinaryWire.decodeRowPage(frame))
 
   private fun mergeSlices(stepSlices: JSONObject): Map<String, Any?> {
     val updated = _slices.value.toMutableMap()

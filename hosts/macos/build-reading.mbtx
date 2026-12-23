@@ -119,6 +119,7 @@ async fn main {
       "hosts/apple/Capture.swift", "hosts/apple/DebugServer.swift", "hosts/apple/SQLiteStore.swift",
       "hosts/apple/SubscriptionRuntime.swift", "hosts/apple/EffectRuntime.swift",
       "hosts/apple/HostPlugins.swift", "hosts/apple/DengCore.swift",
+      "hosts/apple/DengWireBinary.swift",
       "hosts/apple/DengSemanticProtocol.generated.swift",
       "hosts/apple/DengSemanticModels.swift", "hosts/apple/DengSemanticControls.swift",
       "hosts/apple/DengSemanticUI.swift",
