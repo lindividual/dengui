@@ -181,7 +181,7 @@ pub fn asset_card(asset : Asset, on_open : () -> Event) -> UiNode {
 - **P4 Core 离主线程化 + 帧合并（已完成）**：在 Apple（`DengCore(offMainThread: true)` 独立串行 `DispatchQueue` + `@MainActor` 提交 + `awaitCoreIdle()`）、Android（`DengCore(offMainThread = true)` 独立单线程 `CoroutineDispatcher` + `Channel` 串行队列 + `awaitCoreIdle()`）与 Web（`attachDengCoreWorker` + `createWorkerDengCore` 异步 Worker 适配 + `createFrameCoalescer` 帧合批提交）三端落地可选离主线程执行模式，保持既有同步默认路径与全部单测零破坏。
 - **Agent-Native 审计闭环（已完成）**：`UiSession::inspect_ui()` 与 `Driver::audit_fields()`（`dengui inspect` / `audit`）已统一暴露 `custom_slots`（含 `has_fallback` / `fallback` / `ratio`）与 `effects`（`id` / `uniforms` / `bindings_count`），并验证 `simulate_host_var` 可经由 `Driver` 直接无头仿真。
 - **子树 Memo（已完成）**：新增 `ui/memo.mbt`（`UiMemoCache`、`memo(key, deps_hash, builder)`、`memo_hash_string` / `memo_hash_combine`、`evict` / `prune` / `clear` 及命中统计），依赖哈希未变化时直接复用缓存的 `UiNode` 子树，零协议改动。
-- **`codegen/` DGW2 枚举真源收口（已更新 schema）**：在 `ui/protocol/semantic_ui_v1.schema.json` 补齐 10 个 DGW2 二进制枚举表（`DengUiCurve`、`DengUiSheetPlacement`、`DengUiPopoverEdge`、`DengUiNodeKind`、`DengUiNodeAlign`、`DengUiNodeAxis`、`DengUiScrollSnap`、`DengUiModifierCurve`、`DengUiHostSourceKind`、`DengUiA11yRole`），与 `ui/wire_dgw2.mbt` 及三端解码器序号逐项对齐。
+- **`codegen/` DGW2 枚举真源收口（已完成）**：在 `ui/protocol/semantic_ui_v1.schema.json` 补齐 10 个 DGW2 二进制枚举表（`DengUiCurve`、`DengUiSheetPlacement`、`DengUiPopoverEdge`、`DengUiNodeKind`、`DengUiNodeAlign`、`DengUiNodeAxis`、`DengUiScrollSnap`、`DengUiModifierCurve`、`DengUiHostSourceKind`、`DengUiA11yRole`），并将 Apple / Android / Web 三端 `DengWireBinary` 中手写的 `srcKinds`、`curves`、`roles`、`kinds`、`aligns` 数组全部切换为直接引用生成的协议枚举。
 
 ---
 

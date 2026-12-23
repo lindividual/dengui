@@ -578,9 +578,8 @@ struct DengDgw2Reader {
   }
 
   mutating func readHostBinding() throws -> DengHostBinding {
-    let srcKinds = ["gesture", "scroll", "geometry", "interaction", "clock"]
-    let sk = Int(try readU8())
-    let srcKind = sk < srcKinds.count ? srcKinds[sk] : "clock"
+    let sk = try readU8()
+    let srcKind = (DengUiHostSourceKind.fromBinaryOrdinal(sk) ?? .clock).rawValue
     let srcId = try readStrRef()
     let srcChan = try readStrRef()
     let exprKindOrd = try readU8()
@@ -656,8 +655,6 @@ struct DengDgw2Reader {
   }
 
   mutating func readNodeModifier() throws -> DengNode.Modifier {
-    let curves = ["linear", "ease_in", "ease_out", "ease_in_out", "spring"]
-    let roles = ["button", "header", "link", "image", "summary"]
     let k = try readU8()
     switch k {
     case 0:
@@ -735,7 +732,7 @@ struct DengDgw2Reader {
       return Self.makeModifier(kind: "swipe_actions", leading_actions: lead.isEmpty ? nil : lead, trailing_actions: trail.isEmpty ? nil : trail)
     case 19:
       let co = Int(try readU8())
-      let curve = co < curves.count ? curves[co] : "spring"
+      let curve = (DengUiModifierCurve.fromBinaryOrdinal(UInt8(truncatingIfNeeded: co)) ?? .spring).rawValue
       let mf = try readU8()
       let ms = (mf & 1) != 0 ? try readUVarint() : nil
       let st = (mf & 2) != 0 ? try readF64LE() : nil
@@ -743,7 +740,7 @@ struct DengDgw2Reader {
       return Self.makeModifier(kind: "animate", ms: ms, curve: curve, stiffness: st, damping: dp)
     case 20:
       let co = Int(try readU8())
-      let curve = co < curves.count ? curves[co] : "spring"
+      let curve = (DengUiModifierCurve.fromBinaryOrdinal(UInt8(truncatingIfNeeded: co)) ?? .spring).rawValue
       let mf = try readU8()
       let fade = (mf & 1) != 0 ? ((try readU8()) != 0) : nil
       let x = (mf & 2) != 0 ? Int(try readI32LE()) : nil
@@ -809,20 +806,18 @@ struct DengDgw2Reader {
       let lbl = (mask & 1) != 0 ? DengUiScreen.decodeValue(DengUiText.self, from: try readBval()) : nil
       let hnt = (mask & 2) != 0 ? DengUiScreen.decodeValue(DengUiText.self, from: try readBval()) : nil
       let ro = (mask & 4) != 0 ? Int(try readU8()) : nil
-      let role = ro.map { $0 < roles.count ? roles[$0] : "summary" }
+      let role = ro.map { (DengUiA11yRole.fromBinaryOrdinal(UInt8(truncatingIfNeeded: $0)) ?? .summary).rawValue }
       return Self.makeModifier(kind: "accessibility", label: lbl, hint: hnt, role: role)
     }
   }
 
   mutating func readNode() throws -> DengNode {
-    let kinds = ["column", "row", "overlay", "wrap", "scroll", "pager", "refresh", "spacer", "text", "image", "custom", "item"]
-    let aligns = ["start", "center", "end", "stretch"]
     let axes = ["", "horizontal", "vertical"]
     let snaps: [String?] = [nil, "page", "aligned"]
-    let ko = Int(try readU8())
-    let kind = ko < kinds.count ? kinds[ko] : "item"
+    let ko = try readU8()
+    let kind = (DengUiNodeKind.fromBinaryOrdinal(ko) ?? .item).rawValue
     let meta = Int(try readU8())
-    let align = aligns[meta & 3]
+    let align = (DengUiNodeAlign.fromBinaryOrdinal(UInt8(meta & 3)) ?? .stretch).rawValue
     let axis = axes[(meta >> 2) & 3]
     let snap = snaps[(meta >> 4) & 3]
     let flags = Int(try readU16LE())

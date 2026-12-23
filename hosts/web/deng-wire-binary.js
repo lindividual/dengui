@@ -302,9 +302,8 @@ function createDgw2Reader(u8, dv, start, end, strings) {
     return { kind, angle, cx, cy, stops };
   }
   function readHostBinding() {
-    const srcKinds = ['gesture', 'scroll', 'geometry', 'interaction', 'clock'];
     const sk = readU8();
-    const source = { kind: srcKinds[sk] ?? 'clock', id: readStrRef(), channel: readStrRef() };
+    const source = { kind: enumFromOrdinal('DengUiHostSourceKind', sk) ?? 'clock', id: readStrRef(), channel: readStrRef() };
     const ek = readU8();
     let expr;
     if (ek === 0) {
@@ -338,8 +337,6 @@ function createDgw2Reader(u8, dv, start, end, strings) {
     return { name, kind: 'color', paint: readNodePaint() };
   }
   function readNodeModifier() {
-    const curves = ['linear', 'ease_in', 'ease_out', 'ease_in_out', 'spring'];
-    const roles = ['button', 'header', 'link', 'image', 'summary'];
     const k = readU8();
     switch (k) {
       case 0: {
@@ -405,7 +402,7 @@ function createDgw2Reader(u8, dv, start, end, strings) {
         return m;
       }
       case 19: {
-        const curve = curves[readU8()] ?? 'spring';
+        const curve = enumFromOrdinal('DengUiModifierCurve', readU8()) ?? 'spring';
         const mf = readU8();
         const m = { kind: 'animate', curve };
         if ((mf & 1) !== 0) m.ms = readUVarint();
@@ -414,7 +411,7 @@ function createDgw2Reader(u8, dv, start, end, strings) {
         return m;
       }
       case 20: {
-        const curve = curves[readU8()] ?? 'spring';
+        const curve = enumFromOrdinal('DengUiModifierCurve', readU8()) ?? 'spring';
         const mf = readU8();
         const m = { kind: 'transition', curve };
         if ((mf & 1) !== 0) m.fade = readU8() !== 0;
@@ -482,19 +479,17 @@ function createDgw2Reader(u8, dv, start, end, strings) {
         const m = { kind: 'accessibility' };
         if ((mask & 1) !== 0) m.label = readBval();
         if ((mask & 2) !== 0) m.hint = readBval();
-        if ((mask & 4) !== 0) m.role = roles[readU8()] ?? 'summary';
+        if ((mask & 4) !== 0) m.role = enumFromOrdinal('DengUiA11yRole', readU8()) ?? 'summary';
         return m;
       }
     }
   }
   function readNode() {
-    const kinds = ['column', 'row', 'overlay', 'wrap', 'scroll', 'pager', 'refresh', 'spacer', 'text', 'image', 'custom', 'item'];
-    const aligns = ['start', 'center', 'end', 'stretch'];
     const axes = ['', 'horizontal', 'vertical'];
     const snaps = [undefined, 'page', 'aligned'];
-    const kind = kinds[readU8()] ?? 'item';
+    const kind = enumFromOrdinal('DengUiNodeKind', readU8()) ?? 'item';
     const meta = readU8();
-    const align = aligns[meta & 3];
+    const align = enumFromOrdinal('DengUiNodeAlign', meta & 3) ?? 'stretch';
     const axis = axes[(meta >> 2) & 3];
     const snap = snaps[(meta >> 4) & 3];
     const flags = readU16LE();

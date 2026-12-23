@@ -14,6 +14,16 @@ export const ENUM_CASES = Object.freeze({
   DengUiSortDirection: Object.freeze(['asc', 'desc']),
   DengUiKeyModifier: Object.freeze(['primary', 'shift', 'alt']),
   DengUiScrollAnchor: Object.freeze(['start', 'center', 'end']),
+  DengUiCurve: Object.freeze(['linear', 'ease_out', 'ease_in_out']),
+  DengUiSheetPlacement: Object.freeze(['modal', 'bottom', 'fullscreen']),
+  DengUiPopoverEdge: Object.freeze(['top', 'bottom', 'leading', 'trailing']),
+  DengUiNodeKind: Object.freeze(['column', 'row', 'overlay', 'wrap', 'scroll', 'pager', 'refresh', 'spacer', 'text', 'image', 'custom', 'item']),
+  DengUiNodeAlign: Object.freeze(['start', 'center', 'end', 'stretch']),
+  DengUiNodeAxis: Object.freeze(['none', 'horizontal', 'vertical']),
+  DengUiScrollSnap: Object.freeze(['none', 'page', 'aligned']),
+  DengUiModifierCurve: Object.freeze(['linear', 'ease_in', 'ease_out', 'ease_in_out', 'spring']),
+  DengUiHostSourceKind: Object.freeze(['gesture', 'scroll', 'geometry', 'interaction', 'clock']),
+  DengUiA11yRole: Object.freeze(['button', 'header', 'link', 'image', 'summary']),
 });
 export function enumFromOrdinal(name, ordinal) {
   const list = ENUM_CASES[name];

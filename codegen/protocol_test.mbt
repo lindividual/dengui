@@ -276,7 +276,7 @@ test "protocol emitters emit DGW2 node, modifier, host_var, and a11y enum ordina
     #|  ],
     #|  "icons": { "builtin": ["home"], "svg_max_length": 4096, "asset_max_length": 128 },
     #|  "date_validation": { "min_year": 1900, "max_year": 2100 },
-    #|  "values_patch": { "screen_title_key": "title", "items": [] },
+    #|  "values_patch": { "screen_title_key": "$title", "items": [{ "kinds": ["row"], "fields": [{ "suffix": "", "target": "title", "transform": "raw" }] }] },
     #|  "dtos": []
     #|}
   let schema = match @codegen.parse_protocol_schema(raw) {
@@ -285,11 +285,11 @@ test "protocol emitters emit DGW2 node, modifier, host_var, and a11y enum ordina
   }
   let swift = @codegen.emit_protocol_swift(schema)
   assert_true(swift.contains("enum DengUiNodeKind:"))
-  assert_true(swift.contains("case custom: return 10"))
-  assert_true(swift.contains("case item: return 11"))
-  assert_true(swift.contains("case spring: return 4"))
-  assert_true(swift.contains("case clock: return 4"))
-  assert_true(swift.contains("case summary: return 4"))
+  assert_true(swift.contains("case .custom: return 10"))
+  assert_true(swift.contains("case .item: return 11"))
+  assert_true(swift.contains("case .spring: return 4"))
+  assert_true(swift.contains("case .clock: return 4"))
+  assert_true(swift.contains("case .summary: return 4"))
 
   let kt = @codegen.emit_protocol_kotlin(schema)
   assert_true(kt.contains("enum class DengUiNodeKind("))

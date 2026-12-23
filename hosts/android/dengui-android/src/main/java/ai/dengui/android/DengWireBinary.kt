@@ -497,9 +497,8 @@ private class DengDgw2Reader(
   }
 
   private fun readHostBinding(): DengHostBinding {
-    val srcKinds = arrayOf("gesture", "scroll", "geometry", "interaction", "clock")
     val sk = readU8()
-    val srcKind = if (sk < srcKinds.size) srcKinds[sk] else "clock"
+    val srcKind = DengUiHostSourceKind.fromBinaryOrdinal(sk).wire
     val srcId = readStrRef()
     val srcChan = readStrRef()
     val expr = when (readU8()) {
@@ -542,8 +541,6 @@ private class DengDgw2Reader(
   }
 
   private fun readNodeModifier(): DengNode.NodeModifier {
-    val curves = arrayOf("linear", "ease_in", "ease_out", "ease_in_out", "spring")
-    val roles = arrayOf("button", "header", "link", "image", "summary")
     return when (val k = readU8()) {
       0 -> {
         val mf = readU8()
@@ -611,7 +608,7 @@ private class DengDgw2Reader(
       }
       19 -> {
         val co = readU8()
-        val curve = if (co < curves.size) curves[co] else "spring"
+        val curve = DengUiModifierCurve.fromBinaryOrdinal(co).wire
         val mf = readU8()
         DengNode.NodeModifier(
           "animate",
@@ -623,7 +620,7 @@ private class DengDgw2Reader(
       }
       20 -> {
         val co = readU8()
-        val curve = if (co < curves.size) curves[co] else "spring"
+        val curve = DengUiModifierCurve.fromBinaryOrdinal(co).wire
         val mf = readU8()
         DengNode.NodeModifier(
           "transition",
@@ -681,7 +678,7 @@ private class DengDgw2Reader(
         val hnt = if ((mask and 2) != 0) (readBval() as? JSONObject)?.let(DengUiText::fromJson) else null
         val r = if ((mask and 4) != 0) {
           val ro = readU8()
-          if (ro < roles.size) roles[ro] else "summary"
+          DengUiA11yRole.fromBinaryOrdinal(ro).wire
         } else null
         DengNode.NodeModifier("accessibility", label = lbl, hint = hnt, role = r)
       }
@@ -689,14 +686,12 @@ private class DengDgw2Reader(
   }
 
   fun readNode(): DengNode {
-    val kinds = arrayOf("column", "row", "overlay", "wrap", "scroll", "pager", "refresh", "spacer", "text", "image", "custom", "item")
-    val aligns = arrayOf("start", "center", "end", "stretch")
     val axes = arrayOf("", "horizontal", "vertical")
     val snaps = arrayOf(null, "page", "aligned")
     val ko = readU8()
-    val kind = if (ko < kinds.size) kinds[ko] else "item"
+    val kind = DengUiNodeKind.fromBinaryOrdinal(ko).wire
     val meta = readU8()
-    val align = aligns[meta and 3]
+    val align = DengUiNodeAlign.fromBinaryOrdinal(meta and 3).wire
     val axis = axes[(meta ushr 2) and 3]
     val snap = snaps[(meta ushr 4) and 3]
     val flags = readU16LE()

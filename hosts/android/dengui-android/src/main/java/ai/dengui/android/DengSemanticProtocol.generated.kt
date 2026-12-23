@@ -155,6 +155,153 @@ enum class DengUiScrollAnchor(val wire: String, val binaryOrdinal: Int) {
   }
 }
 
+enum class DengUiCurve(val wire: String, val binaryOrdinal: Int) {
+  Linear("linear", 0),
+  EaseOut("ease_out", 1),
+  EaseInOut("ease_in_out", 2);
+
+  companion object {
+    fun fromWire(wire: String): DengUiCurve =
+      entries.firstOrNull { it.wire == wire } ?: EaseInOut
+    fun fromBinaryOrdinal(ordinal: Int): DengUiCurve =
+      entries.getOrNull(ordinal) ?: EaseInOut
+  }
+}
+
+enum class DengUiSheetPlacement(val wire: String, val binaryOrdinal: Int) {
+  Modal("modal", 0),
+  Bottom("bottom", 1),
+  Fullscreen("fullscreen", 2);
+
+  companion object {
+    fun fromWire(wire: String): DengUiSheetPlacement =
+      entries.firstOrNull { it.wire == wire } ?: Modal
+    fun fromBinaryOrdinal(ordinal: Int): DengUiSheetPlacement =
+      entries.getOrNull(ordinal) ?: Modal
+  }
+}
+
+enum class DengUiPopoverEdge(val wire: String, val binaryOrdinal: Int) {
+  Top("top", 0),
+  Bottom("bottom", 1),
+  Leading("leading", 2),
+  Trailing("trailing", 3);
+
+  companion object {
+    fun fromWire(wire: String): DengUiPopoverEdge =
+      entries.firstOrNull { it.wire == wire } ?: Bottom
+    fun fromBinaryOrdinal(ordinal: Int): DengUiPopoverEdge =
+      entries.getOrNull(ordinal) ?: Bottom
+  }
+}
+
+enum class DengUiNodeKind(val wire: String, val binaryOrdinal: Int) {
+  Column("column", 0),
+  Row("row", 1),
+  Overlay("overlay", 2),
+  Wrap("wrap", 3),
+  Scroll("scroll", 4),
+  Pager("pager", 5),
+  Refresh("refresh", 6),
+  Spacer("spacer", 7),
+  Text("text", 8),
+  Image("image", 9),
+  Custom("custom", 10),
+  Item("item", 11);
+
+  companion object {
+    fun fromWire(wire: String): DengUiNodeKind =
+      entries.firstOrNull { it.wire == wire } ?: Item
+    fun fromBinaryOrdinal(ordinal: Int): DengUiNodeKind =
+      entries.getOrNull(ordinal) ?: Item
+  }
+}
+
+enum class DengUiNodeAlign(val wire: String, val binaryOrdinal: Int) {
+  Start("start", 0),
+  Center("center", 1),
+  End("end", 2),
+  Stretch("stretch", 3);
+
+  companion object {
+    fun fromWire(wire: String): DengUiNodeAlign =
+      entries.firstOrNull { it.wire == wire } ?: Stretch
+    fun fromBinaryOrdinal(ordinal: Int): DengUiNodeAlign =
+      entries.getOrNull(ordinal) ?: Stretch
+  }
+}
+
+enum class DengUiNodeAxis(val wire: String, val binaryOrdinal: Int) {
+  None("none", 0),
+  Horizontal("horizontal", 1),
+  Vertical("vertical", 2);
+
+  companion object {
+    fun fromWire(wire: String): DengUiNodeAxis =
+      entries.firstOrNull { it.wire == wire } ?: None
+    fun fromBinaryOrdinal(ordinal: Int): DengUiNodeAxis =
+      entries.getOrNull(ordinal) ?: None
+  }
+}
+
+enum class DengUiScrollSnap(val wire: String, val binaryOrdinal: Int) {
+  None("none", 0),
+  Page("page", 1),
+  Aligned("aligned", 2);
+
+  companion object {
+    fun fromWire(wire: String): DengUiScrollSnap =
+      entries.firstOrNull { it.wire == wire } ?: None
+    fun fromBinaryOrdinal(ordinal: Int): DengUiScrollSnap =
+      entries.getOrNull(ordinal) ?: None
+  }
+}
+
+enum class DengUiModifierCurve(val wire: String, val binaryOrdinal: Int) {
+  Linear("linear", 0),
+  EaseIn("ease_in", 1),
+  EaseOut("ease_out", 2),
+  EaseInOut("ease_in_out", 3),
+  Spring("spring", 4);
+
+  companion object {
+    fun fromWire(wire: String): DengUiModifierCurve =
+      entries.firstOrNull { it.wire == wire } ?: Spring
+    fun fromBinaryOrdinal(ordinal: Int): DengUiModifierCurve =
+      entries.getOrNull(ordinal) ?: Spring
+  }
+}
+
+enum class DengUiHostSourceKind(val wire: String, val binaryOrdinal: Int) {
+  Gesture("gesture", 0),
+  Scroll("scroll", 1),
+  Geometry("geometry", 2),
+  Interaction("interaction", 3),
+  Clock("clock", 4);
+
+  companion object {
+    fun fromWire(wire: String): DengUiHostSourceKind =
+      entries.firstOrNull { it.wire == wire } ?: Clock
+    fun fromBinaryOrdinal(ordinal: Int): DengUiHostSourceKind =
+      entries.getOrNull(ordinal) ?: Clock
+  }
+}
+
+enum class DengUiA11yRole(val wire: String, val binaryOrdinal: Int) {
+  Button("button", 0),
+  Header("header", 1),
+  Link("link", 2),
+  Image("image", 3),
+  Summary("summary", 4);
+
+  companion object {
+    fun fromWire(wire: String): DengUiA11yRole =
+      entries.firstOrNull { it.wire == wire } ?: Summary
+    fun fromBinaryOrdinal(ordinal: Int): DengUiA11yRole =
+      entries.getOrNull(ordinal) ?: Summary
+  }
+}
+
 @Immutable
 data class DengUiConfirm(
   val title: DengUiText,

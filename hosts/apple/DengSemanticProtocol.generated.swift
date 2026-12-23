@@ -275,6 +275,287 @@ enum DengUiScrollAnchor: String, Codable, Equatable, Sendable {
   }
 }
 
+enum DengUiCurve: String, Codable, Equatable, Sendable {
+  case linear
+  case easeOut = "ease_out"
+  case easeInOut = "ease_in_out"
+
+  var binaryOrdinal: UInt8 {
+    switch self {
+    case .linear: return 0
+    case .easeOut: return 1
+    case .easeInOut: return 2
+    }
+  }
+
+  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
+    switch ordinal {
+    case 0: return .linear
+    case 1: return .easeOut
+    case 2: return .easeInOut
+    default: return .easeInOut
+    }
+  }
+}
+
+enum DengUiSheetPlacement: String, Codable, Equatable, Sendable {
+  case modal
+  case bottom
+  case fullscreen
+
+  var binaryOrdinal: UInt8 {
+    switch self {
+    case .modal: return 0
+    case .bottom: return 1
+    case .fullscreen: return 2
+    }
+  }
+
+  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
+    switch ordinal {
+    case 0: return .modal
+    case 1: return .bottom
+    case 2: return .fullscreen
+    default: return .modal
+    }
+  }
+}
+
+enum DengUiPopoverEdge: String, Codable, Equatable, Sendable {
+  case top
+  case bottom
+  case leading
+  case trailing
+
+  var binaryOrdinal: UInt8 {
+    switch self {
+    case .top: return 0
+    case .bottom: return 1
+    case .leading: return 2
+    case .trailing: return 3
+    }
+  }
+
+  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
+    switch ordinal {
+    case 0: return .top
+    case 1: return .bottom
+    case 2: return .leading
+    case 3: return .trailing
+    default: return .bottom
+    }
+  }
+}
+
+enum DengUiNodeKind: String, Codable, Equatable, Sendable {
+  case column
+  case row
+  case overlay
+  case wrap
+  case scroll
+  case pager
+  case refresh
+  case spacer
+  case text
+  case image
+  case custom
+  case item
+
+  var binaryOrdinal: UInt8 {
+    switch self {
+    case .column: return 0
+    case .row: return 1
+    case .overlay: return 2
+    case .wrap: return 3
+    case .scroll: return 4
+    case .pager: return 5
+    case .refresh: return 6
+    case .spacer: return 7
+    case .text: return 8
+    case .image: return 9
+    case .custom: return 10
+    case .item: return 11
+    }
+  }
+
+  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
+    switch ordinal {
+    case 0: return .column
+    case 1: return .row
+    case 2: return .overlay
+    case 3: return .wrap
+    case 4: return .scroll
+    case 5: return .pager
+    case 6: return .refresh
+    case 7: return .spacer
+    case 8: return .text
+    case 9: return .image
+    case 10: return .custom
+    case 11: return .item
+    default: return .item
+    }
+  }
+}
+
+enum DengUiNodeAlign: String, Codable, Equatable, Sendable {
+  case start
+  case center
+  case end
+  case stretch
+
+  var binaryOrdinal: UInt8 {
+    switch self {
+    case .start: return 0
+    case .center: return 1
+    case .end: return 2
+    case .stretch: return 3
+    }
+  }
+
+  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
+    switch ordinal {
+    case 0: return .start
+    case 1: return .center
+    case 2: return .end
+    case 3: return .stretch
+    default: return .stretch
+    }
+  }
+}
+
+enum DengUiNodeAxis: String, Codable, Equatable, Sendable {
+  case none
+  case horizontal
+  case vertical
+
+  var binaryOrdinal: UInt8 {
+    switch self {
+    case .none: return 0
+    case .horizontal: return 1
+    case .vertical: return 2
+    }
+  }
+
+  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
+    switch ordinal {
+    case 0: return .none
+    case 1: return .horizontal
+    case 2: return .vertical
+    default: return .none
+    }
+  }
+}
+
+enum DengUiScrollSnap: String, Codable, Equatable, Sendable {
+  case none
+  case page
+  case aligned
+
+  var binaryOrdinal: UInt8 {
+    switch self {
+    case .none: return 0
+    case .page: return 1
+    case .aligned: return 2
+    }
+  }
+
+  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
+    switch ordinal {
+    case 0: return .none
+    case 1: return .page
+    case 2: return .aligned
+    default: return .none
+    }
+  }
+}
+
+enum DengUiModifierCurve: String, Codable, Equatable, Sendable {
+  case linear
+  case easeIn = "ease_in"
+  case easeOut = "ease_out"
+  case easeInOut = "ease_in_out"
+  case spring
+
+  var binaryOrdinal: UInt8 {
+    switch self {
+    case .linear: return 0
+    case .easeIn: return 1
+    case .easeOut: return 2
+    case .easeInOut: return 3
+    case .spring: return 4
+    }
+  }
+
+  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
+    switch ordinal {
+    case 0: return .linear
+    case 1: return .easeIn
+    case 2: return .easeOut
+    case 3: return .easeInOut
+    case 4: return .spring
+    default: return .spring
+    }
+  }
+}
+
+enum DengUiHostSourceKind: String, Codable, Equatable, Sendable {
+  case gesture
+  case scroll
+  case geometry
+  case interaction
+  case clock
+
+  var binaryOrdinal: UInt8 {
+    switch self {
+    case .gesture: return 0
+    case .scroll: return 1
+    case .geometry: return 2
+    case .interaction: return 3
+    case .clock: return 4
+    }
+  }
+
+  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
+    switch ordinal {
+    case 0: return .gesture
+    case 1: return .scroll
+    case 2: return .geometry
+    case 3: return .interaction
+    case 4: return .clock
+    default: return .clock
+    }
+  }
+}
+
+enum DengUiA11yRole: String, Codable, Equatable, Sendable {
+  case button
+  case header
+  case link
+  case image
+  case summary
+
+  var binaryOrdinal: UInt8 {
+    switch self {
+    case .button: return 0
+    case .header: return 1
+    case .link: return 2
+    case .image: return 3
+    case .summary: return 4
+    }
+  }
+
+  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
+    switch ordinal {
+    case 0: return .button
+    case 1: return .header
+    case 2: return .link
+    case 3: return .image
+    case 4: return .summary
+    default: return .summary
+    }
+  }
+}
+
 struct DengUiConfirm: Codable, Equatable, Sendable {
   let title: DengUiText
   let body: DengUiText?
