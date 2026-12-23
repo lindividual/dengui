@@ -364,3 +364,80 @@ test "capture publication checks logical to physical pixels with device rounding
   assert_false(capture_png_matches(png[1:].to_owned(), 540, 1200, 2))
   assert_false(capture_png_matches(b"", 540, 1200, 2))
 }
+
+///|
+async fn make_fake_sdk(dir : String) -> String {
+  @fs.mkdir(dir + "/hosts/apple", recursive=true)
+  @fs.mkdir(dir + "/hosts/android/jni", recursive=true)
+  @fs.write_text(dir + "/hosts/apple/bridge.h", "")
+  @fs.write_text(dir + "/hosts/android/jni/deng_jni_bridge.c", "")
+  @fs.realpath(dir)
+}
+
+///|
+async test "resolve_dengui_dir supports installed prefix, PATH symlinks, and home fallback" {
+  let temp = @fs.tmpdir(prefix="dengui-resolve-sdk-test")
+  defer @fs.remove(temp, recursive=true)
+  let work = temp + "/work"
+  @fs.mkdir(work)
+
+  // 1. Standard prefix layout: <prefix>/bin/dengui + <prefix>/share/dengui
+  let prefix = temp + "/opt/dengui"
+  @fs.mkdir(prefix + "/bin", recursive=true)
+  let exe = prefix + "/bin/dengui"
+  @fs.write_text(exe, "")
+  let prefix_sdk = make_fake_sdk(prefix + "/share/dengui")
+
+  // Direct path invocation
+  assert_eq(
+    resolve_dengui_dir_with(work, "", None, exe, None, None),
+    prefix_sdk,
+  )
+
+  // Symlink inside PATH (e.g. /opt/homebrew/bin/dengui -> Cellar/.../bin/dengui)
+  let path_bin = temp + "/usr/local/bin"
+  @fs.mkdir(path_bin, recursive=true)
+  @fs.symlink(target=exe, path_bin + "/dengui")
+  assert_eq(
+    resolve_dengui_dir_with(work, "", None, "dengui", Some(path_bin), None),
+    prefix_sdk,
+  )
+
+  // 2. ~/.dengui/current/share/dengui fallback when exe is standalone
+  let fake_home = temp + "/home"
+  let home_sdk = make_fake_sdk(fake_home + "/.dengui/current/share/dengui")
+  assert_eq(
+    resolve_dengui_dir_with(
+      work,
+      "",
+      None,
+      "dengui",
+      Some(work),
+      Some(fake_home),
+    ),
+    home_sdk,
+  )
+
+  // 3. Explicit --dengui-dir and DENGUI_DIR override installed layout
+  let custom_sdk = make_fake_sdk(temp + "/custom")
+  assert_eq(
+    resolve_dengui_dir_with(work, custom_sdk, None, exe, None, Some(fake_home)),
+    custom_sdk,
+  )
+  assert_eq(
+    resolve_dengui_dir_with(
+      work,
+      "",
+      Some(custom_sdk),
+      exe,
+      None,
+      Some(fake_home),
+    ),
+    custom_sdk,
+  )
+
+  // 4. Fails cleanly when nothing matches
+  @test.assert_raise_async(() => {
+    ignore(resolve_dengui_dir_with(work, "", None, "dengui", Some(work), None))
+  })
+}

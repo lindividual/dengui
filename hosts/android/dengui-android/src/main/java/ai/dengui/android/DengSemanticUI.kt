@@ -273,7 +273,9 @@ private fun DengPagedRow(
   ) {
     Column {
       if (row == null) Text("—", Modifier.padding(16.dp))
-      else DengRowContent(row, current, resolveText, emptyList(), null, onClick)
+      else CompositionLocalProvider(LocalDengSlots provides null) {
+        DengRowContent(row, current, resolveText, emptyList(), null, onClick)
+      }
       if (divider) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
     }
   }

@@ -476,8 +476,276 @@ private class DengDgw2Reader(
     val action = readAction()
     val icon = if ((flags and 1) != 0) readIcon() else null
     val look = if ((flags and 4) != 0) DengButtonLook.read(readBval() as? JSONObject) else null
-    val content = if ((flags and 8) != 0) (readBval() as? JSONObject)?.let { runCatching { DengNode.fromPassiveJson(it) }.getOrNull() } else null
+    val content = if ((flags and 8) != 0) readNode() else null
     return DengUiButton(id, label, icon, role, (flags and 2) != 0, action, look, content)
+  }
+
+  private fun readNodePaint(): DengNode.Paint {
+    val light = readI32LE()
+    val dark = readI32LE()
+    val opacity = readU8()
+    return DengNode.Paint(light, dark, opacity)
+  }
+
+  private fun readNodeGradient(): DengNode.Gradient {
+    val kind = if (readU8() == 1) "radial" else "linear"
+    val angle = readI32LE()
+    val cx = readI32LE()
+    val cy = readI32LE()
+    val stops = List(readUVarint()) { DengNode.GradientStop(readU8(), readNodePaint()) }
+    return DengNode.Gradient(kind, angle, cx, cy, stops)
+  }
+
+  private fun readHostBinding(): DengHostBinding {
+    val srcKinds = arrayOf("gesture", "scroll", "geometry", "interaction", "clock")
+    val sk = readU8()
+    val srcKind = if (sk < srcKinds.size) srcKinds[sk] else "clock"
+    val srcId = readStrRef()
+    val srcChan = readStrRef()
+    val expr = when (readU8()) {
+      0 -> {
+        val ef = readU8()
+        DengHostExpr(
+          kind = "clamp",
+          scale = if ((ef and 1) != 0) readF64LE() else null,
+          offset = if ((ef and 2) != 0) readF64LE() else null,
+          min = if ((ef and 4) != 0) readF64LE() else null,
+          max = if ((ef and 8) != 0) readF64LE() else null,
+        )
+      }
+      1 -> {
+        val stops = List(readUVarint()) { readF64LE() to readF64LE() }
+        DengHostExpr(kind = "interpolate", stops = stops)
+      }
+      else -> {
+        val ef = readU8()
+        DengHostExpr(
+          kind = "spring",
+          scale = if ((ef and 1) != 0) readF64LE() else null,
+          offset = if ((ef and 2) != 0) readF64LE() else null,
+          stiffness = if ((ef and 4) != 0) readF64LE() else null,
+          damping = if ((ef and 8) != 0) readF64LE() else null,
+        )
+      }
+    }
+    val target = readStrRef()
+    return DengHostBinding(DengHostVarSource(srcKind, srcId, srcChan), expr, target)
+  }
+
+  private fun readShaderUniform(): DengShaderUniform {
+    val name = readStrRef()
+    return when (readU8()) {
+      0 -> DengShaderUniform(name = name, kind = "float", value = readF64LE())
+      1 -> DengShaderUniform(name = name, kind = "vec2", x = readF64LE(), y = readF64LE())
+      else -> DengShaderUniform(name = name, kind = "color", paint = readNodePaint())
+    }
+  }
+
+  private fun readNodeModifier(): DengNode.NodeModifier {
+    val curves = arrayOf("linear", "ease_in", "ease_out", "ease_in_out", "spring")
+    val roles = arrayOf("button", "header", "link", "image", "summary")
+    return when (val k = readU8()) {
+      0 -> {
+        val mf = readU8()
+        DengNode.NodeModifier(
+          "padding",
+          top = if ((mf and 1) != 0) readUVarint() else null,
+          trailing = if ((mf and 2) != 0) readUVarint() else null,
+          bottom = if ((mf and 4) != 0) readUVarint() else null,
+          leading = if ((mf and 8) != 0) readUVarint() else null,
+        )
+      }
+      1 -> DengNode.NodeModifier("background", paint = readNodePaint())
+      2 -> DengNode.NodeModifier("gradient", gradient = readNodeGradient())
+      3 -> {
+        val o = readU8()
+        DengNode.NodeModifier("material", material = if (o == 0) "thin" else if (o == 2) "thick" else "regular")
+      }
+      4 -> {
+        val p = readNodePaint()
+        val mf = readU8()
+        DengNode.NodeModifier(
+          "border",
+          paint = p,
+          width = if ((mf and 1) != 0) readUVarint() else null,
+          radius = if ((mf and 2) != 0) readUVarint() else null,
+        )
+      }
+      5 -> DengNode.NodeModifier("clip_rounded", radius = readUVarint())
+      6 -> DengNode.NodeModifier("clip_circle")
+      7 -> DengNode.NodeModifier("shadow", elevation = readU8())
+      8, 9, 10 -> {
+        val name = if (k == 8) "size" else if (k == 9) "min_size" else "max_size"
+        val mf = readU8()
+        DengNode.NodeModifier(
+          name,
+          width = if ((mf and 1) != 0) readUVarint() else null,
+          height = if ((mf and 2) != 0) readUVarint() else null,
+        )
+      }
+      11 -> DengNode.NodeModifier("aspect_ratio", ratio = readF64LE().toFloat())
+      12 -> DengNode.NodeModifier("opacity", alpha = readF64LE().toFloat())
+      13 -> {
+        val mf = readU8()
+        DengNode.NodeModifier(
+          "offset",
+          x = if ((mf and 1) != 0) readI32LE() else null,
+          y = if ((mf and 2) != 0) readI32LE() else null,
+        )
+      }
+      14 -> DengNode.NodeModifier("scale", factor = readF64LE().toFloat())
+      15 -> DengNode.NodeModifier("rotation", degrees = readF64LE().toFloat())
+      16 -> {
+        val id = readStrRef()
+        val act = (readBval() as? JSONObject)?.let(DengUiAction::fromJson)
+        DengNode.NodeModifier("on_tap", id = id, action = act)
+      }
+      17 -> {
+        val btns = List(readUVarint()) { DengUiButton.fromJson(readBval() as JSONObject) }
+        DengNode.NodeModifier("context_menu", actions = btns)
+      }
+      18 -> {
+        val lead = List(readUVarint()) { DengUiButton.fromJson(readBval() as JSONObject) }
+        val trail = List(readUVarint()) { DengUiButton.fromJson(readBval() as JSONObject) }
+        DengNode.NodeModifier("swipe_actions", leadingActions = lead, trailingActions = trail)
+      }
+      19 -> {
+        val co = readU8()
+        val curve = if (co < curves.size) curves[co] else "spring"
+        val mf = readU8()
+        DengNode.NodeModifier(
+          "animate",
+          ms = if ((mf and 1) != 0) readUVarint() else null,
+          curve = curve,
+          stiffness = if ((mf and 2) != 0) readF64LE().toFloat() else null,
+          damping = if ((mf and 4) != 0) readF64LE().toFloat() else null,
+        )
+      }
+      20 -> {
+        val co = readU8()
+        val curve = if (co < curves.size) curves[co] else "spring"
+        val mf = readU8()
+        DengNode.NodeModifier(
+          "transition",
+          fade = if ((mf and 1) != 0) (readU8() != 0) else null,
+          x = if ((mf and 2) != 0) readI32LE() else null,
+          y = if ((mf and 4) != 0) readI32LE() else null,
+          factor = if ((mf and 8) != 0) readF64LE().toFloat() else null,
+          ms = if ((mf and 16) != 0) readUVarint() else null,
+          curve = curve,
+          stiffness = if ((mf and 32) != 0) readF64LE().toFloat() else null,
+          damping = if ((mf and 64) != 0) readF64LE().toFloat() else null,
+        )
+      }
+      21 -> {
+        val id = readStrRef()
+        val group = if (readU8() != 0) readStrRef() else null
+        DengNode.NodeModifier("matched_id", id = id, group = group)
+      }
+      22 -> DengNode.NodeModifier("draggable", id = readStrRef(), dragType = readStrRef(), payload = readStrRef())
+      23 -> {
+        val id = readStrRef()
+        val acc = List(readUVarint()) { readStrRef() }
+        val act = if (readU8() != 0) (readBval() as? JSONObject)?.let(DengUiAction::fromJson) else null
+        DengNode.NodeModifier("drop_target", id = id, action = act, accepts = acc)
+      }
+      24 -> DengNode.NodeModifier("host_bind", bindings = List(readUVarint()) { readHostBinding() })
+      25 -> {
+        val id = readStrRef()
+        val us = List(readUVarint()) { readShaderUniform() }
+        val bs = List(readUVarint()) { readHostBinding() }
+        DengNode.NodeModifier("effect", id = id, uniforms = us, bindings = bs)
+      }
+      26 -> {
+        val mask = readU8()
+        DengNode.NodeModifier(
+          "safe_area_inset",
+          safeTop = if ((mask and 1) != 0) true else null,
+          safeTrailing = if ((mask and 2) != 0) true else null,
+          safeBottom = if ((mask and 4) != 0) true else null,
+          safeLeading = if ((mask and 8) != 0) true else null,
+        )
+      }
+      27 -> {
+        val mask = readU8()
+        DengNode.NodeModifier(
+          "hover_style",
+          paint = if ((mask and 1) != 0) readNodePaint() else null,
+          factor = if ((mask and 2) != 0) readF64LE().toFloat() else null,
+          alpha = if ((mask and 4) != 0) readF64LE().toFloat() else null,
+        )
+      }
+      else -> {
+        val mask = readU8()
+        val lbl = if ((mask and 1) != 0) (readBval() as? JSONObject)?.let(DengUiText::fromJson) else null
+        val hnt = if ((mask and 2) != 0) (readBval() as? JSONObject)?.let(DengUiText::fromJson) else null
+        val r = if ((mask and 4) != 0) {
+          val ro = readU8()
+          if (ro < roles.size) roles[ro] else "summary"
+        } else null
+        DengNode.NodeModifier("accessibility", label = lbl, hint = hnt, role = r)
+      }
+    }
+  }
+
+  fun readNode(): DengNode {
+    val kinds = arrayOf("column", "row", "overlay", "wrap", "scroll", "pager", "refresh", "spacer", "text", "image", "custom", "item")
+    val aligns = arrayOf("start", "center", "end", "stretch")
+    val axes = arrayOf("", "horizontal", "vertical")
+    val snaps = arrayOf(null, "page", "aligned")
+    val ko = readU8()
+    val kind = if (ko < kinds.size) kinds[ko] else "item"
+    val meta = readU8()
+    val align = aligns[meta and 3]
+    val axis = axes[(meta ushr 2) and 3]
+    val snap = snaps[(meta ushr 4) and 3]
+    val flags = readU16LE()
+    val slot = if ((flags and 1) != 0) readUVarint() else -1
+    val gap = if ((flags and 2) != 0) readUVarint() else 0
+    val runGap = if ((flags and 4) != 0) readUVarint() else 0
+    val below = if ((flags and 8) != 0) readUVarint() else 0
+    val weight = if ((flags and 16) != 0) readUVarint() else 0
+    val children = if ((flags and 32) != 0) List(readUVarint()) { readNode() } else emptyList()
+    val typography = if ((flags and 64) != 0) {
+      val size = readUVarint()
+      val tw = readUVarint()
+      val lh = readF64LE().toFloat()
+      val tr = readF64LE().toFloat()
+      val heading = readU8()
+      val tf = readU8()
+      val color = if ((tf and 1) != 0) readNodePaint() else null
+      val grad = if ((tf and 2) != 0) readNodeGradient() else null
+      DengNode.Typography(size, tw, lh, tr, color, heading, grad)
+    } else null
+    val image = if ((flags and 128) != 0) {
+      DengNode.Asset(readStrRef(), readStrRef(), if (readU8() == 1) "cover" else "contain", readF64LE().toFloat())
+    } else null
+    val custom = if ((flags and 256) != 0) {
+      DengNode.CustomSlot(readStrRef(), readStrRef(), readF64LE().toFloat())
+    } else null
+    val control = if ((flags and 512) != 0) {
+      val cv = readU8()
+      val styles = arrayOf("automatic", "plain", "outlined", "filled")
+      DengNode.Control(styles[cv and 3], (cv and 4) != 0)
+    } else null
+    val caption = if ((flags and 1024) != 0) (readBval() as? JSONObject)?.let(DengUiText::fromJson) else null
+    val gesture = if ((flags and 2048) != 0) (readBval() as? JSONObject)?.let(DengGestureSpec::read) else null
+    val pager = if ((flags and 4096) != 0) {
+      (readBval() as? JSONObject)?.let { o ->
+        val acts = o.getJSONArray("actions")
+        DengNode.Pager(o.getString("id"), o.getInt("selected"), List(acts.length()) { DengUiAction.fromJson(acts.getJSONObject(it)) })
+      }
+    } else null
+    val refresh = if ((flags and 8192) != 0) {
+      (readBval() as? JSONObject)?.let { o ->
+        DengNode.Refresh(o.getString("id"), o.getBoolean("refreshing"), DengUiAction.fromJson(o.getJSONObject("action")))
+      }
+    } else null
+    val modifiers = if ((flags and 16384) != 0) List(readUVarint()) { readNodeModifier() } else emptyList()
+    return DengNode(
+      kind, slot, children, gap, runGap, align, axis, below, weight,
+      typography, image, control, caption, custom, gesture, pager, refresh, modifiers, snap,
+    )
   }
 
   fun readToast(): DengUiToast {
@@ -598,6 +866,75 @@ private class DengDgw2Reader(
     return DengUiPresentation(id, DengUiAction(ev, null, false, null), split, placement)
   }
 
+  fun readRoute(): Pair<DengRoutePath, Boolean> {
+    val rflags = readU8()
+    val presented = (rflags and 1) != 0
+    val allowsExit = (rflags and 2) != 0
+    val version = readI32LE()
+    val tab = readI32LE()
+    val path = List(readUVarint()) { readI32LE() }
+    val retainedList = List(readUVarint()) { readI32LE() }
+    val retainedSet = retainedList.toSet()
+    return DengRoutePath(
+      version = version,
+      tab = tab,
+      path = path,
+      retained = retainedSet,
+      presented = presented,
+      duplicateRetained = retainedList.size != retainedSet.size,
+    ) to allowsExit
+  }
+
+  fun readMotionTheme(): DengMotionTheme {
+    val obj = JSONObject()
+      .put("route_ms", readI32LE())
+      .put("tab_ms", readI32LE())
+      .put("card_ms", readI32LE())
+      .put("fade_ms", readI32LE())
+      .put("press_ms", readI32LE())
+      .put("release_ms", readI32LE())
+      .put("press_percent", readI32LE())
+      .put("parallax_percent", readI32LE())
+      .put("corner", readI32LE())
+    return DengMotionTheme(obj)
+  }
+
+  fun readShortcut(): DengUiShortcut {
+    val sflags = readU8()
+    val id = readStrRef()
+    val key = readStrRef()
+    val modifiers = List(readUVarint()) { DengUiKeyModifier.fromBinaryOrdinal(readU8()) }
+    val action = readAction()
+    val label = if ((sflags and 1) != 0) readText() else null
+    return DengUiShortcut(id, key, modifiers, label, action, (sflags and 2) != 0)
+  }
+
+  fun readNavStack(): DengUiNavStack {
+    val entries = List(readUVarint()) {
+      val id = readStrRef()
+      val title = readText()
+      val sections = List(readUVarint()) { readSection() }
+      DengUiNavEntry(id, title, sections)
+    }
+    val onPop = readAction()
+    return DengUiNavStack(entries, onPop)
+  }
+
+  fun readPopover(): DengUiPopover {
+    val id = readStrRef()
+    val anchorId = readStrRef()
+    val edge = when (readU8()) {
+      0 -> "top"
+      1 -> "bottom"
+      2 -> "leading"
+      3 -> "trailing"
+      else -> "bottom"
+    }
+    val sections = List(readUVarint()) { readSection() }
+    val onDismiss = readAction()
+    return DengUiPopover(id, anchorId, edge, sections, onDismiss)
+  }
+
   fun readItem(): DengUiItem = when (val kind = readU8()) {
     0 -> {
       val flags = readU8()
@@ -611,7 +948,7 @@ private class DengDgw2Reader(
       val action = if ((flags and 16) != 0) readAction() else null
       val actions = if ((flags and 32) != 0) List(readUVarint()) { readButton() } else emptyList()
       val accessory = if ((flags and 64) != 0) readAccessory() else DengUiAccessory.Empty
-      val content = if ((flags and 128) != 0) (readBval() as? JSONObject)?.let { runCatching { DengNode.fromPassiveJson(it) }.getOrNull() } else null
+      val content = if ((flags and 128) != 0) readNode() else null
       DengUiItem.Row(id, title, subtitle, value, icon, tone, accessory, disabled, action, actions, content)
     }
     1 -> {
@@ -702,9 +1039,7 @@ private class DengDgw2Reader(
       val title = readText()
       val icon = if ((flags and 1) != 0) readIcon() else null
       val actions = List(readUVarint()) { readButton() }
-      val content = if ((flags and 4) != 0) {
-        (readBval() as? JSONObject)?.let { runCatching { DengNode.fromPassiveJson(it) }.getOrNull() }
-      } else null
+      val content = if ((flags and 4) != 0) readNode() else null
       DengUiItem.Menu(id, title, icon, (flags and 2) != 0, actions, content)
     }
     14 -> {
@@ -729,9 +1064,7 @@ private class DengDgw2Reader(
           val cc = LinkedHashMap<Int, DengNode>(ccCount)
           repeat(ccCount) {
             val colIdx = readUVarint()
-            (readBval() as? JSONObject)?.let { runCatching { DengNode.fromPassiveJson(it) }.getOrNull() }?.let {
-              cc[colIdx] = it
-            }
+            cc[colIdx] = readNode()
           }
           cc
         } else emptyMap()
@@ -750,7 +1083,7 @@ private class DengDgw2Reader(
     val flags = readU8()
     val header = if ((flags and 1) != 0) readText() else null
     val footer = if ((flags and 2) != 0) readText() else null
-    val compJson = if ((flags and 16) != 0) readBval() as? JSONObject else null
+    val composition = if ((flags and 16) != 0) readNode() else null
     val grid = if ((flags and 32) != 0) {
       val gflags = readU8()
       val cols = if ((gflags and 1) != 0) readI32LE() else null
@@ -759,7 +1092,6 @@ private class DengDgw2Reader(
       DengUiGridLayout(columns = cols, minWidth = minW, spacing = spacing)
     } else null
     val items = List(readUVarint()) { readItem() }
-    val composition = compJson?.let { DengNode.fromJson(it, items) }
     return DengUiSection(id, header, footer, items, composition, (flags and 4) != 0, (flags and 8) != 0, grid)
   }
 
@@ -804,50 +1136,30 @@ private class DengDgw2Reader(
     var floatingBars: DengUiFloatingBars? = null
     var navStack: DengUiNavStack? = null
     var popover: DengUiPopover? = null
-    if ((flags and 128) != 0) {
-      val extras = readBval() as? JSONObject
-      if (extras != null) {
-        extras.optJSONObject("style")?.let { style = DengUiStyle.fromJson(it) }
-        extras.optJSONArray("layout")?.let { arr ->
-          layout = List(arr.length()) { DengUiGroup.fromJson(arr.getJSONObject(it)) }
-        }
-        extras.optJSONObject("sheet_rows")?.let { sr ->
-          sheetRows = buildMap {
-            for (k in sr.keys()) put(k, sr.getString(k))
-          }
-        }
-        extras.optJSONObject("presentation")?.let { presentation = DengUiPresentation.fromJson(it) }
-        extras.optJSONObject("navigation")?.let { nav ->
-          val section = nav.opt("section") as? String
-          val selected = nav.opt("selected") as? String
-          val rw = (nav.opt("rail_width") as? Number)?.toInt()
-          if (section != null && selected != null && rw != null) {
-            navigation = DengUiNavigation(
-              section, selected, rw,
-              nav.opt("style") as? String,
-              nav.optJSONArray("destinations")?.let { ids -> List(ids.length()) { i -> ids.getString(i) } },
-            )
-          }
-        }
-        extras.optJSONObject("route")?.let { route = DengRoutePath.read(it) }
-        allowsExit = extras.optBoolean("allows_exit", false)
-        extras.optJSONObject("motion_theme")?.let { motionTheme = DengMotionTheme(it) }
-        extras.optJSONArray("shortcuts")?.let { arr ->
-          shortcuts = List(arr.length()) { DengUiShortcut.fromJson(arr.getJSONObject(it)) }
-        }
-        extras.optJSONObject("floating_bars")?.let {
-          floatingBars = DengUiFloatingBars(it.opt("navigation") as? String, it.opt("toolbar") as? String)
-        }
-        extras.optJSONObject("nav_stack")?.let { navStack = DengUiNavStack.fromJson(it) }
-        extras.optJSONObject("popover")?.let { popover = DengUiPopover.fromJson(it) }
-      }
-    }
     val scrollTo = if ((flags and 256) != 0) readScrollTarget() else null
     if ((flags and 512) != 0) style = readStyle()
     if ((flags and 1024) != 0) layout = List(readUVarint()) { readGroup() }
     if ((flags and 2048) != 0) navigation = readNavigation()
     if ((flags and 4096) != 0) floatingBars = readFloatingBars()
     if ((flags and 8192) != 0) presentation = readPresentation()
+    if ((flags and 16384) != 0) {
+      val extFlags = readU8()
+      if ((extFlags and 1) != 0) {
+        val (r, exit) = readRoute()
+        route = r
+        allowsExit = exit
+      }
+      if ((extFlags and 2) != 0) motionTheme = readMotionTheme()
+      if ((extFlags and 4) != 0) {
+        val count = readUVarint()
+        sheetRows = buildMap(count) {
+          repeat(count) { put(readStrRef(), readStrRef()) }
+        }
+      }
+      if ((extFlags and 8) != 0) shortcuts = List(readUVarint()) { readShortcut() }
+      if ((extFlags and 16) != 0) navStack = readNavStack()
+      if ((extFlags and 32) != 0) popover = readPopover()
+    }
     return DengUiScreen(
       id = id,
       title = title,

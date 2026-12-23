@@ -676,7 +676,7 @@ struct DengUiTableRow: Codable, Equatable, Sendable, Identifiable {
     if let raw = try c.decodeIfPresent([String: DengNode].self, forKey: .cellContents) {
       var out: [Int: DengNode] = [:]
       for (k, v) in raw {
-        if let idx = Int(k), idx >= 0, v.validPassive {
+        if let idx = Int(k), idx >= 0, v.validInteractiveSlot {
           out[idx] = v
         }
       }
@@ -1776,6 +1776,13 @@ struct DengNode: Codable, Equatable, Sendable {
     let accepts: [String]?
     let bindings: [DengHostBinding]?
     let uniforms: [DengShaderUniform]?
+    let safe_top: Bool?
+    let safe_trailing: Bool?
+    let safe_bottom: Bool?
+    let safe_leading: Bool?
+    let label: DengUiText?
+    let hint: DengUiText?
+    let role: String?
 
     private static func validAnimCurve(curve: String?, ms: Int?, stiffness: Double?, damping: Double?) -> Bool {
       switch curve {
@@ -1798,7 +1805,7 @@ struct DengNode: Codable, Equatable, Sendable {
       return true
     }
 
-    func valid(passive: Bool) -> Bool {
+    func valid(passive: Bool, allowInteractiveSlot: Bool = false) -> Bool {
       switch kind {
       case "padding":
         return [top, trailing, bottom, leading].allSatisfy { $0 == nil || (0...512).contains($0!) }
@@ -1834,9 +1841,9 @@ struct DengNode: Codable, Equatable, Sendable {
       case "rotation":
         return degrees.map { $0.isFinite && (-3600...3600).contains($0) } ?? false
       case "on_tap":
-        return !passive && id.map(DengGestureSpec.validID) == true && action != nil
+        return (!passive || allowInteractiveSlot) && id.map(DengGestureSpec.validID) == true && action != nil
       case "context_menu":
-        guard !passive, let btns = actions, !btns.isEmpty else { return false }
+        guard (!passive || allowInteractiveSlot), let btns = actions, !btns.isEmpty else { return false }
         var seen = Set<String>()
         return Self.validButtons(btns, maxCount: 16, seen: &seen)
       case "swipe_actions":
@@ -1880,6 +1887,16 @@ struct DengNode: Codable, Equatable, Sendable {
         let bs = bindings ?? []
         guard bs.count <= 8, bs.allSatisfy(\.valid) else { return false }
         return true
+      case "safe_area_inset":
+        return [safe_top, safe_trailing, safe_bottom, safe_leading].contains(true)
+      case "hover_style":
+        return (paint != nil || factor != nil || alpha != nil) &&
+          (paint?.valid ?? true) &&
+          (factor.map { $0.isFinite && (0.01...10).contains($0) } ?? true) &&
+          (alpha.map { $0.isFinite && (0...1).contains($0) } ?? true)
+      case "accessibility":
+        return (label != nil || hint != nil || role != nil) &&
+          (role == nil || ["button", "header", "link", "image", "summary"].contains(role!))
       default:
         return false
       }
@@ -1890,6 +1907,7 @@ struct DengNode: Codable, Equatable, Sendable {
   let control: Control?
   let caption: DengUiText?
   let modifiers: [Modifier]?
+  let snap: String?
 
   func valid(for items: [DengUiItem]) -> Bool {
     var next = 0
@@ -1917,6 +1935,7 @@ struct DengNode: Codable, Equatable, Sendable {
             (0...12).contains(node.weight),
             (0...8192).contains(node.below),
             [node.gap, node.run_gap].allSatisfy({ (0...512).contains($0) }),
+            node.kind == "scroll" || node.snap == nil,
             node.modifiers == nil || (node.modifiers!.count <= 32 && node.modifiers!.allSatisfy { $0.valid(passive: passive) }),
             (node.kind == "text") == (node.typography != nil),
             (node.kind == "image") == (node.image != nil), node.image?.valid != false,
@@ -1932,6 +1951,7 @@ struct DengNode: Codable, Equatable, Sendable {
         return node.slot == -1 && node.children.allSatisfy { visit($0, depth: depth + 1, passive: passive, inside: surface) }
       case "scroll":
         return node.slot == -1 && ["horizontal", "vertical"].contains(node.axis) &&
+          (node.snap == nil || ["page", "aligned"].contains(node.snap!)) &&
           node.children.count == 1 && visit(node.children[0], depth: depth + 1, passive: passive)
       case "spacer":
         return node.slot == -1 && node.children.isEmpty
@@ -1979,7 +1999,11 @@ struct DengNode: Codable, Equatable, Sendable {
     valid(for: [], passiveRoot: true)
   }
 
-  private func valid(for items: [DengUiItem], passiveRoot: Bool) -> Bool {
+  var validInteractiveSlot: Bool {
+    valid(for: [], passiveRoot: true, allowInteractiveSlot: true)
+  }
+
+  private func valid(for items: [DengUiItem], passiveRoot: Bool, allowInteractiveSlot: Bool = false) -> Bool {
     if !passiveRoot { return valid(for: items) }
     var count = 0
     func visit(_ node: DengNode, depth: Int) -> Bool {
@@ -1992,7 +2016,8 @@ struct DengNode: Codable, Equatable, Sendable {
             (0...12).contains(node.weight),
             (0...8192).contains(node.below),
             [node.gap, node.run_gap].allSatisfy({ (0...512).contains($0) }),
-            node.modifiers == nil || (node.modifiers!.count <= 32 && node.modifiers!.allSatisfy { $0.valid(passive: true) }),
+            node.kind == "scroll" || node.snap == nil,
+            node.modifiers == nil || (node.modifiers!.count <= 32 && node.modifiers!.allSatisfy { $0.valid(passive: true, allowInteractiveSlot: allowInteractiveSlot) }),
             (node.kind == "text") == (node.typography != nil),
             (node.kind == "image") == (node.image != nil), node.image?.valid != false
       else { return false }
@@ -2000,7 +2025,9 @@ struct DengNode: Codable, Equatable, Sendable {
       case "row", "column", "overlay", "wrap":
         return node.children.allSatisfy { visit($0, depth: depth + 1) }
       case "scroll":
-        return ["horizontal", "vertical"].contains(node.axis) && node.children.count == 1 && visit(node.children[0], depth: depth + 1)
+        return ["horizontal", "vertical"].contains(node.axis) &&
+          (node.snap == nil || ["page", "aligned"].contains(node.snap!)) &&
+          node.children.count == 1 && visit(node.children[0], depth: depth + 1)
       case "spacer", "text", "image":
         return node.children.isEmpty
       default:
@@ -2148,6 +2175,56 @@ private struct DengFlowLayout: Layout {
       let item = items[i]
       subviews[i].place(at: CGPoint(x: bounds.minX + item.x, y: bounds.minY + item.y),
                         anchor: .topLeading, proposal: ProposedViewSize(item.size))
+    }
+  }
+}
+
+private struct DengHoverStyleModifier: ViewModifier {
+  let background: Color?
+  let scale: CGFloat?
+  let opacity: Double?
+  @State private var isHovered = false
+  func body(content: Content) -> some View {
+    content
+      .background(isHovered ? (background ?? .clear) : .clear)
+      .scaleEffect(isHovered ? (scale ?? 1.0) : 1.0)
+      .opacity(isHovered ? (opacity ?? 1.0) : 1.0)
+      .onHover { isHovered = $0 }
+  }
+}
+
+private struct DengScrollTargetLayoutModifier: ViewModifier {
+  let enabled: Bool
+  func body(content: Content) -> some View {
+    if enabled {
+      if #available(iOS 17.0, macOS 14.0, *) {
+        content.scrollTargetLayout()
+      } else {
+        content
+      }
+    } else {
+      content
+    }
+  }
+}
+
+private struct DengScrollSnapBehaviorModifier: ViewModifier {
+  let snap: String?
+  func body(content: Content) -> some View {
+    if #available(iOS 17.0, macOS 14.0, *) {
+      if snap == "page" {
+        #if os(iOS)
+        content.scrollTargetBehavior(.paging)
+        #else
+        content.scrollTargetBehavior(.viewAligned)
+        #endif
+      } else if snap == "aligned" {
+        content.scrollTargetBehavior(.viewAligned)
+      } else {
+        content
+      }
+    } else {
+      content
     }
   }
 }
@@ -2426,12 +2503,16 @@ struct DengNodeView: View {
     } else if node.kind == "scroll" {
       let vertical = node.axis == "vertical"
       ScrollView(vertical ? .vertical : .horizontal) {
-        if vertical {
-          VStack(alignment: .leading, spacing: 0) { children }
-        } else {
-          HStack(alignment: .center, spacing: 0) { children }
+        Group {
+          if vertical {
+            VStack(alignment: .leading, spacing: 0) { children }
+          } else {
+            HStack(alignment: .center, spacing: 0) { children }
+          }
         }
+        .modifier(DengScrollTargetLayoutModifier(enabled: node.snap == "page" || node.snap == "aligned"))
       }
+      .modifier(DengScrollSnapBehaviorModifier(snap: node.snap))
     } else {
       DengNodeLayout(node: node, scale: scale) { children }
     }
@@ -2654,6 +2735,41 @@ struct DengNodeView: View {
           } else if let blurUniform = info.uniforms.first(where: { $0.name == "u_blur" && $0.kind == "float" }),
                     let r = blurUniform.value, r > 0 {
             current = AnyView(current.blur(radius: CGFloat(r)))
+          }
+        }
+      case "safe_area_inset":
+        var edges: Edge.Set = []
+        if m.safe_top == true { edges.insert(.top) }
+        if m.safe_trailing == true { edges.insert(.trailing) }
+        if m.safe_bottom == true { edges.insert(.bottom) }
+        if m.safe_leading == true { edges.insert(.leading) }
+        if !edges.isEmpty {
+          if #available(iOS 17.0, macOS 14.0, *) {
+            current = AnyView(current.safeAreaPadding(edges))
+          }
+        }
+      case "hover_style":
+        let bg: Color? = m.paint != nil ? paint(m.paint) : nil
+        current = AnyView(current.modifier(DengHoverStyleModifier(
+          background: bg,
+          scale: m.factor,
+          opacity: m.alpha.map { Double($0) }
+        )))
+      case "accessibility":
+        if let lbl = m.label {
+          current = AnyView(current.accessibilityLabel(Text(verbatim: lbl.resolve(resolve))))
+        }
+        if let hnt = m.hint {
+          current = AnyView(current.accessibilityHint(Text(verbatim: hnt.resolve(resolve))))
+        }
+        if let r = m.role {
+          switch r {
+          case "button": current = AnyView(current.accessibilityAddTraits(.isButton))
+          case "header": current = AnyView(current.accessibilityAddTraits(.isHeader))
+          case "link": current = AnyView(current.accessibilityAddTraits(.isLink))
+          case "image": current = AnyView(current.accessibilityAddTraits(.isImage))
+          case "summary": current = AnyView(current.accessibilityAddTraits(.isSummaryElement))
+          default: break
           }
         }
       default:
@@ -3081,12 +3197,16 @@ public extension View {
 final class DengSlotCell {
   var title: DengUiText?
   var subtitle: DengUiText?
+  var hasSubtitle = false
   var valueText: DengUiText?
+  var hasValueText = false
   var numberValue: Double?
   var labelText: DengUiText?
+  var hasLabelText = false
   var stringValue: String?
   var boolValue: Bool?
   var progressCompleted: Int32?
+  var hasProgressCompleted = false
   var progressLabel: DengUiText?
   var errorText: DengUiText?
   var hasErrorText = false
@@ -3094,13 +3214,33 @@ final class DengSlotCell {
   var hasChoiceValue = false
 
   func setTitle(_ v: DengUiText?) { if title != v { title = v } }
-  func setSubtitle(_ v: DengUiText?) { if subtitle != v { subtitle = v } }
-  func setValueText(_ v: DengUiText?) { if valueText != v { valueText = v } }
+  func setSubtitle(_ v: DengUiText?) {
+    if !hasSubtitle || subtitle != v {
+      hasSubtitle = true
+      subtitle = v
+    }
+  }
+  func setValueText(_ v: DengUiText?) {
+    if !hasValueText || valueText != v {
+      hasValueText = true
+      valueText = v
+    }
+  }
   func setNumberValue(_ v: Double?) { if numberValue != v { numberValue = v } }
-  func setLabelText(_ v: DengUiText?) { if labelText != v { labelText = v } }
+  func setLabelText(_ v: DengUiText?) {
+    if !hasLabelText || labelText != v {
+      hasLabelText = true
+      labelText = v
+    }
+  }
   func setStringValue(_ v: String?) { if stringValue != v { stringValue = v } }
   func setBoolValue(_ v: Bool?) { if boolValue != v { boolValue = v } }
-  func setProgressCompleted(_ v: Int32?) { if progressCompleted != v { progressCompleted = v } }
+  func setProgressCompleted(_ v: Int32?) {
+    if !hasProgressCompleted || progressCompleted != v {
+      hasProgressCompleted = true
+      progressCompleted = v
+    }
+  }
   func setProgressLabel(_ v: DengUiText?) { if progressLabel != v { progressLabel = v } }
   func setErrorText(_ v: DengUiText?) {
     if !hasErrorText || errorText != v {
@@ -3117,13 +3257,17 @@ final class DengSlotCell {
 
   func reset() {
     setTitle(nil)
-    setSubtitle(nil)
-    setValueText(nil)
+    hasSubtitle = false
+    subtitle = nil
+    hasValueText = false
+    valueText = nil
     setNumberValue(nil)
-    setLabelText(nil)
+    hasLabelText = false
+    labelText = nil
     setStringValue(nil)
     setBoolValue(nil)
-    setProgressCompleted(nil)
+    hasProgressCompleted = false
+    progressCompleted = nil
     setProgressLabel(nil)
     hasErrorText = false
     errorText = nil

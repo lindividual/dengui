@@ -422,4 +422,102 @@ final class WireBinaryTests: XCTestCase {
       XCTFail("expected badge row")
     }
   }
+
+  func testNativeDgw2ExtendedScreenFieldsDecode() throws {
+    let strings = [
+      "main", "ext-screen", "Extended",
+      "history", "entries",
+      "sc1", "k", "Search",
+      "d1", "Detail", "dsec",
+      "pop1", "anchor_btn", "psec",
+    ]
+    func varint(_ buf: inout [UInt8], _ val: Int) {
+      var v = UInt32(val)
+      while v >= 0x80 { buf.append(UInt8((v & 0x7F) | 0x80)); v >>= 7 }
+      buf.append(UInt8(v))
+    }
+    func i32(_ buf: inout [UInt8], _ val: Int32) {
+      var le = val.littleEndian
+      withUnsafeBytes(of: &le) { buf.append(contentsOf: $0) }
+    }
+    func tlv(_ buf: inout [UInt8], _ tag: UInt8, _ payload: [UInt8]) {
+      buf.append(tag); i32(&buf, Int32(payload.count)); buf.append(contentsOf: payload)
+    }
+
+    var strTbl: [UInt8] = []
+    varint(&strTbl, strings.count)
+    for s in strings {
+      let b = Array(s.utf8)
+      varint(&strTbl, b.count)
+      strTbl.append(contentsOf: b)
+    }
+
+    var body: [UInt8] = []
+    varint(&body, 0) // slice key "main"
+    varint(&body, 1) // screen id
+    body.append(0); varint(&body, 2) // title "Extended"
+    body.append(0) // title_mode = large
+    body.append(contentsOf: [0x00, 0x40]) // flags = 16384 (has_ext)
+    varint(&body, 0) // 0 sections
+    varint(&body, 0) // 0 sheets
+
+    body.append(0x3F) // ext_flags = all 6 fields
+    // bit 0: route + allows_exit
+    body.append(3) // presented | allows_exit
+    i32(&body, 5); i32(&body, 1)
+    varint(&body, 2); i32(&body, 1); i32(&body, 4)
+    varint(&body, 3); i32(&body, 1); i32(&body, 2); i32(&body, 4)
+    // bit 1: motion_theme
+    for v: Int32 in [300, 220, 400, 200, 70, 310, 95, 24, 18] { i32(&body, v) }
+    // bit 2: sheet_rows
+    varint(&body, 1); varint(&body, 3); varint(&body, 4)
+    // bit 3: shortcuts
+    varint(&body, 1)
+    body.append(3) // has_label | allow_in_input
+    varint(&body, 5); varint(&body, 6)
+    varint(&body, 2); body.append(0); body.append(1) // primary, shift
+    body.append(0) // empty action
+    body.append(0); varint(&body, 7) // label "Search"
+    // bit 4: nav_stack
+    varint(&body, 1)
+    varint(&body, 8); body.append(0); varint(&body, 9)
+    varint(&body, 1); varint(&body, 10); body.append(0); varint(&body, 1); body.append(0x0A)
+    body.append(0) // on_pop
+    // bit 5: popover
+    varint(&body, 11); varint(&body, 12); body.append(3) // trailing
+    varint(&body, 1); varint(&body, 13); body.append(0); varint(&body, 1); body.append(0x0A)
+    body.append(0) // on_dismiss
+
+    var frame: [UInt8] = [0x44, 0x47, 0x57, 0x32, 2, 1, 3, 0]
+    tlv(&frame, 0x0A, strTbl)
+    var revBytes: [UInt8] = []; i32(&revBytes, 1)
+    tlv(&frame, 0x01, revBytes)
+    tlv(&frame, 0x0C, body)
+
+    let decoded = try DengBinaryWire.decodeStep(Data(frame))
+    XCTAssertTrue(decoded.ok)
+    guard case .screen("main", let screen)? = decoded.slices.first else {
+      return XCTFail("expected decoded extended screen")
+    }
+    XCTAssertEqual(screen.route, DengRoutePath(version: 5, tab: 1, path: [1, 4], retained: [1, 2, 4], presented: true))
+    XCTAssertEqual(screen.allowsExit, true)
+    XCTAssertEqual(screen.motionTheme?.route, 0.3)
+    XCTAssertEqual(screen.motionTheme?.card, 0.4)
+    XCTAssertEqual(screen.motionTheme?.corner, 18)
+    XCTAssertEqual(screen.sheetRows, ["history": "entries"])
+    XCTAssertEqual(screen.shortcuts.count, 1)
+    XCTAssertEqual(screen.shortcuts[0].id, "sc1")
+    XCTAssertEqual(screen.shortcuts[0].key, "k")
+    XCTAssertEqual(screen.shortcuts[0].modifiers, [.primary, .shift])
+    XCTAssertEqual(screen.shortcuts[0].label, .literal("Search"))
+    XCTAssertTrue(screen.shortcuts[0].allowInInput)
+    XCTAssertEqual(screen.navStack?.entries.count, 1)
+    XCTAssertEqual(screen.navStack?.entries[0].id, "d1")
+    XCTAssertEqual(screen.navStack?.entries[0].title, .literal("Detail"))
+    XCTAssertEqual(screen.navStack?.entries[0].sections.first?.id, "dsec")
+    XCTAssertEqual(screen.popover?.id, "pop1")
+    XCTAssertEqual(screen.popover?.anchorId, "anchor_btn")
+    XCTAssertEqual(screen.popover?.edge, "trailing")
+    XCTAssertEqual(screen.popover?.sections.first?.id, "psec")
+  }
 }

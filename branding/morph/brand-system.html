@@ -1,0 +1,941 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Morph — Brand Identity &amp; Design System</title>
+  <style>
+    :root {
+      --mp-canvas: #FFFFFF;
+      --mp-elevated: #FFFFFF;
+      --mp-subtle: #F2F7F6;
+      --mp-inset: #E7F0EE;
+      --mp-ink: #0C2124;
+      --mp-ink-2: #425B5E;
+      --mp-ink-3: #6A8285;
+      --mp-obsidian: #0E2A2D;
+      --mp-on-obsidian: #FFFFFF;
+      --mp-mint: #26D0A8;
+      --mp-mint-ink: #0A7A61;
+      --mp-mint-tint: rgba(38, 208, 168, 0.14);
+      --mp-accent: #1B5FD6;
+      --mp-success: #0A7A61;
+      --mp-warning: #B4690E;
+      --mp-danger: #C92A42;
+      --mp-border: #DCE6E4;
+      --mp-border-strong: #B9CCC9;
+      --mp-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --mp-font-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+      --mp-shadow-card: 0 1px 2px rgba(12, 33, 36, 0.04), 0 12px 32px rgba(12, 33, 36, 0.05);
+    }
+
+    [data-theme="dark"] {
+      --mp-canvas: #081618;
+      --mp-elevated: #0E2225;
+      --mp-subtle: #142E32;
+      --mp-inset: #050E10;
+      --mp-ink: #F0F7F6;
+      --mp-ink-2: #94B2B5;
+      --mp-ink-3: #637F82;
+      --mp-obsidian: #34E0B6;
+      --mp-on-obsidian: #071A1C;
+      --mp-mint: #34E0B6;
+      --mp-mint-ink: #4CE8C0;
+      --mp-mint-tint: rgba(52, 224, 182, 0.15);
+      --mp-accent: #6AA3FF;
+      --mp-success: #34E0B6;
+      --mp-warning: #F5B942;
+      --mp-danger: #FB7185;
+      --mp-border: #1B363A;
+      --mp-border-strong: #2B4E53;
+      --mp-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28), 0 16px 36px rgba(0, 0, 0, 0.34);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--mp-canvas);
+      color: var(--mp-ink);
+      font-family: var(--mp-font-sans);
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.55;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: color-mix(in srgb, var(--mp-canvas) 88%, transparent);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--mp-border);
+    }
+    .topbar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .brand-nav {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 17px;
+      letter-spacing: -0.025em;
+      color: var(--mp-ink);
+      text-decoration: none;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-size: 13.5px;
+      font-weight: 500;
+    }
+    .nav-links a {
+      color: var(--mp-ink-2);
+      text-decoration: none;
+    }
+    .nav-links a:hover { color: var(--mp-ink); }
+    .theme-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--mp-border-strong);
+      background: var(--mp-elevated);
+      color: var(--mp-ink);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .theme-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      background: var(--mp-mint);
+      border: 1.5px solid var(--mp-obsidian);
+    }
+
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 56px 28px 96px;
+    }
+
+    /* Hero */
+    .hero {
+      display: grid;
+      grid-template-columns: 1.08fr 1fr;
+      gap: 48px;
+      align-items: center;
+      padding-bottom: 64px;
+      border-bottom: 1px solid var(--mp-border);
+    }
+    .pill-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--mp-mint-tint);
+      color: var(--mp-mint-ink);
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 20px;
+    }
+    .pill-tag::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--mp-mint);
+    }
+    h1 {
+      margin: 0 0 18px;
+      font-size: clamp(38px, 4.8vw, 56px);
+      line-height: 1.08;
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      color: var(--mp-ink);
+    }
+    .accent-underline {
+      color: var(--mp-mint-ink);
+      box-shadow: inset 0 -0.18em 0 var(--mp-mint-tint);
+    }
+    .hero-copy {
+      margin: 0 0 28px;
+      font-size: 16px;
+      line-height: 1.72;
+      color: var(--mp-ink-2);
+      max-width: 480px;
+    }
+    .hero-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    .metric-card {
+      padding: 16px;
+      border-radius: 14px;
+      background: var(--mp-subtle);
+      border: 1px solid var(--mp-border);
+    }
+    .metric-val {
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--mp-ink);
+      margin-bottom: 4px;
+    }
+    .metric-val.mint { color: var(--mp-mint-ink); }
+    .metric-label {
+      font-size: 12px;
+      color: var(--mp-ink-2);
+      line-height: 1.45;
+    }
+
+    .specimen-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-radius: 24px;
+      overflow: hidden;
+      border: 1px solid var(--mp-border);
+      box-shadow: var(--mp-shadow-card);
+    }
+    .specimen-pane {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 332px;
+      padding: 36px 24px;
+    }
+    .specimen-pane.light {
+      background: #FFFFFF;
+      color: #0E2A2D;
+    }
+    .specimen-pane.dark {
+      background: #0E2A2D;
+      color: #F0F7F6;
+    }
+    .pane-kicker {
+      position: absolute;
+      top: 18px;
+      left: 20px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      opacity: 0.52;
+    }
+    .pane-hex {
+      position: absolute;
+      bottom: 18px;
+      font-family: var(--mp-font-mono);
+      font-size: 11px;
+      opacity: 0.62;
+    }
+
+    /* Sections */
+    section {
+      padding: 64px 0;
+      border-bottom: 1px solid var(--mp-border);
+    }
+    section:last-of-type { border-bottom: none; padding-bottom: 16px; }
+    .sec-kicker {
+      font-family: var(--mp-font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--mp-mint-ink);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+    h2 {
+      margin: 0 0 10px;
+      font-size: 30px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+    }
+    .sec-desc {
+      margin: 0 0 32px;
+      font-size: 15px;
+      color: var(--mp-ink-2);
+      max-width: 660px;
+      line-height: 1.68;
+    }
+
+    /* Logo grid */
+    .logo-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    .logo-tile {
+      border-radius: 18px;
+      border: 1px solid var(--mp-border);
+      padding: 36px 24px 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      min-height: 220px;
+    }
+    .logo-tile.bg-white { background: #FFFFFF; color: #0E2A2D; }
+    .logo-tile.bg-obsidian { background: #0E2A2D; color: #F0F7F6; border-color: #16393D; }
+    .logo-tile.bg-mist { background: #F2F7F6; color: #0E2A2D; }
+    .tile-meta {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      font-weight: 600;
+      opacity: 0.72;
+    }
+    .tile-meta code {
+      font-family: var(--mp-font-mono);
+      font-size: 11px;
+      font-weight: 500;
+    }
+
+    /* VI two-column */
+    .vi-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 1fr;
+      gap: 18px;
+    }
+    .panel {
+      background: var(--mp-elevated);
+      border: 1px solid var(--mp-border);
+      border-radius: 18px;
+      padding: 24px;
+    }
+    .panel-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin: 0 0 18px;
+      color: var(--mp-ink);
+    }
+    .size-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 22px;
+      flex-wrap: wrap;
+    }
+    .size-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mp-font-mono);
+      font-size: 11px;
+      color: var(--mp-ink-3);
+    }
+    .rule-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-size: 13.5px;
+      color: var(--mp-ink-2);
+    }
+    .rule-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .badge-do, .badge-no {
+      flex: 0 0 auto;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      margin-top: 2px;
+    }
+    .badge-do {
+      background: rgba(10, 122, 97, 0.12);
+      color: var(--mp-success);
+    }
+    .badge-no {
+      background: rgba(201, 42, 66, 0.12);
+      color: var(--mp-danger);
+    }
+
+    /* Swatches */
+    .swatch-group-label {
+      font-family: var(--mp-font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--mp-ink-3);
+      text-transform: uppercase;
+      margin: 26px 0 12px;
+    }
+    .swatch-group-label:first-of-type { margin-top: 0; }
+    .swatch-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+    .swatch {
+      background: var(--mp-elevated);
+      border: 1px solid var(--mp-border);
+      border-radius: 16px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.12s ease;
+    }
+    .swatch:hover {
+      transform: translateY(-2px);
+      border-color: var(--mp-border-strong);
+    }
+    .swatch-split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      height: 76px;
+      border-bottom: 1px solid var(--mp-border);
+    }
+    .swatch-half {
+      display: flex;
+      align-items: flex-end;
+      padding: 8px 10px;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+    .swatch-body {
+      padding: 12px 14px 14px;
+    }
+    .swatch-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .swatch-name {
+      font-family: var(--mp-font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--mp-ink);
+    }
+    .ratio-pill {
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--mp-mint-tint);
+      color: var(--mp-mint-ink);
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .swatch-desc {
+      font-size: 12px;
+      color: var(--mp-ink-2);
+      margin-bottom: 8px;
+    }
+    .swatch-hex {
+      font-family: var(--mp-font-mono);
+      font-size: 11px;
+      color: var(--mp-ink-3);
+    }
+
+    /* Typography */
+    .type-table {
+      background: var(--mp-elevated);
+      border: 1px solid var(--mp-border);
+      border-radius: 18px;
+      overflow: hidden;
+    }
+    .type-row {
+      display: grid;
+      grid-template-columns: 130px 1fr 220px;
+      align-items: center;
+      gap: 20px;
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--mp-border);
+    }
+    .type-row:last-child { border-bottom: none; }
+    .type-role {
+      font-family: var(--mp-font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--mp-mint-ink);
+    }
+    .type-spec {
+      text-align: right;
+      font-family: var(--mp-font-mono);
+      font-size: 11.5px;
+      color: var(--mp-ink-3);
+      line-height: 1.5;
+    }
+
+    /* Components */
+    .comp-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 18px;
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 18px;
+      border-radius: 12px;
+      font-family: var(--mp-font-sans);
+      font-size: 13.5px;
+      font-weight: 700;
+      border: 1px solid transparent;
+      cursor: default;
+    }
+    .btn-obsidian {
+      background: var(--mp-obsidian);
+      color: var(--mp-on-obsidian);
+    }
+    .btn-mint {
+      background: var(--mp-mint);
+      color: #071A1C;
+    }
+    .btn-outline {
+      background: var(--mp-elevated);
+      color: var(--mp-ink);
+      border-color: var(--mp-border-strong);
+    }
+    .btn-ghost {
+      background: var(--mp-subtle);
+      color: var(--mp-ink-2);
+    }
+    .input-mock {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--mp-border-strong);
+      background: var(--mp-subtle);
+      color: var(--mp-ink);
+      font-family: var(--mp-font-mono);
+      font-size: 12.5px;
+      margin-bottom: 16px;
+    }
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+    .chip-obsidian { background: rgba(14, 42, 45, 0.08); color: var(--mp-ink); }
+    .chip-mint { background: var(--mp-mint-tint); color: var(--mp-mint-ink); }
+    .chip-cobalt { background: rgba(27, 95, 214, 0.11); color: var(--mp-accent); }
+    .chip-danger { background: rgba(201, 42, 66, 0.11); color: var(--mp-danger); }
+
+    pre.code-box {
+      margin: 0;
+      padding: 20px 22px;
+      border-radius: 14px;
+      background: #081618;
+      color: #DCECE9;
+      font-family: var(--mp-font-mono);
+      font-size: 12.5px;
+      line-height: 1.7;
+      overflow-x: auto;
+    }
+    .tok-kw { color: #34E0B6; }
+    .tok-fn { color: #7CC4FF; }
+    .tok-str { color: #F5B942; }
+    .tok-ty { color: #E2F5F1; }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: #0E2A2D;
+      color: #FFFFFF;
+      font-size: 12.5px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 900px) {
+      .hero, .vi-grid, .comp-grid { grid-template-columns: 1fr; }
+      .logo-grid { grid-template-columns: 1fr; }
+      .swatch-grid { grid-template-columns: repeat(2, 1fr); }
+      .type-row { grid-template-columns: 1fr; gap: 6px; }
+      .type-spec { text-align: left; }
+      .nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand-nav" href="#top">
+        <svg width="26" height="26" viewBox="0 0 120 120" aria-hidden="true"><path fill="#0E2A2D" d="M 27 34 C 26 51 17 61 17 75 Q 17 82 24 86 L 52 100 Q 60 104 68 100 L 96 86 Q 103 82 103 75 C 103 61 94 51 93 34 Z"/><path fill="#1B4D52" d="M 60 44 V 102 Q 64 102 68 100 L 96 86 Q 103 82 103 75 C 103 61 94 51 93 34 Z"/><ellipse cx="60" cy="34" rx="33" ry="16.5" fill="#26D0A8"/></svg>
+        <span>Morph</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#logos">Logo 标志</a>
+        <a href="#vi">VI 规范</a>
+        <a href="#colors">色彩系统</a>
+        <a href="#typography">排版系统</a>
+        <a href="#components">组件预览</a>
+      </nav>
+      <button class="theme-btn" id="themeToggle" type="button">
+        <span class="theme-dot"></span>
+        <span id="themeLabel">Light · 矿石白</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <div class="hero">
+      <div>
+        <div class="pill-tag">Obsidian Teal &amp; Vivid Mint</div>
+        <h1>一份语义，<br />化作<span class="accent-underline">四端真原生</span>。</h1>
+        <p class="hero-copy">
+          <strong>Morph</strong> 的标志灵感来自三维建模中的<strong>方转圆放样体（Loft）</strong>：底部是沉稳的圆角方形底座，向上沿着丝滑弧面自然收束成顶部饱满的<strong>海沫薄荷绿</strong>（<code>#26D0A8</code>）圆形顶面。用极简双面扁平几何表现立体转折，零拼装、零发光、纯静态。
+        </p>
+        <div class="hero-metrics">
+          <div class="metric-card">
+            <div class="metric-val mint">1 → 4</div>
+            <div class="metric-label">一份语义，原生渲染至 Web / iOS / Android / macOS</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-val">#0E2A2D</div>
+            <div class="metric-label">黑曜石青主色，冷静克制、高辨识架构感</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-val mint">#26D0A8</div>
+            <div class="metric-label">海沫薄荷辅色，鲜活现代的化形转折</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="specimen-pair" aria-label="Morph light and dark logo specimen">
+        <div class="specimen-pane light">
+          <span class="pane-kicker">Light · Day</span>
+          <svg width="144" height="144" viewBox="0 0 120 120" role="img" aria-label="Morph mark light"><path fill="#0E2A2D" d="M 27 34 C 26 51 17 61 17 75 Q 17 82 24 86 L 52 100 Q 60 104 68 100 L 96 86 Q 103 82 103 75 C 103 61 94 51 93 34 Z"/><path fill="#1B4D52" d="M 60 44 V 102 Q 64 102 68 100 L 96 86 Q 103 82 103 75 C 103 61 94 51 93 34 Z"/><ellipse cx="60" cy="34" rx="33" ry="16.5" fill="#26D0A8"/></svg>
+          <span class="pane-hex">#0E2A2D + #26D0A8</span>
+        </div>
+        <div class="specimen-pane dark">
+          <span class="pane-kicker">Dark · Night</span>
+          <svg width="144" height="144" viewBox="0 0 120 120" role="img" aria-label="Morph mark dark"><path fill="#CFE4E1" d="M 27 34 C 26 51 17 61 17 75 Q 17 82 24 86 L 52 100 Q 60 104 68 100 L 96 86 Q 103 82 103 75 C 103 61 94 51 93 34 Z"/><path fill="#F0F7F6" d="M 60 44 V 102 Q 64 102 68 100 L 96 86 Q 103 82 103 75 C 103 61 94 51 93 34 Z"/><ellipse cx="60" cy="34" rx="33" ry="16.5" fill="#34E0B6"/></svg>
+          <span class="pane-hex">#F0F7F6 + #34E0B6</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 01 Logo System -->
+    <section id="logos">
+      <div class="sec-kicker">01 · Logo System</div>
+      <h2>方底圆顶，放样化形</h2>
+      <p class="sec-desc">
+        从斜俯视角度提炼「方转圆放样体」：侧面仅以深浅两色黑曜石青区分转角受光面，顶面以高饱和海沫薄荷绿锚定圆形终态，形成一眼可辨的空间过渡感。
+      </p>
+      <div class="logo-grid">
+        <div class="logo-tile bg-white">
+          <svg width="108" height="108" viewBox="0 0 120 120" aria-label="Morph light mark"><path fill="#0E2A2D" d="M 27 34 C 26 51 17 61 17 75 Q 17 82 24 86 L 52 100 Q 60 104 68 100 L 96 86 Q 103 82 103 75 C 103 61 94 51 93 34 Z"/><path fill="#1B4D52" d="M 60 44 V 102 Q 64 102 68 100 L 96 86 Q 103 82 103 75 C 103 61 94 51 93 34 Z"/><ellipse cx="60" cy="34" rx="33" ry="16.5" fill="#26D0A8"/></svg>
+          <div class="tile-meta"><span>浅色主标</span><code>morph-mark-light.svg</code></div>
+        </div>
+
+        <div class="logo-tile bg-obsidian">
+          <svg width="108" height="108" viewBox="0 0 120 120" aria-label="Morph dark mark"><path fill="#CFE4E1" d="M 27 34 C 26 51 17 61 17 75 Q 17 82 24 86 L 52 100 Q 60 104 68 100 L 96 86 Q 103 82 103 75 C 103 61 94 51 93 34 Z"/><path fill="#F0F7F6" d="M 60 44 V 102 Q 64 102 68 100 L 96 86 Q 103 82 103 75 C 103 61 94 51 93 34 Z"/><ellipse cx="60" cy="34" rx="33" ry="16.5" fill="#34E0B6"/></svg>
+          <div class="tile-meta"><span>深色主标</span><code>morph-mark-dark.svg</code></div>
+        </div>
+
+        <div class="logo-tile bg-mist">
+          <svg width="240" height="80" viewBox="0 0 360 120" aria-label="Morph lockup"><g transform="translate(8 14) scale(0.76)"><path fill="#0E2A2D" d="M 27 34 C 26 51 17 61 17 75 Q 17 82 24 86 L 52 100 Q 60 104 68 100 L 96 86 Q 103 82 103 75 C 103 61 94 51 93 34 Z"/><path fill="#1B4D52" d="M 60 44 V 102 Q 64 102 68 100 L 96 86 Q 103 82 103 75 C 103 61 94 51 93 34 Z"/><ellipse cx="60" cy="34" rx="33" ry="16.5" fill="#26D0A8"/></g><text x="116" y="79" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif" font-size="60" font-weight="800" letter-spacing="-0.035em" fill="#0E2A2D">Morph</text>
+          </svg>
+          <div class="tile-meta"><span>横版组合</span><code>morph-lockup-light.svg</code></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 VI Rules -->
+    <section id="vi">
+      <div class="sec-kicker">02 · Visual Identity</div>
+      <h2>尺寸梯度与使用规范</h2>
+      <p class="sec-desc">
+        饱满的实心轮廓让标志在 16px favicon 到大尺寸海报下都保持清晰的辨识度与流畅张力。应用图标采用黑曜石青圆角底与冰白 + 薄荷绿反差组合。
+      </p>
+      <div class="vi-grid">
+        <div class="panel">
+          <div class="panel-title">App Icon &amp; Favicon（72px → 16px）</div>
+          <div class="size-row">
+            <div class="size-item">
+              <svg width="72" height="72" viewBox="0 0 120 120"><rect width="120" height="120" rx="28" fill="#0E2A2D"/><g transform="translate(60 61) scale(0.76) translate(-60 -60)"><path fill="#CFE4E1" d="M 27 34 C 26 51 17 61 17 75 Q 17 82 24 86 L 52 100 Q 60 104 68 100 L 96 86 Q 103 82 103 75 C 103 61 94 51 93 34 Z"/><path fill="#F0F7F6" d="M 60 44 V 102 Q 64 102 68 100 L 96 86 Q 103 82 103 75 C 103 61 94 51 93 34 Z"/><ellipse cx="60" cy="34" rx="33" ry="16.5" fill="#26D0A8"/></g></svg>
+              <span>72px</span>
+            </div>
+            <div class="size-item">
+              <svg width="48" height="48" viewBox="0 0 120 120"><rect width="120" height="120" rx="28" fill="#0E2A2D"/><g transform="translate(60 61) scale(0.76) translate(-60 -60)"><path fill="#CFE4E1" d="M 27 34 C 26 51 17 61 17 75 Q 17 82 24 86 L 52 100 Q 60 104 68 100 L 96 86 Q 103 82 103 75 C 103 61 94 51 93 34 Z"/><path fill="#F0F7F6" d="M 60 44 V 102 Q 64 102 68 100 L 96 86 Q 103 82 103 75 C 103 61 94 51 93 34 Z"/><ellipse cx="60" cy="34" rx="33" ry="16.5" fill="#26D0A8"/></g></svg>
+              <span>48px</span>
+            </div>
+            <div class="size-item">
+              <svg width="32" height="32" viewBox="0 0 120 120"><rect width="120" height="120" rx="28" fill="#0E2A2D"/><g transform="translate(60 61) scale(0.76) translate(-60 -60)"><path fill="#CFE4E1" d="M 27 34 C 26 51 17 61 17 75 Q 17 82 24 86 L 52 100 Q 60 104 68 100 L 96 86 Q 103 82 103 75 C 103 61 94 51 93 34 Z"/><path fill="#F0F7F6" d="M 60 44 V 102 Q 64 102 68 100 L 96 86 Q 103 82 103 75 C 103 61 94 51 93 34 Z"/><ellipse cx="60" cy="34" rx="33" ry="16.5" fill="#26D0A8"/></g></svg>
+              <span>32px</span>
+            </div>
+            <div class="size-item">
+              <svg width="16" height="16" viewBox="0 0 120 120"><rect width="120" height="120" rx="28" fill="#0E2A2D"/><g transform="translate(60 61) scale(0.76) translate(-60 -60)"><path fill="#CFE4E1" d="M 27 34 C 26 51 17 61 17 75 Q 17 82 24 86 L 52 100 Q 60 104 68 100 L 96 86 Q 103 82 103 75 C 103 61 94 51 93 34 Z"/><path fill="#F0F7F6" d="M 60 44 V 102 Q 64 102 68 100 L 96 86 Q 103 82 103 75 C 103 61 94 51 93 34 Z"/><ellipse cx="60" cy="34" rx="33" ry="16.5" fill="#26D0A8"/></g></svg>
+              <span>16px</span>
+            </div>
+            <div class="size-item" style="margin-left:auto;">
+              <svg width="48" height="48" viewBox="0 0 120 120" style="color:var(--mp-ink);"><path fill="currentColor" d="M 27 39 C 26 54 17 63 17 75 Q 17 82 24 86 L 52 100 Q 60 104 68 100 L 96 86 Q 103 82 103 75 C 103 63 94 54 93 39 A 33 16.5 0 0 1 27 39 Z"/><ellipse cx="60" cy="33" rx="32" ry="15.5" fill="currentColor"/></svg>
+              <span>Mono</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">留白与视觉禁忌</div>
+          <ul class="rule-list">
+            <li><span class="badge-do">DO</span><span>四周安全留白 ≥ <strong>0.5×</strong> 标志高度，保证轮廓呼吸感。</span></li>
+            <li><span class="badge-do">DO</span><span>始终保持扁平纯净双色与静态图形，无多余装饰。</span></li>
+            <li><span class="badge-no">NO</span><span>禁止拆分顶面圆盘与底部体块，保持一体放样轮廓。</span></li>
+            <li><span class="badge-no">NO</span><span>禁止叠加霓虹渐变、外发光或阴影滤镜。</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 Color System -->
+    <section id="colors">
+      <div class="sec-kicker">03 · Color System</div>
+      <h2>黑曜石青 × 海沫薄荷绿</h2>
+      <p class="sec-desc">
+        用沉稳锐利的黑曜石青（<code>#0E2A2D</code>）搭建跨平台架构骨架，以鲜活干净的海沫薄荷绿（<code>#26D0A8</code> / <code>#34E0B6</code>）注入生机与灵动感。浅底文本强调色使用加深后的翠玉绿（<code>#0A7A61</code>）确保 WCAG AA 可读性。点击任意色卡复制色值。
+      </p>
+
+      <div class="swatch-group-label">Brand · 品牌核心色</div>
+      <div class="swatch-grid">
+        <div class="swatch" data-copy="#0E2A2D">
+          <div class="swatch-split">
+            <div class="swatch-half" style="background:#0E2A2D;color:#FFFFFF;">LIGHT</div>
+            <div class="swatch-half" style="background:#34E0B6;color:#071A1C;">DARK</div>
+          </div>
+          <div class="swatch-body">
+            <div class="swatch-head"><span class="swatch-name">brand.obsidian</span><span class="ratio-pill">AAA 15:1</span></div>
+            <div class="swatch-desc">黑曜石青主锚点 / 深色反转薄荷</div>
+            <div class="swatch-hex">#0E2A2D · #34E0B6</div>
+          </div>
+        </div>
+
+        <div class="swatch" data-copy="#26D0A8">
+          <div class="swatch-split">
+            <div class="swatch-half" style="background:#26D0A8;color:#071A1C;">LIGHT</div>
+            <div class="swatch-half" style="background:#34E0B6;color:#071A1C;">DARK</div>
+          </div>
+          <div class="swatch-body">
+            <div class="swatch-head"><span class="swatch-name">brand.mint</span><span class="ratio-pill">Morph</span></div>
+            <div class="swatch-desc">鲜活海沫薄荷：化形转折面与强调按钮</div>
+            <div class="swatch-hex">#26D0A8 · #34E0B6</div>
+          </div>
+        </div>
+
+        <div class="swatch" data-copy="#0A7A61">
+          <div class="swatch-split">
+            <div class="swatch-half" style="background:#0A7A61;color:#FFFFFF;">LIGHT</div>
+            <div class="swatch-half" style="background:#4CE8C0;color:#071A1C;">DARK</div>
+          </div>
+          <div class="swatch-body">
+            <div class="swatch-head"><span class="swatch-name">brand.mint_ink</span><span class="ratio-pill">AA 5.3:1</span></div>
+            <div class="swatch-desc">浅底文字安全翠玉绿强调色</div>
+            <div class="swatch-hex">#0A7A61 · #4CE8C0</div>
+          </div>
+        </div>
+
+        <div class="swatch" data-copy="#0C2124">
+          <div class="swatch-split">
+            <div class="swatch-half" style="background:#0C2124;color:#FFFFFF;">LIGHT</div>
+            <div class="swatch-half" style="background:#F0F7F6;color:#0C2124;">DARK</div>
+          </div>
+          <div class="swatch-body">
+            <div class="swatch-head"><span class="swatch-name">ink.primary</span><span class="ratio-pill">AAA 16:1</span></div>
+            <div class="swatch-desc">深矿石墨正文 / 冰白正文</div>
+            <div class="swatch-hex">#0C2124 · #F0F7F6</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="swatch-group-label">Surface &amp; Semantic · 画布与语义色</div>
+      <div class="swatch-grid">
+        <div class="swatch" data-copy="#F2F7F6">
+          <div class="swatch-split">
+            <div class="swatch-half" style="background:#F2F7F6;color:#0C2124;">LIGHT</div>
+            <div class="swatch-half" style="background:#142E32;color:#F0F7F6;">DARK</div>
+          </div>
+          <div class="swatch-body">
+            <div class="swatch-head"><span class="swatch-name">surface.subtle</span><span class="ratio-pill">Mist</span></div>
+            <div class="swatch-desc">清透冷矿石浅底 / 深青次级面</div>
+            <div class="swatch-hex">#F2F7F6 · #142E32</div>
+          </div>
+        </div>
+
+        <div class="swatch" data-copy="#1B5FD6">
+          <div class="swatch-split">
+            <div class="swatch-half" style="background:#1B5FD6;color:#FFFFFF;">LIGHT</div>
+            <div class="swatch-half" style="background:#6AA3FF;color:#071A1C;">DARK</div>
+          </div>
+          <div class="swatch-body">
+            <div class="swatch-head"><span class="swatch-name">semantic.accent</span><span class="ratio-pill">AA 5.5:1</span></div>
+            <div class="swatch-desc">信号钴蓝：链接与跨平台焦点态</div>
+            <div class="swatch-hex">#1B5FD6 · #6AA3FF</div>
+          </div>
+        </div>
+
+        <div class="swatch" data-copy="#B4690E">
+          <div class="swatch-split">
+            <div class="swatch-half" style="background:#B4690E;color:#FFFFFF;">LIGHT</div>
+            <div class="swatch-half" style="background:#F5B942;color:#071A1C;">DARK</div>
+          </div>
+          <div class="swatch-body">
+            <div class="swatch-head"><span class="swatch-name">semantic.warning</span><span class="ratio-pill">Warn</span></div>
+            <div class="swatch-desc">琥珀提示与兼容性告警</div>
+            <div class="swatch-hex">#B4690E · #F5B942</div>
+          </div>
+        </div>
+
+        <div class="swatch" data-copy="#C92A42">
+          <div class="swatch-split">
+            <div class="swatch-half" style="background:#C92A42;color:#FFFFFF;">LIGHT</div>
+            <div class="swatch-half" style="background:#FB7185;color:#071A1C;">DARK</div>
+          </div>
+          <div class="swatch-body">
+            <div class="swatch-head"><span class="swatch-name">semantic.danger</span><span class="ratio-pill">Error</span></div>
+            <div class="swatch-desc">绯红破坏性操作与校验错误</div>
+            <div class="swatch-hex">#C92A42 · #FB7185</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 Typography -->
+    <section id="typography">
+      <div class="sec-kicker">04 · Typography</div>
+      <h2>原生字阶映射</h2>
+      <p class="sec-desc">直接对齐 Apple SwiftUI <code>Font.TextStyle</code> 与 Android Material 3 <code>Typography</code>，保持各端阅读节奏一致。</p>
+      <div class="type-table">
+        <div class="type-row">
+          <span class="type-role">display</span>
+          <span style="font-size:34px;font-weight:800;letter-spacing:-0.03em;">One semantic core.</span>
+          <span class="type-spec">44 / 48 · 800<br />iOS largeTitle · M3 displaySmall</span>
+        </div>
+        <div class="type-row">
+          <span class="type-role">title_lg</span>
+          <span style="font-size:24px;font-weight:700;letter-spacing:-0.02em;">Native on every platform</span>
+          <span class="type-spec">28 / 34 · 700<br />iOS title · M3 headlineMedium</span>
+        </div>
+        <div class="type-row">
+          <span class="type-role">headline</span>
+          <span style="font-size:16px;font-weight:600;">SwiftUI · Jetpack Compose · HTML · macOS</span>
+          <span class="type-spec">16 / 22 · 600<br />iOS headline · M3 titleMedium</span>
+        </div>
+        <div class="type-row">
+          <span class="type-role">body</span>
+          <span style="font-size:15px;color:var(--mp-ink-2);">Write the model, events, and view once in MoonBit. Each host renders with native controls, focus, and accessibility.</span>
+          <span class="type-spec">15 / 24 · 400<br />iOS body · M3 bodyLarge</span>
+        </div>
+        <div class="type-row">
+          <span class="type-role">code</span>
+          <span style="font-family:var(--mp-font-mono);font-size:13px;font-weight:500;">@ui.button("Build", style=BrandObsidian)</span>
+          <span class="type-spec">13 / 20 · 500 · mono<br />iOS footnote · M3 labelSmall</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05 Components -->
+    <section id="components">
+      <div class="sec-kicker">05 · Component System</div>
+      <h2>组件库预览</h2>
+      <p class="sec-desc">黑曜石青承担主要操作，海沫薄荷绿用于关键转化、激活态与徽章，完整对应 <code>morph.tokens.json</code>。</p>
+      <div class="comp-grid">
+        <div class="panel">
+          <div class="panel-title">按钮、输入框与状态徽章</div>
+          <div class="btn-row">
+            <span class="btn btn-obsidian">立即构建 Build</span>
+            <span class="btn btn-mint">快速预览 Preview</span>
+            <span class="btn btn-outline">无头测试 Inspect</span>
+            <span class="btn btn-ghost">查看文档</span>
+          </div>
+          <div class="input-mock">morph build web --tokens morph.tokens.json</div>
+          <div class="chip-row">
+            <span class="chip chip-obsidian">● Obsidian Teal</span>
+            <span class="chip chip-mint">◐ Vivid Mint</span>
+            <span class="chip chip-cobalt">◆ Native Host</span>
+            <span class="chip chip-danger">! Validation Alert</span>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">MoonBit 语义组件示例</div>
+          <pre class="code-box"><span class="tok-kw">pub fn</span> <span class="tok-fn">toolbar</span>() -&gt; <span class="tok-ty">@ui.Node</span> {
+  <span class="tok-fn">@ui.row</span>([
+    <span class="tok-fn">@ui.button</span>(<span class="tok-str">"立即构建"</span>, style=<span class="tok-ty">BrandObsidian</span>),
+    <span class="tok-fn">@ui.badge</span>(<span class="tok-str">"Morph"</span>, tint=<span class="tok-ty">BrandMint</span>),
+  ])
+}</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast">已复制色值</div>
+
+  <script>
+    const root = document.documentElement;
+    const toggle = document.getElementById('themeToggle');
+    const label = document.getElementById('themeLabel');
+    toggle.addEventListener('click', () => {
+      const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      root.setAttribute('data-theme', next);
+      label.textContent = next === 'light' ? 'Light · 矿石白' : 'Dark · 黑曜石';
+    });
+
+    const toast = document.getElementById('toast');
+    let timer;
+    document.querySelectorAll('.swatch[data-copy]').forEach(el => {
+      el.addEventListener('click', () => {
+        const val = el.getAttribute('data-copy');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(val).catch(() => {});
+        }
+        toast.textContent = `已复制 ${val}`;
+        toast.classList.add('show');
+        clearTimeout(timer);
+        timer = setTimeout(() => toast.classList.remove('show'), 1400);
+      });
+    });
+  </script>
+</body>
+</html>

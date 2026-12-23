@@ -4,60 +4,218 @@
   "enums": [
     {
       "name": "DengUiTone",
-      "cases": ["default", "secondary", "accent", "destructive", "positive", "warning"],
+      "cases": [
+        "default",
+        "secondary",
+        "accent",
+        "destructive",
+        "positive",
+        "warning"
+      ],
       "fallback": "default"
     },
     {
       "name": "DengUiTitleMode",
-      "cases": ["large", "inline"],
+      "cases": [
+        "large",
+        "inline"
+      ],
       "fallback": "large"
     },
     {
       "name": "DengUiButtonRole",
-      "cases": ["primary", "secondary", "destructive", "plain"],
+      "cases": [
+        "primary",
+        "secondary",
+        "destructive",
+        "plain"
+      ],
       "fallback": "secondary"
     },
     {
       "name": "DengUiPickerStyle",
-      "cases": ["segmented", "menu"],
+      "cases": [
+        "segmented",
+        "menu"
+      ],
       "fallback": "segmented"
     },
     {
       "name": "DengUiDateMode",
-      "cases": ["date", "time", "date_time"],
+      "cases": [
+        "date",
+        "time",
+        "date_time"
+      ],
       "swift_public": true,
       "kotlin_error": "Unknown UiDateMode"
     },
     {
       "name": "DengUiKeyboard",
-      "cases": ["default", "email", "number", "decimal", "phone", "url"],
+      "cases": [
+        "default",
+        "email",
+        "number",
+        "decimal",
+        "phone",
+        "url"
+      ],
       "kotlin_error": "Unknown UiKeyboard"
     },
     {
       "name": "DengUiSubmitLabel",
-      "cases": ["default", "done", "next", "go", "search", "send"],
+      "cases": [
+        "default",
+        "done",
+        "next",
+        "go",
+        "search",
+        "send"
+      ],
       "kotlin_error": "Unknown UiSubmitLabel"
     },
     {
       "name": "DengUiColumnAlign",
-      "cases": ["start", "center", "end"],
+      "cases": [
+        "start",
+        "center",
+        "end"
+      ],
       "kotlin_error": "Unknown UiColumnAlign"
     },
     {
       "name": "DengUiSortDirection",
-      "cases": ["asc", "desc"],
+      "cases": [
+        "asc",
+        "desc"
+      ],
       "kotlin_error": "Unknown UiSortDirection"
     },
     {
       "name": "DengUiKeyModifier",
-      "cases": ["primary", "shift", "alt"],
+      "cases": [
+        "primary",
+        "shift",
+        "alt"
+      ],
       "swift_hashable": true,
       "kotlin_error": "Invalid shortcut modifier"
     },
     {
       "name": "DengUiScrollAnchor",
-      "cases": ["start", "center", "end"],
+      "cases": [
+        "start",
+        "center",
+        "end"
+      ],
       "kotlin_error": "Unknown UiScrollAnchor"
+    },
+    {
+      "name": "DengUiCurve",
+      "cases": [
+        "linear",
+        "ease_out",
+        "ease_in_out"
+      ],
+      "fallback": "ease_in_out"
+    },
+    {
+      "name": "DengUiSheetPlacement",
+      "cases": [
+        "modal",
+        "bottom",
+        "fullscreen"
+      ],
+      "fallback": "modal"
+    },
+    {
+      "name": "DengUiPopoverEdge",
+      "cases": [
+        "top",
+        "bottom",
+        "leading",
+        "trailing"
+      ],
+      "fallback": "bottom"
+    },
+    {
+      "name": "DengUiNodeKind",
+      "cases": [
+        "column",
+        "row",
+        "overlay",
+        "wrap",
+        "scroll",
+        "pager",
+        "refresh",
+        "spacer",
+        "text",
+        "image",
+        "custom",
+        "item"
+      ],
+      "fallback": "item"
+    },
+    {
+      "name": "DengUiNodeAlign",
+      "cases": [
+        "start",
+        "center",
+        "end",
+        "stretch"
+      ],
+      "fallback": "stretch"
+    },
+    {
+      "name": "DengUiNodeAxis",
+      "cases": [
+        "none",
+        "horizontal",
+        "vertical"
+      ],
+      "fallback": "none"
+    },
+    {
+      "name": "DengUiScrollSnap",
+      "cases": [
+        "none",
+        "page",
+        "aligned"
+      ],
+      "fallback": "none"
+    },
+    {
+      "name": "DengUiModifierCurve",
+      "cases": [
+        "linear",
+        "ease_in",
+        "ease_out",
+        "ease_in_out",
+        "spring"
+      ],
+      "fallback": "spring"
+    },
+    {
+      "name": "DengUiHostSourceKind",
+      "cases": [
+        "gesture",
+        "scroll",
+        "geometry",
+        "interaction",
+        "clock"
+      ],
+      "fallback": "clock"
+    },
+    {
+      "name": "DengUiA11yRole",
+      "cases": [
+        "button",
+        "header",
+        "link",
+        "image",
+        "summary"
+      ],
+      "fallback": "summary"
     }
   ],
   "icons": {
@@ -96,50 +254,113 @@
     "screen_title_key": "$title",
     "items": [
       {
-        "kinds": ["row"],
+        "kinds": [
+          "row"
+        ],
         "fields": [
-          { "suffix": "", "target": "title", "transform": "compact_text" },
-          { "suffix": ".$subtitle", "target": "subtitle", "transform": "compact_opt_text" },
-          { "suffix": ".$value", "target": "value", "transform": "compact_opt_text" }
+          {
+            "suffix": "",
+            "target": "title",
+            "transform": "compact_text"
+          },
+          {
+            "suffix": ".$subtitle",
+            "target": "subtitle",
+            "transform": "compact_opt_text"
+          },
+          {
+            "suffix": ".$value",
+            "target": "value",
+            "transform": "compact_opt_text"
+          }
         ]
       },
       {
-        "kinds": ["slider"],
+        "kinds": [
+          "slider"
+        ],
         "fields": [
-          { "suffix": "", "target": "value", "transform": "raw" },
-          { "suffix": ".$label", "target": "label", "transform": "compact_opt_text" }
+          {
+            "suffix": "",
+            "target": "value",
+            "transform": "raw"
+          },
+          {
+            "suffix": ".$label",
+            "target": "label",
+            "transform": "compact_opt_text"
+          }
         ]
       },
       {
-        "kinds": ["text_field", "text_area"],
+        "kinds": [
+          "text_field",
+          "text_area"
+        ],
         "fields": [
-          { "suffix": "", "target": "value", "transform": "raw" },
-          { "suffix": ".$error", "target": "error", "transform": "compact_opt_text" }
+          {
+            "suffix": "",
+            "target": "value",
+            "transform": "raw"
+          },
+          {
+            "suffix": ".$error",
+            "target": "error",
+            "transform": "compact_opt_text"
+          }
         ]
       },
       {
-        "kinds": ["search_picker"],
+        "kinds": [
+          "search_picker"
+        ],
         "fields": [
-          { "suffix": "", "target": "selected", "transform": "opt_string" }
+          {
+            "suffix": "",
+            "target": "selected",
+            "transform": "opt_string"
+          }
         ]
       },
       {
-        "kinds": ["date_picker"],
+        "kinds": [
+          "date_picker"
+        ],
         "fields": [
-          { "suffix": "", "target": "value", "transform": "raw" }
+          {
+            "suffix": "",
+            "target": "value",
+            "transform": "raw"
+          }
         ]
       },
       {
-        "kinds": ["toggle"],
+        "kinds": [
+          "toggle"
+        ],
         "fields": [
-          { "suffix": "", "target": "checked", "transform": "bool" }
+          {
+            "suffix": "",
+            "target": "checked",
+            "transform": "bool"
+          }
         ]
       },
       {
-        "kinds": ["progress"],
+        "kinds": [
+          "progress"
+        ],
         "object_fields": [
-          { "source": "completed", "target": "completed", "transform": "raw" },
-          { "source": "label", "target": "label", "transform": "compact_text" }
+          {
+            "source": "completed",
+            "target": "completed",
+            "transform": "raw"
+          },
+          {
+            "source": "label",
+            "target": "label",
+            "transform": "compact_text"
+          }
         ]
       }
     ]
@@ -149,42 +370,107 @@
       "name": "DengUiConfirm",
       "kotlin_immutable": true,
       "fields": [
-        { "name": "title", "type": "DengUiText" },
-        { "name": "body", "type": "DengUiText?" },
-        { "name": "confirmLabel", "wire": "confirm_label", "type": "DengUiText" },
-        { "name": "cancelLabel", "wire": "cancel_label", "type": "DengUiText?" },
-        { "name": "destructive", "type": "bool", "default": true }
+        {
+          "name": "title",
+          "type": "DengUiText"
+        },
+        {
+          "name": "body",
+          "type": "DengUiText?"
+        },
+        {
+          "name": "confirmLabel",
+          "wire": "confirm_label",
+          "type": "DengUiText"
+        },
+        {
+          "name": "cancelLabel",
+          "wire": "cancel_label",
+          "type": "DengUiText?"
+        },
+        {
+          "name": "destructive",
+          "type": "bool",
+          "default": true
+        }
       ]
     },
     {
       "name": "DengUiBanner",
       "kotlin_immutable": true,
       "fields": [
-        { "name": "id", "type": "string" },
-        { "name": "text", "type": "DengUiText" },
-        { "name": "tone", "type": "DengUiTone", "default": "default" },
-        { "name": "icon", "type": "DengUiIcon?" },
-        { "name": "retryAction", "wire": "retry_action", "type": "DengUiAction?" },
-        { "name": "retryLabel", "wire": "retry_label", "type": "DengUiText?" }
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "text",
+          "type": "DengUiText"
+        },
+        {
+          "name": "tone",
+          "type": "DengUiTone",
+          "default": "default"
+        },
+        {
+          "name": "icon",
+          "type": "DengUiIcon?"
+        },
+        {
+          "name": "retryAction",
+          "wire": "retry_action",
+          "type": "DengUiAction?"
+        },
+        {
+          "name": "retryLabel",
+          "wire": "retry_label",
+          "type": "DengUiText?"
+        }
       ]
     },
     {
       "name": "DengUiTableColumn",
       "kotlin_immutable": true,
       "fields": [
-        { "name": "id", "type": "string" },
-        { "name": "title", "type": "DengUiText" },
-        { "name": "align", "type": "DengUiColumnAlign", "default": "start", "swift_optional": true },
-        { "name": "sortable", "type": "bool", "default": false, "swift_optional": true },
-        { "name": "width", "type": "int?", "exact_int": true }
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "title",
+          "type": "DengUiText"
+        },
+        {
+          "name": "align",
+          "type": "DengUiColumnAlign",
+          "default": "start",
+          "swift_optional": true
+        },
+        {
+          "name": "sortable",
+          "type": "bool",
+          "default": false,
+          "swift_optional": true
+        },
+        {
+          "name": "width",
+          "type": "int?",
+          "exact_int": true
+        }
       ]
     },
     {
       "name": "DengUiTableSort",
       "kotlin_immutable": true,
       "fields": [
-        { "name": "column", "type": "string" },
-        { "name": "direction", "type": "DengUiSortDirection" }
+        {
+          "name": "column",
+          "type": "string"
+        },
+        {
+          "name": "direction",
+          "type": "DengUiSortDirection"
+        }
       ]
     },
     {
@@ -192,18 +478,36 @@
       "kotlin_immutable": true,
       "swift_custom_init": true,
       "fields": [
-        { "name": "value", "type": "string" },
-        { "name": "label", "type": "DengUiText" },
-        { "name": "detail", "type": "DengUiText?" },
-        { "name": "icon", "type": "DengUiIcon?" }
+        {
+          "name": "value",
+          "type": "string"
+        },
+        {
+          "name": "label",
+          "type": "DengUiText"
+        },
+        {
+          "name": "detail",
+          "type": "DengUiText?"
+        },
+        {
+          "name": "icon",
+          "type": "DengUiIcon?"
+        }
       ]
     },
     {
       "name": "DengUiRefresh",
       "kotlin_immutable": true,
       "fields": [
-        { "name": "action", "type": "DengUiAction" },
-        { "name": "refreshing", "type": "bool" }
+        {
+          "name": "action",
+          "type": "DengUiAction"
+        },
+        {
+          "name": "refreshing",
+          "type": "bool"
+        }
       ]
     },
     {
@@ -211,12 +515,38 @@
       "kotlin_immutable": true,
       "kotlin_nullable_from_json": true,
       "fields": [
-        { "name": "id", "type": "string", "non_empty": true },
-        { "name": "message", "type": "DengUiText" },
-        { "name": "tone", "type": "DengUiTone", "default": "default" },
-        { "name": "durationMs", "wire": "duration_ms", "type": "int", "default": 3000, "exact_int": true, "min": 0, "max": 15000 },
-        { "name": "action", "type": "DengUiButton?" },
-        { "name": "onDismiss", "wire": "on_dismiss", "type": "DengUiAction?" }
+        {
+          "name": "id",
+          "type": "string",
+          "non_empty": true
+        },
+        {
+          "name": "message",
+          "type": "DengUiText"
+        },
+        {
+          "name": "tone",
+          "type": "DengUiTone",
+          "default": "default"
+        },
+        {
+          "name": "durationMs",
+          "wire": "duration_ms",
+          "type": "int",
+          "default": 3000,
+          "exact_int": true,
+          "min": 0,
+          "max": 15000
+        },
+        {
+          "name": "action",
+          "type": "DengUiButton?"
+        },
+        {
+          "name": "onDismiss",
+          "wire": "on_dismiss",
+          "type": "DengUiAction?"
+        }
       ]
     },
     {
@@ -224,11 +554,30 @@
       "kotlin_immutable": true,
       "swift_custom_init": true,
       "fields": [
-        { "name": "id", "type": "string", "slot_id": true },
-        { "name": "value", "type": "string", "single_line": true },
-        { "name": "placeholder", "type": "DengUiText?" },
-        { "name": "disabled", "type": "bool", "default": false },
-        { "name": "onSubmit", "wire": "on_submit", "type": "DengUiAction?" }
+        {
+          "name": "id",
+          "type": "string",
+          "slot_id": true
+        },
+        {
+          "name": "value",
+          "type": "string",
+          "single_line": true
+        },
+        {
+          "name": "placeholder",
+          "type": "DengUiText?"
+        },
+        {
+          "name": "disabled",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "onSubmit",
+          "wire": "on_submit",
+          "type": "DengUiAction?"
+        }
       ]
     },
     {
@@ -236,8 +585,17 @@
       "kotlin_immutable": true,
       "swift_custom_init": true,
       "fields": [
-        { "name": "id", "type": "string", "slot_id": true },
-        { "name": "seq", "type": "int", "exact_int": true, "min": 1 }
+        {
+          "name": "id",
+          "type": "string",
+          "slot_id": true
+        },
+        {
+          "name": "seq",
+          "type": "int",
+          "exact_int": true,
+          "min": 1
+        }
       ]
     },
     {
@@ -245,19 +603,45 @@
       "kotlin_immutable": true,
       "swift_custom_init": true,
       "fields": [
-        { "name": "id", "type": "string", "slot_id": true },
-        { "name": "anchor", "type": "DengUiScrollAnchor", "default": "start" },
-        { "name": "animated", "type": "bool", "default": true },
-        { "name": "seq", "type": "int", "exact_int": true, "min": 1 }
+        {
+          "name": "id",
+          "type": "string",
+          "slot_id": true
+        },
+        {
+          "name": "anchor",
+          "type": "DengUiScrollAnchor",
+          "default": "start"
+        },
+        {
+          "name": "animated",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "name": "seq",
+          "type": "int",
+          "exact_int": true,
+          "min": 1
+        }
       ]
     },
     {
       "name": "DengUiOption",
       "kotlin_immutable": true,
       "fields": [
-        { "name": "value", "type": "string" },
-        { "name": "label", "type": "DengUiText" },
-        { "name": "action", "type": "DengUiAction" }
+        {
+          "name": "value",
+          "type": "string"
+        },
+        {
+          "name": "label",
+          "type": "DengUiText"
+        },
+        {
+          "name": "action",
+          "type": "DengUiAction"
+        }
       ]
     },
     {
@@ -266,14 +650,43 @@
       "swift_hashable": true,
       "swift_custom_init": true,
       "fields": [
-        { "name": "text", "type": "string" },
-        { "name": "bold", "type": "bool", "default": false },
-        { "name": "italic", "type": "bool", "default": false },
-        { "name": "code", "type": "bool", "default": false },
-        { "name": "strikethrough", "type": "bool", "default": false },
-        { "name": "underline", "type": "bool", "default": false },
-        { "name": "tone", "type": "DengUiTone?" },
-        { "name": "link", "type": "string?" }
+        {
+          "name": "text",
+          "type": "string"
+        },
+        {
+          "name": "bold",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "italic",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "code",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "strikethrough",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "underline",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "tone",
+          "type": "DengUiTone?"
+        },
+        {
+          "name": "link",
+          "type": "string?"
+        }
       ]
     },
     {
@@ -282,18 +695,43 @@
       "swift_hashable": true,
       "swift_custom_init": true,
       "fields": [
-        { "name": "columns", "type": "int?", "exact_int": true },
-        { "name": "minWidth", "wire": "min_width", "type": "int?", "exact_int": true },
-        { "name": "spacing", "type": "int", "default": 12, "exact_int": true, "min": 0, "max": 64 }
+        {
+          "name": "columns",
+          "type": "int?",
+          "exact_int": true
+        },
+        {
+          "name": "minWidth",
+          "wire": "min_width",
+          "type": "int?",
+          "exact_int": true
+        },
+        {
+          "name": "spacing",
+          "type": "int",
+          "default": 12,
+          "exact_int": true,
+          "min": 0,
+          "max": 64
+        }
       ]
     },
     {
       "name": "DengUiLabels",
       "kotlin_immutable": true,
       "fields": [
-        { "name": "done", "type": "string" },
-        { "name": "cancel", "type": "string" },
-        { "name": "retry", "type": "string" }
+        {
+          "name": "done",
+          "type": "string"
+        },
+        {
+          "name": "cancel",
+          "type": "string"
+        },
+        {
+          "name": "retry",
+          "type": "string"
+        }
       ]
     },
     {
@@ -301,45 +739,97 @@
       "kotlin_immutable": true,
       "swift_custom_init": true,
       "fields": [
-        { "name": "navigation", "type": "string?" },
-        { "name": "toolbar", "type": "string?" }
+        {
+          "name": "navigation",
+          "type": "string?"
+        },
+        {
+          "name": "toolbar",
+          "type": "string?"
+        }
       ]
     },
     {
       "name": "DengUiSheet",
       "kotlin_immutable": true,
       "fields": [
-        { "name": "id", "type": "string" },
-        { "name": "title", "type": "DengUiText" },
-        { "name": "sections", "type": "[DengUiSection]" }
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "title",
+          "type": "DengUiText"
+        },
+        {
+          "name": "sections",
+          "type": "[DengUiSection]"
+        }
       ]
     },
     {
       "name": "DengUiNavEntry",
       "kotlin_immutable": true,
       "fields": [
-        { "name": "id", "type": "string", "non_empty": true },
-        { "name": "title", "type": "DengUiText" },
-        { "name": "sections", "type": "[DengUiSection]" }
+        {
+          "name": "id",
+          "type": "string",
+          "non_empty": true
+        },
+        {
+          "name": "title",
+          "type": "DengUiText"
+        },
+        {
+          "name": "sections",
+          "type": "[DengUiSection]"
+        }
       ]
     },
     {
       "name": "DengUiNavStack",
       "kotlin_immutable": true,
       "fields": [
-        { "name": "entries", "type": "[DengUiNavEntry]" },
-        { "name": "onPop", "wire": "on_pop", "type": "DengUiAction" }
+        {
+          "name": "entries",
+          "type": "[DengUiNavEntry]"
+        },
+        {
+          "name": "onPop",
+          "wire": "on_pop",
+          "type": "DengUiAction"
+        }
       ]
     },
     {
       "name": "DengUiPopover",
       "kotlin_immutable": true,
       "fields": [
-        { "name": "id", "type": "string", "non_empty": true },
-        { "name": "anchorId", "wire": "anchor_id", "type": "string", "non_empty": true },
-        { "name": "edge", "type": "string", "default": "bottom" },
-        { "name": "sections", "type": "[DengUiSection]" },
-        { "name": "onDismiss", "wire": "on_dismiss", "type": "DengUiAction" }
+        {
+          "name": "id",
+          "type": "string",
+          "non_empty": true
+        },
+        {
+          "name": "anchorId",
+          "wire": "anchor_id",
+          "type": "string",
+          "non_empty": true
+        },
+        {
+          "name": "edge",
+          "type": "string",
+          "default": "bottom"
+        },
+        {
+          "name": "sections",
+          "type": "[DengUiSection]"
+        },
+        {
+          "name": "onDismiss",
+          "wire": "on_dismiss",
+          "type": "DengUiAction"
+        }
       ]
     },
     {
@@ -347,11 +837,28 @@
       "kotlin_immutable": true,
       "swift_custom_init": true,
       "fields": [
-        { "name": "section", "type": "string" },
-        { "name": "selected", "type": "string" },
-        { "name": "railWidth", "wire": "rail_width", "type": "int", "exact_int": true },
-        { "name": "style", "type": "string?" },
-        { "name": "destinations", "type": "[string]?" }
+        {
+          "name": "section",
+          "type": "string"
+        },
+        {
+          "name": "selected",
+          "type": "string"
+        },
+        {
+          "name": "railWidth",
+          "wire": "rail_width",
+          "type": "int",
+          "exact_int": true
+        },
+        {
+          "name": "style",
+          "type": "string?"
+        },
+        {
+          "name": "destinations",
+          "type": "[string]?"
+        }
       ]
     }
   ]

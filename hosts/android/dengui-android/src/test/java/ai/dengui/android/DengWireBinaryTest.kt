@@ -359,4 +359,108 @@ class DengWireBinaryTest {
       (rows[2] as DengUiItem.Row).accessory,
     )
   }
+
+  @Test fun nativeDgw2ExtendedScreenFieldsDecode() {
+    val strings = listOf(
+      "main", "ext-screen", "Extended",
+      "history", "entries",
+      "sc1", "k", "Search",
+      "d1", "Detail", "dsec",
+      "pop1", "anchor_btn", "psec",
+    )
+    fun varint(buf: ByteArrayOutputStream, value: Int) {
+      var v = value
+      while (v >= 0x80) { buf.write((v and 0x7F) or 0x80); v = v ushr 7 }
+      buf.write(v)
+    }
+    fun i32(buf: ByteArrayOutputStream, v: Int) {
+      buf.write(v and 0xFF)
+      buf.write((v ushr 8) and 0xFF)
+      buf.write((v ushr 16) and 0xFF)
+      buf.write((v ushr 24) and 0xFF)
+    }
+    fun tlv(buf: ByteArrayOutputStream, tag: Int, payload: ByteArray) {
+      buf.write(tag); i32(buf, payload.size); buf.write(payload)
+    }
+
+    val strTbl = ByteArrayOutputStream()
+    varint(strTbl, strings.size)
+    for (s in strings) {
+      val b = s.toByteArray(Charsets.UTF_8)
+      varint(strTbl, b.size)
+      strTbl.write(b)
+    }
+
+    val body = ByteArrayOutputStream()
+    varint(body, 0)
+    varint(body, 1)
+    body.write(0); varint(body, 2)
+    body.write(0)
+    body.write(0x00); body.write(0x40) // flags = 16384 (has_ext)
+    varint(body, 0) // 0 sections
+    varint(body, 0) // 0 sheets
+
+    body.write(0x3F) // ext_flags = all 6 fields
+    // bit 0: route + allows_exit
+    body.write(3)
+    i32(body, 5); i32(body, 1)
+    varint(body, 2); i32(body, 1); i32(body, 4)
+    varint(body, 3); i32(body, 1); i32(body, 2); i32(body, 4)
+    // bit 1: motion_theme
+    for (v in listOf(300, 220, 400, 200, 70, 310, 95, 24, 18)) i32(body, v)
+    // bit 2: sheet_rows
+    varint(body, 1); varint(body, 3); varint(body, 4)
+    // bit 3: shortcuts
+    varint(body, 1)
+    body.write(3)
+    varint(body, 5); varint(body, 6)
+    varint(body, 2); body.write(0); body.write(1)
+    body.write(0)
+    body.write(0); varint(body, 7)
+    // bit 4: nav_stack
+    varint(body, 1)
+    varint(body, 8); body.write(0); varint(body, 9)
+    varint(body, 1); varint(body, 10); body.write(0); varint(body, 1); body.write(0x0A)
+    body.write(0)
+    // bit 5: popover
+    varint(body, 11); varint(body, 12); body.write(3)
+    varint(body, 1); varint(body, 13); body.write(0); varint(body, 1); body.write(0x0A)
+    body.write(0)
+
+    val frame = ByteArrayOutputStream()
+    frame.write(byteArrayOf(0x44, 0x47, 0x57, 0x32, 2, 1, 3, 0))
+    tlv(frame, 0x0A, strTbl.toByteArray())
+    val revBuf = ByteArrayOutputStream().also { i32(it, 1) }
+    tlv(frame, 0x01, revBuf.toByteArray())
+    tlv(frame, 0x0C, body.toByteArray())
+
+    val decoded = DengBinaryWire.decodeStep(frame.toByteArray())
+    assertTrue(decoded.ok)
+    val screen = (decoded.slices.first() as DengDgw2SliceEntry.Screen).screen
+    assertEquals(5, screen.route?.version)
+    assertEquals(1, screen.route?.tab)
+    assertEquals(listOf(1, 4), screen.route?.path)
+    assertEquals(setOf(1, 2, 4), screen.route?.retained)
+    assertEquals(true, screen.route?.presented)
+    assertEquals(false, screen.route?.duplicateRetained)
+    assertTrue(screen.allowsExit)
+    assertEquals(300, screen.motionTheme?.route)
+    assertEquals(400, screen.motionTheme?.card)
+    assertEquals(18, screen.motionTheme?.corner)
+    assertEquals(mapOf("history" to "entries"), screen.sheetRows)
+    assertEquals(1, screen.shortcuts.size)
+    assertEquals("sc1", screen.shortcuts[0].id)
+    assertEquals("k", screen.shortcuts[0].key)
+    assertEquals(listOf(DengUiKeyModifier.Primary, DengUiKeyModifier.Shift), screen.shortcuts[0].modifiers)
+    assertEquals(DengUiText.Literal("Search"), screen.shortcuts[0].label)
+    assertTrue(screen.shortcuts[0].allowInInput)
+    assertEquals(1, screen.navStack?.entries?.size)
+    assertEquals("d1", screen.navStack?.entries?.get(0)?.id)
+    assertEquals(DengUiText.Literal("Detail"), screen.navStack?.entries?.get(0)?.title)
+    assertEquals("dsec", screen.navStack?.entries?.get(0)?.sections?.firstOrNull()?.id)
+    assertEquals("pop1", screen.popover?.id)
+    assertEquals("anchor_btn", screen.popover?.anchorId)
+    assertEquals("trailing", screen.popover?.edge)
+    assertEquals("psec", screen.popover?.sections?.firstOrNull()?.id)
+  }
 }

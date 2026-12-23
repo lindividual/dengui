@@ -112,7 +112,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -357,6 +360,7 @@ data class DengNode internal constructor(
   val gesture: DengGestureSpec? = null,
   val pager: Pager? = null, val refresh: Refresh? = null,
   val modifiers: List<NodeModifier> = emptyList(),
+  val snap: String? = null,
 ) {
   fun hasExplicitWidth(): Boolean = modifiers.any { it.kind == "size" && (it.width ?: 0) > 0 }
   fun hasExplicitHeight(): Boolean = modifiers.any { it.kind == "size" && (it.height ?: 0) > 0 }
@@ -380,6 +384,9 @@ data class DengNode internal constructor(
     val accepts: List<String> = emptyList(),
     val bindings: List<DengHostBinding> = emptyList(),
     val uniforms: List<DengShaderUniform> = emptyList(),
+    val safeTop: Boolean? = null, val safeTrailing: Boolean? = null,
+    val safeBottom: Boolean? = null, val safeLeading: Boolean? = null,
+    val label: DengUiText? = null, val hint: DengUiText? = null, val role: String? = null,
   )
   data class Pager(val id: String, val selected: Int, val actions: List<DengUiAction>)
   data class Refresh(val id: String, val refreshing: Boolean, val action: DengUiAction)
@@ -518,11 +525,13 @@ data class DengNode internal constructor(
           Control(style, get("vertical") as Boolean)
         }
         val axis = getString("axis")
+        val snap = if (isNull("snap")) null else getString("snap")
+        require(kind == "scroll" || snap == null)
         require(control == null || kind == "item" && !passive)
         require((caption != null) == (passive && (kind == "text" || kind == "image")))
         when (kind) {
           "row", "column", "overlay", "wrap", "pager", "refresh" -> require(slot == -1)
-          "scroll" -> require(slot == -1 && (axis == "horizontal" || axis == "vertical") && nodes.length() == 1)
+          "scroll" -> require(slot == -1 && (axis == "horizontal" || axis == "vertical") && (snap == null || snap == "page" || snap == "aligned") && nodes.length() == 1)
           "spacer" -> require(slot == -1 && nodes.length() == 0)
           "text", "image" -> {
             require(nodes.length() == 0)
@@ -583,13 +592,13 @@ data class DengNode internal constructor(
           number("gap", 0, 512), number("run_gap", 0, 512), alignment, axis,
           number("below", 0, 8192), number("weight", 0, 12),
           type, image, control, caption,
-          custom, gesture, pager, refresh, modifiers,
+          custom, gesture, pager, refresh, modifiers, snap,
         )
       }
       return read(json, 1).also { require(next == items.size) }
     }
 
-    internal fun fromPassiveJson(json: JSONObject): DengNode {
+    internal fun fromPassiveJson(json: JSONObject, allowInteractiveSlot: Boolean = false): DengNode {
       var remaining = 256
       fun readPassive(obj: JSONObject, depth: Int): DengNode = with(obj) {
         require(depth <= 24 && remaining-- > 0)
@@ -600,10 +609,12 @@ data class DengNode internal constructor(
         require(nodes.length() <= remaining)
         val caption = obj.optJSONObject("caption")?.let { DengUiText.fromJson(it) }
         val axis = getString("axis")
+        val snap = if (isNull("snap")) null else getString("snap")
+        require(kind == "scroll" || snap == null)
         require((caption != null) == (kind == "text" || kind == "image"))
         when (kind) {
           "row", "column", "overlay", "wrap" -> Unit
-          "scroll" -> require((axis == "horizontal" || axis == "vertical") && nodes.length() == 1)
+          "scroll" -> require((axis == "horizontal" || axis == "vertical") && (snap == null || snap == "page" || snap == "aligned") && nodes.length() == 1)
           "spacer", "text", "image" -> require(nodes.length() == 0)
           else -> error("Unsupported passive node kind: $kind")
         }
@@ -621,14 +632,14 @@ data class DengNode internal constructor(
         val alignment = getString("align")
         require(alignment in setOf("start", "center", "end", "stretch"))
         val modifiers = optJSONArray("modifiers")?.let { arr ->
-          parseModifiers(arr, passive = true)
+          parseModifiers(arr, passive = true, allowInteractiveSlot = allowInteractiveSlot)
         } ?: emptyList()
         DengNode(
           kind, slot, List(nodes.length()) { readPassive(nodes.getJSONObject(it), depth + 1) },
           number("gap", 0, 512), number("run_gap", 0, 512), alignment, axis,
           number("below", 0, 8192), number("weight", 0, 12),
           type, image, null, caption,
-          null, null, null, null, modifiers,
+          null, null, null, null, modifiers, snap,
         )
       }
       return readPassive(json, 1)
@@ -747,7 +758,11 @@ data class DengNode internal constructor(
       }
     }
 
-    private fun parseModifiers(arr: org.json.JSONArray, passive: Boolean): List<NodeModifier> {
+    private fun parseModifiers(
+      arr: org.json.JSONArray,
+      passive: Boolean,
+      allowInteractiveSlot: Boolean = false,
+    ): List<NodeModifier> {
       require(arr.length() <= 32)
       return List(arr.length()) { idx ->
         val m = arr.getJSONObject(idx)
@@ -788,12 +803,12 @@ data class DengNode internal constructor(
           "scale" -> NodeModifier(mk, factor = m.getDouble("factor").also { require(it.isFinite() && it in 0.01..10.0) }.toFloat())
           "rotation" -> NodeModifier(mk, degrees = m.getDouble("degrees").also { require(it.isFinite() && it in -3600.0..3600.0) }.toFloat())
           "on_tap" -> {
-            require(!passive)
+            require(!passive || allowInteractiveSlot)
             val id = m.getString("id").also { require(it.isValidSlotIdent()) }
             NodeModifier(mk, id = id, action = DengUiAction.fromJson(m.getJSONObject("action")))
           }
           "context_menu" -> {
-            require(!passive)
+            require(!passive || allowInteractiveSlot)
             val actions = parseButtonList(m.optJSONArray("actions"), 16, mutableSetOf())
             require(actions.isNotEmpty())
             NodeModifier(mk, actions = actions)
@@ -858,6 +873,30 @@ data class DengNode internal constructor(
             val uniforms = parseShaderUniforms(m.optJSONArray("uniforms"))
             val bindings = parseHostBindings(m.optJSONArray("bindings"), minCount = 0, maxCount = 8)
             NodeModifier(mk, id = id, uniforms = uniforms, bindings = bindings)
+          }
+          "safe_area_inset" -> {
+            val st = if (m.isNull("safe_top")) null else m.getBoolean("safe_top")
+            val str = if (m.isNull("safe_trailing")) null else m.getBoolean("safe_trailing")
+            val sb = if (m.isNull("safe_bottom")) null else m.getBoolean("safe_bottom")
+            val sl = if (m.isNull("safe_leading")) null else m.getBoolean("safe_leading")
+            require(st == true || str == true || sb == true || sl == true)
+            NodeModifier(mk, safeTop = st, safeTrailing = str, safeBottom = sb, safeLeading = sl)
+          }
+          "hover_style" -> {
+            val p = m.paint("paint")
+            val f = if (m.isNull("factor")) null else m.getDouble("factor").also { require(it.isFinite() && it in 0.01..10.0) }.toFloat()
+            val a = if (m.isNull("alpha")) null else m.getDouble("alpha").also { require(it.isFinite() && it in 0.0..1.0) }.toFloat()
+            require(p != null || f != null || a != null)
+            NodeModifier(mk, paint = p, factor = f, alpha = a)
+          }
+          "accessibility" -> {
+            val lbl = m.optJSONObject("label")?.let(DengUiText::fromJson)
+            val hnt = m.optJSONObject("hint")?.let(DengUiText::fromJson)
+            val r = if (m.isNull("role")) null else m.getString("role").also {
+              require(it in setOf("button", "header", "link", "image", "summary"))
+            }
+            require(lbl != null || hnt != null || r != null)
+            NodeModifier(mk, label = lbl, hint = hnt, role = r)
           }
           else -> error("Unknown modifier kind: $mk")
         }
@@ -1194,6 +1233,42 @@ private fun NodeScope.Node(n: DengNode, modifier: Modifier = Modifier) {
           }
         } else box
       }
+      "safe_area_inset" -> {
+        var sides: WindowInsetsSides? = null
+        fun addSide(s: WindowInsetsSides) { sides = sides?.plus(s) ?: s }
+        if (m.safeTop == true) addSide(WindowInsetsSides.Top)
+        if (m.safeTrailing == true) addSide(WindowInsetsSides.End)
+        if (m.safeBottom == true) addSide(WindowInsetsSides.Bottom)
+        if (m.safeLeading == true) addSide(WindowInsetsSides.Start)
+        sides?.let { box.windowInsetsPadding(WindowInsets.safeDrawing.only(it)) } ?: box
+      }
+      "hover_style" -> {
+        val interactionSource = remember { MutableInteractionSource() }
+        val hovered by interactionSource.collectIsHoveredAsState()
+        var next = box.hoverable(interactionSource)
+        if (hovered) {
+          m.paint?.let { next = next.background(it.color(night)) }
+          if (m.factor != null || m.alpha != null) {
+            next = next.graphicsLayer {
+              m.factor?.let { f -> scaleX = f; scaleY = f }
+              m.alpha?.let { a -> alpha = a }
+            }
+          }
+        }
+        next
+      }
+      "accessibility" -> {
+        box.semantics {
+          m.label?.let { contentDescription = it.resolve(resolve) }
+          m.hint?.let { stateDescription = it.resolve(resolve) }
+          when (m.role) {
+            "button" -> role = Role.Button
+            "image" -> role = Role.Image
+            "header" -> heading()
+            "summary" -> isTraversalGroup = true
+          }
+        }
+      }
       else -> box
     }
   }
@@ -1371,10 +1446,11 @@ private fun NodeScope.NodeContent(n: DengNode, initialBox: Modifier, night: Bool
     }
     "scroll" -> {
       val child = n.children.first()
+      val scrollBox = if (n.snap != null) box.testTag("scroll:snap:${n.snap}") else box
       if (n.axis == "vertical") {
-        Box(box.viewportBound(true).verticalScroll(rememberScrollState())) { Node(child) }
+        Box(scrollBox.viewportBound(true).verticalScroll(rememberScrollState())) { Node(child) }
       } else {
-        Box(box.viewportBound(false).horizontalScroll(rememberScrollState())) { Node(child) }
+        Box(scrollBox.viewportBound(false).horizontalScroll(rememberScrollState())) { Node(child) }
       }
     }
     "column" -> NodeColumn(n, n.align, box)

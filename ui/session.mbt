@@ -350,6 +350,9 @@ fn UiSession::index(self : UiSession) -> Unit {
                 binding: Trigger(act),
               })
             }
+            for _, slot in row.cell_contents {
+              self.add_composition_modifier_targets(slot.tree)
+            }
           }
         }
         Banner(b) =>
@@ -681,6 +684,10 @@ pub fn UiSession::inspect_ui(self : UiSession) -> Json {
   let effects = self.collect_effects()
   if !effects.is_empty() {
     out["effects"] = Json::array(effects)
+  }
+  let custom_slots = self.collect_custom_slots()
+  if !custom_slots.is_empty() {
+    out["custom_slots"] = Json::array(custom_slots)
   }
   Json::object(out)
 }
@@ -1122,6 +1129,14 @@ fn UiSession::add_composition_modifier_targets(
   node : NodeSpec,
 ) -> Unit {
   if node.modifiers is Some(mods) {
+    let mut a11y_label : UiText? = None
+    for m in mods {
+      if m.kind == "accessibility" && m.label is Some(raw) {
+        if UiText::from_json_value(raw) is Ok(lbl) {
+          a11y_label = Some(lbl)
+        }
+      }
+    }
     for m in mods {
       match m.kind {
         "on_tap" =>
@@ -1129,7 +1144,7 @@ fn UiSession::add_composition_modifier_targets(
             if UiAction::from_json_value(act_json) is Ok(act) {
               self.put_target(id, None, {
                 role: "tap",
-                label: Literal(id),
+                label: a11y_label.unwrap_or(Literal(id)),
                 disabled: false,
                 selected: None,
                 binding: Trigger(act),
@@ -1171,7 +1186,7 @@ fn UiSession::add_composition_modifier_targets(
           if (m.id, m.drag_type, m.payload) is (Some(id), Some(drag_type), Some(payload)) {
             self.put_target(id, None, {
               role: "draggable",
-              label: Literal(id),
+              label: a11y_label.unwrap_or(Literal(id)),
               disabled: false,
               selected: None,
               binding: Input(DragSourceInput(drag_type~, payload~)),
@@ -1189,7 +1204,7 @@ fn UiSession::add_composition_modifier_targets(
             }
             self.put_target(id, None, {
               role: "drop_target",
-              label: Literal(id),
+              label: a11y_label.unwrap_or(Literal(id)),
               disabled: false,
               selected: None,
               binding: Input(DropTargetInput(accepts~, on_drop~)),
@@ -1264,6 +1279,55 @@ fn UiSession::collect_effects(self : UiSession) -> Array[Json] {
   for section in self.active_sections() {
     if section.composition is Some(tree) {
       collect_node_effects(tree, out)
+    }
+  }
+  out
+}
+
+///|
+fn collect_node_custom_slots(
+  node : NodeSpec,
+  items : Array[UiItem],
+  out : Array[Json],
+) -> Unit {
+  if node.kind == "custom" && node.custom is Some(spec) {
+    let fallback_text : String? = if node.slot >= 0 && node.slot < items.length() {
+      match items[node.slot] {
+        Row(title~, ..) => {
+          let text = match title {
+            Literal(s) => s
+            Key(k, _) => k
+            Rich(rich) => rich.spans.map(sp => sp.text).join("")
+          }
+          if text == "" { None } else { Some(text) }
+        }
+        _ => None
+      }
+    } else {
+      None
+    }
+    let entry : Map[String, Json] = {
+      "id": Json::string(spec.id),
+      "slice": Json::string(spec.slice),
+      "ratio": Json::number(spec.ratio),
+      "has_fallback": Json(fallback_text is Some(_)),
+    }
+    if fallback_text is Some(t) {
+      entry["fallback"] = Json::string(t)
+    }
+    out.push(Json::object(entry))
+  }
+  for child in node.children {
+    collect_node_custom_slots(child, items, out)
+  }
+}
+
+///|
+fn UiSession::collect_custom_slots(self : UiSession) -> Array[Json] {
+  let out : Array[Json] = []
+  for section in self.active_sections() {
+    if section.composition is Some(tree) {
+      collect_node_custom_slots(tree, section.items, out)
     }
   }
   out

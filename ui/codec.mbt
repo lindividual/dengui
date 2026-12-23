@@ -913,7 +913,7 @@ pub fn UiTableRow::from_json_value(json : Json) -> Result[UiTableRow, String] {
         guard parse_non_neg_int_key(k) is Some(col_idx) else {
           return Err("UiTableRow.cell_contents: invalid column key " + k)
         }
-        match UiSlot::from_json_value(raw) {
+        match UiSlot::from_json_value_interactive(raw) {
           Ok(slot) => cell_contents[col_idx] = slot
           Err(e) => return Err("UiTableRow.cell_contents[" + k + "]: " + e)
         }

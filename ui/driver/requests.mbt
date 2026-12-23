@@ -131,4 +131,20 @@ fn[Model, Event] Driver::audit_fields(
   out["active_subscriptions"] = Json(self.subscriptions)
   out["conflict_count"] = Json(self.conflict_count.to_double())
   out["conflicts"] = Json(self.conflicts)
+  let inspected = self.session.inspect_ui()
+  if inspected is { "effects": Array(effects), .. } && !effects.is_empty() {
+    out["effects"] = Json::array(effects)
+  }
+  if inspected is { "custom_slots": Array(slots), .. } && !slots.is_empty() {
+    out["custom_slots"] = Json::array(slots)
+    let mut missing = 0
+    for slot in slots {
+      if slot is { "has_fallback": false, .. } {
+        missing += 1
+      }
+    }
+    if missing > 0 {
+      out["missing_custom_slot_fallbacks"] = Json(missing)
+    }
+  }
 }

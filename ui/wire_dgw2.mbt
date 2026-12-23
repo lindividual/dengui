@@ -107,6 +107,516 @@ fn sheet_placement_ord(p : UiSheetPlacement) -> Byte {
 }
 
 ///|
+fn key_modifier_ord(m : UiKeyModifier) -> Byte {
+  match m {
+    Primary => b'\x00'
+    Shift => b'\x01'
+    Alt => b'\x02'
+  }
+}
+
+///|
+fn popover_edge_ord(e : UiPopoverEdge) -> Byte {
+  match e {
+    Top => b'\x00'
+    Bottom => b'\x01'
+    Leading => b'\x02'
+    Trailing => b'\x03'
+  }
+}
+
+///|
+fn node_kind_ord(kind : String) -> Byte {
+  match kind {
+    "column" => b'\x00'
+    "row" => b'\x01'
+    "overlay" => b'\x02'
+    "wrap" => b'\x03'
+    "scroll" => b'\x04'
+    "pager" => b'\x05'
+    "refresh" => b'\x06'
+    "spacer" => b'\x07'
+    "text" => b'\x08'
+    "image" => b'\x09'
+    "custom" => b'\x0A'
+    _ => b'\x0B'
+  }
+}
+
+///|
+fn node_align_ord(align : String) -> Int {
+  match align {
+    "start" => 0
+    "center" => 1
+    "end" => 2
+    _ => 3
+  }
+}
+
+///|
+fn node_axis_ord(axis : String) -> Int {
+  match axis {
+    "horizontal" => 1
+    "vertical" => 2
+    _ => 0
+  }
+}
+
+///|
+fn node_snap_ord(snap : String?) -> Int {
+  match snap {
+    Some("page") => 1
+    Some("aligned") => 2
+    _ => 0
+  }
+}
+
+///|
+fn modifier_curve_ord(curve : String?) -> Byte {
+  match curve {
+    Some("linear") => b'\x00'
+    Some("ease_in") => b'\x01'
+    Some("ease_out") => b'\x02'
+    Some("ease_in_out") => b'\x03'
+    _ => b'\x04'
+  }
+}
+
+///|
+fn host_source_kind_ord(kind : String) -> Byte {
+  match kind {
+    "gesture" => b'\x00'
+    "scroll" => b'\x01'
+    "geometry" => b'\x02'
+    "interaction" => b'\x03'
+    _ => b'\x04'
+  }
+}
+
+///|
+fn a11y_role_ord(role : String) -> Byte {
+  match role {
+    "button" => b'\x00'
+    "header" => b'\x01'
+    "link" => b'\x02'
+    "image" => b'\x03'
+    _ => b'\x04'
+  }
+}
+
+///|
+fn write_dgw2_paint(w : @core.Dgw2Writer, p : UiPaint) -> Unit {
+  w.write_i32_le(p.light)
+  w.write_i32_le(p.dark)
+  w.write_u8(p.opacity.to_byte())
+}
+
+///|
+fn write_dgw2_gradient(w : @core.Dgw2Writer, g : GradientSpec) -> Unit {
+  w.write_u8(if g.kind == "radial" { b'\x01' } else { b'\x00' })
+  w.write_i32_le(g.angle)
+  w.write_i32_le(g.cx)
+  w.write_i32_le(g.cy)
+  w.write_uvarint(g.stops.length())
+  for s in g.stops {
+    w.write_u8(s.position.to_byte())
+    write_dgw2_paint(w, s.paint)
+  }
+}
+
+///|
+fn write_dgw2_host_binding(
+  w : @core.Dgw2Writer,
+  st : @core.Dgw2StringTable,
+  b : HostBindingSpec,
+) -> Unit {
+  w.write_u8(host_source_kind_ord(b.source.kind))
+  w.write_str_ref(st, b.source.id)
+  w.write_str_ref(st, b.source.channel)
+  match b.expr.kind {
+    "clamp" => {
+      w.write_u8(b'\x00')
+      let ef = (if b.expr.scale is Some(_) { 1 } else { 0 }) |
+        (if b.expr.offset is Some(_) { 2 } else { 0 }) |
+        (if b.expr.min is Some(_) { 4 } else { 0 }) |
+        (if b.expr.max is Some(_) { 8 } else { 0 })
+      w.write_u8(ef.to_byte())
+      if b.expr.scale is Some(v) { w.write_f64_le(v) }
+      if b.expr.offset is Some(v) { w.write_f64_le(v) }
+      if b.expr.min is Some(v) { w.write_f64_le(v) }
+      if b.expr.max is Some(v) { w.write_f64_le(v) }
+    }
+    "interpolate" => {
+      w.write_u8(b'\x01')
+      let stops = b.expr.stops.unwrap_or([])
+      w.write_uvarint(stops.length())
+      for p in stops {
+        w.write_f64_le(if p.length() > 0 { p[0] } else { 0.0 })
+        w.write_f64_le(if p.length() > 1 { p[1] } else { 0.0 })
+      }
+    }
+    _ => {
+      w.write_u8(b'\x02')
+      let ef = (if b.expr.scale is Some(_) { 1 } else { 0 }) |
+        (if b.expr.offset is Some(_) { 2 } else { 0 }) |
+        (if b.expr.stiffness is Some(_) { 4 } else { 0 }) |
+        (if b.expr.damping is Some(_) { 8 } else { 0 })
+      w.write_u8(ef.to_byte())
+      if b.expr.scale is Some(v) { w.write_f64_le(v) }
+      if b.expr.offset is Some(v) { w.write_f64_le(v) }
+      if b.expr.stiffness is Some(v) { w.write_f64_le(v) }
+      if b.expr.damping is Some(v) { w.write_f64_le(v) }
+    }
+  }
+  w.write_str_ref(st, b.target)
+}
+
+///|
+fn write_dgw2_shader_uniform(
+  w : @core.Dgw2Writer,
+  st : @core.Dgw2StringTable,
+  u : ShaderUniformSpec,
+) -> Unit {
+  w.write_str_ref(st, u.name)
+  match u.kind {
+    "float" => {
+      w.write_u8(b'\x00')
+      w.write_f64_le(u.value.unwrap_or(0.0))
+    }
+    "vec2" => {
+      w.write_u8(b'\x01')
+      w.write_f64_le(u.x.unwrap_or(0.0))
+      w.write_f64_le(u.y.unwrap_or(0.0))
+    }
+    _ => {
+      w.write_u8(b'\x02')
+      write_dgw2_paint(w, u.paint.unwrap_or({ light: 0, dark: 0, opacity: 100 }))
+    }
+  }
+}
+
+///|
+fn write_dgw2_modifier(
+  w : @core.Dgw2Writer,
+  st : @core.Dgw2StringTable,
+  m : ModifierSpec,
+) -> Unit {
+  match m.kind {
+    "padding" => {
+      w.write_u8(b'\x00')
+      let mf = (if m.top is Some(_) { 1 } else { 0 }) |
+        (if m.trailing is Some(_) { 2 } else { 0 }) |
+        (if m.bottom is Some(_) { 4 } else { 0 }) |
+        (if m.leading is Some(_) { 8 } else { 0 })
+      w.write_u8(mf.to_byte())
+      if m.top is Some(v) { w.write_uvarint(v) }
+      if m.trailing is Some(v) { w.write_uvarint(v) }
+      if m.bottom is Some(v) { w.write_uvarint(v) }
+      if m.leading is Some(v) { w.write_uvarint(v) }
+    }
+    "background" => {
+      w.write_u8(b'\x01')
+      write_dgw2_paint(w, m.paint.unwrap_or({ light: 0, dark: 0, opacity: 100 }))
+    }
+    "gradient" => {
+      w.write_u8(b'\x02')
+      if m.gradient is Some(g) {
+        write_dgw2_gradient(w, g)
+      }
+    }
+    "material" => {
+      w.write_u8(b'\x03')
+      let ord = match m.material {
+        Some("thin") => b'\x00'
+        Some("thick") => b'\x02'
+        _ => b'\x01'
+      }
+      w.write_u8(ord)
+    }
+    "border" => {
+      w.write_u8(b'\x04')
+      write_dgw2_paint(w, m.paint.unwrap_or({ light: 0, dark: 0, opacity: 100 }))
+      let mf = (if m.width is Some(_) { 1 } else { 0 }) |
+        (if m.radius is Some(_) { 2 } else { 0 })
+      w.write_u8(mf.to_byte())
+      if m.width is Some(v) { w.write_uvarint(v) }
+      if m.radius is Some(v) { w.write_uvarint(v) }
+    }
+    "clip_rounded" => {
+      w.write_u8(b'\x05')
+      w.write_uvarint(m.radius.unwrap_or(0))
+    }
+    "clip_circle" => w.write_u8(b'\x06')
+    "shadow" => {
+      w.write_u8(b'\x07')
+      w.write_u8(m.elevation.unwrap_or(0).to_byte())
+    }
+    "size" | "min_size" | "max_size" => {
+      w.write_u8(
+        match m.kind {
+          "size" => b'\x08'
+          "min_size" => b'\x09'
+          _ => b'\x0A'
+        },
+      )
+      let mf = (if m.width is Some(_) { 1 } else { 0 }) |
+        (if m.height is Some(_) { 2 } else { 0 })
+      w.write_u8(mf.to_byte())
+      if m.width is Some(v) { w.write_uvarint(v) }
+      if m.height is Some(v) { w.write_uvarint(v) }
+    }
+    "aspect_ratio" => {
+      w.write_u8(b'\x0B')
+      w.write_f64_le(m.ratio.unwrap_or(1.0))
+    }
+    "opacity" => {
+      w.write_u8(b'\x0C')
+      w.write_f64_le(m.alpha.unwrap_or(1.0))
+    }
+    "offset" => {
+      w.write_u8(b'\x0D')
+      let mf = (if m.x is Some(_) { 1 } else { 0 }) |
+        (if m.y is Some(_) { 2 } else { 0 })
+      w.write_u8(mf.to_byte())
+      if m.x is Some(v) { w.write_i32_le(v) }
+      if m.y is Some(v) { w.write_i32_le(v) }
+    }
+    "scale" => {
+      w.write_u8(b'\x0E')
+      w.write_f64_le(m.factor.unwrap_or(1.0))
+    }
+    "rotation" => {
+      w.write_u8(b'\x0F')
+      w.write_f64_le(m.degrees.unwrap_or(0.0))
+    }
+    "on_tap" => {
+      w.write_u8(b'\x10')
+      w.write_str_ref(st, m.id.unwrap_or(""))
+      w.write_bval(st, m.action.unwrap_or(Json::null()))
+    }
+    "context_menu" => {
+      w.write_u8(b'\x11')
+      let arr = m.actions.unwrap_or([])
+      w.write_uvarint(arr.length())
+      for b in arr {
+        w.write_bval(st, b)
+      }
+    }
+    "swipe_actions" => {
+      w.write_u8(b'\x12')
+      let lead = m.leading_actions.unwrap_or([])
+      let trail = m.trailing_actions.unwrap_or([])
+      w.write_uvarint(lead.length())
+      for b in lead {
+        w.write_bval(st, b)
+      }
+      w.write_uvarint(trail.length())
+      for b in trail {
+        w.write_bval(st, b)
+      }
+    }
+    "animate" => {
+      w.write_u8(b'\x13')
+      w.write_u8(modifier_curve_ord(m.curve))
+      let mf = (if m.ms is Some(_) { 1 } else { 0 }) |
+        (if m.stiffness is Some(_) { 2 } else { 0 }) |
+        (if m.damping is Some(_) { 4 } else { 0 })
+      w.write_u8(mf.to_byte())
+      if m.ms is Some(v) { w.write_uvarint(v) }
+      if m.stiffness is Some(v) { w.write_f64_le(v) }
+      if m.damping is Some(v) { w.write_f64_le(v) }
+    }
+    "transition" => {
+      w.write_u8(b'\x14')
+      w.write_u8(modifier_curve_ord(m.curve))
+      let mf = (if m.fade is Some(_) { 1 } else { 0 }) |
+        (if m.x is Some(_) { 2 } else { 0 }) |
+        (if m.y is Some(_) { 4 } else { 0 }) |
+        (if m.factor is Some(_) { 8 } else { 0 }) |
+        (if m.ms is Some(_) { 16 } else { 0 }) |
+        (if m.stiffness is Some(_) { 32 } else { 0 }) |
+        (if m.damping is Some(_) { 64 } else { 0 })
+      w.write_u8(mf.to_byte())
+      if m.fade is Some(v) { w.write_u8(if v { b'\x01' } else { b'\x00' }) }
+      if m.x is Some(v) { w.write_i32_le(v) }
+      if m.y is Some(v) { w.write_i32_le(v) }
+      if m.factor is Some(v) { w.write_f64_le(v) }
+      if m.ms is Some(v) { w.write_uvarint(v) }
+      if m.stiffness is Some(v) { w.write_f64_le(v) }
+      if m.damping is Some(v) { w.write_f64_le(v) }
+    }
+    "matched_id" => {
+      w.write_u8(b'\x15')
+      w.write_str_ref(st, m.id.unwrap_or(""))
+      w.write_u8(if m.group is Some(_) { b'\x01' } else { b'\x00' })
+      if m.group is Some(g) { w.write_str_ref(st, g) }
+    }
+    "draggable" => {
+      w.write_u8(b'\x16')
+      w.write_str_ref(st, m.id.unwrap_or(""))
+      w.write_str_ref(st, m.drag_type.unwrap_or(""))
+      w.write_str_ref(st, m.payload.unwrap_or(""))
+    }
+    "drop_target" => {
+      w.write_u8(b'\x17')
+      w.write_str_ref(st, m.id.unwrap_or(""))
+      let acc = m.accepts.unwrap_or([])
+      w.write_uvarint(acc.length())
+      for a in acc {
+        w.write_str_ref(st, a)
+      }
+      w.write_u8(if m.action is Some(_) { b'\x01' } else { b'\x00' })
+      if m.action is Some(act) { w.write_bval(st, act) }
+    }
+    "host_bind" => {
+      w.write_u8(b'\x18')
+      let bs = m.bindings.unwrap_or([])
+      w.write_uvarint(bs.length())
+      for b in bs {
+        write_dgw2_host_binding(w, st, b)
+      }
+    }
+    "effect" => {
+      w.write_u8(b'\x19')
+      w.write_str_ref(st, m.id.unwrap_or(""))
+      let us = m.uniforms.unwrap_or([])
+      w.write_uvarint(us.length())
+      for u in us {
+        write_dgw2_shader_uniform(w, st, u)
+      }
+      let bs = m.bindings.unwrap_or([])
+      w.write_uvarint(bs.length())
+      for b in bs {
+        write_dgw2_host_binding(w, st, b)
+      }
+    }
+    "safe_area_inset" => {
+      w.write_u8(b'\x1A')
+      let mask = (if m.safe_top == Some(true) { 1 } else { 0 }) |
+        (if m.safe_trailing == Some(true) { 2 } else { 0 }) |
+        (if m.safe_bottom == Some(true) { 4 } else { 0 }) |
+        (if m.safe_leading == Some(true) { 8 } else { 0 })
+      w.write_u8(mask.to_byte())
+    }
+    "hover_style" => {
+      w.write_u8(b'\x1B')
+      let mask = (if m.paint is Some(_) { 1 } else { 0 }) |
+        (if m.factor is Some(_) { 2 } else { 0 }) |
+        (if m.alpha is Some(_) { 4 } else { 0 })
+      w.write_u8(mask.to_byte())
+      if m.paint is Some(p) { write_dgw2_paint(w, p) }
+      if m.factor is Some(v) { w.write_f64_le(v) }
+      if m.alpha is Some(v) { w.write_f64_le(v) }
+    }
+    _ => {
+      w.write_u8(b'\x1C')
+      let mask = (if m.label is Some(_) { 1 } else { 0 }) |
+        (if m.hint is Some(_) { 2 } else { 0 }) |
+        (if m.role is Some(_) { 4 } else { 0 })
+      w.write_u8(mask.to_byte())
+      if m.label is Some(v) { w.write_bval(st, v) }
+      if m.hint is Some(v) { w.write_bval(st, v) }
+      if m.role is Some(r) { w.write_u8(a11y_role_ord(r)) }
+    }
+  }
+}
+
+///|
+fn write_dgw2_node(
+  w : @core.Dgw2Writer,
+  st : @core.Dgw2StringTable,
+  n : NodeSpec,
+) -> Unit {
+  w.write_u8(node_kind_ord(n.kind))
+  let meta = node_align_ord(n.align) |
+    (node_axis_ord(n.axis) << 2) |
+    (node_snap_ord(n.snap) << 4)
+  w.write_u8(meta.to_byte())
+  let has_mods = match n.modifiers {
+    Some(ms) => !ms.is_empty()
+    None => false
+  }
+  let flags = (if n.slot >= 0 { 1 } else { 0 }) |
+    (if n.gap != 0 { 2 } else { 0 }) |
+    (if n.run_gap != 0 { 4 } else { 0 }) |
+    (if n.below != 0 { 8 } else { 0 }) |
+    (if n.weight != 0 { 16 } else { 0 }) |
+    (if !n.children.is_empty() { 32 } else { 0 }) |
+    (if n.typography is Some(_) { 64 } else { 0 }) |
+    (if n.image is Some(_) { 128 } else { 0 }) |
+    (if n.custom is Some(_) { 256 } else { 0 }) |
+    (if n.control is Some(_) { 512 } else { 0 }) |
+    (if n.caption is Some(_) { 1024 } else { 0 }) |
+    (if n.gesture is Some(_) { 2048 } else { 0 }) |
+    (if n.pager is Some(_) { 4096 } else { 0 }) |
+    (if n.refresh is Some(_) { 8192 } else { 0 }) |
+    (if has_mods { 16384 } else { 0 })
+  w.write_u16_le(flags)
+  if n.slot >= 0 { w.write_uvarint(n.slot) }
+  if n.gap != 0 { w.write_uvarint(n.gap) }
+  if n.run_gap != 0 { w.write_uvarint(n.run_gap) }
+  if n.below != 0 { w.write_uvarint(n.below) }
+  if n.weight != 0 { w.write_uvarint(n.weight) }
+  if !n.children.is_empty() {
+    w.write_uvarint(n.children.length())
+    for child in n.children {
+      write_dgw2_node(w, st, child)
+    }
+  }
+  if n.typography is Some(t) {
+    w.write_uvarint(t.size)
+    w.write_uvarint(t.weight)
+    w.write_f64_le(t.line_height)
+    w.write_f64_le(t.tracking)
+    w.write_u8(t.heading.to_byte())
+    let tf = (if t.color is Some(_) { 1 } else { 0 }) |
+      (if t.gradient is Some(_) { 2 } else { 0 })
+    w.write_u8(tf.to_byte())
+    if t.color is Some(c) { write_dgw2_paint(w, c) }
+    if t.gradient is Some(g) { write_dgw2_gradient(w, g) }
+  }
+  if n.image is Some(img) {
+    w.write_str_ref(st, img.src)
+    w.write_str_ref(st, img.dark)
+    w.write_u8(if img.fit == "cover" { b'\x01' } else { b'\x00' })
+    w.write_f64_le(img.ratio)
+  }
+  if n.custom is Some(cs) {
+    w.write_str_ref(st, cs.id)
+    w.write_str_ref(st, cs.slice)
+    w.write_f64_le(cs.ratio)
+  }
+  if n.control is Some(ctrl) {
+    let style_ord = match ctrl.style {
+      "automatic" => 0
+      "plain" => 1
+      "outlined" => 2
+      _ => 3
+    }
+    let cv = style_ord | (if ctrl.vertical { 4 } else { 0 })
+    w.write_u8(cv.to_byte())
+  }
+  if n.caption is Some(cap) {
+    w.write_bval(st, cap)
+  }
+  if n.gesture is Some(g) {
+    w.write_bval(st, Json(g))
+  }
+  if n.pager is Some(p) {
+    w.write_bval(st, Json(p))
+  }
+  if n.refresh is Some(r) {
+    w.write_bval(st, Json(r))
+  }
+  if n.modifiers is Some(ms) && !ms.is_empty() {
+    w.write_uvarint(ms.length())
+    for m in ms {
+      write_dgw2_modifier(w, st, m)
+    }
+  }
+}
+
+///|
 fn write_dgw2_accessory(
   w : @core.Dgw2Writer,
   st : @core.Dgw2StringTable,
@@ -211,6 +721,98 @@ fn write_dgw2_presentation(
   if p.placement != Modal {
     w.write_u8(sheet_placement_ord(p.placement))
   }
+}
+
+///|
+fn write_dgw2_route(
+  w : @core.Dgw2Writer,
+  route : @navigation.Projection,
+  allows_exit : Bool,
+) -> Unit {
+  let rflags = (if route.presented { 1 } else { 0 }) |
+    (if allows_exit { 2 } else { 0 })
+  w.write_u8(rflags.to_byte())
+  w.write_i32_le(route.version)
+  w.write_i32_le(route.tab)
+  w.write_uvarint(route.path.length())
+  for id in route.path {
+    w.write_i32_le(id)
+  }
+  w.write_uvarint(route.retained.length())
+  for id in route.retained {
+    w.write_i32_le(id)
+  }
+}
+
+///|
+fn write_dgw2_motion_theme(
+  w : @core.Dgw2Writer,
+  t : @motion.MotionTheme,
+) -> Unit {
+  w.write_i32_le(t.route_ms)
+  w.write_i32_le(t.tab_ms)
+  w.write_i32_le(t.card_ms)
+  w.write_i32_le(t.fade_ms)
+  w.write_i32_le(t.press_ms)
+  w.write_i32_le(t.release_ms)
+  w.write_i32_le(t.press_percent)
+  w.write_i32_le(t.parallax_percent)
+  w.write_i32_le(t.corner)
+}
+
+///|
+fn write_dgw2_shortcut(
+  w : @core.Dgw2Writer,
+  st : @core.Dgw2StringTable,
+  sc : UiShortcut,
+) -> Unit {
+  let sflags = (if sc.label is Some(_) { 1 } else { 0 }) |
+    (if sc.allow_in_input { 2 } else { 0 })
+  w.write_u8(sflags.to_byte())
+  w.write_str_ref(st, sc.id)
+  w.write_str_ref(st, sc.key)
+  w.write_uvarint(sc.modifiers.length())
+  for m in sc.modifiers {
+    w.write_u8(key_modifier_ord(m))
+  }
+  write_dgw2_action(w, st, sc.action)
+  if sc.label is Some(l) {
+    write_dgw2_text(w, st, l)
+  }
+}
+
+///|
+fn write_dgw2_nav_stack(
+  w : @core.Dgw2Writer,
+  st : @core.Dgw2StringTable,
+  ns : UiNavStack,
+) -> Unit {
+  w.write_uvarint(ns.entries.length())
+  for entry in ns.entries {
+    w.write_str_ref(st, entry.id)
+    write_dgw2_text(w, st, entry.title)
+    w.write_uvarint(entry.sections.length())
+    for sec in entry.sections {
+      write_dgw2_section(w, st, sec)
+    }
+  }
+  write_dgw2_action(w, st, ns.on_pop)
+}
+
+///|
+fn write_dgw2_popover(
+  w : @core.Dgw2Writer,
+  st : @core.Dgw2StringTable,
+  pop : UiPopover,
+) -> Unit {
+  w.write_str_ref(st, pop.id)
+  w.write_str_ref(st, pop.anchor_id)
+  w.write_u8(popover_edge_ord(pop.edge))
+  w.write_uvarint(pop.sections.length())
+  for sec in pop.sections {
+    write_dgw2_section(w, st, sec)
+  }
+  write_dgw2_action(w, st, pop.on_dismiss)
 }
 
 ///|
@@ -376,7 +978,7 @@ fn write_dgw2_button(
     w.write_bval(st, Json(style.looks.variants))
   }
   if b.content is Some(slot) {
-    w.write_bval(st, slot.to_json_value())
+    write_dgw2_node(w, st, slot.tree)
   }
 }
 
@@ -532,7 +1134,7 @@ fn write_dgw2_item(
         write_dgw2_accessory(w, st, accessory)
       }
       if content is Some(slot) {
-        w.write_bval(st, slot.to_json_value())
+        write_dgw2_node(w, st, slot.tree)
       }
     }
     Slider(id~, title~, value~, min~, max~, step~, label~, disabled~) => {
@@ -723,7 +1325,7 @@ fn write_dgw2_item(
         write_dgw2_button(w, st, b, None)
       }
       if content is Some(slot) {
-        w.write_bval(st, slot.to_json_value())
+        write_dgw2_node(w, st, slot.tree)
       }
     }
     Table(id~, title~, columns~, rows~, sort~, striped~) => {
@@ -765,7 +1367,7 @@ fn write_dgw2_item(
           w.write_uvarint(r.cell_contents.length())
           for col_index, slot in r.cell_contents {
             w.write_uvarint(col_index)
-            w.write_bval(st, slot.to_json_value())
+            write_dgw2_node(w, st, slot.tree)
           }
         }
       }
@@ -802,7 +1404,7 @@ fn write_dgw2_section(
     write_dgw2_text(w, st, f)
   }
   if sec.composition is Some(comp) {
-    w.write_bval(st, Json(comp))
+    write_dgw2_node(w, st, comp)
   }
   if sec.grid is Some(g) {
     let gflags = (if g.columns is Some(_) { 1 } else { 0 }) |
@@ -832,31 +1434,19 @@ pub fn UiLayout::encode_dgw2_screen(
   w.write_str_ref(st, self.screen.id)
   write_dgw2_text(w, st, self.screen.title)
   w.write_u8(title_mode_ord(self.screen.title_mode))
-  let extras : Map[String, Json] = Map([])
-  if self.route is Some(route) && route.valid() {
-    extras["route"] = Json(route)
-    if self.allows_exit {
-      extras["allows_exit"] = true
-    }
-  }
-  if self.motion_theme is Some(theme) && theme.valid() {
-    extras["motion_theme"] = Json(theme)
-  }
-  if !self.sheet_rows.is_empty() {
-    extras["sheet_rows"] = Json(self.sheet_rows)
-  }
-  if !self.shortcuts.is_empty() {
-    extras["shortcuts"] = Json::array(
-      self.shortcuts.map(sc => sc.to_json_value()),
-    )
-  }
-  if self.nav_stack is Some(ns) && !ns.entries.is_empty() {
-    extras["nav_stack"] = ns.to_json_value()
-  }
-  if self.popover is Some(pop) {
-    extras["popover"] = pop.to_json_value()
-  }
-  let has_extras = !extras.is_empty()
+  let has_route = self.route is Some(route) && route.valid()
+  let has_motion = self.motion_theme is Some(theme) && theme.valid()
+  let has_sheet_rows = !self.sheet_rows.is_empty()
+  let has_shortcuts = !self.shortcuts.is_empty()
+  let has_nav_stack = self.nav_stack is Some(ns) && !ns.entries.is_empty()
+  let has_popover = self.popover is Some(_)
+  let ext_flags = (if has_route { 1 } else { 0 }) |
+    (if has_motion { 2 } else { 0 }) |
+    (if has_sheet_rows { 4 } else { 0 }) |
+    (if has_shortcuts { 8 } else { 0 }) |
+    (if has_nav_stack { 16 } else { 0 }) |
+    (if has_popover { 32 } else { 0 })
+  let has_ext = ext_flags != 0
   let has_style = self.style.valid()
   let has_layout = !self.groups.is_empty()
   let flags = (if self.selected_row is Some(_) { 1 } else { 0 }) |
@@ -866,13 +1456,13 @@ pub fn UiLayout::encode_dgw2_screen(
     (if self.search is Some(_) { 16 } else { 0 }) |
     (if self.refresh is Some(_) { 32 } else { 0 }) |
     (if self.labels is Some(_) { 64 } else { 0 }) |
-    (if has_extras { 128 } else { 0 }) |
     (if self.scroll_to is Some(_) { 256 } else { 0 }) |
     (if has_style { 512 } else { 0 }) |
     (if has_layout { 1024 } else { 0 }) |
     (if self.navigation is Some(_) { 2048 } else { 0 }) |
     (if self.floating_bars is Some(_) { 4096 } else { 0 }) |
-    (if self.presentation is Some(_) { 8192 } else { 0 })
+    (if self.presentation is Some(_) { 8192 } else { 0 }) |
+    (if has_ext { 16384 } else { 0 })
   w.write_u16_le(flags)
   w.write_uvarint(self.screen.sections.length())
   for sec in self.screen.sections {
@@ -922,9 +1512,6 @@ pub fn UiLayout::encode_dgw2_screen(
     w.write_str_ref(st, l.cancel)
     w.write_str_ref(st, l.retry)
   }
-  if has_extras {
-    w.write_bval(st, Json::object(extras))
-  }
   if self.scroll_to is Some(target) {
     write_dgw2_scroll_target(w, st, target)
   }
@@ -945,6 +1532,34 @@ pub fn UiLayout::encode_dgw2_screen(
   }
   if self.presentation is Some(p) {
     write_dgw2_presentation(w, st, p)
+  }
+  if has_ext {
+    w.write_u8(ext_flags.to_byte())
+    if has_route && self.route is Some(route) {
+      write_dgw2_route(w, route, self.allows_exit)
+    }
+    if has_motion && self.motion_theme is Some(theme) {
+      write_dgw2_motion_theme(w, theme)
+    }
+    if has_sheet_rows {
+      w.write_uvarint(self.sheet_rows.length())
+      for k, v in self.sheet_rows {
+        w.write_str_ref(st, k)
+        w.write_str_ref(st, v)
+      }
+    }
+    if has_shortcuts {
+      w.write_uvarint(self.shortcuts.length())
+      for sc in self.shortcuts {
+        write_dgw2_shortcut(w, st, sc)
+      }
+    }
+    if has_nav_stack && self.nav_stack is Some(ns) {
+      write_dgw2_nav_stack(w, st, ns)
+    }
+    if self.popover is Some(pop) {
+      write_dgw2_popover(w, st, pop)
+    }
   }
   w.to_bytes()
 }

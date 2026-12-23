@@ -14,6 +14,14 @@ pub(all) enum UiImageFit {
 }
 
 ///|
+/// Scroll snapping behavior for `scroll(child, axis~, snap?)`.
+#derive(Eq, Debug)
+pub(all) enum UiScrollSnap {
+  Page
+  Aligned
+}
+
+///|
 /// Semantic backdrop material level mapped natively on Apple and Web, and as a
 /// tonal surface on Android Compose.
 #derive(Eq, Debug)
@@ -144,6 +152,7 @@ priv struct NodeSpec {
   run_gap : Int32
   align : String
   axis : String
+  snap : String?
   below : Int32
   weight : Int32
   typography : TypeSpec?
@@ -195,6 +204,7 @@ fn node(
   gap~ : Int32 = 0,
   run_gap~ : Int32 = 0,
   axis~ : String = "",
+  snap? : String,
   below~ : Int32 = 0,
   typography? : TypeSpec,
   image? : ImageSpec,
@@ -213,6 +223,7 @@ fn node(
       Stretch => "stretch"
     },
     axis,
+    snap,
     below: below.clamp(min=0, max=8192),
     weight: 0,
     typography,
@@ -286,13 +297,23 @@ pub fn wrap(
 }
 
 ///|
-/// Scroll a single child node along the given axis.
-pub fn scroll(child : UiNode, axis~ : UiScrollAxis = Horizontal) -> UiNode {
+/// Scroll a single child node along the given axis, with optional snapping.
+pub fn scroll(
+  child : UiNode,
+  axis~ : UiScrollAxis = Horizontal,
+  snap? : UiScrollSnap,
+) -> UiNode {
   let wire = match axis {
     Horizontal => "horizontal"
     Vertical => "vertical"
   }
-  node("scroll", children=[child], axis=wire)
+  let snap_wire = snap.map(fn(s) {
+    match s {
+      Page => "page"
+      Aligned => "aligned"
+    }
+  })
+  node("scroll", children=[child], axis=wire, snap?=snap_wire)
 }
 
 ///|
@@ -694,7 +715,7 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
       n.modifiers.map(ms => ms.length() <= 32 && ms.iter().all(m => m.valid(passive))).unwrap_or(true) else {
       return false
     }
-    if n.kind != "scroll" && n.axis != "" {
+    if n.kind != "scroll" && (n.axis != "" || n.snap is Some(_)) {
       return false
     }
     match n.kind {
@@ -709,6 +730,7 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
       "scroll" => {
         guard n.slot == -1 &&
           n.axis is ("horizontal" | "vertical") &&
+          n.snap.map(s => s is ("page" | "aligned")).unwrap_or(true) &&
           n.children.length() == 1 else {
           return false
         }
@@ -815,7 +837,10 @@ fn NodeSpec::has_explicit_height(self : NodeSpec) -> Bool {
 }
 
 ///|
-fn NodeSpec::valid_passive(self : NodeSpec) -> Bool {
+fn NodeSpec::valid_passive(
+  self : NodeSpec,
+  allow_interactive_slot~ : Bool = false,
+) -> Bool {
   let mut count = 0
   fn visit(n : NodeSpec, depth : Int32) -> Bool {
     count += 1
@@ -837,10 +862,10 @@ fn NodeSpec::valid_passive(self : NodeSpec) -> Bool {
       n.below <= 8192 &&
       n.weight >= 0 &&
       n.weight <= 12 &&
-      n.modifiers.map(ms => ms.length() <= 32 && ms.iter().all(m => m.valid(true))).unwrap_or(true) else {
+      n.modifiers.map(ms => ms.length() <= 32 && ms.iter().all(m => m.valid(true, allow_interactive_slot~))).unwrap_or(true) else {
       return false
     }
-    if n.kind != "scroll" && n.axis != "" {
+    if n.kind != "scroll" && (n.axis != "" || n.snap is Some(_)) {
       return false
     }
     match n.kind {
@@ -851,8 +876,9 @@ fn NodeSpec::valid_passive(self : NodeSpec) -> Bool {
           }
         }
       "scroll" => {
-        guard n.axis is ("horizontal" | "vertical") && n.children.length() == 1
-        else {
+        guard n.axis is ("horizontal" | "vertical") &&
+          n.snap.map(s => s is ("page" | "aligned")).unwrap_or(true) &&
+          n.children.length() == 1 else {
           return false
         }
         if !visit(n.children[0], depth + 1) {

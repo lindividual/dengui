@@ -1,84 +1,61 @@
 ///|
-test "UiMemo caches subtree until dependency changes or invalidated" {
-  let memo : @ui.UiMemo[Int, @ui.UiSection] = @ui.UiMemo::new()
-  let mut builds = 0
-  let s1 = memo.get(1, () => {
-    builds += 1
-    @ui.ui_section("sec", [@ui.ui_row("r1", Literal("v1"))])
-  })
-  let s2 = memo.get(1, () => {
-    builds += 1
-    @ui.ui_section("sec", [@ui.ui_row("r1", Literal("unexpected"))])
-  })
-  assert_eq(builds, 1)
-  assert_eq(s1, s2)
-
-  let s3 = memo.get(2, () => {
-    builds += 1
-    @ui.ui_section("sec", [@ui.ui_row("r1", Literal("v2"))])
-  })
-  assert_eq(builds, 2)
-  assert_true(s3 != s1)
-
-  memo.invalidate()
-  let _ = memo.get(2, () => {
-    builds += 1
-    @ui.ui_section("sec", [@ui.ui_row("r1", Literal("v2"))])
-  })
-  assert_eq(builds, 3)
+fn node_json(node : @ui.UiNode) -> String {
+  @ui.ui_page("memo", Literal("Memo"), [@ui.compose("g", node)]).screen.to_json_string()
 }
 
 ///|
-test "UiKeyedMemo caches per key, recomputes on dep change, and evicts at capacity" {
-  let memo : @ui.UiKeyedMemo[String, Int, @ui.UiItem] = @ui.UiKeyedMemo::new(
-    max_entries=2,
-  )
+test "UiMemoCache reuses unchanged subtrees, rebuilds on hash change, and prunes stale keys" {
+  let cache = @ui.UiMemoCache::new()
   let mut builds = 0
-  let a1 = memo.get("a", 10, () => {
+
+  let build_card = (label : String) => {
     builds += 1
-    @ui.ui_row("a", Literal("A10"))
-  })
-  let a2 = memo.get("a", 10, () => {
-    builds += 1
-    @ui.ui_row("a", Literal("stale"))
-  })
+    @ui.text("card", Literal(label))
+  }
+
+  let h1 = @ui.memo_hash_string("alpha")
+  let n1 = cache.memo("row-1", h1, () => build_card("Alpha"))
+  let n2 = cache.memo("row-1", h1, () => build_card("Alpha (stale)"))
+
   assert_eq(builds, 1)
-  assert_eq(a1, a2)
+  assert_eq(cache.hits(), 1)
+  assert_eq(cache.misses(), 1)
+  assert_eq(node_json(n1), node_json(n2))
 
-  let _ = memo.get("b", 20, () => {
-    builds += 1
-    @ui.ui_row("b", Literal("B20"))
-  })
-  assert_eq(memo.length(), 2)
+  // Changing deps_hash triggers a rebuild.
+  let h2 = @ui.memo_hash_combine(h1, 2UL)
+  let n3 = cache.memo("row-1", h2, () => build_card("Beta"))
+  assert_eq(builds, 2)
+  assert_eq(cache.hits(), 1)
+  assert_eq(cache.misses(), 2)
+  assert_true(node_json(n3) != node_json(n1))
 
-  // Updating an existing key keeps capacity at 2 without evicting "a".
-  let _ = memo.get("b", 21, () => {
-    builds += 1
-    @ui.ui_row("b", Literal("B21"))
-  })
-  assert_eq(builds, 3)
-  assert_eq(memo.length(), 2)
-  let _ = memo.get("a", 10, () => {
-    builds += 1
-    @ui.ui_row("a", Literal("rebuilt"))
-  })
-  assert_eq(builds, 3)
+  // Second entry + prune removes unreferenced keys.
+  ignore(cache.memo("row-2", @ui.memo_hash_string("gamma"), () => build_card("Gamma")))
+  assert_eq(cache.size(), 2)
+  cache.prune(["row-2"])
+  assert_eq(cache.size(), 1)
 
-  // Inserting a third key evicts the oldest key ("a").
-  let _ = memo.get("c", 30, () => {
-    builds += 1
-    @ui.ui_row("c", Literal("C30"))
-  })
-  assert_eq(builds, 4)
-  assert_eq(memo.length(), 2)
+  cache.clear()
+  assert_eq(cache.size(), 0)
+  assert_eq(cache.hits(), 0)
+  assert_eq(cache.misses(), 0)
+}
 
-  // "a" was evicted, so requesting it again invokes build.
-  let _ = memo.get("a", 10, () => {
-    builds += 1
-    @ui.ui_row("a", Literal("A10"))
+///|
+test "top-level memo helper caches across calls and resets cleanly" {
+  @ui.reset_memo_cache()
+  let mut calls = 0
+  let h = @ui.memo_hash_string("summary")
+  let first = @ui.memo("summary", h, () => {
+    calls += 1
+    @ui.text("summary_title", Literal("Ready"))
   })
-  assert_eq(builds, 5)
-
-  memo.clear()
-  assert_eq(memo.length(), 0)
+  let second = @ui.memo("summary", h, () => {
+    calls += 1
+    @ui.text("summary_title", Literal("Should Not Build"))
+  })
+  assert_eq(calls, 1)
+  assert_eq(node_json(first), node_json(second))
+  @ui.reset_memo_cache()
 }

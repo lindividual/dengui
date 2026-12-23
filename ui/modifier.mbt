@@ -11,6 +11,17 @@ pub(all) enum UiAnimCurve {
 }
 
 ///|
+/// Semantic accessibility role for `UiModifier::Accessibility`.
+#derive(Eq, Debug)
+pub(all) enum UiA11yRole {
+  Button
+  Header
+  Link
+  Image
+  Summary
+}
+
+///|
 /// Deterministic, outer-to-inner Compose-style modifiers for `UiNode`.
 /// All visual, sizing, spacing, transform, micro-interaction, and declarative
 /// animation modifiers flow through this single ordered chain across Apple
@@ -54,6 +65,9 @@ pub(all) enum UiModifier {
     uniforms~ : Array[UiShaderUniform],
     bindings~ : Array[UiHostBinding],
   )
+  SafeAreaInset(top~ : Bool, trailing~ : Bool, bottom~ : Bool, leading~ : Bool)
+  HoverStyle(background~ : UiPaint?, scale~ : Double?, opacity~ : Double?)
+  Accessibility(label~ : UiText?, hint~ : UiText?, role~ : UiA11yRole?)
 }
 
 ///|
@@ -93,6 +107,13 @@ priv struct ModifierSpec {
   accepts : Array[String]?
   bindings : Array[HostBindingSpec]?
   uniforms : Array[ShaderUniformSpec]?
+  safe_top : Bool?
+  safe_trailing : Bool?
+  safe_bottom : Bool?
+  safe_leading : Bool?
+  label : Json?
+  hint : Json?
+  role : String?
 }
 
 ///|
@@ -132,6 +153,13 @@ fn empty_modifier_spec(kind : String) -> ModifierSpec {
     accepts: None,
     bindings: None,
     uniforms: None,
+    safe_top: None,
+    safe_trailing: None,
+    safe_bottom: None,
+    safe_leading: None,
+    label: None,
+    hint: None,
+    role: None,
   }
 }
 
@@ -365,11 +393,45 @@ fn ModifierSpec::from_ui(m : UiModifier) -> ModifierSpec {
           Some(bindings.map(HostBindingSpec::from_ui))
         },
       }
+    SafeAreaInset(top~, trailing~, bottom~, leading~) =>
+      {
+        ..empty_modifier_spec("safe_area_inset"),
+        safe_top: if top { Some(true) } else { None },
+        safe_trailing: if trailing { Some(true) } else { None },
+        safe_bottom: if bottom { Some(true) } else { None },
+        safe_leading: if leading { Some(true) } else { None },
+      }
+    HoverStyle(background~, scale~, opacity~) =>
+      {
+        ..empty_modifier_spec("hover_style"),
+        paint: background,
+        factor: scale.map(v => v.clamp(min=0.01, max=10.0)),
+        alpha: opacity.map(v => v.clamp(min=0.0, max=1.0)),
+      }
+    Accessibility(label~, hint~, role~) =>
+      {
+        ..empty_modifier_spec("accessibility"),
+        label: label.map(UiText::to_json_value),
+        hint: hint.map(UiText::to_json_value),
+        role: role.map(fn(r) {
+          match r {
+            Button => "button"
+            Header => "header"
+            Link => "link"
+            Image => "image"
+            Summary => "summary"
+          }
+        }),
+      }
   }
 }
 
 ///|
-fn ModifierSpec::valid(self : ModifierSpec, passive : Bool) -> Bool {
+fn ModifierSpec::valid(
+  self : ModifierSpec,
+  passive : Bool,
+  allow_interactive_slot~ : Bool = false,
+) -> Bool {
   match self.kind {
     "padding" =>
       self.top.map(v => v >= 0 && v <= 512).unwrap_or(true) &&
@@ -413,7 +475,7 @@ fn ModifierSpec::valid(self : ModifierSpec, passive : Bool) -> Bool {
         .map(v => !v.is_nan() && !v.is_inf() && v >= -3600.0 && v <= 3600.0)
         .unwrap_or(false)
     "on_tap" =>
-      if passive {
+      if passive && !allow_interactive_slot {
         false
       } else {
         match (self.id, self.action) {
@@ -423,7 +485,7 @@ fn ModifierSpec::valid(self : ModifierSpec, passive : Bool) -> Bool {
         }
       }
     "context_menu" =>
-      if passive {
+      if passive && !allow_interactive_slot {
         false
       } else {
         match self.actions {
@@ -549,6 +611,31 @@ fn ModifierSpec::valid(self : ModifierSpec, passive : Bool) -> Bool {
         }
         _ => false
       }
+    "safe_area_inset" =>
+      self.safe_top == Some(true) ||
+      self.safe_trailing == Some(true) ||
+      self.safe_bottom == Some(true) ||
+      self.safe_leading == Some(true)
+    "hover_style" =>
+      (self.paint is Some(_) || self.factor is Some(_) || self.alpha is Some(_)) &&
+      self.paint.map(p => p.valid()).unwrap_or(true) &&
+      self.factor
+        .map(v => !v.is_nan() && !v.is_inf() && v >= 0.01 && v <= 10.0)
+        .unwrap_or(true) &&
+      self.alpha
+        .map(v => !v.is_nan() && !v.is_inf() && v >= 0.0 && v <= 1.0)
+        .unwrap_or(true)
+    "accessibility" =>
+      (self.label is Some(_) || self.hint is Some(_) || self.role is Some(_)) &&
+      self.label
+        .map(raw => UiText::from_json_value(raw) is Ok(_))
+        .unwrap_or(true) &&
+      self.hint
+        .map(raw => UiText::from_json_value(raw) is Ok(_))
+        .unwrap_or(true) &&
+      self.role
+        .map(r => r is ("button" | "header" | "link" | "image" | "summary"))
+        .unwrap_or(true)
     _ => false
   }
 }
@@ -858,4 +945,50 @@ pub fn UiNode::effect(
   bindings~ : Array[UiHostBinding] = [],
 ) -> UiNode {
   self.modify([Effect(id~, uniforms=uniforms.copy(), bindings=bindings.copy())])
+}
+
+///|
+/// Add native system safe-area inset padding on the specified edges
+/// (defaults to all four edges).
+pub fn UiNode::safe_area_inset(
+  self : UiNode,
+  top~ : Bool = true,
+  trailing~ : Bool = true,
+  bottom~ : Bool = true,
+  leading~ : Bool = true,
+) -> UiNode {
+  if !top && !trailing && !bottom && !leading {
+    return self
+  }
+  self.modify([SafeAreaInset(top~, trailing~, bottom~, leading~)])
+}
+
+///|
+/// Apply declarative hover visual feedback (pointer/mouse devices) without
+/// round-tripping to the core.
+pub fn UiNode::hover_style(
+  self : UiNode,
+  background? : UiPaint,
+  scale? : Double,
+  opacity? : Double,
+) -> UiNode {
+  if background is None && scale is None && opacity is None {
+    return self
+  }
+  self.modify([HoverStyle(background~, scale~, opacity~)])
+}
+
+///|
+/// Attach semantic accessibility metadata (`label`, `hint`, `role`) mapped
+/// to SwiftUI accessibility modifiers, Compose `semantics`, and Web ARIA.
+pub fn UiNode::accessibility(
+  self : UiNode,
+  label? : UiText,
+  hint? : UiText,
+  role? : UiA11yRole,
+) -> UiNode {
+  if label is None && hint is None && role is None {
+    return self
+  }
+  self.modify([Accessibility(label~, hint~, role~)])
 }

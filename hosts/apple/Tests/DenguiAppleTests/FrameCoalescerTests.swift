@@ -63,4 +63,54 @@ final class FrameCoalescerTests: XCTestCase {
     coalescer.flush()
     XCTAssertEqual(flushed.count, 1)
   }
+
+  private static func makeMinimalDgw2Step(rev: Int32) -> Data {
+    let r = UInt32(bitPattern: rev)
+    let bytes: [UInt8] = [
+      0x44, 0x47, 0x57, 0x32, // "DGW2"
+      2, 1, 3, 0,             // version=2, kind=StepReply, flags=ok|changed
+      0x01, 4, 0, 0, 0,       // tagRev, len=4
+      UInt8(r & 0xFF),
+      UInt8((r >> 8) & 0xFF),
+      UInt8((r >> 16) & 0xFF),
+      UInt8((r >> 24) & 0xFF),
+    ]
+    return Data(bytes)
+  }
+
+  func testOffMainThreadCoreDecodesOffMainAndCommitsInOrder() async {
+    let core = DengCore<[String: JSONValue]>(initial: [:], offMainThread: true)
+    XCTAssertTrue(core.isOffMainThread)
+
+    final class Recorder: @unchecked Sendable {
+      private let lock = NSLock()
+      private var entries: [(rev: Int32, isMain: Bool)] = []
+      func record(rev: Int32, isMain: Bool) {
+        lock.lock()
+        entries.append((rev, isMain))
+        lock.unlock()
+      }
+      func snapshot() -> [(rev: Int32, isMain: Bool)] {
+        lock.lock()
+        defer { lock.unlock() }
+        return entries
+      }
+    }
+
+    let recorder = Recorder()
+    for rev in Int32(1)...Int32(3) {
+      let frame = Self.makeMinimalDgw2Step(rev: rev)
+      core.submitOffMainBinaryFrame {
+        recorder.record(rev: rev, isMain: Thread.isMainThread)
+        return frame
+      }
+    }
+
+    await core.awaitCoreIdle()
+
+    let observed = recorder.snapshot()
+    XCTAssertEqual(observed.map(\.rev), [1, 2, 3])
+    XCTAssertTrue(observed.allSatisfy { !$0.isMain }, "Core decode must run off the main thread")
+    XCTAssertEqual(core.rev, 3)
+  }
 }

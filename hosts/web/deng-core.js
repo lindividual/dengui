@@ -92,6 +92,11 @@ function createSubscriptions(emit) {
       }
       return entry.send(msg);
     },
+    stopAll() {
+      for (const key of Array.from(entries.keys())) {
+        stop(key);
+      }
+    },
   };
 }
 
@@ -714,6 +719,388 @@ export function createDengCore(bundle, options = {}) {
     subscribe,
     subscribeSlice,
     bindBrowserEnvironment,
+    getViewModel: () => viewModel,
+    getSlices: () => slices,
+    getRev: () => rev,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// P4: Off-main-thread Web Worker adapter + frame-coalesced main-thread commit
+// ---------------------------------------------------------------------------
+
+/**
+ * Worker-side entry point: binds a MoonBit `bundle` to a Web Worker (or any
+ * `MessagePort`-compatible scope with `postMessage` and `addEventListener`).
+ * Runs `deng_*_bin` + `decodeBinaryStep` off the UI thread and posts decoded
+ * step frames back to the main thread.
+ */
+export function attachDengCoreWorker(bundle, selfScope = globalThis, options = {}) {
+  const useBinary =
+    options.binary !== false &&
+    typeof bundle.deng_snapshot_bin === 'function' &&
+    typeof bundle.deng_dispatch_bin === 'function' &&
+    typeof bundle.deng_resolve_bin === 'function' &&
+    typeof bundle.deng_set_env_bin === 'function';
+
+  const callSnapshot = () =>
+    useBinary ? decodeBinaryStep(bundle.deng_snapshot_bin()) : JSON.parse(bundle.deng_snapshot());
+  const callDispatch = (json) =>
+    useBinary
+      ? decodeBinaryStep(bundle.deng_dispatch_bin(utf8Encoder.encode(json)))
+      : JSON.parse(bundle.deng_dispatch(json));
+  const callResolve = (id, json) =>
+    useBinary
+      ? decodeBinaryStep(bundle.deng_resolve_bin(id, utf8Encoder.encode(json)))
+      : JSON.parse(bundle.deng_resolve(id, json));
+  const callSetEnv = (json) =>
+    useBinary
+      ? decodeBinaryStep(bundle.deng_set_env_bin(utf8Encoder.encode(json)))
+      : JSON.parse(bundle.deng_set_env(json));
+
+  let started = false;
+
+  const onMessage = (event) => {
+    const msg = event?.data ?? event;
+    if (!msg || typeof msg !== 'object' || msg.$deng_worker !== 1) return;
+    const reqId = msg.reqId ?? 0;
+    try {
+      let step = null;
+      if (msg.type === 'start') {
+        if (!started) {
+          started = true;
+          bundle.deng_setup?.();
+        }
+        step = callSnapshot();
+      } else if (msg.type === 'dispatch') {
+        step = callDispatch(msg.json);
+      } else if (msg.type === 'setEnv') {
+        step = callSetEnv(msg.json);
+      } else if (msg.type === 'resolve') {
+        step = callResolve(msg.effectId, msg.json);
+      } else if (msg.type === 'debug') {
+        const raw = bundle.deng_debug?.(msg.line) ?? '{}';
+        selfScope.postMessage({ $deng_worker: 1, type: 'debug', reqId, raw });
+        return;
+      } else {
+        return;
+      }
+      selfScope.postMessage({ $deng_worker: 1, type: 'step', reqId, step });
+    } catch (err) {
+      selfScope.postMessage({
+        $deng_worker: 1,
+        type: 'error',
+        reqId,
+        error: String(err?.message ?? err ?? 'worker error'),
+      });
+    }
+  };
+
+  if (typeof selfScope.addEventListener === 'function') {
+    selfScope.addEventListener('message', onMessage);
+  } else {
+    selfScope.onmessage = onMessage;
+  }
+
+  return {
+    detach() {
+      if (typeof selfScope.removeEventListener === 'function') {
+        selfScope.removeEventListener('message', onMessage);
+      } else if (selfScope.onmessage === onMessage) {
+        selfScope.onmessage = null;
+      }
+    },
+  };
+}
+
+/**
+ * Main-thread proxy for a MoonBit Core running in a Web Worker (via
+ * `attachDengCoreWorker`). Coalesces rapid `dispatchCoalesced` inputs and
+ * coalesces incoming step notifications onto animation frames so UI updates
+ * stay bounded to at most one render commit per frame.
+ */
+export function createWorkerDengCore(worker, options = {}) {
+  let viewModel = null;
+  let rev = 0;
+  let pendingEffects = 0;
+  let activeSubscriptions = 0;
+  let slices = {};
+  const listeners = new Set();
+  const sliceListeners = new Map();
+  const inFlightEffects = new Map();
+  let nextReqId = 1;
+  let inFlightRequests = 0;
+  const idleWaiters = [];
+  let destroyed = false;
+
+  const scheduleFrame = options.scheduleFrame;
+  const coalesceCommits = options.coalesceCommits !== false;
+  let dirtyChangedSlices = new Set();
+  let hasPendingCommit = false;
+
+  const notifyIdleIfReady = () => {
+    if (inFlightRequests === 0 && !hasPendingCommit && coalescer.pendingCount === 0 && idleWaiters.length > 0) {
+      const waiters = idleWaiters.splice(0, idleWaiters.length);
+      for (const resolve of waiters) resolve();
+    }
+  };
+
+  const flushCommitListeners = () => {
+    hasPendingCommit = false;
+    const changed = Array.from(dirtyChangedSlices);
+    dirtyChangedSlices.clear();
+    const meta = { rev, pendingEffects, activeSubscriptions, changedSlices: changed, slices };
+    for (const listener of listeners) {
+      listener(viewModel, meta);
+    }
+    for (const key of changed) {
+      const set = sliceListeners.get(key);
+      if (!set) continue;
+      const value = Object.prototype.hasOwnProperty.call(slices, key) ? slices[key] : null;
+      for (const listener of set) {
+        listener(value, { rev, key, slices });
+      }
+    }
+    notifyIdleIfReady();
+  };
+
+  const commitCoalescer = createFrameCoalescer(
+    () => {
+      if (!destroyed && hasPendingCommit) {
+        flushCommitListeners();
+      }
+    },
+    scheduleFrame
+  );
+
+  function postWorker(payload) {
+    if (destroyed) return;
+    const reqId = nextReqId;
+    nextReqId += 1;
+    inFlightRequests += 1;
+    worker.postMessage({ $deng_worker: 1, reqId, ...payload });
+  }
+
+  const subs = createSubscriptions((subId, payload) => {
+    postWorker({ type: 'resolve', effectId: subId, json: JSON.stringify(payload ?? null) });
+  });
+  const handlers = { ...defaultEffects(subs), ...(options.effects ?? {}) };
+
+  function runEffect(eff) {
+    const handler = handlers[eff.kind];
+    const controller = new AbortController();
+    inFlightEffects.set(eff.id, controller);
+    Promise.resolve()
+      .then(() =>
+        handler
+          ? handler(eff.payload, controller.signal)
+          : { ok: false, error: `unhandled effect kind: ${eff.kind}` }
+      )
+      .catch((err) => ({
+        ok: false,
+        error: String(err?.message ?? err ?? 'effect error'),
+      }))
+      .then((result) => {
+        inFlightEffects.delete(eff.id);
+        if (controller.signal.aborted || destroyed) return;
+        if (eff.expects_result) {
+          postWorker({ type: 'resolve', effectId: eff.id, json: JSON.stringify(result ?? null) });
+        }
+      });
+  }
+
+  function applyStep(step) {
+    if (!step || typeof step.rev !== 'number') return;
+    rev = step.rev;
+    pendingEffects = step.pending_effects ?? 0;
+    activeSubscriptions = step.active_subscriptions ?? activeSubscriptions;
+    if (Array.isArray(step.cancelled_effects)) {
+      for (const effId of step.cancelled_effects) {
+        const controller = inFlightEffects.get(effId);
+        if (controller) {
+          controller.abort();
+          inFlightEffects.delete(effId);
+        }
+      }
+    }
+    if (step.slices && typeof step.slices === 'object') {
+      const entries = Object.entries(step.slices);
+      if (entries.length > 0) {
+        const nextSlices = { ...slices };
+        for (const [key, value] of entries) {
+          if (value === null) {
+            delete nextSlices[key];
+          } else if (isValuesPatch(value) && nextSlices[key] && typeof nextSlices[key] === 'object') {
+            nextSlices[key] = applyValuesPatchToScreen(nextSlices[key], value.$values);
+          } else {
+            nextSlices[key] = value;
+          }
+          dirtyChangedSlices.add(key);
+        }
+        slices = nextSlices;
+      }
+    }
+    if (step.changed || viewModel === null) {
+      viewModel = step.view_model ?? viewModel;
+    }
+    if (Array.isArray(step.sub_ops) && step.sub_ops.length > 0) {
+      subs.apply(step.sub_ops);
+    }
+    if (Array.isArray(step.effects)) {
+      for (const eff of step.effects) {
+        runEffect(eff);
+      }
+    }
+    hasPendingCommit = true;
+    if (coalesceCommits) {
+      commitCoalescer.enqueue(rev, 'commit');
+    } else {
+      flushCommitListeners();
+    }
+  }
+
+  const onMessage = (event) => {
+    const msg = event?.data ?? event;
+    if (!msg || typeof msg !== 'object' || msg.$deng_worker !== 1) return;
+    inFlightRequests = Math.max(0, inFlightRequests - 1);
+    if (msg.type === 'step') {
+      applyStep(msg.step);
+    } else if (msg.type === 'error' && typeof options.onError === 'function') {
+      options.onError(new Error(msg.error || 'worker error'));
+    }
+    notifyIdleIfReady();
+  };
+
+  if (typeof worker.addEventListener === 'function') {
+    worker.addEventListener('message', onMessage);
+  } else {
+    worker.onmessage = onMessage;
+  }
+
+  let isFlushingCoalesced = false;
+  const coalescer = createFrameCoalescer((batch) => {
+    isFlushingCoalesced = true;
+    try {
+      if (batch.length === 1) {
+        postWorker({ type: 'dispatch', json: JSON.stringify(batch[0]) });
+      } else {
+        postWorker({ type: 'dispatch', json: JSON.stringify(batch) });
+      }
+    } finally {
+      isFlushingCoalesced = false;
+    }
+  }, scheduleFrame);
+
+  function start() {
+    postWorker({ type: 'start' });
+  }
+
+  function dispatch(event) {
+    if (!isFlushingCoalesced) coalescer.flush();
+    postWorker({ type: 'dispatch', json: JSON.stringify(event) });
+  }
+
+  function dispatchCoalesced(event, key = null) {
+    if (event && typeof event === 'object' && '$dengui_row' in event) {
+      coalescer.flush();
+      dispatch(event);
+      return;
+    }
+    coalescer.enqueue(event, key);
+  }
+
+  function flushCoalesced() {
+    coalescer.flush();
+  }
+
+  function dispatchBatch(events) {
+    if (!Array.isArray(events) || events.length === 0) return;
+    if (!isFlushingCoalesced) coalescer.flush();
+    postWorker({ type: 'dispatch', json: JSON.stringify(events) });
+  }
+
+  function setEnv(env) {
+    if (!isFlushingCoalesced) coalescer.flush();
+    postWorker({ type: 'setEnv', json: JSON.stringify(env) });
+  }
+
+  function subscribe(listener) {
+    listeners.add(listener);
+    if (viewModel !== null) {
+      listener(viewModel, {
+        rev,
+        pendingEffects,
+        activeSubscriptions,
+        changedSlices: [],
+        slices,
+      });
+    }
+    return () => listeners.delete(listener);
+  }
+
+  function subscribeSlice(key, listener) {
+    let set = sliceListeners.get(key);
+    if (!set) {
+      set = new Set();
+      sliceListeners.set(key, set);
+    }
+    set.add(listener);
+    if (Object.prototype.hasOwnProperty.call(slices, key)) {
+      listener(slices[key], { rev, key, slices });
+    }
+    return () => {
+      const current = sliceListeners.get(key);
+      if (!current) return;
+      current.delete(listener);
+      if (current.size === 0) {
+        sliceListeners.delete(key);
+      }
+    };
+  }
+
+  function awaitIdle() {
+    if (inFlightRequests === 0 && !hasPendingCommit && coalescer.pendingCount === 0) {
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      idleWaiters.push(resolve);
+    });
+  }
+
+  function destroy() {
+    if (destroyed) return;
+    destroyed = true;
+    coalescer.cancel();
+    commitCoalescer.cancel();
+    for (const controller of inFlightEffects.values()) {
+      controller.abort();
+    }
+    inFlightEffects.clear();
+    subs.stopAll();
+    if (typeof worker.removeEventListener === 'function') {
+      worker.removeEventListener('message', onMessage);
+    } else if (worker.onmessage === onMessage) {
+      worker.onmessage = null;
+    }
+    if (options.terminateOnDestroy !== false && typeof worker.terminate === 'function') {
+      worker.terminate();
+    }
+    const waiters = idleWaiters.splice(0, idleWaiters.length);
+    for (const resolve of waiters) resolve();
+  }
+
+  return {
+    start,
+    dispatch,
+    dispatchCoalesced,
+    flushCoalesced,
+    dispatchBatch,
+    setEnv,
+    subscribe,
+    subscribeSlice,
+    awaitIdle,
+    destroy,
+    isWorkerBacked: true,
     getViewModel: () => viewModel,
     getSlices: () => slices,
     getRev: () => rev,

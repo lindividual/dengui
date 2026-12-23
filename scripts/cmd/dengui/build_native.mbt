@@ -15,7 +15,79 @@ async fn has_moon_mod(dir : String) -> Bool {
 }
 
 ///|
-async fn resolve_dengui_dir(cwd : String, explicit : String) -> String {
+async fn resolve_executable_path(
+  cwd : String,
+  argv0 : String,
+  path_env : String?,
+) -> String? {
+  if argv0 == "" {
+    return None
+  }
+  if argv0.contains("/") {
+    let resolved = @lib.resolve_path(cwd, argv0)
+    if @fs.exists(resolved) {
+      let real = @fs.realpath(resolved) catch { _ => resolved }
+      return Some(real)
+    }
+    return Some(resolved)
+  }
+  match path_env {
+    Some(paths) if paths != "" =>
+      for raw_dir in paths.split(":") {
+        let dir = raw_dir.to_owned()
+        if dir == "" {
+          continue
+        }
+        let candidate = @lib.join_path(@lib.resolve_path(cwd, dir), argv0)
+        if @fs.exists(candidate) {
+          let kind = @fs.kind(candidate) catch { _ => continue }
+          if kind is Regular {
+            let real = @fs.realpath(candidate) catch { _ => candidate }
+            return Some(real)
+          }
+        }
+      }
+    _ => ()
+  }
+  None
+}
+
+///|
+async fn probe_dengui_from_exe(exe_path : String) -> String? {
+  let exe_dir = @lib.dir_name(exe_path)
+  let parent_dir = @lib.dir_name(exe_dir)
+  for
+    candidate in [
+      @lib.join_path(parent_dir, "share/dengui"),
+      @lib.join_path(exe_dir, "share/dengui"),
+    ] {
+    if is_dengui_root(candidate) {
+      return Some(@fs.realpath(candidate))
+    }
+  }
+  let mut probe = exe_dir
+  for _ in 0..<8 {
+    if is_dengui_root(probe) {
+      return Some(@fs.realpath(probe))
+    }
+    let parent = @lib.dir_name(probe)
+    if parent == probe {
+      break
+    }
+    probe = parent
+  }
+  None
+}
+
+///|
+async fn resolve_dengui_dir_with(
+  cwd : String,
+  explicit : String,
+  env_dir : String?,
+  argv0 : String,
+  path_env : String?,
+  home_dir : String?,
+) -> String {
   if explicit != "" {
     let candidate = @lib.resolve_path(cwd, explicit)
     require(
@@ -24,9 +96,9 @@ async fn resolve_dengui_dir(cwd : String, explicit : String) -> String {
     )
     return @fs.realpath(candidate)
   }
-  match @env.get_env_var("DENGUI_DIR") {
-    Some(env_dir) if env_dir != "" => {
-      let candidate = @lib.resolve_path(cwd, env_dir)
+  match env_dir {
+    Some(dir) if dir != "" => {
+      let candidate = @lib.resolve_path(cwd, dir)
       if is_dengui_root(candidate) {
         return @fs.realpath(candidate)
       }
@@ -36,22 +108,41 @@ async fn resolve_dengui_dir(cwd : String, explicit : String) -> String {
   if is_dengui_root(cwd) {
     return @fs.realpath(cwd)
   }
-  let args = @env.args()
-  if args.length() > 0 && args[0].contains("/") {
-    let mut probe = @lib.dir_name(@lib.resolve_path(cwd, args[0]))
-    for _ in 0..<8 {
-      if is_dengui_root(probe) {
-        return @fs.realpath(probe)
+  match resolve_executable_path(cwd, argv0, path_env) {
+    Some(exe_path) =>
+      match probe_dengui_from_exe(exe_path) {
+        Some(found) => return found
+        None => ()
       }
-      let parent = @lib.dir_name(probe)
-      if parent == probe {
-        break
+    None => ()
+  }
+  match home_dir {
+    Some(home) if home != "" =>
+      for
+        rel in [".dengui/current/share/dengui", ".dengui/current"] {
+        let candidate = @lib.join_path(home, rel)
+        if is_dengui_root(candidate) {
+          return @fs.realpath(candidate)
+        }
       }
-      probe = parent
-    }
+    _ => ()
   }
   fail(
-    "could not locate dengui repository; pass --dengui-dir <path> or set DENGUI_DIR",
+    "could not locate dengui SDK; pass --dengui-dir <path>, set DENGUI_DIR, or install under <prefix>/share/dengui or ~/.dengui/current",
+  )
+}
+
+///|
+async fn resolve_dengui_dir(cwd : String, explicit : String) -> String {
+  let args = @env.args()
+  let argv0 = if args.length() > 0 { args[0] } else { "" }
+  resolve_dengui_dir_with(
+    cwd,
+    explicit,
+    @env.get_env_var("DENGUI_DIR"),
+    argv0,
+    @env.get_env_var("PATH"),
+    @env.get_env_var("HOME"),
   )
 }
 

@@ -913,6 +913,52 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertEqual(box.screen.sections[0].items.count, 7)
   }
 
+  @MainActor
+  func testUnsyncedSlotCellPreservesFallbackWhilePatchedNullClearsIt() {
+    let box = DengScreenBox()
+    box.apply(rawSlice: makePatchTestScreenJSON())
+
+    // Synced screen rows/controls record explicit slot presence.
+    let syncedRow = box.slots.cell(for: "status")
+    XCTAssertTrue(syncedRow.hasSubtitle)
+    XCTAssertTrue(syncedRow.hasValueText)
+    XCTAssertEqual(syncedRow.subtitle, .literal("Waiting"))
+    XCTAssertEqual(syncedRow.valueText, .literal("0"))
+    XCTAssertTrue(box.slots.cell(for: "vol").hasLabelText)
+    XCTAssertTrue(box.slots.cell(for: "sync").hasProgressCompleted)
+
+    // Unsynced IDs (e.g. paged rows like entry-2997) must leave has* false so fallback text renders.
+    let pagedCell = box.slots.cell(for: "entry-2997")
+    XCTAssertFalse(pagedCell.hasSubtitle)
+    XCTAssertFalse(pagedCell.hasValueText)
+    XCTAssertFalse(pagedCell.hasLabelText)
+    XCTAssertFalse(pagedCell.hasProgressCompleted)
+
+    // Explicit null $values patches keep has* true so cleared optional fields override fallbacks.
+    box.apply(rawSlice: .object([
+      "$values": .object([
+        "status.$subtitle": .null,
+        "status.$value": .null,
+        "vol.$label": .null,
+        "sync": .object(["completed": .null, "label": .string("Preparing")]),
+      ]),
+    ]))
+    XCTAssertTrue(syncedRow.hasSubtitle)
+    XCTAssertNil(syncedRow.subtitle)
+    XCTAssertTrue(syncedRow.hasValueText)
+    XCTAssertNil(syncedRow.valueText)
+    XCTAssertTrue(box.slots.cell(for: "vol").hasLabelText)
+    XCTAssertNil(box.slots.cell(for: "vol").labelText)
+    XCTAssertTrue(box.slots.cell(for: "sync").hasProgressCompleted)
+    XCTAssertNil(box.slots.cell(for: "sync").progressCompleted)
+
+    box.slots.reset()
+    XCTAssertFalse(syncedRow.hasSubtitle)
+    XCTAssertFalse(syncedRow.hasValueText)
+    XCTAssertFalse(box.slots.cell(for: "vol").hasLabelText)
+    XCTAssertFalse(box.slots.cell(for: "sync").hasProgressCompleted)
+  }
+
   func testApplyingValuesPatchUpdatesAllSlotTypes() throws {
     let data = try JSONEncoder().encode(makePatchTestScreenJSON())
     let base = try JSONDecoder().decode(DengUiScreen.self, from: data)
@@ -1778,6 +1824,122 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertTrue(DengBuiltInShaderModifier.supports("liquid_aurora"))
     XCTAssertTrue(DengBuiltInShaderModifier.supports("prism_grid"))
     XCTAssertFalse(DengBuiltInShaderModifier.supports("unknown_fx"))
+  }
+
+  func testScrollSnapSafeAreaHoverStyleAndAccessibilityDecodeAndValidate() throws {
+    let validJSON = """
+    {
+      "kind": "scroll",
+      "slot": -1,
+      "gap": 0,
+      "run_gap": 0,
+      "align": "stretch",
+      "axis": "horizontal",
+      "snap": "page",
+      "below": 0,
+      "weight": 0,
+      "children": [
+        {
+          "kind": "row",
+          "slot": -1,
+          "gap": 8,
+          "run_gap": 0,
+          "align": "center",
+          "axis": "",
+          "below": 0,
+          "weight": 0,
+          "children": [],
+          "modifiers": [
+            { "kind": "safe_area_inset", "safe_top": true, "safe_bottom": true },
+            { "kind": "hover_style", "paint": { "light": 15790320, "dark": 2105376, "opacity": 100 }, "factor": 1.04, "alpha": 0.9 },
+            { "kind": "accessibility", "label": { "kind": "literal", "text": "Featured cards" }, "hint": { "kind": "literal", "text": "Swipe horizontally" }, "role": "summary" }
+          ]
+        }
+      ]
+    }
+    """
+    let node = try JSONDecoder().decode(DengNode.self, from: Data(validJSON.utf8))
+    XCTAssertEqual(node.snap, "page")
+    XCTAssertTrue(node.valid(for: []))
+    XCTAssertTrue(node.validPassive)
+    XCTAssertEqual(node.children.first?.modifiers?.count, 3)
+
+    let badSnapJSON = """
+    {
+      "kind": "row",
+      "slot": -1,
+      "gap": 0,
+      "run_gap": 0,
+      "align": "stretch",
+      "axis": "",
+      "snap": "page",
+      "below": 0,
+      "weight": 0,
+      "children": []
+    }
+    """
+    let badSnap = try JSONDecoder().decode(DengNode.self, from: Data(badSnapJSON.utf8))
+    XCTAssertFalse(badSnap.valid(for: []))
+
+    let badSafeAreaJSON = """
+    {
+      "kind": "column",
+      "slot": -1,
+      "gap": 0,
+      "run_gap": 0,
+      "align": "stretch",
+      "axis": "",
+      "below": 0,
+      "weight": 0,
+      "children": [],
+      "modifiers": [
+        { "kind": "safe_area_inset", "safe_top": false }
+      ]
+    }
+    """
+    let badSafeArea = try JSONDecoder().decode(DengNode.self, from: Data(badSafeAreaJSON.utf8))
+    XCTAssertFalse(badSafeArea.valid(for: []))
+
+    let badRoleJSON = """
+    {
+      "kind": "column",
+      "slot": -1,
+      "gap": 0,
+      "run_gap": 0,
+      "align": "stretch",
+      "axis": "",
+      "below": 0,
+      "weight": 0,
+      "children": [],
+      "modifiers": [
+        { "kind": "accessibility", "role": "invalid_role" }
+      ]
+    }
+    """
+    let badRole = try JSONDecoder().decode(DengNode.self, from: Data(badRoleJSON.utf8))
+    XCTAssertFalse(badRole.valid(for: []))
+
+    let interactiveCellJSON = """
+    {
+      "kind": "text",
+      "slot": -1,
+      "gap": 0,
+      "run_gap": 0,
+      "align": "start",
+      "axis": "",
+      "below": 0,
+      "weight": 0,
+      "caption": { "kind": "literal", "text": "Retry" },
+      "typography": { "size": 12, "weight": 600, "line_height": 1.2, "tracking": 0, "heading": 0 },
+      "children": [],
+      "modifiers": [
+        { "kind": "on_tap", "id": "cell_retry", "action": { "event_json": { "type": "retry" }, "dismiss_sheet": false } }
+      ]
+    }
+    """
+    let interactiveCell = try JSONDecoder().decode(DengNode.self, from: Data(interactiveCellJSON.utf8))
+    XCTAssertFalse(interactiveCell.validPassive)
+    XCTAssertTrue(interactiveCell.validInteractiveSlot)
   }
 }
 

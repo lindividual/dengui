@@ -358,7 +358,7 @@ private struct DengProgress: View {
 
   var body: some View {
     let cell = slots?.cell(for: id)
-    let activeCompleted: Int32? = slots != nil ? cell?.progressCompleted : fallbackCompleted
+    let activeCompleted: Int32? = (cell?.hasProgressCompleted == true) ? cell?.progressCompleted : fallbackCompleted
     let activeLabel = (cell?.progressLabel ?? fallbackLabel)
     let resolver = envResolve?.resolve ?? resolveText
     let label = activeLabel.resolve(resolver)
@@ -1056,7 +1056,7 @@ private struct DengSlotRowHeadingLeaf: View {
     let cell = slots?.cell(for: id)
     let resolver = envResolve?.resolve ?? resolveText
     let activeTitle = cell?.title ?? fallbackTitle
-    let activeSub: DengUiText? = slots != nil ? cell?.subtitle : fallbackSubtitle
+    let activeSub: DengUiText? = (cell?.hasSubtitle == true) ? cell?.subtitle : fallbackSubtitle
     VStack(alignment: .leading, spacing: 2) {
       DengTextView(text: activeTitle, resolveText: resolver)
         .foregroundStyle(titleColor)
@@ -1080,7 +1080,7 @@ private struct DengSlotRowValueLeaf: View {
   var body: some View {
     let cell = slots?.cell(for: id)
     let resolver = envResolve?.resolve ?? resolveText
-    let activeValue: DengUiText? = slots != nil ? cell?.valueText : fallbackValue
+    let activeValue: DengUiText? = (cell?.hasValueText == true) ? cell?.valueText : fallbackValue
     if let activeValue {
       DengTextView(text: activeValue, resolveText: resolver)
         .font(.subheadline)
@@ -1439,7 +1439,7 @@ private struct DengDataTableView: View {
           let rowContent = HStack(spacing: 0) {
             ForEach(Array(columns.enumerated()), id: \.element.id) { ci, col in
               Group {
-                if let slot = row.cellContents?[ci], slot.validPassive {
+                if let slot = row.cellContents?[ci], slot.validInteractiveSlot {
                   DengNodeView(node: slot, items: [], resolve: resolveText, activate: onRow, render: { _ in AnyView(EmptyView()) })
                 } else {
                   Text(row.cells[ci].resolve(resolveText))
@@ -1549,7 +1549,7 @@ private struct DengSliderControl: View {
     let cell = slots?.cell(for: id)
     let resolver = envResolve?.resolve ?? resolveText
     let modelValue = cell?.numberValue ?? fallbackValue
-    let activeLabel: DengUiText? = slots != nil ? cell?.labelText : fallbackLabel
+    let activeLabel: DengUiText? = (cell?.hasLabelText == true) ? cell?.labelText : fallbackLabel
     let activeValue = dragging ? (localValue ?? modelValue) : modelValue
     let displayValue = activeLabel?.resolve(resolver) ?? Self.formatNumber(activeValue)
 

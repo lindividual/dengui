@@ -25,6 +25,15 @@ pub fn ui_slot(content : UiNode) -> UiSlot? {
 }
 
 ///|
+/// Validate and flatten a `UiNode` into an interactive `UiSlot` (for `TableCell` slots).
+/// Allows `on_tap` and `context_menu` modifiers in addition to passive layout/visual nodes.
+pub fn ui_interactive_slot(content : UiNode) -> UiSlot? {
+  let tree = content.flatten_passive()
+  guard tree.valid_passive(allow_interactive_slot=true) else { return None }
+  Some({ tree, })
+}
+
+///|
 fn opt_slot_from_node(content : UiNode?) -> UiSlot? {
   match content {
     Some(n) => ui_slot(n)
@@ -48,6 +57,18 @@ fn UiSlot::from_json_value(json : Json) -> Result[UiSlot, String] {
 }
 
 ///|
+fn UiSlot::from_json_value_interactive(json : Json) -> Result[UiSlot, String] {
+  let tree = match read_tree(json) {
+    Ok(t) => t
+    Err(e) => return Err(e)
+  }
+  guard tree.valid_passive(allow_interactive_slot=true) else {
+    return Err("invalid interactive slot tree")
+  }
+  Ok({ tree, })
+}
+
+///|
 /// Attach a custom passive `UiNode` slot to this `UiButton`.
 pub fn UiButton::with_content(self : UiButton, content : UiNode) -> UiButton {
   match ui_slot(content) {
@@ -67,6 +88,21 @@ pub fn UiTableRow::with_cell_content(
 ) -> UiTableRow {
   guard col_index >= 0 else { return self }
   guard ui_slot(content) is Some(slot) else { return self }
+  let next = self.cell_contents.copy()
+  next[col_index] = slot
+  { ..self, cell_contents: next }
+}
+
+///|
+/// Attach an interactive `UiNode` slot (allowing `on_tap` and `context_menu`)
+/// to a specific 0-based `col_index` cell on this `UiTableRow`.
+pub fn UiTableRow::with_interactive_cell_content(
+  self : UiTableRow,
+  col_index : Int,
+  content : UiNode,
+) -> UiTableRow {
+  guard col_index >= 0 else { return self }
+  guard ui_interactive_slot(content) is Some(slot) else { return self }
   let next = self.cell_contents.copy()
   next[col_index] = slot
   { ..self, cell_contents: next }

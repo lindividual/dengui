@@ -1,6 +1,11 @@
 package ai.dengui.android
 
+import android.content.ContextWrapper
+import java.util.Collections
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -63,5 +68,45 @@ class DengFrameCoalescerTest {
     assertEquals(0, coalescer.pendingCount)
     coalescer.flush()
     assertEquals(1, flushed.size)
+  }
+
+  private fun makeMinimalDgw2Step(rev: Int): ByteArray = byteArrayOf(
+    0x44, 0x47, 0x57, 0x32,
+    2, 1, 3, 0,
+    0x01, 4, 0, 0, 0,
+    (rev and 0xFF).toByte(),
+    ((rev ushr 8) and 0xFF).toByte(),
+    ((rev ushr 16) and 0xFF).toByte(),
+    ((rev ushr 24) and 0xFF).toByte(),
+  )
+
+  @Test fun offMainThreadCoreDecodesOffMainAndCommitsInOrder() = runBlocking {
+    val callerThread = Thread.currentThread().name
+    val context = ContextWrapper(null)
+    val core = DengCore(
+      initial = Unit,
+      decodeViewModel = { Unit },
+      effectRuntime = EffectRuntime(context),
+      offMainThread = true,
+      mainDispatcher = Dispatchers.Unconfined,
+    )
+    try {
+      assertTrue(core.offMainThread)
+      val observed = Collections.synchronizedList(mutableListOf<Pair<Int, String>>())
+      for (rev in 1..3) {
+        val frame = makeMinimalDgw2Step(rev)
+        core.submitOffMainBinaryFrame(scheduleEffects = false) {
+          observed.add(rev to Thread.currentThread().name)
+          frame
+        }
+      }
+      core.awaitCoreIdle()
+      assertEquals(listOf(1, 2, 3), observed.map { it.first })
+      assertTrue(observed.all { it.second.startsWith("DengCore-Worker") })
+      assertFalse(observed.any { it.second == callerThread })
+      assertEquals(3, core.rev.value)
+    } finally {
+      core.close()
+    }
   }
 }

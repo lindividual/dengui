@@ -187,3 +187,108 @@ test "Phase C-1 rejects interactive modifiers in passive slots but allows animat
   btn_obj["content"] = bad_tree
   assert_true(@ui.UiButton::from_json_value(Json::object(btn_obj)) is Err(_))
 }
+
+///|
+test "P1-A scroll snap, safe_area_inset, hover_style, and accessibility round-trip JSON, DGW2, and Session" {
+  let card = @ui.scroll(
+      @ui.row(
+        [
+          @ui.text("c1", Literal("Slide 1"), size=16, weight=600)
+          .padding(x=12, y=8)
+          .hover_style(
+            background=@ui.paint(0xEEF2FF, dark=0x1E293B),
+            scale=1.03,
+            opacity=0.92,
+          )
+          .accessibility(
+            label=Literal("Featured slide 1"),
+            hint=Literal("Activates featured slide"),
+            role=Button,
+          )
+          .on_tap("slide-1", @ui.ui_dispatch({ "type": "open_slide", "n": 1 })),
+          @ui.text("c2", Literal("Slide 2"), size=16, weight=600),
+        ],
+        gap=12,
+      ),
+      axis=Horizontal,
+      snap=Page,
+    )
+    .safe_area_inset(top=false, trailing=false, bottom=true, leading=false)
+
+  let sec = @ui.composed_section("carousel", card)
+  let json = sec.to_json_value()
+  assert_eq(@ui.UiSection::from_json_value(json), Ok(sec))
+
+  let wire = json.stringify()
+  assert_true(wire.contains("\"snap\":\"page\""))
+  assert_true(wire.contains("\"kind\":\"safe_area_inset\""))
+  assert_true(wire.contains("\"safe_bottom\":true"))
+  assert_true(wire.contains("\"kind\":\"hover_style\""))
+  assert_true(wire.contains("\"kind\":\"accessibility\""))
+  assert_true(wire.contains("\"role\":\"button\""))
+
+  // Verify DGW2 binary round-trip.
+  let rt : @core.Core[Bool, String] = @ui.app(
+    init=() => @core.pure(false),
+    update=(_, st) => @core.pure(st),
+    view=(_, _) => @ui.ui_page("home", Literal("Home"), [@ui.stack([sec])]),
+  )
+  let snap = rt.host_step_binary(Snapshot)
+  guard @core.decode_step_dgw2(snap) is Ok(frame) else {
+    fail("decode DGW2 P1-A snapshot failed")
+  }
+  assert_true(frame.ok && frame.slices.length() == 1)
+
+  // Verify Session uses accessibility label for on_tap target.
+  let session = @ui.UiSession::new()
+  assert_eq(
+    session.present_layout(
+      @ui.ui_page("home", Literal("Home"), [@ui.stack([sec])]),
+    ),
+    Ok(()),
+  )
+  let inspected = session.inspect_ui().stringify()
+  assert_true(inspected.contains("\"id\":\"slide-1\""))
+  assert_true(inspected.contains("Featured slide 1"))
+
+  // Verify passive slots accept scroll snap, safe_area_inset, hover_style, and accessibility.
+  let passive_ok = @ui.scroll(
+      @ui.text("p1", Literal("Chip"))
+      .hover_style(opacity=0.8)
+      .accessibility(label=Literal("Chip label"), role=Summary),
+      axis=Horizontal,
+      snap=Aligned,
+    )
+    .safe_area_inset()
+  let btn_ok = @ui.ui_button(
+    "b_p1a",
+    Literal("Open"),
+    @ui.ui_dispatch({ "type": "open" }),
+    content=passive_ok,
+  )
+  assert_true(btn_ok.content is Some(_))
+  let sec_passive = @ui.ui_section("sp1a", [Button(btn_ok)])
+  assert_eq(
+    @ui.UiSection::from_json_value(sec_passive.to_json_value()),
+    Ok(sec_passive),
+  )
+
+  // Verify invalid snap on non-scroll node is rejected.
+  let bad_scroll_json : Json = {
+    "id": "bad",
+    "items": [],
+    "composition": {
+      "kind": "column",
+      "slot": -1,
+      "children": [],
+      "gap": 0,
+      "run_gap": 0,
+      "align": "stretch",
+      "axis": "",
+      "snap": "page",
+      "below": 0,
+      "weight": 0,
+    },
+  }
+  assert_true(@ui.UiSection::from_json_value(bad_scroll_json) is Err(_))
+}

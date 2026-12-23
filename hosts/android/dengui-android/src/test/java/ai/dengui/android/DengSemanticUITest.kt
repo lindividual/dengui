@@ -949,6 +949,71 @@ class DengSemanticUITest {
     }
   }
 
+  @Test fun unsyncedSlotCellPreservesFallbackWhilePatchedNullClearsIt() {
+    val store = DengSlotStore()
+    val screen = DengUiScreen.fromJson(JSONObject("""
+      {
+        "id": "home",
+        "title": {"kind":"literal","text":"Home"},
+        "title_mode": "large",
+        "sections": [
+          {
+            "id": "main",
+            "header": null,
+            "footer": null,
+            "items": [
+              {"kind":"row","id":"status","title":{"kind":"literal","text":"Idle"},"subtitle":{"kind":"literal","text":"Wait"},"value":{"kind":"literal","text":"+15 pages"},"icon":null,"tone":"default","accessory":{"kind":"none"},"disabled":false,"action":null,"actions":[]},
+              {"kind":"slider","id":"vol","title":{"kind":"literal","text":"Vol"},"value":0.25,"min":0,"max":1,"step":0.05,"label":{"kind":"literal","text":"25%"},"disabled":false},
+              {"kind":"progress","id":"sync","title":{"kind":"literal","text":"Sync"},"completed":2,"total":10,"label":{"kind":"literal","text":"20%"}}
+            ]
+          }
+        ],
+        "sheets": []
+      }
+    """))
+    store.syncFrom(screen)
+
+    // Synced screen rows/controls record explicit slot presence.
+    val syncedRow = store.cell("status")
+    assertTrue(syncedRow.hasSubtitle)
+    assertTrue(syncedRow.hasValueText)
+    assertEquals(DengUiText.Literal("Wait"), syncedRow.subtitle)
+    assertEquals(DengUiText.Literal("+15 pages"), syncedRow.valueText)
+    assertTrue(store.cell("vol").hasLabelText)
+    assertTrue(store.cell("sync").hasProgressCompleted)
+
+    // Unsynced IDs (e.g. paged rows like entry-2997) keep has* false so fallback text renders.
+    val pagedCell = store.cell("entry-2997")
+    assertFalse(pagedCell.hasSubtitle)
+    assertFalse(pagedCell.hasValueText)
+    assertFalse(pagedCell.hasLabelText)
+    assertFalse(pagedCell.hasProgressCompleted)
+
+    // Explicit null $values patches keep has* true so cleared optional fields override fallbacks.
+    store.applyPatch(JSONObject("""
+      {
+        "status.${'$'}subtitle": null,
+        "status.${'$'}value": null,
+        "vol.${'$'}label": null,
+        "sync": {"completed": null, "label": "Preparing"}
+      }
+    """))
+    assertTrue(syncedRow.hasSubtitle)
+    assertNull(syncedRow.subtitle)
+    assertTrue(syncedRow.hasValueText)
+    assertNull(syncedRow.valueText)
+    assertTrue(store.cell("vol").hasLabelText)
+    assertNull(store.cell("vol").labelText)
+    assertTrue(store.cell("sync").hasProgressCompleted)
+    assertNull(store.cell("sync").progressCompleted)
+
+    store.reset()
+    assertFalse(syncedRow.hasSubtitle)
+    assertFalse(syncedRow.hasValueText)
+    assertFalse(store.cell("vol").hasLabelText)
+    assertFalse(store.cell("sync").hasProgressCompleted)
+  }
+
   @Test fun applyValuesPatchUpdatesAllScreenSlotTypes() {
     val rawScreen = JSONObject("""
       {
@@ -1803,6 +1868,115 @@ class DengSemanticUITest {
     assertTrue(DengAgslShaders.supports("liquid_aurora"))
     assertTrue(DengAgslShaders.supports("prism_grid"))
     assertFalse(DengAgslShaders.supports("unknown_fx"))
+  }
+
+  @Test fun scrollSnapSafeAreaHoverStyleAndAccessibilityDecodeAndValidate() {
+    val validJson = JSONObject("""
+      {
+        "kind": "scroll",
+        "slot": -1,
+        "gap": 0,
+        "run_gap": 0,
+        "align": "stretch",
+        "axis": "horizontal",
+        "snap": "aligned",
+        "below": 0,
+        "weight": 0,
+        "children": [
+          {
+            "kind": "row",
+            "slot": -1,
+            "gap": 8,
+            "run_gap": 0,
+            "align": "center",
+            "axis": "",
+            "below": 0,
+            "weight": 0,
+            "children": [],
+            "modifiers": [
+              {"kind": "safe_area_inset", "safe_top": true, "safe_bottom": true},
+              {"kind": "hover_style", "paint": {"light": 15790320, "dark": 2105376, "opacity": 100}, "factor": 1.05, "alpha": 0.92},
+              {"kind": "accessibility", "label": {"kind": "literal", "text": "Featured cards"}, "hint": {"kind": "literal", "text": "Swipe horizontally"}, "role": "header"}
+            ]
+          }
+        ]
+      }
+    """.trimIndent())
+    val node = DengNode.fromJson(validJson, emptyList())
+    assertEquals("aligned", node.snap)
+    assertEquals(3, node.children.first().modifiers.size)
+    val passiveNode = DengNode.fromPassiveJson(validJson)
+    assertEquals("aligned", passiveNode.snap)
+
+    val badSnapOnRow = JSONObject("""
+      {
+        "kind": "row",
+        "slot": -1,
+        "gap": 0,
+        "run_gap": 0,
+        "align": "stretch",
+        "axis": "",
+        "snap": "page",
+        "below": 0,
+        "weight": 0,
+        "children": []
+      }
+    """.trimIndent())
+    assertTrue(runCatching { DengNode.fromJson(badSnapOnRow, emptyList()) }.isFailure)
+
+    val badSafeArea = JSONObject("""
+      {
+        "kind": "column",
+        "slot": -1,
+        "gap": 0,
+        "run_gap": 0,
+        "align": "stretch",
+        "axis": "",
+        "below": 0,
+        "weight": 0,
+        "children": [],
+        "modifiers": [{"kind": "safe_area_inset", "safe_top": false}]
+      }
+    """.trimIndent())
+    assertTrue(runCatching { DengNode.fromJson(badSafeArea, emptyList()) }.isFailure)
+
+    val badRole = JSONObject("""
+      {
+        "kind": "column",
+        "slot": -1,
+        "gap": 0,
+        "run_gap": 0,
+        "align": "stretch",
+        "axis": "",
+        "below": 0,
+        "weight": 0,
+        "children": [],
+        "modifiers": [{"kind": "accessibility", "role": "unknown_role"}]
+      }
+    """.trimIndent())
+    assertTrue(runCatching { DengNode.fromJson(badRole, emptyList()) }.isFailure)
+
+    val interactiveCellJson = JSONObject("""
+      {
+        "kind": "text",
+        "slot": -1,
+        "gap": 0,
+        "run_gap": 0,
+        "align": "start",
+        "axis": "",
+        "below": 0,
+        "weight": 0,
+        "caption": {"kind": "literal", "text": "Retry"},
+        "typography": {"size": 12, "weight": 600, "line_height": 1.2, "tracking": 0, "heading": 0},
+        "children": [],
+        "modifiers": [
+          {"kind": "on_tap", "id": "cell_retry", "action": {"event_json": {"type": "retry"}, "dismiss_sheet": false}}
+        ]
+      }
+    """.trimIndent())
+    assertTrue(runCatching { DengNode.fromPassiveJson(interactiveCellJson) }.isFailure)
+    val parsedInteractive = DengNode.fromPassiveJson(interactiveCellJson, allowInteractiveSlot = true)
+    assertEquals("on_tap", parsedInteractive.modifiers.first().kind)
   }
 }
 

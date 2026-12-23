@@ -73,6 +73,8 @@ test "DGW2 emits Screen, Leaf Patch, and $lists Patch frames and prints golden f
   assert_true(s.ok && s.changed)
   assert_eq(s.rev, 1)
   assert_true(s.slices.length() == 1 && s.slices[0] is Screen("main", _))
+  let expected_snapshot_golden = "REdXMgIBAwAKVgAAAA4EbWFpbglkZ3cyLWRlbW8IU2V0dGluZ3MIbWFpbl9zZWMGdm9sdW1lBlZvbHVtZQMyNSUDci0xBUFscGhhA3ItMgRCZXRhA3ItMwVHYW1tYQRmZWVkAQQAAAABAAAAAgQAAAAAAAAAAwQAAAAAAAAABAQAAABtYWluDKIAAAAAAQACAAIGAQMABAEBBAAFAAAAAAAAOUAAAAAAAAAAAAAAAAAAAFlAAAAAAAAA8D8ABgAABwAIAAAACQAKAAAACwAMAAAN7fLzAP///wAqLRUAZ2lZAFNiFAAXGBAAJygbAO718QDBxLMAzeWRABAAAAAUAAAAFAAAAGgBAAAQBAAAyAAAAAABAQAAAAEAAABoAQAAyAAAAAEBAAAAAGQAAAAZAgAAAAgA"
+  assert_eq(encode_base64_for_test(snap), expected_snapshot_golden)
 
   let leaf = rt.host_step_binary(Dispatch("{\"event\":\"leaf\"}"))
   guard @core.decode_step_dgw2(leaf) is Ok(l) else {
@@ -603,4 +605,162 @@ test "DGW2 encodes Row.accessory and screen fields natively and matches golden f
   let frame = rt.host_step_binary(Snapshot)
   let expected_golden = "REdXMgIBAwAKrAAAABoEbWFpbg1uYXRpdmUtc2NyZWVuCVdvcmtzcGFjZQZyb3V0ZXMGQnJvd3NlA29uZQVJbmJveAVldmVudAN0d28EU2VudAV0b29scwdBY3Rpb25zBGNvcHkEQ29weQVpdGVtcwZyX2NoZXYET3BlbgVyX2NoawREb25lB3JfYmFkZ2UGQWxlcnRzATMGZGV0YWlsB0RldGFpbHMKZGV0YWlsX3NlYwZib3R0b20BBAAAAAEAAAACBAAAAAAAAAADBAAAAAAAAAAEBAAAAG1haW4MDAEAAAABAAIAAD4DAwEABAIIAQUABgEBCAEHAwEAAAABFQgBCAAJAQEIAQcDAgAAAAECCgEACwEIAAwADQEBCAEHAwMAAAAOAAMAQA8AEAABAEARABIAAgBAEwAUAAMAFQEWABcBGAABCu3y8wD///8AKi0VAGdpWQBTYhQAFxgQACcoGwDu9fEAwcSzAM3lkQAQAAAAFAAAABQAAABoAQAAEAQAAMgAAAAAAwEAAAABAAAAaAEAAAAAAAABAAAAAABkAAAAAQAAAAEAAABoAQAAAAAAAAEAAAAAAGQAAAABAAAAAQAAAGgBAADIAAAAAQEAAAAAZAAAAAEDBQAAAAAZAwMKAhYIAQcDCQAAAAEZAgAAAAgA"
   assert_eq(encode_base64_for_test(frame), expected_golden)
+}
+
+///|
+test "DGW2 encodes route, motion_theme, sheet_rows, shortcuts, nav_stack, and popover natively without extras" {
+  let nav : @navigation.Navigation[String, String, String] = @navigation.Navigation::new(
+    "main",
+    "root",
+  ).push("detail")
+  let route = nav.projection()
+  let theme = @motion.MotionTheme::new(route_ms=300, card_ms=400, corner=18)
+  let sheet : @ui.UiSheet = {
+    id: "history",
+    title: Literal("History"),
+    sections: [@ui.ui_section("hsec", [Divider])],
+  }
+  let shortcut = @ui.ui_shortcut(
+    "sc1",
+    "k",
+    @ui.ui_event(11),
+    modifiers=[Primary, Shift],
+    label=Literal("Search"),
+    allow_in_input=true,
+  )
+  let nav_stack = @ui.ui_nav_stack(
+    [@ui.ui_nav_entry("d1", Literal("Detail"), [@ui.ui_section("dsec", [Divider])])],
+    on_pop=@ui.ui_event(12),
+  )
+  let popover = @ui.ui_popover(
+    "pop1",
+    "anchor_btn",
+    [@ui.ui_section("psec", [Divider])],
+    on_dismiss=@ui.ui_event(13),
+    edge=Trailing,
+  )
+  let page = @ui.ui_page(
+    "ext-screen",
+    Literal("Extended"),
+    [@ui.stack([@ui.ui_section("s1", [Divider])])],
+    sheets=[sheet],
+    route~,
+    allows_exit=true,
+    motion_theme=theme,
+    sheet_rows={ "history": "entries" },
+    shortcuts=[shortcut],
+  ).nav_stack(nav_stack).present_popover(popover)
+
+  let st = @core.Dgw2StringTable::new()
+  let bin = page.encode_dgw2_screen(st)
+  guard @core.decode_dgw2_string_table(st.encode()) is Ok(strings) else {
+    fail("DGW2 string table decode failed")
+  }
+  assert_false(strings.contains("route"))
+  assert_false(strings.contains("allows_exit"))
+  assert_false(strings.contains("motion_theme"))
+  assert_false(strings.contains("sheet_rows"))
+  assert_false(strings.contains("shortcuts"))
+  assert_false(strings.contains("nav_stack"))
+  assert_false(strings.contains("popover"))
+
+  let rd = @core.Dgw2Reader::new(bin)
+  assert_eq(rd.read_str_ref(strings), Ok("ext-screen"))
+  assert_eq(rd.read_u8(), Ok(b'\x00'))
+  assert_eq(rd.read_str_ref(strings), Ok("Extended"))
+  assert_eq(rd.read_u8(), Ok(b'\x00'))
+  // flags = style(512) | layout(1024) | has_ext(16384) = 17920 (no extras bit 128)
+  assert_eq(rd.read_u16_le(), Ok(17920))
+  // 1 section
+  assert_eq(rd.read_uvarint(), Ok(1))
+  assert_eq(rd.read_str_ref(strings), Ok("s1"))
+  assert_eq(rd.read_u8(), Ok(b'\x00'))
+  assert_eq(rd.read_uvarint(), Ok(1))
+  assert_eq(rd.read_u8(), Ok(b'\x0A'))
+  // 1 sheet
+  assert_eq(rd.read_uvarint(), Ok(1))
+  assert_eq(rd.read_str_ref(strings), Ok("history"))
+  assert_eq(rd.read_u8(), Ok(b'\x00'))
+  assert_eq(rd.read_str_ref(strings), Ok("History"))
+  assert_eq(rd.read_uvarint(), Ok(1))
+  assert_eq(rd.read_str_ref(strings), Ok("hsec"))
+  assert_eq(rd.read_u8(), Ok(b'\x00'))
+  assert_eq(rd.read_uvarint(), Ok(1))
+  assert_eq(rd.read_u8(), Ok(b'\x0A'))
+  // style
+  for _ in 0..<16 {
+    let _ = rd.read_i32_le()
+  }
+  let _ = rd.read_u8()
+  // layout (1 group)
+  assert_eq(rd.read_uvarint(), Ok(1))
+  for _ in 0..<4 {
+    let _ = rd.read_i32_le()
+  }
+  let _ = rd.read_u8()
+  let _ = rd.read_u8()
+  let _ = rd.read_i32_le()
+  let _ = rd.read_i32_le()
+  // ext_flags = 63 (all 6 fields)
+  assert_eq(rd.read_u8(), Ok(b'\x3F'))
+  // bit 0: route + allows_exit
+  assert_eq(rd.read_u8(), Ok(b'\x02'))
+  assert_eq(rd.read_i32_le(), Ok(route.version))
+  assert_eq(rd.read_i32_le(), Ok(route.tab))
+  assert_eq(rd.read_uvarint(), Ok(2))
+  assert_eq(rd.read_i32_le(), Ok(route.path[0]))
+  assert_eq(rd.read_i32_le(), Ok(route.path[1]))
+  assert_eq(rd.read_uvarint(), Ok(2))
+  assert_eq(rd.read_i32_le(), Ok(route.retained[0]))
+  assert_eq(rd.read_i32_le(), Ok(route.retained[1]))
+  // bit 1: motion_theme
+  assert_eq(rd.read_i32_le(), Ok(300))
+  assert_eq(rd.read_i32_le(), Ok(theme.tab_ms))
+  assert_eq(rd.read_i32_le(), Ok(400))
+  assert_eq(rd.read_i32_le(), Ok(theme.fade_ms))
+  assert_eq(rd.read_i32_le(), Ok(theme.press_ms))
+  assert_eq(rd.read_i32_le(), Ok(theme.release_ms))
+  assert_eq(rd.read_i32_le(), Ok(theme.press_percent))
+  assert_eq(rd.read_i32_le(), Ok(theme.parallax_percent))
+  assert_eq(rd.read_i32_le(), Ok(18))
+  // bit 2: sheet_rows
+  assert_eq(rd.read_uvarint(), Ok(1))
+  assert_eq(rd.read_str_ref(strings), Ok("history"))
+  assert_eq(rd.read_str_ref(strings), Ok("entries"))
+  // bit 3: shortcuts
+  assert_eq(rd.read_uvarint(), Ok(1))
+  assert_eq(rd.read_u8(), Ok(b'\x03'))
+  assert_eq(rd.read_str_ref(strings), Ok("sc1"))
+  assert_eq(rd.read_str_ref(strings), Ok("k"))
+  assert_eq(rd.read_uvarint(), Ok(2))
+  assert_eq(rd.read_u8(), Ok(b'\x00'))
+  assert_eq(rd.read_u8(), Ok(b'\x01'))
+  assert_eq(rd.read_u8(), Ok(b'\x01'))
+  assert_eq(rd.read_bval(strings), Ok(Json::object({ "event": Json(11) })))
+  assert_eq(rd.read_u8(), Ok(b'\x00'))
+  assert_eq(rd.read_str_ref(strings), Ok("Search"))
+  // bit 4: nav_stack
+  assert_eq(rd.read_uvarint(), Ok(1))
+  assert_eq(rd.read_str_ref(strings), Ok("d1"))
+  assert_eq(rd.read_u8(), Ok(b'\x00'))
+  assert_eq(rd.read_str_ref(strings), Ok("Detail"))
+  assert_eq(rd.read_uvarint(), Ok(1))
+  assert_eq(rd.read_str_ref(strings), Ok("dsec"))
+  assert_eq(rd.read_u8(), Ok(b'\x00'))
+  assert_eq(rd.read_uvarint(), Ok(1))
+  assert_eq(rd.read_u8(), Ok(b'\x0A'))
+  assert_eq(rd.read_u8(), Ok(b'\x01'))
+  assert_eq(rd.read_bval(strings), Ok(Json::object({ "event": Json(12) })))
+  // bit 5: popover
+  assert_eq(rd.read_str_ref(strings), Ok("pop1"))
+  assert_eq(rd.read_str_ref(strings), Ok("anchor_btn"))
+  assert_eq(rd.read_u8(), Ok(b'\x03'))
+  assert_eq(rd.read_uvarint(), Ok(1))
+  assert_eq(rd.read_str_ref(strings), Ok("psec"))
+  assert_eq(rd.read_u8(), Ok(b'\x00'))
+  assert_eq(rd.read_uvarint(), Ok(1))
+  assert_eq(rd.read_u8(), Ok(b'\x0A'))
+  assert_eq(rd.read_u8(), Ok(b'\x01'))
+  assert_eq(rd.read_bval(strings), Ok(Json::object({ "event": Json(13) })))
+  assert_eq(rd.remaining(), 0)
 }

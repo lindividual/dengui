@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   applyValuesPatchToScreen,
+  attachDengCoreWorker,
   createDengCore,
   createFrameCoalescer,
+  createWorkerDengCore,
   isValuesPatch,
 } from "./deng-core.js";
 import {
@@ -19,9 +21,24 @@ function installFakeDom() {
   const prevWindow = globalThis.window;
 
   function matchesSimple(el, selector) {
+    if (selector.includes(",")) {
+      return selector.split(",").some((part) => matchesSimple(el, part.trim()));
+    }
     if (selector.startsWith(":scope > ")) selector = selector.slice(":scope > ".length);
     if (selector.startsWith(".")) return el.classList.contains(selector.slice(1));
     if (selector === "[data-du-id]") return el.dataset.duId !== undefined;
+    if (selector === "[data-du-section]") return el.dataset.duSection !== undefined;
+    const attrMatch = /^\[([a-zA-Z0-9_-]+)="([^"]*)"\]$/.exec(selector);
+    if (attrMatch) {
+      const [, name, val] = attrMatch;
+      const attrVal = el.getAttribute(name);
+      if (attrVal !== null) return attrVal === val;
+      if (name.startsWith("data-")) {
+        const camel = name.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+        return el.dataset[camel] === val;
+      }
+      return false;
+    }
     return el.localName === selector;
   }
 
@@ -1963,8 +1980,7 @@ test("Phase D: host_bind evaluator and effect modifier hook", async () => {
 test("Popover auto-flips opposite edge and clamps inside viewport", () => {
   const restore = installFakeDom();
   try {
-    globalThis.window.innerWidth = 400;
-    globalThis.window.innerHeight = 800;
+    globalThis.window = { innerWidth: 400, innerHeight: 800 };
     const lit = (text) => ({ kind: "literal", text });
     let present;
     const root = document.createElement("div");
@@ -2134,5 +2150,340 @@ test("host.simulateHostVar drives host_bind transforms, shader updateVars, and C
     restore();
   }
 });
+
+test("scroll snap, safe_area_inset, hover_style, and accessibility render DOM attributes and styles", () => {
+  const restore = installFakeDom();
+  try {
+    const root = document.createElement("div");
+    document.body.append(root);
+    let present;
+    const host = mountSemantic(root, {
+      subscribeSlice(_key, callback) { present = callback; return () => {}; },
+      dispatch() {},
+    }, "p1a-test");
+    const screen = sampleScreen();
+    screen.sections = [
+      {
+        id: "snap_sec",
+        header: { kind: "literal", text: "Snap" },
+        items: [
+          {
+            kind: "row",
+            id: "snap_row",
+            title: { kind: "literal", text: "Card" },
+            subtitle: null,
+            value: null,
+            action: null,
+            actions: [],
+          },
+        ],
+        composition: {
+          kind: "scroll",
+          slot: -1,
+          gap: 0,
+          run_gap: 0,
+          align: "stretch",
+          axis: "horizontal",
+          snap: "page",
+          below: 0,
+          weight: 0,
+          children: [
+            {
+              kind: "row",
+              slot: -1,
+              gap: 8,
+              run_gap: 0,
+              align: "center",
+              axis: "",
+              below: 0,
+              weight: 0,
+              children: [
+                {
+                  kind: "column",
+                  slot: -1,
+                  gap: 0,
+                  run_gap: 0,
+                  align: "stretch",
+                  axis: "",
+                  below: 0,
+                  weight: 0,
+                  children: [
+                    {
+                      kind: "item",
+                      slot: 0,
+                      gap: 0,
+                      run_gap: 0,
+                      align: "stretch",
+                      axis: "",
+                      below: 0,
+                      weight: 0,
+                      children: [],
+                    },
+                  ],
+                  modifiers: [
+                    { kind: "safe_area_inset", safe_top: true, safe_bottom: true },
+                    { kind: "hover_style", paint: { light: 0xf0f0f0, dark: 0x202020, opacity: 100 }, factor: 1.04, alpha: 0.9 },
+                    { kind: "accessibility", label: { kind: "literal", text: "Featured card" }, hint: { kind: "literal", text: "Tap to open" }, role: "button" },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ];
+    present(screen);
+
+    const scrollEl = root.querySelectorAll(".du-node").find((el) => el.dataset.snap === "page");
+    assert.ok(scrollEl);
+    assert.equal(scrollEl.style.scrollSnapType, "x mandatory");
+
+    const cardEl = root.querySelectorAll(".du-node").find((el) => el.dataset.duA11yRole === "button");
+    assert.ok(cardEl);
+    assert.equal(cardEl.style.scrollSnapAlign, "start");
+    assert.equal(cardEl.style.scrollSnapStop, "always");
+    assert.equal(cardEl.dataset.duSafeArea, "top,bottom");
+    assert.equal(cardEl.style.paddingTop, "env(safe-area-inset-top, 0px)");
+    assert.equal(cardEl.style.paddingBottom, "env(safe-area-inset-bottom, 0px)");
+    assert.equal(cardEl.dataset.duHoverStyle, "1");
+    assert.equal(cardEl.getAttribute("aria-label"), "Featured card");
+    assert.equal(cardEl.getAttribute("aria-description"), "Tap to open");
+    assert.equal(cardEl.getAttribute("role"), "button");
+
+    cardEl.dispatchEvent({ type: "pointerenter" });
+    assert.equal(cardEl.style.transform, "scale(1.04)");
+    assert.equal(cardEl.style.opacity, "0.9");
+    cardEl.dispatchEvent({ type: "pointerleave" });
+    assert.equal(cardEl.style.transform, "");
+    assert.equal(cardEl.style.opacity, "");
+
+    host.destroy();
+  } finally {
+    restore();
+  }
+});
+
+test("interactive TableCell slot with on_tap dispatches action on click", () => {
+  const restore = installFakeDom();
+  try {
+    const dispatched = [];
+    const root = document.createElement("div");
+    document.body.append(root);
+    let present;
+    const host = mountSemantic(root, {
+      subscribeSlice(_key, callback) { present = callback; return () => {}; },
+      dispatch(ev) { dispatched.push(ev); },
+    }, "p1b-test");
+    const screen = sampleScreen();
+    screen.sections = [
+      {
+        id: "jobs_sec",
+        header: { kind: "literal", text: "Jobs" },
+        items: [
+          {
+            kind: "table",
+            id: "jobs_tbl",
+            title: { kind: "literal", text: "Jobs" },
+            columns: [
+              { id: "name", title: { kind: "literal", text: "Job" }, align: "start", sortable: false },
+              { id: "act", title: { kind: "literal", text: "Action" }, align: "end", sortable: false },
+            ],
+            rows: [
+              {
+                id: "r1",
+                cells: [{ kind: "literal", text: "Sync" }, { kind: "literal", text: "Retry" }],
+                action: null,
+                cell_contents: {
+                  "1": {
+                    kind: "text",
+                    slot: -1,
+                    gap: 0,
+                    run_gap: 0,
+                    align: "start",
+                    axis: "",
+                    below: 0,
+                    weight: 0,
+                    caption: { kind: "literal", text: "Retry" },
+                    typography: { size: 12, weight: 600, line_height: 1.2, tracking: 0, heading: 0 },
+                    children: [],
+                    modifiers: [
+                      {
+                        kind: "on_tap",
+                        id: "cell_retry",
+                        action: { event_json: { type: "retry_row", row: "r1" }, dismiss_sheet: false },
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+            sort: null,
+            striped: false,
+          },
+        ],
+      },
+    ];
+    present(screen);
+
+    const chipEl = root.querySelectorAll(".du-node").find((el) => el.dataset.duId === "cell_retry");
+    assert.ok(chipEl);
+    chipEl.dispatchEvent({ type: "click", stopPropagation() {} });
+    assert.equal(dispatched.length, 1);
+    assert.deepEqual(dispatched[0], { type: "retry_row", row: "r1" });
+
+    host.destroy();
+  } finally {
+    restore();
+  }
+});
+
+test("P4: attachDengCoreWorker + createWorkerDengCore offloads Core and coalesces commits", async () => {
+  const mainListeners = new Set();
+  const workerListeners = new Set();
+  let terminated = false;
+
+  const mainSide = {
+    postMessage(data) {
+      queueMicrotask(() => {
+        for (const fn of workerListeners) fn({ data });
+      });
+    },
+    addEventListener(type, fn) {
+      if (type === "message") mainListeners.add(fn);
+    },
+    removeEventListener(type, fn) {
+      if (type === "message") mainListeners.delete(fn);
+    },
+    terminate() {
+      terminated = true;
+    },
+  };
+
+  const workerSide = {
+    postMessage(data) {
+      queueMicrotask(() => {
+        for (const fn of mainListeners) fn({ data });
+      });
+    },
+    addEventListener(type, fn) {
+      if (type === "message") workerListeners.add(fn);
+    },
+    removeEventListener(type, fn) {
+      if (type === "message") workerListeners.delete(fn);
+    },
+  };
+
+  let rev = 0;
+  let count = 0;
+  const workerReceived = [];
+  const bundle = {
+    deng_setup() {},
+    deng_snapshot() {
+      rev += 1;
+      return JSON.stringify({
+        rev,
+        changed: true,
+        view_model: { count },
+        slices: { counter: { count } },
+        changed_slices: ["counter"],
+        effects: [],
+        sub_ops: [],
+      });
+    },
+    deng_dispatch(json) {
+      const parsed = JSON.parse(json);
+      workerReceived.push(parsed);
+      const events = Array.isArray(parsed) ? parsed : [parsed];
+      for (const ev of events) {
+        if (ev.type === "set") count = ev.value;
+        if (ev.type === "inc") count += 1;
+      }
+      rev += 1;
+      return JSON.stringify({
+        rev,
+        changed: true,
+        view_model: { count },
+        slices: { counter: { count } },
+        changed_slices: ["counter"],
+        effects: [],
+        sub_ops: [],
+      });
+    },
+    deng_set_env() {
+      return bundle.deng_snapshot();
+    },
+    deng_resolve() {
+      return bundle.deng_snapshot();
+    },
+  };
+
+  const frames = [];
+  const scheduleFrame = (cb) => {
+    let cancelled = false;
+    frames.push(() => {
+      if (!cancelled) cb();
+    });
+    return () => {
+      cancelled = true;
+    };
+  };
+  const flushFrames = () => {
+    while (frames.length > 0) {
+      const fn = frames.shift();
+      fn();
+    }
+  };
+
+  const workerHandle = attachDengCoreWorker(bundle, workerSide, { binary: false });
+  const core = createWorkerDengCore(mainSide, { scheduleFrame });
+
+  const observedVm = [];
+  const observedSlices = [];
+  core.subscribe((vm, meta) => observedVm.push({ count: vm.count, rev: meta.rev }));
+  core.subscribeSlice("counter", (val, meta) => observedSlices.push({ count: val.count, rev: meta.rev }));
+
+  core.start();
+  // Let microtask round-trip complete, then flush 1 animation frame.
+  await new Promise((r) => setTimeout(r, 0));
+  flushFrames();
+  await core.awaitIdle();
+  assert.equal(core.getRev(), 1);
+  assert.deepEqual(core.getViewModel(), { count: 0 });
+  assert.equal(observedVm.length, 1);
+
+  // Coalesced high-frequency events (same key -> last-wins) + burst of direct dispatches.
+  core.dispatchCoalesced({ type: "set", value: 10 }, "slider");
+  core.dispatchCoalesced({ type: "set", value: 42 }, "slider");
+  // Direct dispatch flushes coalesced queue first, then sends two inc events.
+  core.dispatch({ type: "inc" });
+  core.dispatch({ type: "inc" });
+
+  await new Promise((r) => setTimeout(r, 0));
+  // Before flushing the animation frame, main-thread listeners have not been spammed.
+  assert.equal(observedVm.length, 1);
+  flushFrames();
+  await core.awaitIdle();
+
+  // Worker saw last-wins {type:"set", value:42} then two {type:"inc"} -> count = 44, rev = 4.
+  assert.deepEqual(workerReceived, [
+    { type: "set", value: 42 },
+    { type: "inc" },
+    { type: "inc" },
+  ]);
+  assert.equal(core.getRev(), 4);
+  assert.deepEqual(core.getViewModel(), { count: 44 });
+  // All 3 worker replies were coalesced into 1 UI commit notification!
+  assert.equal(observedVm.length, 2);
+  assert.deepEqual(observedVm[1], { count: 44, rev: 4 });
+  assert.equal(observedSlices.length, 2);
+  assert.deepEqual(observedSlices[1], { count: 44, rev: 4 });
+
+  core.destroy();
+  workerHandle.detach();
+  assert.equal(terminated, true);
+  assert.equal(mainListeners.size, 0);
+  assert.equal(workerListeners.size, 0);
+});
+
 
 

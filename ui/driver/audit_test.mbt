@@ -121,3 +121,72 @@ test "audit is bounded and read-only, and an ordered migration stays clean" {
   ])
   assert_true(good is { "ok": true, .. }, msg=good.stringify())
 }
+
+///|
+test "driver exposes simulate_host_var and audits custom_slots and effects" {
+  let core : @core.Core[Int32, Int32] = @ui.app(
+    init=() => @core.pure(0),
+    update=(d, n) => @core.pure(n + d),
+    view=(_, _) => {
+      let parallax = @ui.ui_host_binding(
+        Scroll(id="feed", channel="offset_y"),
+        @ui.ui_host_interpolate([(0.0, 1.0), (200.0, 0.2)]),
+        Opacity,
+      )
+      let time_uniform = @ui.ui_host_binding(
+        Clock(id="bg", channel="elapsed_sec"),
+        @ui.ui_host_clamp(scale=1.0, offset=0.0, min=0.0, max=60.0),
+        ShaderUniform("u_time"),
+      )
+      let hero = @ui.custom_slot(
+        "wave_canvas",
+        "wave_data",
+        Literal("Audio waveform"),
+        ratio=2.0,
+      )
+        .bind_host_vars([parallax])
+        .effect(
+          "liquid_glass",
+          uniforms=[@ui.ui_uniform_float("u_blur", 8.0)],
+          bindings=[time_uniform],
+        )
+      @ui.ui_page("studio", Literal("Studio"), [
+        @ui.compose("hero_sec", hero),
+      ])
+    },
+  )
+  let report = @driver.run(core, [
+    {
+      "cmd": "simulate_host_var",
+      "vars": { "scroll:feed:offset_y": 100.0, "clock:bg:elapsed_sec": 3.0 },
+      "expect": {
+        "targets": [
+          { "source": "scroll:feed:offset_y", "target": "opacity", "value": 0.6 },
+          {
+            "source": "clock:bg:elapsed_sec",
+            "target": "uniform:u_time",
+            "value": 3.0,
+            "effect_id": "liquid_glass",
+          },
+        ],
+      },
+    },
+    {
+      "cmd": "audit",
+      "expect": {
+        "passed": true,
+        "effects": [{ "id": "liquid_glass", "bindings_count": 1 }],
+        "custom_slots": [
+          {
+            "id": "wave_canvas",
+            "slice": "wave_data",
+            "ratio": 2.0,
+            "has_fallback": true,
+            "fallback": "Audio waveform",
+          },
+        ],
+      },
+    },
+  ])
+  assert_true(report is { "ok": true, .. }, msg=report.stringify())
+}

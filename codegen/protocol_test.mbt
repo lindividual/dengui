@@ -261,3 +261,44 @@ test "emit_protocol handles array fields, non_empty checks, and string defaults"
   assert_true(dts.contains("sections: DengUiSection[];"))
   assert_true(dts.contains("tags: string[] | null;"))
 }
+
+///|
+test "protocol emitters emit DGW2 node, modifier, host_var, and a11y enum ordinals" {
+  let raw =
+    #|{
+    #|  "version": 1,
+    #|  "name": "DengSemanticProtocol",
+    #|  "enums": [
+    #|    { "name": "DengUiNodeKind", "cases": ["column", "row", "overlay", "wrap", "scroll", "pager", "refresh", "spacer", "text", "image", "custom", "item"], "fallback": "item" },
+    #|    { "name": "DengUiModifierCurve", "cases": ["linear", "ease_in", "ease_out", "ease_in_out", "spring"], "fallback": "spring" },
+    #|    { "name": "DengUiHostSourceKind", "cases": ["gesture", "scroll", "geometry", "interaction", "clock"], "fallback": "clock" },
+    #|    { "name": "DengUiA11yRole", "cases": ["button", "header", "link", "image", "summary"], "fallback": "summary" }
+    #|  ],
+    #|  "icons": { "builtin": ["home"], "svg_max_length": 4096, "asset_max_length": 128 },
+    #|  "date_validation": { "min_year": 1900, "max_year": 2100 },
+    #|  "values_patch": { "screen_title_key": "title", "items": [] },
+    #|  "dtos": []
+    #|}
+  let schema = match @codegen.parse_protocol_schema(raw) {
+    Ok(s) => s
+    Err(e) => fail(e)
+  }
+  let swift = @codegen.emit_protocol_swift(schema)
+  assert_true(swift.contains("enum DengUiNodeKind:"))
+  assert_true(swift.contains("case custom: return 10"))
+  assert_true(swift.contains("case item: return 11"))
+  assert_true(swift.contains("case spring: return 4"))
+  assert_true(swift.contains("case clock: return 4"))
+  assert_true(swift.contains("case summary: return 4"))
+
+  let kt = @codegen.emit_protocol_kotlin(schema)
+  assert_true(kt.contains("enum class DengUiNodeKind("))
+  assert_true(kt.contains("Item(\"item\", 11)"))
+  assert_true(kt.contains("Spring(\"spring\", 4)"))
+  assert_true(kt.contains("Clock(\"clock\", 4)"))
+  assert_true(kt.contains("Summary(\"summary\", 4)"))
+
+  let js = @codegen.emit_protocol_js(schema)
+  assert_true(js.contains("DengUiNodeKind: Object.freeze(['column', 'row', 'overlay', 'wrap', 'scroll', 'pager', 'refresh', 'spacer', 'text', 'image', 'custom', 'item'])"))
+  assert_true(js.contains("DengUiA11yRole: Object.freeze(['button', 'header', 'link', 'image', 'summary'])"))
+}

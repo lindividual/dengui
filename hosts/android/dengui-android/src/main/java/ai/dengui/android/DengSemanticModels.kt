@@ -339,7 +339,7 @@ data class DengUiTableRow(
           val idx = k.toIntOrNull()
           if (idx != null && idx >= 0) {
             val raw = rawCells.optJSONObject(k) ?: continue
-            runCatching { DengNode.fromPassiveJson(raw) }.getOrNull()?.let { out[idx] = it }
+            runCatching { DengNode.fromPassiveJson(raw, allowInteractiveSlot = true) }.getOrNull()?.let { out[idx] = it }
           }
         }
         out
@@ -1480,12 +1480,16 @@ internal fun decodeCompactOptUiText(raw: Any?, fallback: DengUiText?): DengUiTex
 class DengSlotCell {
   var title by mutableStateOf<DengUiText?>(null)
   var subtitle by mutableStateOf<DengUiText?>(null)
+  var hasSubtitle by mutableStateOf(false)
   var valueText by mutableStateOf<DengUiText?>(null)
+  var hasValueText by mutableStateOf(false)
   var numberValue by mutableStateOf<Double?>(null)
   var labelText by mutableStateOf<DengUiText?>(null)
+  var hasLabelText by mutableStateOf(false)
   var stringValue by mutableStateOf<String?>(null)
   var boolValue by mutableStateOf<Boolean?>(null)
   var progressCompleted by mutableStateOf<Int?>(null)
+  var hasProgressCompleted by mutableStateOf(false)
   var progressLabel by mutableStateOf<DengUiText?>(null)
   var errorText by mutableStateOf<DengUiText?>(null)
   var hasErrorText by mutableStateOf(false)
@@ -1494,12 +1498,16 @@ class DengSlotCell {
 
   internal fun reset() {
     title = null
+    hasSubtitle = false
     subtitle = null
+    hasValueText = false
     valueText = null
     numberValue = null
+    hasLabelText = false
     labelText = null
     stringValue = null
     boolValue = null
+    hasProgressCompleted = false
     progressCompleted = null
     progressLabel = null
     hasErrorText = false
@@ -1546,12 +1554,15 @@ class DengSlotStore {
               val c = cell(item.id)
               c.title = item.title
               c.subtitle = item.subtitle
+              c.hasSubtitle = true
               c.valueText = item.value
+              c.hasValueText = true
             }
             is DengUiItem.Slider -> {
               val c = cell(item.id)
               c.numberValue = item.value
               c.labelText = item.label
+              c.hasLabelText = true
             }
             is DengUiItem.TextField -> {
               val c = cell(item.id)
@@ -1569,6 +1580,7 @@ class DengSlotStore {
             is DengUiItem.Progress -> {
               val c = cell(item.id)
               c.progressCompleted = item.completed
+              c.hasProgressCompleted = true
               c.progressLabel = item.label
             }
             else -> Unit
@@ -1609,16 +1621,19 @@ class DengSlotStore {
           val id = key.removeSuffix(".\$subtitle")
           val c = cell(id)
           c.subtitle = decodeCompactOptUiText(raw, c.subtitle)
+          c.hasSubtitle = true
         }
         key.endsWith(".\$value") -> {
           val id = key.removeSuffix(".\$value")
           val c = cell(id)
           c.valueText = decodeCompactOptUiText(raw, c.valueText)
+          c.hasValueText = true
         }
         key.endsWith(".\$label") -> {
           val id = key.removeSuffix(".\$label")
           val c = cell(id)
           c.labelText = decodeCompactOptUiText(raw, c.labelText)
+          c.hasLabelText = true
         }
         key.endsWith(".\$error") -> {
           val id = key.removeSuffix(".\$error")
@@ -1645,6 +1660,7 @@ class DengSlotStore {
               if (raw.has("completed") || raw.has("label")) {
                 if (raw.has("completed")) {
                   c.progressCompleted = if (raw.isNull("completed")) null else (raw.opt("completed") as? Number)?.toInt()
+                  c.hasProgressCompleted = true
                 }
                 if (raw.has("label")) {
                   decodeCompactUiText(raw.get("label"))?.let { c.progressLabel = it }
@@ -1680,10 +1696,22 @@ class DengSlotStore {
           scrollTo = op.target
         }
         is DengBinaryPatchOp.SlotTitle -> cell(op.id).title = op.title
-        is DengBinaryPatchOp.SlotSubtitle -> cell(op.id).subtitle = op.subtitle
-        is DengBinaryPatchOp.SlotValueText -> cell(op.id).valueText = op.value
+        is DengBinaryPatchOp.SlotSubtitle -> {
+          val c = cell(op.id)
+          c.subtitle = op.subtitle
+          c.hasSubtitle = true
+        }
+        is DengBinaryPatchOp.SlotValueText -> {
+          val c = cell(op.id)
+          c.valueText = op.value
+          c.hasValueText = true
+        }
         is DengBinaryPatchOp.SlotNumber -> cell(op.id).numberValue = op.value
-        is DengBinaryPatchOp.SlotLabelText -> cell(op.id).labelText = op.label
+        is DengBinaryPatchOp.SlotLabelText -> {
+          val c = cell(op.id)
+          c.labelText = op.label
+          c.hasLabelText = true
+        }
         is DengBinaryPatchOp.SlotString -> cell(op.id).stringValue = op.value
         is DengBinaryPatchOp.SlotErrorText -> {
           val c = cell(op.id)
@@ -1699,6 +1727,7 @@ class DengSlotStore {
         is DengBinaryPatchOp.SlotProgress -> {
           val c = cell(op.id)
           c.progressCompleted = op.completed
+          c.hasProgressCompleted = true
           c.progressLabel = op.label
         }
         is DengBinaryPatchOp.ListOps -> Unit

@@ -173,6 +173,16 @@ pub fn asset_card(asset : Asset, on_open : () -> Event) -> UiNode {
 - 将现有 `gesture.bindings` 泛化为 `HostVar`（统一覆盖手势、滚动、几何、悬停、时钟）。
 - 新增 `Modifier::Effect(shader_id, uniforms, bindings)`，打通 Apple Metal `ShaderLibrary`、Android AGSL `RuntimeShader` 与 Web Filter/WebGL 后期管线。
 
+### 当前落地状态（2026-12）
+- **Phase A–D 核心能力**：已全量落地 MoonBit Core 与 Apple / Android / Web 三端宿主。
+- **P1 表达力长尾补齐（已完成）**：`UiScrollSnap(Page | Aligned)`、`SafeAreaInset`、`HoverStyle`、`Accessibility` 及 `TableCell` 交互式 Slot（`ui_interactive_slot` / `with_interactive_cell_content` + `UiSession` 自动发现）。
+- **P2 跨端 Conformance Fixture（已完成）**：新增 `testing/conformance/expressiveness_v1.json`，覆盖 `HostVar` 表达式求值、Phase B/C/D + P1 节点与交互式 Slot 校验、`NavStack` / `Popover` / `FullScreen` Sheet，并接入 Apple / Android / Web 三端自动回归与 `scripts/test-quiet.sh`。
+- **P3 `NodeSpec` / `ModifierSpec` 原生 DGW2 二进制编码（已完成）**：在 `ui/wire_dgw2.mbt` 与 Apple / Android / Web 三端 `DengWireBinary` 中彻底替换 `section.composition`、`button.content`、`row.content`、`menu.content`、`table_row.cell_contents` 上的通用 `BVAL` 编码，改为紧凑位图 + 枚举序号直编直解。
+- **P4 Core 离主线程化 + 帧合并（已完成）**：在 Apple（`DengCore(offMainThread: true)` 独立串行 `DispatchQueue` + `@MainActor` 提交 + `awaitCoreIdle()`）、Android（`DengCore(offMainThread = true)` 独立单线程 `CoroutineDispatcher` + `Channel` 串行队列 + `awaitCoreIdle()`）与 Web（`attachDengCoreWorker` + `createWorkerDengCore` 异步 Worker 适配 + `createFrameCoalescer` 帧合批提交）三端落地可选离主线程执行模式，保持既有同步默认路径与全部单测零破坏。
+- **Agent-Native 审计闭环（已完成）**：`UiSession::inspect_ui()` 与 `Driver::audit_fields()`（`dengui inspect` / `audit`）已统一暴露 `custom_slots`（含 `has_fallback` / `fallback` / `ratio`）与 `effects`（`id` / `uniforms` / `bindings_count`），并验证 `simulate_host_var` 可经由 `Driver` 直接无头仿真。
+- **子树 Memo（已完成）**：新增 `ui/memo.mbt`（`UiMemoCache`、`memo(key, deps_hash, builder)`、`memo_hash_string` / `memo_hash_combine`、`evict` / `prune` / `clear` 及命中统计），依赖哈希未变化时直接复用缓存的 `UiNode` 子树，零协议改动。
+- **`codegen/` DGW2 枚举真源收口（已更新 schema）**：在 `ui/protocol/semantic_ui_v1.schema.json` 补齐 10 个 DGW2 二进制枚举表（`DengUiCurve`、`DengUiSheetPlacement`、`DengUiPopoverEdge`、`DengUiNodeKind`、`DengUiNodeAlign`、`DengUiNodeAxis`、`DengUiScrollSnap`、`DengUiModifierCurve`、`DengUiHostSourceKind`、`DengUiA11yRole`），与 `ui/wire_dgw2.mbt` 及三端解码器序号逐项对齐。
+
 ---
 
 ## 8. Agent-Native 可观测性与无头验证契约

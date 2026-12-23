@@ -7,15 +7,21 @@ import android.os.Looper
 import android.util.Log
 import android.view.Choreographer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.lang.ref.ReferenceQueue
@@ -24,6 +30,8 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal fun serializeJsonValue(value: Any?): String = when (value) {
@@ -124,9 +132,92 @@ class DengCore<VM>(
   private val logDecodeError: (String, Throwable) -> Unit = { msg, err ->
     Log.e("DengCore", msg, err)
   },
+  val offMainThread: Boolean = false,
+  coreDispatcher: CoroutineDispatcher? = null,
+  private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) : DengRowProvider {
-  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+  private val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
   private val mainHandler = Handler(Looper.getMainLooper())
+
+  private val ownedCoreExecutor: ExecutorService? =
+    if (offMainThread && coreDispatcher == null) {
+      Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "DengCore-Worker").apply { isDaemon = true }
+      }
+    } else {
+      null
+    }
+  private val resolvedCoreDispatcher: CoroutineDispatcher? =
+    if (offMainThread) coreDispatcher ?: ownedCoreExecutor!!.asCoroutineDispatcher() else null
+  private val coreChannel: Channel<suspend () -> Unit>? =
+    if (offMainThread) Channel(Channel.UNLIMITED) else null
+  private val pendingCoreOps = MutableStateFlow(0)
+
+  init {
+    val ch = coreChannel
+    val disp = resolvedCoreDispatcher
+    if (ch != null && disp != null) {
+      scope.launch(disp) {
+        for (task in ch) {
+          try {
+            task()
+          } finally {
+            pendingCoreOps.update { current -> (current - 1).coerceAtLeast(0) }
+          }
+        }
+      }
+    }
+  }
+
+  /** Suspends until all queued off-main-thread Core operations and their main-thread commits finish. */
+  suspend fun awaitCoreIdle() {
+    if (!offMainThread) return
+    pendingCoreOps.first { it == 0 }
+  }
+
+  private sealed interface CoreStepOutcome {
+    data class DecodedBinary(val frame: DengDgw2StepFrame) : CoreStepOutcome
+    data class BinaryDecodeFailure(val byteCount: Int, val error: Throwable) : CoreStepOutcome
+    data class JsonString(val raw: String) : CoreStepOutcome
+    data object None : CoreStepOutcome
+  }
+
+  private fun runCoreStepOffMain(scheduleEffects: Boolean = true, work: () -> CoreStepOutcome) {
+    val ch = coreChannel ?: return
+    pendingCoreOps.update { it + 1 }
+    val sent = ch.trySend {
+      val outcome = work()
+      withContext(mainDispatcher) {
+        when (outcome) {
+          is CoreStepOutcome.DecodedBinary -> applyDecodedBinaryStep(outcome.frame, scheduleEffects)
+          is CoreStepOutcome.BinaryDecodeFailure ->
+            recordDecodeError("dgw2_step", "DGW2(${outcome.byteCount} bytes)", outcome.error)
+          is CoreStepOutcome.JsonString -> applyStepJson(outcome.raw)
+          CoreStepOutcome.None -> Unit
+        }
+      }
+    }
+    if (!sent.isSuccess) {
+      pendingCoreOps.update { current -> (current - 1).coerceAtLeast(0) }
+    }
+  }
+
+  /** Test hook: runs a binary step producer + DGW2 decode on the serial core dispatcher and commits on main. */
+  internal fun submitOffMainBinaryFrame(scheduleEffects: Boolean = true, produce: () -> ByteArray?) {
+    if (offMainThread) {
+      runCoreStepOffMain(scheduleEffects = scheduleEffects) {
+        val bytes = produce() ?: return@runCoreStepOffMain CoreStepOutcome.None
+        try {
+          CoreStepOutcome.DecodedBinary(DengBinaryWire.decodeStep(bytes))
+        } catch (t: Throwable) {
+          CoreStepOutcome.BinaryDecodeFailure(bytes.size, t)
+        }
+      }
+    } else {
+      val bytes = produce() ?: return
+      applyBinaryStep(bytes, scheduleEffects)
+    }
+  }
 
   private val _viewModel = MutableStateFlow(initial)
   val viewModel: StateFlow<VM> = _viewModel.asStateFlow()
@@ -365,6 +456,24 @@ class DengCore<VM>(
   }
 
   fun start() {
+    if (offMainThread) {
+      if (started) return
+      started = true
+      runCoreStepOffMain {
+        NativeBridge.nativeSetup()
+        if (useBinaryWire) {
+          NativeBridge.nativeSnapshotBin()?.let { frame ->
+            return@runCoreStepOffMain try {
+              CoreStepOutcome.DecodedBinary(DengBinaryWire.decodeStep(frame))
+            } catch (t: Throwable) {
+              CoreStepOutcome.BinaryDecodeFailure(frame.size, t)
+            }
+          }
+        }
+        CoreStepOutcome.JsonString(NativeBridge.nativeSnapshot())
+      }
+      return
+    }
     postMain {
       if (started) return@postMain
       started = true
@@ -423,6 +532,21 @@ class DengCore<VM>(
   fun dispatch(event: JSONObject) {
     if (!isFlushingCoalesced) coalescer.flush()
     val json = event.toString()
+    if (offMainThread) {
+      runCoreStepOffMain {
+        if (useBinaryWire) {
+          NativeBridge.nativeDispatchBin(json.toByteArray(Charsets.UTF_8))?.let { frame ->
+            return@runCoreStepOffMain try {
+              CoreStepOutcome.DecodedBinary(DengBinaryWire.decodeStep(frame))
+            } catch (t: Throwable) {
+              CoreStepOutcome.BinaryDecodeFailure(frame.size, t)
+            }
+          }
+        }
+        CoreStepOutcome.JsonString(NativeBridge.nativeDispatch(json))
+      }
+      return
+    }
     postMain {
       if (useBinaryWire) {
         NativeBridge.nativeDispatchBin(json.toByteArray(Charsets.UTF_8))?.let { frame ->
@@ -454,6 +578,21 @@ class DengCore<VM>(
   fun dispatchBatch(events: JSONArray) {
     if (!isFlushingCoalesced) coalescer.flush()
     val json = events.toString()
+    if (offMainThread) {
+      runCoreStepOffMain {
+        if (useBinaryWire) {
+          NativeBridge.nativeDispatchBin(json.toByteArray(Charsets.UTF_8))?.let { frame ->
+            return@runCoreStepOffMain try {
+              CoreStepOutcome.DecodedBinary(DengBinaryWire.decodeStep(frame))
+            } catch (t: Throwable) {
+              CoreStepOutcome.BinaryDecodeFailure(frame.size, t)
+            }
+          }
+        }
+        CoreStepOutcome.JsonString(NativeBridge.nativeDispatch(json))
+      }
+      return
+    }
     postMain {
       if (useBinaryWire) {
         NativeBridge.nativeDispatchBin(json.toByteArray(Charsets.UTF_8))?.let { frame ->
@@ -468,6 +607,21 @@ class DengCore<VM>(
   fun setEnvironment(env: JSONObject) {
     if (!isFlushingCoalesced) coalescer.flush()
     val json = env.toString()
+    if (offMainThread) {
+      runCoreStepOffMain {
+        if (useBinaryWire) {
+          NativeBridge.nativeSetEnvBin(json.toByteArray(Charsets.UTF_8))?.let { frame ->
+            return@runCoreStepOffMain try {
+              CoreStepOutcome.DecodedBinary(DengBinaryWire.decodeStep(frame))
+            } catch (t: Throwable) {
+              CoreStepOutcome.BinaryDecodeFailure(frame.size, t)
+            }
+          }
+        }
+        CoreStepOutcome.JsonString(NativeBridge.nativeSetEnv(json))
+      }
+      return
+    }
     postMain {
       if (useBinaryWire) {
         NativeBridge.nativeSetEnvBin(json.toByteArray(Charsets.UTF_8))?.let { frame ->
@@ -485,6 +639,21 @@ class DengCore<VM>(
 
   fun resolve(effectId: Int, result: Any?) {
     val json = serializeJsonValue(result)
+    if (offMainThread) {
+      runCoreStepOffMain {
+        if (useBinaryWire) {
+          NativeBridge.nativeResolveBin(effectId, json.toByteArray(Charsets.UTF_8))?.let { frame ->
+            return@runCoreStepOffMain try {
+              CoreStepOutcome.DecodedBinary(DengBinaryWire.decodeStep(frame))
+            } catch (t: Throwable) {
+              CoreStepOutcome.BinaryDecodeFailure(frame.size, t)
+            }
+          }
+        }
+        CoreStepOutcome.JsonString(NativeBridge.nativeResolve(effectId, json))
+      }
+      return
+    }
     postMain {
       if (useBinaryWire) {
         NativeBridge.nativeResolveBin(effectId, json.toByteArray(Charsets.UTF_8))?.let { frame ->
@@ -524,6 +693,8 @@ class DengCore<VM>(
   }
 
   fun close() {
+    coalescer.cancel()
+    coreChannel?.close()
     effectJobs.values.forEach { it.cancel() }
     effectJobs.clear()
     sliceFlows.clear()
@@ -531,6 +702,7 @@ class DengCore<VM>(
     typedSliceUpdaters.clear()
     subscriptionRuntime.stopAll()
     scope.cancel()
+    ownedCoreExecutor?.shutdownNow()
   }
 
   internal fun applyStepJson(raw: String) {
@@ -575,6 +747,11 @@ class DengCore<VM>(
       recordDecodeError("dgw2_step", "DGW2(${frame.size} bytes)", t)
       return
     }
+    applyDecodedBinaryStep(decoded, scheduleEffects)
+  }
+
+  /** Commits a pre-decoded `DengDgw2StepFrame` on the main thread. */
+  internal fun applyDecodedBinaryStep(decoded: DengDgw2StepFrame, scheduleEffects: Boolean = true) {
     if (!decoded.ok) {
       recordDecodeError("dgw2_step", decoded.error ?: "unknown DGW2 error", IllegalStateException(decoded.error ?: "DGW2 error"))
       return

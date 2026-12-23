@@ -280,8 +280,270 @@ function createDgw2Reader(u8, dv, start, end, strings) {
     const icon = (flags & 1) !== 0 ? readIcon() : null;
     const btn = { id, label, icon, role, disabled: (flags & 2) !== 0, action };
     if ((flags & 4) !== 0) btn.appearance = readBval();
-    if ((flags & 8) !== 0) btn.content = readBval();
+    if ((flags & 8) !== 0) btn.content = readNode();
     return btn;
+  }
+  function readNodePaint() {
+    const light = readI32LE();
+    const dark = readI32LE();
+    const opacity = readU8();
+    return { light, dark, opacity };
+  }
+  function readNodeGradient() {
+    const kind = readU8() === 1 ? 'radial' : 'linear';
+    const angle = readI32LE();
+    const cx = readI32LE();
+    const cy = readI32LE();
+    const count = readUVarint();
+    const stops = new Array(count);
+    for (let i = 0; i < count; i += 1) {
+      stops[i] = { position: readU8(), paint: readNodePaint() };
+    }
+    return { kind, angle, cx, cy, stops };
+  }
+  function readHostBinding() {
+    const srcKinds = ['gesture', 'scroll', 'geometry', 'interaction', 'clock'];
+    const sk = readU8();
+    const source = { kind: srcKinds[sk] ?? 'clock', id: readStrRef(), channel: readStrRef() };
+    const ek = readU8();
+    let expr;
+    if (ek === 0) {
+      const ef = readU8();
+      expr = { kind: 'clamp' };
+      if ((ef & 1) !== 0) expr.scale = readF64LE();
+      if ((ef & 2) !== 0) expr.offset = readF64LE();
+      if ((ef & 4) !== 0) expr.min = readF64LE();
+      if ((ef & 8) !== 0) expr.max = readF64LE();
+    } else if (ek === 1) {
+      const n = readUVarint();
+      const stops = new Array(n);
+      for (let i = 0; i < n; i += 1) stops[i] = [readF64LE(), readF64LE()];
+      expr = { kind: 'interpolate', stops };
+    } else {
+      const ef = readU8();
+      expr = { kind: 'spring' };
+      if ((ef & 1) !== 0) expr.scale = readF64LE();
+      if ((ef & 2) !== 0) expr.offset = readF64LE();
+      if ((ef & 4) !== 0) expr.stiffness = readF64LE();
+      if ((ef & 8) !== 0) expr.damping = readF64LE();
+    }
+    const target = readStrRef();
+    return { source, expr, target };
+  }
+  function readShaderUniform() {
+    const name = readStrRef();
+    const k = readU8();
+    if (k === 0) return { name, kind: 'float', value: readF64LE() };
+    if (k === 1) return { name, kind: 'vec2', x: readF64LE(), y: readF64LE() };
+    return { name, kind: 'color', paint: readNodePaint() };
+  }
+  function readNodeModifier() {
+    const curves = ['linear', 'ease_in', 'ease_out', 'ease_in_out', 'spring'];
+    const roles = ['button', 'header', 'link', 'image', 'summary'];
+    const k = readU8();
+    switch (k) {
+      case 0: {
+        const mf = readU8();
+        const m = { kind: 'padding' };
+        if ((mf & 1) !== 0) m.top = readUVarint();
+        if ((mf & 2) !== 0) m.trailing = readUVarint();
+        if ((mf & 4) !== 0) m.bottom = readUVarint();
+        if ((mf & 8) !== 0) m.leading = readUVarint();
+        return m;
+      }
+      case 1: return { kind: 'background', paint: readNodePaint() };
+      case 2: return { kind: 'gradient', gradient: readNodeGradient() };
+      case 3: {
+        const o = readU8();
+        return { kind: 'material', material: o === 0 ? 'thin' : (o === 2 ? 'thick' : 'regular') };
+      }
+      case 4: {
+        const m = { kind: 'border', paint: readNodePaint() };
+        const mf = readU8();
+        if ((mf & 1) !== 0) m.width = readUVarint();
+        if ((mf & 2) !== 0) m.radius = readUVarint();
+        return m;
+      }
+      case 5: return { kind: 'clip_rounded', radius: readUVarint() };
+      case 6: return { kind: 'clip_circle' };
+      case 7: return { kind: 'shadow', elevation: readU8() };
+      case 8: case 9: case 10: {
+        const m = { kind: k === 8 ? 'size' : (k === 9 ? 'min_size' : 'max_size') };
+        const mf = readU8();
+        if ((mf & 1) !== 0) m.width = readUVarint();
+        if ((mf & 2) !== 0) m.height = readUVarint();
+        return m;
+      }
+      case 11: return { kind: 'aspect_ratio', ratio: readF64LE() };
+      case 12: return { kind: 'opacity', alpha: readF64LE() };
+      case 13: {
+        const mf = readU8();
+        const m = { kind: 'offset' };
+        if ((mf & 1) !== 0) m.x = readI32LE();
+        if ((mf & 2) !== 0) m.y = readI32LE();
+        return m;
+      }
+      case 14: return { kind: 'scale', factor: readF64LE() };
+      case 15: return { kind: 'rotation', degrees: readF64LE() };
+      case 16: return { kind: 'on_tap', id: readStrRef(), action: readBval() };
+      case 17: {
+        const n = readUVarint();
+        const actions = new Array(n);
+        for (let i = 0; i < n; i += 1) actions[i] = readBval();
+        return { kind: 'context_menu', actions };
+      }
+      case 18: {
+        const ln = readUVarint();
+        const lead = new Array(ln);
+        for (let i = 0; i < ln; i += 1) lead[i] = readBval();
+        const tn = readUVarint();
+        const trail = new Array(tn);
+        for (let i = 0; i < tn; i += 1) trail[i] = readBval();
+        const m = { kind: 'swipe_actions' };
+        if (ln > 0) m.leading_actions = lead;
+        if (tn > 0) m.trailing_actions = trail;
+        return m;
+      }
+      case 19: {
+        const curve = curves[readU8()] ?? 'spring';
+        const mf = readU8();
+        const m = { kind: 'animate', curve };
+        if ((mf & 1) !== 0) m.ms = readUVarint();
+        if ((mf & 2) !== 0) m.stiffness = readF64LE();
+        if ((mf & 4) !== 0) m.damping = readF64LE();
+        return m;
+      }
+      case 20: {
+        const curve = curves[readU8()] ?? 'spring';
+        const mf = readU8();
+        const m = { kind: 'transition', curve };
+        if ((mf & 1) !== 0) m.fade = readU8() !== 0;
+        if ((mf & 2) !== 0) m.x = readI32LE();
+        if ((mf & 4) !== 0) m.y = readI32LE();
+        if ((mf & 8) !== 0) m.factor = readF64LE();
+        if ((mf & 16) !== 0) m.ms = readUVarint();
+        if ((mf & 32) !== 0) m.stiffness = readF64LE();
+        if ((mf & 64) !== 0) m.damping = readF64LE();
+        return m;
+      }
+      case 21: {
+        const m = { kind: 'matched_id', id: readStrRef() };
+        if (readU8() !== 0) m.group = readStrRef();
+        return m;
+      }
+      case 22: return { kind: 'draggable', id: readStrRef(), drag_type: readStrRef(), payload: readStrRef() };
+      case 23: {
+        const id = readStrRef();
+        const n = readUVarint();
+        const accepts = new Array(n);
+        for (let i = 0; i < n; i += 1) accepts[i] = readStrRef();
+        const m = { kind: 'drop_target', id, accepts };
+        if (readU8() !== 0) m.action = readBval();
+        return m;
+      }
+      case 24: {
+        const n = readUVarint();
+        const bindings = new Array(n);
+        for (let i = 0; i < n; i += 1) bindings[i] = readHostBinding();
+        return { kind: 'host_bind', bindings };
+      }
+      case 25: {
+        const id = readStrRef();
+        const un = readUVarint();
+        const uniforms = new Array(un);
+        for (let i = 0; i < un; i += 1) uniforms[i] = readShaderUniform();
+        const bn = readUVarint();
+        const bindings = new Array(bn);
+        for (let i = 0; i < bn; i += 1) bindings[i] = readHostBinding();
+        const m = { kind: 'effect', id };
+        if (un > 0) m.uniforms = uniforms;
+        if (bn > 0) m.bindings = bindings;
+        return m;
+      }
+      case 26: {
+        const mask = readU8();
+        const m = { kind: 'safe_area_inset' };
+        if ((mask & 1) !== 0) m.safe_top = true;
+        if ((mask & 2) !== 0) m.safe_trailing = true;
+        if ((mask & 4) !== 0) m.safe_bottom = true;
+        if ((mask & 8) !== 0) m.safe_leading = true;
+        return m;
+      }
+      case 27: {
+        const mask = readU8();
+        const m = { kind: 'hover_style' };
+        if ((mask & 1) !== 0) m.paint = readNodePaint();
+        if ((mask & 2) !== 0) m.factor = readF64LE();
+        if ((mask & 4) !== 0) m.alpha = readF64LE();
+        return m;
+      }
+      default: {
+        const mask = readU8();
+        const m = { kind: 'accessibility' };
+        if ((mask & 1) !== 0) m.label = readBval();
+        if ((mask & 2) !== 0) m.hint = readBval();
+        if ((mask & 4) !== 0) m.role = roles[readU8()] ?? 'summary';
+        return m;
+      }
+    }
+  }
+  function readNode() {
+    const kinds = ['column', 'row', 'overlay', 'wrap', 'scroll', 'pager', 'refresh', 'spacer', 'text', 'image', 'custom', 'item'];
+    const aligns = ['start', 'center', 'end', 'stretch'];
+    const axes = ['', 'horizontal', 'vertical'];
+    const snaps = [undefined, 'page', 'aligned'];
+    const kind = kinds[readU8()] ?? 'item';
+    const meta = readU8();
+    const align = aligns[meta & 3];
+    const axis = axes[(meta >> 2) & 3];
+    const snap = snaps[(meta >> 4) & 3];
+    const flags = readU16LE();
+    const slot = (flags & 1) !== 0 ? readUVarint() : -1;
+    const gap = (flags & 2) !== 0 ? readUVarint() : 0;
+    const run_gap = (flags & 4) !== 0 ? readUVarint() : 0;
+    const below = (flags & 8) !== 0 ? readUVarint() : 0;
+    const weight = (flags & 16) !== 0 ? readUVarint() : 0;
+    const children = [];
+    if ((flags & 32) !== 0) {
+      const n = readUVarint();
+      for (let i = 0; i < n; i += 1) children.push(readNode());
+    }
+    const node = { kind, slot, gap, run_gap, align, axis, below, weight, children };
+    if (snap !== undefined) node.snap = snap;
+    if ((flags & 64) !== 0) {
+      const size = readUVarint();
+      const tw = readUVarint();
+      const line_height = readF64LE();
+      const tracking = readF64LE();
+      const heading = readU8();
+      const tf = readU8();
+      const t = { size, weight: tw, line_height, tracking, heading };
+      if ((tf & 1) !== 0) t.color = readNodePaint();
+      if ((tf & 2) !== 0) t.gradient = readNodeGradient();
+      node.typography = t;
+    }
+    if ((flags & 128) !== 0) {
+      node.image = { src: readStrRef(), dark: readStrRef(), fit: readU8() === 1 ? 'cover' : 'contain', ratio: readF64LE() };
+    }
+    if ((flags & 256) !== 0) {
+      node.custom = { id: readStrRef(), slice: readStrRef(), ratio: readF64LE() };
+    }
+    if ((flags & 512) !== 0) {
+      const cv = readU8();
+      const styles = ['automatic', 'plain', 'outlined', 'filled'];
+      node.control = { style: styles[cv & 3], vertical: (cv & 4) !== 0 };
+    }
+    if ((flags & 1024) !== 0) node.caption = readBval();
+    if ((flags & 2048) !== 0) node.gesture = readBval();
+    if ((flags & 4096) !== 0) node.pager = readBval();
+    if ((flags & 8192) !== 0) node.refresh = readBval();
+    if ((flags & 16384) !== 0) {
+      const n = readUVarint();
+      const ms = new Array(n);
+      for (let i = 0; i < n; i += 1) ms[i] = readNodeModifier();
+      node.modifiers = ms;
+    }
+    return node;
   }
   function readToast() {
     const flags = readU8();
@@ -393,6 +655,69 @@ function createDgw2Reader(u8, dv, start, end, strings) {
     }
     return pres;
   }
+  function readRoute() {
+    const rflags = readU8();
+    const presented = (rflags & 1) !== 0;
+    const allows_exit = (rflags & 2) !== 0;
+    const version = readI32LE();
+    const tab = readI32LE();
+    const pathCount = readUVarint();
+    const path = new Array(pathCount);
+    for (let i = 0; i < pathCount; i += 1) path[i] = readI32LE();
+    const retCount = readUVarint();
+    const retained = new Array(retCount);
+    for (let i = 0; i < retCount; i += 1) retained[i] = readI32LE();
+    return { route: { version, path, retained, presented, tab }, allows_exit };
+  }
+  function readMotionTheme() {
+    return {
+      route_ms: readI32LE(),
+      tab_ms: readI32LE(),
+      card_ms: readI32LE(),
+      fade_ms: readI32LE(),
+      press_ms: readI32LE(),
+      release_ms: readI32LE(),
+      press_percent: readI32LE(),
+      parallax_percent: readI32LE(),
+      corner: readI32LE(),
+    };
+  }
+  function readShortcut() {
+    const sflags = readU8();
+    const id = readStrRef();
+    const key = readStrRef();
+    const modCount = readUVarint();
+    const modifiers = new Array(modCount);
+    for (let i = 0; i < modCount; i += 1) {
+      modifiers[i] = enumFromOrdinal('DengUiKeyModifier', readU8()) ?? 'primary';
+    }
+    const action = readAction();
+    const label = (sflags & 1) !== 0 ? readText() : null;
+    return { id, key, modifiers, label, action, allow_in_input: (sflags & 2) !== 0 };
+  }
+  function readNavStack() {
+    const count = readUVarint();
+    const entries = new Array(count);
+    for (let i = 0; i < count; i += 1) {
+      const id = readStrRef();
+      const title = readText();
+      const secCount = readUVarint();
+      const sections = new Array(secCount);
+      for (let j = 0; j < secCount; j += 1) sections[j] = readSection();
+      entries[i] = { id, title, sections };
+    }
+    return { entries, on_pop: readAction() };
+  }
+  function readPopover() {
+    const id = readStrRef();
+    const anchor_id = readStrRef();
+    const edgeOrd = readU8();
+    const edge = edgeOrd === 0 ? 'top' : edgeOrd === 1 ? 'bottom' : edgeOrd === 2 ? 'leading' : 'trailing';
+    const secCount = readUVarint();
+    const sections = new Array(secCount);
+    for (let i = 0; i < secCount; i += 1) sections[i] = readSection();
+    return { id, anchor_id, edge, sections, on_dismiss: readAction() };
+  }
   function readItem() {
     const kind = readU8();
     switch (kind) {
@@ -413,7 +738,7 @@ function createDgw2Reader(u8, dv, start, end, strings) {
         }
         const accessory = (flags & 64) !== 0 ? readAccessory() : { kind: 'none' };
         const row = { kind: 'row', id, title, subtitle, value, icon, tone, accessory, disabled, action, actions };
-        if ((flags & 128) !== 0) row.content = readBval();
+        if ((flags & 128) !== 0) row.content = readNode();
         return row;
       }
       case 1: {
@@ -513,7 +838,7 @@ function createDgw2Reader(u8, dv, start, end, strings) {
         const actions = new Array(count);
         for (let i = 0; i < count; i += 1) actions[i] = readButton();
         const menu = { kind: 'menu', id, title, icon, disabled: (flags & 2) !== 0, actions };
-        if ((flags & 4) !== 0) menu.content = readBval();
+        if ((flags & 4) !== 0) menu.content = readNode();
         return menu;
       }
       case 14: {
@@ -547,7 +872,7 @@ function createDgw2Reader(u8, dv, start, end, strings) {
             const cell_contents = {};
             for (let j = 0; j < ccCount; j += 1) {
               const colIdx = readUVarint();
-              cell_contents[String(colIdx)] = readBval();
+              cell_contents[String(colIdx)] = readNode();
             }
             row.cell_contents = cell_contents;
           }
@@ -572,7 +897,7 @@ function createDgw2Reader(u8, dv, start, end, strings) {
     const flags = readU8();
     const header = (flags & 1) !== 0 ? readText() : null;
     const footer = (flags & 2) !== 0 ? readText() : null;
-    const composition = (flags & 16) !== 0 ? readBval() : undefined;
+    const composition = (flags & 16) !== 0 ? readNode() : undefined;
     let grid;
     if ((flags & 32) !== 0) {
       const gflags = readU8();
@@ -631,10 +956,6 @@ function createDgw2Reader(u8, dv, start, end, strings) {
     if ((flags & 64) !== 0) {
       screen.labels = { done: readStrRef(), cancel: readStrRef(), retry: readStrRef() };
     }
-    if ((flags & 128) !== 0) {
-      const extras = readBval();
-      if (extras && typeof extras === 'object') Object.assign(screen, extras);
-    }
     if ((flags & 256) !== 0) screen.scroll_to = readScrollTarget();
     if ((flags & 512) !== 0) screen.style = readStyle();
     if ((flags & 1024) !== 0) {
@@ -646,6 +967,29 @@ function createDgw2Reader(u8, dv, start, end, strings) {
     if ((flags & 2048) !== 0) screen.navigation = readNavigation();
     if ((flags & 4096) !== 0) screen.floating_bars = readFloatingBars();
     if ((flags & 8192) !== 0) screen.presentation = readPresentation();
+    if ((flags & 16384) !== 0) {
+      const extFlags = readU8();
+      if ((extFlags & 1) !== 0) {
+        const { route, allows_exit } = readRoute();
+        screen.route = route;
+        if (allows_exit) screen.allows_exit = true;
+      }
+      if ((extFlags & 2) !== 0) screen.motion_theme = readMotionTheme();
+      if ((extFlags & 4) !== 0) {
+        const count = readUVarint();
+        const sheet_rows = {};
+        for (let i = 0; i < count; i += 1) sheet_rows[readStrRef()] = readStrRef();
+        screen.sheet_rows = sheet_rows;
+      }
+      if ((extFlags & 8) !== 0) {
+        const count = readUVarint();
+        const shortcuts = new Array(count);
+        for (let i = 0; i < count; i += 1) shortcuts[i] = readShortcut();
+        screen.shortcuts = shortcuts;
+      }
+      if ((extFlags & 16) !== 0) screen.nav_stack = readNavStack();
+      if ((extFlags & 32) !== 0) screen.popover = readPopover();
+    }
     return screen;
   }
   function readPatch() {

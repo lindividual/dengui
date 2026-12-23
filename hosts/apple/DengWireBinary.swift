@@ -548,10 +548,344 @@ struct DengDgw2Reader {
     }
     var content: DengNode?
     if (flags & 8) != 0 {
-      let raw = try readBval()
-      content = DengUiScreen.decodeValue(DengNode.self, from: raw).flatMap { $0.validPassive ? $0 : nil }
+      let node = try readNode()
+      content = node.validPassive ? node : nil
     }
     return DengUiButton(id: id, label: label, icon: icon, role: role, disabled: (flags & 2) != 0, action: action, appearance: appearance, content: content)
+  }
+
+  mutating func readNodePaint() throws -> DengNode.Paint {
+    let light = Int(try readI32LE())
+    let dark = Int(try readI32LE())
+    let opacity = Int(try readU8())
+    return DengNode.Paint(light: light, dark: dark, opacity: opacity)
+  }
+
+  mutating func readNodeGradient() throws -> DengNode.Gradient {
+    let kind = (try readU8()) == 1 ? "radial" : "linear"
+    let angle = Int(try readI32LE())
+    let cx = Int(try readI32LE())
+    let cy = Int(try readI32LE())
+    let count = try readUVarint()
+    var stops: [DengNode.GradientStop] = []
+    stops.reserveCapacity(count)
+    for _ in 0..<count {
+      let pos = Int(try readU8())
+      let p = try readNodePaint()
+      stops.append(DengNode.GradientStop(position: pos, paint: p))
+    }
+    return DengNode.Gradient(kind: kind, angle: angle, cx: cx, cy: cy, stops: stops)
+  }
+
+  mutating func readHostBinding() throws -> DengHostBinding {
+    let srcKinds = ["gesture", "scroll", "geometry", "interaction", "clock"]
+    let sk = Int(try readU8())
+    let srcKind = sk < srcKinds.count ? srcKinds[sk] : "clock"
+    let srcId = try readStrRef()
+    let srcChan = try readStrRef()
+    let exprKindOrd = try readU8()
+    let expr: DengHostExpr
+    if exprKindOrd == 0 {
+      let ef = try readU8()
+      let scale = (ef & 1) != 0 ? try readF64LE() : nil
+      let offset = (ef & 2) != 0 ? try readF64LE() : nil
+      let mn = (ef & 4) != 0 ? try readF64LE() : nil
+      let mx = (ef & 8) != 0 ? try readF64LE() : nil
+      expr = DengHostExpr(kind: "clamp", scale: scale, offset: offset, min: mn, max: mx, stops: nil, stiffness: nil, damping: nil)
+    } else if exprKindOrd == 1 {
+      let count = try readUVarint()
+      var stops: [[Double]] = []
+      stops.reserveCapacity(count)
+      for _ in 0..<count {
+        stops.append([try readF64LE(), try readF64LE()])
+      }
+      expr = DengHostExpr(kind: "interpolate", scale: nil, offset: nil, min: nil, max: nil, stops: stops, stiffness: nil, damping: nil)
+    } else {
+      let ef = try readU8()
+      let scale = (ef & 1) != 0 ? try readF64LE() : nil
+      let offset = (ef & 2) != 0 ? try readF64LE() : nil
+      let k = (ef & 4) != 0 ? try readF64LE() : nil
+      let c = (ef & 8) != 0 ? try readF64LE() : nil
+      expr = DengHostExpr(kind: "spring", scale: scale, offset: offset, min: nil, max: nil, stops: nil, stiffness: k, damping: c)
+    }
+    let target = try readStrRef()
+    return DengHostBinding(source: DengHostVarSource(kind: srcKind, id: srcId, channel: srcChan), expr: expr, target: target)
+  }
+
+  mutating func readShaderUniform() throws -> DengShaderUniform {
+    let name = try readStrRef()
+    let k = try readU8()
+    if k == 0 {
+      return DengShaderUniform(name: name, kind: "float", value: try readF64LE(), x: nil, y: nil, paint: nil)
+    } else if k == 1 {
+      return DengShaderUniform(name: name, kind: "vec2", value: nil, x: try readF64LE(), y: try readF64LE(), paint: nil)
+    } else {
+      return DengShaderUniform(name: name, kind: "color", value: nil, x: nil, y: nil, paint: try readNodePaint())
+    }
+  }
+
+  private static func makeModifier(
+    kind: String,
+    top: Int? = nil, trailing: Int? = nil, bottom: Int? = nil, leading: Int? = nil,
+    paint: DengNode.Paint? = nil, gradient: DengNode.Gradient? = nil, material: String? = nil,
+    width: Int? = nil, height: Int? = nil, radius: Int? = nil, elevation: Int? = nil,
+    ratio: CGFloat? = nil, alpha: CGFloat? = nil, factor: CGFloat? = nil, degrees: CGFloat? = nil,
+    x: Int? = nil, y: Int? = nil,
+    id: String? = nil, action: DengUiAction? = nil,
+    actions: [DengUiButton]? = nil, leading_actions: [DengUiButton]? = nil, trailing_actions: [DengUiButton]? = nil,
+    ms: Int? = nil, curve: String? = nil, stiffness: Double? = nil, damping: Double? = nil,
+    fade: Bool? = nil, group: String? = nil,
+    drag_type: String? = nil, payload: String? = nil, accepts: [String]? = nil,
+    bindings: [DengHostBinding]? = nil, uniforms: [DengShaderUniform]? = nil,
+    safe_top: Bool? = nil, safe_trailing: Bool? = nil, safe_bottom: Bool? = nil, safe_leading: Bool? = nil,
+    label: DengUiText? = nil, hint: DengUiText? = nil, role: String? = nil
+  ) -> DengNode.Modifier {
+    DengNode.Modifier(
+      kind: kind, top: top, trailing: trailing, bottom: bottom, leading: leading,
+      paint: paint, gradient: gradient, material: material,
+      width: width, height: height, radius: radius, elevation: elevation,
+      ratio: ratio, alpha: alpha, factor: factor, degrees: degrees,
+      x: x, y: y, id: id, action: action,
+      actions: actions, leading_actions: leading_actions, trailing_actions: trailing_actions,
+      ms: ms, curve: curve, stiffness: stiffness, damping: damping,
+      fade: fade, group: group, drag_type: drag_type, payload: payload, accepts: accepts,
+      bindings: bindings, uniforms: uniforms,
+      safe_top: safe_top, safe_trailing: safe_trailing, safe_bottom: safe_bottom, safe_leading: safe_leading,
+      label: label, hint: hint, role: role
+    )
+  }
+
+  mutating func readNodeModifier() throws -> DengNode.Modifier {
+    let curves = ["linear", "ease_in", "ease_out", "ease_in_out", "spring"]
+    let roles = ["button", "header", "link", "image", "summary"]
+    let k = try readU8()
+    switch k {
+    case 0:
+      let mf = try readU8()
+      let top = (mf & 1) != 0 ? try readUVarint() : nil
+      let trailing = (mf & 2) != 0 ? try readUVarint() : nil
+      let bottom = (mf & 4) != 0 ? try readUVarint() : nil
+      let leading = (mf & 8) != 0 ? try readUVarint() : nil
+      return Self.makeModifier(kind: "padding", top: top, trailing: trailing, bottom: bottom, leading: leading)
+    case 1:
+      return Self.makeModifier(kind: "background", paint: try readNodePaint())
+    case 2:
+      return Self.makeModifier(kind: "gradient", gradient: try readNodeGradient())
+    case 3:
+      let o = try readU8()
+      let mat = o == 0 ? "thin" : (o == 2 ? "thick" : "regular")
+      return Self.makeModifier(kind: "material", material: mat)
+    case 4:
+      let p = try readNodePaint()
+      let mf = try readU8()
+      let w = (mf & 1) != 0 ? try readUVarint() : nil
+      let r = (mf & 2) != 0 ? try readUVarint() : nil
+      return Self.makeModifier(kind: "border", paint: p, width: w, radius: r)
+    case 5:
+      return Self.makeModifier(kind: "clip_rounded", radius: try readUVarint())
+    case 6:
+      return Self.makeModifier(kind: "clip_circle")
+    case 7:
+      return Self.makeModifier(kind: "shadow", elevation: Int(try readU8()))
+    case 8, 9, 10:
+      let name = k == 8 ? "size" : (k == 9 ? "min_size" : "max_size")
+      let mf = try readU8()
+      let w = (mf & 1) != 0 ? try readUVarint() : nil
+      let h = (mf & 2) != 0 ? try readUVarint() : nil
+      return Self.makeModifier(kind: name, width: w, height: h)
+    case 11:
+      return Self.makeModifier(kind: "aspect_ratio", ratio: CGFloat(try readF64LE()))
+    case 12:
+      return Self.makeModifier(kind: "opacity", alpha: CGFloat(try readF64LE()))
+    case 13:
+      let mf = try readU8()
+      let x = (mf & 1) != 0 ? Int(try readI32LE()) : nil
+      let y = (mf & 2) != 0 ? Int(try readI32LE()) : nil
+      return Self.makeModifier(kind: "offset", x: x, y: y)
+    case 14:
+      return Self.makeModifier(kind: "scale", factor: CGFloat(try readF64LE()))
+    case 15:
+      return Self.makeModifier(kind: "rotation", degrees: CGFloat(try readF64LE()))
+    case 16:
+      let id = try readStrRef()
+      let rawAct = try readBval()
+      let act = DengUiScreen.decodeValue(DengUiAction.self, from: rawAct)
+      return Self.makeModifier(kind: "on_tap", id: id, action: act)
+    case 17:
+      let n = try readUVarint()
+      var btns: [DengUiButton] = []
+      btns.reserveCapacity(n)
+      for _ in 0..<n {
+        if let b = DengUiScreen.decodeValue(DengUiButton.self, from: try readBval()) { btns.append(b) }
+      }
+      return Self.makeModifier(kind: "context_menu", actions: btns)
+    case 18:
+      let ln = try readUVarint()
+      var lead: [DengUiButton] = []
+      lead.reserveCapacity(ln)
+      for _ in 0..<ln {
+        if let b = DengUiScreen.decodeValue(DengUiButton.self, from: try readBval()) { lead.append(b) }
+      }
+      let tn = try readUVarint()
+      var trail: [DengUiButton] = []
+      trail.reserveCapacity(tn)
+      for _ in 0..<tn {
+        if let b = DengUiScreen.decodeValue(DengUiButton.self, from: try readBval()) { trail.append(b) }
+      }
+      return Self.makeModifier(kind: "swipe_actions", leading_actions: lead.isEmpty ? nil : lead, trailing_actions: trail.isEmpty ? nil : trail)
+    case 19:
+      let co = Int(try readU8())
+      let curve = co < curves.count ? curves[co] : "spring"
+      let mf = try readU8()
+      let ms = (mf & 1) != 0 ? try readUVarint() : nil
+      let st = (mf & 2) != 0 ? try readF64LE() : nil
+      let dp = (mf & 4) != 0 ? try readF64LE() : nil
+      return Self.makeModifier(kind: "animate", ms: ms, curve: curve, stiffness: st, damping: dp)
+    case 20:
+      let co = Int(try readU8())
+      let curve = co < curves.count ? curves[co] : "spring"
+      let mf = try readU8()
+      let fade = (mf & 1) != 0 ? ((try readU8()) != 0) : nil
+      let x = (mf & 2) != 0 ? Int(try readI32LE()) : nil
+      let y = (mf & 4) != 0 ? Int(try readI32LE()) : nil
+      let factor = (mf & 8) != 0 ? CGFloat(try readF64LE()) : nil
+      let ms = (mf & 16) != 0 ? try readUVarint() : nil
+      let st = (mf & 32) != 0 ? try readF64LE() : nil
+      let dp = (mf & 64) != 0 ? try readF64LE() : nil
+      return Self.makeModifier(kind: "transition", factor: factor, x: x, y: y, ms: ms, curve: curve, stiffness: st, damping: dp, fade: fade)
+    case 21:
+      let id = try readStrRef()
+      let hasG = (try readU8()) != 0
+      let group = hasG ? try readStrRef() : nil
+      return Self.makeModifier(kind: "matched_id", id: id, group: group)
+    case 22:
+      let id = try readStrRef()
+      let dt = try readStrRef()
+      let pl = try readStrRef()
+      return Self.makeModifier(kind: "draggable", id: id, drag_type: dt, payload: pl)
+    case 23:
+      let id = try readStrRef()
+      let n = try readUVarint()
+      var acc: [String] = []
+      acc.reserveCapacity(n)
+      for _ in 0..<n { acc.append(try readStrRef()) }
+      let hasAct = (try readU8()) != 0
+      let act = hasAct ? DengUiScreen.decodeValue(DengUiAction.self, from: try readBval()) : nil
+      return Self.makeModifier(kind: "drop_target", id: id, action: act, accepts: acc)
+    case 24:
+      let n = try readUVarint()
+      var bs: [DengHostBinding] = []
+      bs.reserveCapacity(n)
+      for _ in 0..<n { bs.append(try readHostBinding()) }
+      return Self.makeModifier(kind: "host_bind", bindings: bs)
+    case 25:
+      let id = try readStrRef()
+      let un = try readUVarint()
+      var us: [DengShaderUniform] = []
+      us.reserveCapacity(un)
+      for _ in 0..<un { us.append(try readShaderUniform()) }
+      let bn = try readUVarint()
+      var bs: [DengHostBinding] = []
+      bs.reserveCapacity(bn)
+      for _ in 0..<bn { bs.append(try readHostBinding()) }
+      return Self.makeModifier(kind: "effect", id: id, bindings: bs.isEmpty ? nil : bs, uniforms: us.isEmpty ? nil : us)
+    case 26:
+      let mask = try readU8()
+      return Self.makeModifier(
+        kind: "safe_area_inset",
+        safe_top: (mask & 1) != 0 ? true : nil,
+        safe_trailing: (mask & 2) != 0 ? true : nil,
+        safe_bottom: (mask & 4) != 0 ? true : nil,
+        safe_leading: (mask & 8) != 0 ? true : nil
+      )
+    case 27:
+      let mask = try readU8()
+      let p = (mask & 1) != 0 ? try readNodePaint() : nil
+      let f = (mask & 2) != 0 ? CGFloat(try readF64LE()) : nil
+      let a = (mask & 4) != 0 ? CGFloat(try readF64LE()) : nil
+      return Self.makeModifier(kind: "hover_style", paint: p, alpha: a, factor: f)
+    default:
+      let mask = try readU8()
+      let lbl = (mask & 1) != 0 ? DengUiScreen.decodeValue(DengUiText.self, from: try readBval()) : nil
+      let hnt = (mask & 2) != 0 ? DengUiScreen.decodeValue(DengUiText.self, from: try readBval()) : nil
+      let ro = (mask & 4) != 0 ? Int(try readU8()) : nil
+      let role = ro.map { $0 < roles.count ? roles[$0] : "summary" }
+      return Self.makeModifier(kind: "accessibility", label: lbl, hint: hnt, role: role)
+    }
+  }
+
+  mutating func readNode() throws -> DengNode {
+    let kinds = ["column", "row", "overlay", "wrap", "scroll", "pager", "refresh", "spacer", "text", "image", "custom", "item"]
+    let aligns = ["start", "center", "end", "stretch"]
+    let axes = ["", "horizontal", "vertical"]
+    let snaps: [String?] = [nil, "page", "aligned"]
+    let ko = Int(try readU8())
+    let kind = ko < kinds.count ? kinds[ko] : "item"
+    let meta = Int(try readU8())
+    let align = aligns[meta & 3]
+    let axis = axes[(meta >> 2) & 3]
+    let snap = snaps[(meta >> 4) & 3]
+    let flags = Int(try readU16LE())
+    let slot = (flags & 1) != 0 ? try readUVarint() : -1
+    let gap = (flags & 2) != 0 ? try readUVarint() : 0
+    let runGap = (flags & 4) != 0 ? try readUVarint() : 0
+    let below = (flags & 8) != 0 ? try readUVarint() : 0
+    let weight = (flags & 16) != 0 ? try readUVarint() : 0
+    var children: [DengNode] = []
+    if (flags & 32) != 0 {
+      let n = try readUVarint()
+      children.reserveCapacity(n)
+      for _ in 0..<n { children.append(try readNode()) }
+    }
+    var typography: DengNode.Typography?
+    if (flags & 64) != 0 {
+      let size = try readUVarint()
+      let tw = try readUVarint()
+      let lh = CGFloat(try readF64LE())
+      let tr = CGFloat(try readF64LE())
+      let heading = Int(try readU8())
+      let tf = try readU8()
+      let color = (tf & 1) != 0 ? try readNodePaint() : nil
+      let grad = (tf & 2) != 0 ? try readNodeGradient() : nil
+      typography = DengNode.Typography(size: size, weight: tw, heading: heading, line_height: lh, tracking: tr, color: color, gradient: grad)
+    }
+    var image: DengNode.Asset?
+    if (flags & 128) != 0 {
+      let src = try readStrRef()
+      let dark = try readStrRef()
+      let fit = (try readU8()) == 1 ? "cover" : "contain"
+      let ratio = CGFloat(try readF64LE())
+      image = DengNode.Asset(src: src, dark: dark, fit: fit, ratio: ratio)
+    }
+    var custom: DengNode.CustomSlot?
+    if (flags & 256) != 0 {
+      custom = DengNode.CustomSlot(id: try readStrRef(), slice: try readStrRef(), ratio: CGFloat(try readF64LE()))
+    }
+    var control: DengNode.Control?
+    if (flags & 512) != 0 {
+      let cv = Int(try readU8())
+      let styles = ["automatic", "plain", "outlined", "filled"]
+      control = DengNode.Control(style: styles[cv & 3], vertical: (cv & 4) != 0)
+    }
+    let caption = (flags & 1024) != 0 ? DengUiScreen.decodeValue(DengUiText.self, from: try readBval()) : nil
+    let gesture = (flags & 2048) != 0 ? DengUiScreen.decodeValue(DengGestureSpec.self, from: try readBval()) : nil
+    let pager = (flags & 4096) != 0 ? DengUiScreen.decodeValue(DengNode.Pager.self, from: try readBval()) : nil
+    let refresh = (flags & 8192) != 0 ? DengUiScreen.decodeValue(DengNode.Refresh.self, from: try readBval()) : nil
+    var modifiers: [DengNode.Modifier]?
+    if (flags & 16384) != 0 {
+      let n = try readUVarint()
+      var ms: [DengNode.Modifier] = []
+      ms.reserveCapacity(n)
+      for _ in 0..<n { ms.append(try readNodeModifier()) }
+      modifiers = ms
+    }
+    return DengNode(
+      kind: kind, align: align, axis: axis,
+      slot: slot, gap: gap, run_gap: runGap, below: below, weight: weight,
+      children: children, typography: typography, image: image, custom: custom,
+      gesture: gesture, pager: pager, refresh: refresh, control: control,
+      caption: caption, modifiers: modifiers, snap: snap
+    )
   }
 
   mutating func readToast() throws -> DengUiToast {
@@ -696,6 +1030,86 @@ struct DengDgw2Reader {
     return DengUiPresentation(id: id, onDismiss: onDismiss, split: split, placement: placement)
   }
 
+  mutating func readRoute() throws -> (DengRoutePath, Bool?) {
+    let rflags = try readU8()
+    let presented = (rflags & 1) != 0
+    let allowsExit: Bool? = (rflags & 2) != 0 ? true : nil
+    let version = Int(try readI32LE())
+    let tab = Int(try readI32LE())
+    let pathCount = try readUVarint()
+    var path: [Int] = []
+    path.reserveCapacity(pathCount)
+    for _ in 0..<pathCount { path.append(Int(try readI32LE())) }
+    let retCount = try readUVarint()
+    var retained: [Int] = []
+    retained.reserveCapacity(retCount)
+    for _ in 0..<retCount { retained.append(Int(try readI32LE())) }
+    return (DengRoutePath(version: version, tab: tab, path: path, retained: retained, presented: presented), allowsExit)
+  }
+
+  mutating func readMotionTheme() throws -> DengMotionTheme {
+    DengMotionTheme([
+      "route_ms": Int(try readI32LE()),
+      "tab_ms": Int(try readI32LE()),
+      "card_ms": Int(try readI32LE()),
+      "fade_ms": Int(try readI32LE()),
+      "press_ms": Int(try readI32LE()),
+      "release_ms": Int(try readI32LE()),
+      "press_percent": Int(try readI32LE()),
+      "parallax_percent": Int(try readI32LE()),
+      "corner": Int(try readI32LE()),
+    ])
+  }
+
+  mutating func readShortcut() throws -> DengUiShortcut {
+    let sflags = try readU8()
+    let id = try readStrRef()
+    let key = try readStrRef()
+    let modCount = try readUVarint()
+    var modifiers: [DengUiKeyModifier] = []
+    modifiers.reserveCapacity(modCount)
+    for _ in 0..<modCount {
+      modifiers.append(DengUiKeyModifier.fromBinaryOrdinal(try readU8()) ?? .primary)
+    }
+    let action = try readAction()
+    let label = (sflags & 1) != 0 ? try readText() : nil
+    return DengUiShortcut(id: id, key: key, modifiers: modifiers, label: label, action: action, allowInInput: (sflags & 2) != 0)
+  }
+
+  mutating func readNavStack() throws -> DengUiNavStack {
+    let count = try readUVarint()
+    var entries: [DengUiNavEntry] = []
+    entries.reserveCapacity(count)
+    for _ in 0..<count {
+      let id = try readStrRef()
+      let title = try readText()
+      let secCount = try readUVarint()
+      var secs: [DengUiSection] = []
+      secs.reserveCapacity(secCount)
+      for _ in 0..<secCount { secs.append(try readSection()) }
+      entries.append(DengUiNavEntry(id: id, title: title, sections: secs))
+    }
+    return DengUiNavStack(entries: entries, onPop: try readAction())
+  }
+
+  mutating func readPopover() throws -> DengUiPopover {
+    let id = try readStrRef()
+    let anchorId = try readStrRef()
+    let edge: String
+    switch try readU8() {
+    case 0: edge = "top"
+    case 1: edge = "bottom"
+    case 2: edge = "leading"
+    case 3: edge = "trailing"
+    default: edge = "bottom"
+    }
+    let secCount = try readUVarint()
+    var secs: [DengUiSection] = []
+    secs.reserveCapacity(secCount)
+    for _ in 0..<secCount { secs.append(try readSection()) }
+    return DengUiPopover(id: id, anchorId: anchorId, edge: edge, sections: secs, onDismiss: try readAction())
+  }
+
   mutating func readItem() throws -> DengUiItem {
     let kind = try readU8()
     switch kind {
@@ -718,8 +1132,8 @@ struct DengDgw2Reader {
       let accessory: DengUiAccessory = (flags & 64) != 0 ? try readAccessory() : .empty
       var content: DengNode?
       if (flags & 128) != 0 {
-        let rawContent = try readBval()
-        content = DengUiScreen.decodeValue(DengNode.self, from: rawContent).flatMap { $0.validPassive ? $0 : nil }
+        let node = try readNode()
+        content = node.validPassive ? node : nil
       }
       return .row(id: id, title: title, subtitle: subtitle, value: value, icon: icon, tone: tone, accessory: accessory, disabled: disabled, action: action, actions: actions, content: content)
     case 1: // Slider
@@ -820,8 +1234,8 @@ struct DengDgw2Reader {
       for _ in 0..<count { actions.append(try readButton()) }
       var content: DengNode?
       if (flags & 4) != 0 {
-        let rawContent = try readBval()
-        content = DengUiScreen.decodeValue(DengNode.self, from: rawContent).flatMap { $0.validPassive ? $0 : nil }
+        let node = try readNode()
+        content = node.validPassive ? node : nil
       }
       return .menu(id: id, title: title, icon: icon, disabled: (flags & 2) != 0, actions: actions, content: content)
     case 14: // Table
@@ -857,8 +1271,8 @@ struct DengDgw2Reader {
           cc.reserveCapacity(ccCount)
           for _ in 0..<ccCount {
             let colIdx = try readUVarint()
-            let rawNode = try readBval()
-            if let node = DengUiScreen.decodeValue(DengNode.self, from: rawNode), node.validPassive {
+            let node = try readNode()
+            if node.validInteractiveSlot {
               cc[colIdx] = node
             }
           }
@@ -880,11 +1294,7 @@ struct DengDgw2Reader {
     let flags = try readU8()
     let header = (flags & 1) != 0 ? try readText() : nil
     let footer = (flags & 2) != 0 ? try readText() : nil
-    var composition: DengNode?
-    if (flags & 16) != 0 {
-      let rawComp = try readBval()
-      composition = DengUiScreen.decodeValue(DengNode.self, from: rawComp)
-    }
+    let composition: DengNode? = (flags & 16) != 0 ? try readNode() : nil
     var grid: DengUiGridLayout?
     if (flags & 32) != 0 {
       let gflags = try readU8()
@@ -956,22 +1366,6 @@ struct DengDgw2Reader {
     var shortcuts: [DengUiShortcut]?
     var navStack: DengUiNavStack?
     var popover: DengUiPopover?
-    if (flags & 128) != 0 {
-      if case .object(let extras) = try readBval() {
-        if let v = extras["style"] { style = DengUiScreen.decodeValue(DengUiStyle.self, from: v) }
-        if let v = extras["layout"] { layout = DengUiScreen.decodeValue([DengUiGroup].self, from: v) }
-        if let v = extras["sheet_rows"] { sheetRows = DengUiScreen.decodeValue([String: String].self, from: v) }
-        if let v = extras["presentation"] { presentation = DengUiScreen.decodeValue(DengUiPresentation.self, from: v) }
-        if let v = extras["navigation"] { navigation = DengUiScreen.decodeValue(DengUiNavigation.self, from: v) }
-        if let v = extras["floating_bars"] { floatingBars = DengUiScreen.decodeValue(DengUiFloatingBars.self, from: v) }
-        if let v = extras["route"] { route = DengUiScreen.decodeValue(DengRoutePath.self, from: v) }
-        if case .bool(let b)? = extras["allows_exit"] { allowsExit = b }
-        if let v = extras["motion_theme"] { motionTheme = DengUiScreen.decodeValue(DengMotionTheme.self, from: v) }
-        if let v = extras["shortcuts"] { shortcuts = DengUiScreen.decodeValue([DengUiShortcut].self, from: v) }
-        if let v = extras["nav_stack"] { navStack = DengUiScreen.decodeValue(DengUiNavStack.self, from: v) }
-        if let v = extras["popover"] { popover = DengUiScreen.decodeValue(DengUiPopover.self, from: v) }
-      }
-    }
     let scrollTo = (flags & 256) != 0 ? try readScrollTarget() : nil
     if (flags & 512) != 0 { style = try readStyle() }
     if (flags & 1024) != 0 {
@@ -984,6 +1378,31 @@ struct DengDgw2Reader {
     if (flags & 2048) != 0 { navigation = try readNavigation() }
     if (flags & 4096) != 0 { floatingBars = try readFloatingBars() }
     if (flags & 8192) != 0 { presentation = try readPresentation() }
+    if (flags & 16384) != 0 {
+      let extFlags = try readU8()
+      if (extFlags & 1) != 0 {
+        let (r, exit) = try readRoute()
+        route = r
+        allowsExit = exit
+      }
+      if (extFlags & 2) != 0 { motionTheme = try readMotionTheme() }
+      if (extFlags & 4) != 0 {
+        let count = try readUVarint()
+        var map: [String: String] = [:]
+        map.reserveCapacity(count)
+        for _ in 0..<count { map[try readStrRef()] = try readStrRef() }
+        sheetRows = map
+      }
+      if (extFlags & 8) != 0 {
+        let count = try readUVarint()
+        var list: [DengUiShortcut] = []
+        list.reserveCapacity(count)
+        for _ in 0..<count { list.append(try readShortcut()) }
+        shortcuts = list
+      }
+      if (extFlags & 16) != 0 { navStack = try readNavStack() }
+      if (extFlags & 32) != 0 { popover = try readPopover() }
+    }
     return DengUiScreen(
       id: id, title: title, titleMode: titleMode, sections: sections, sheets: sheets,
       style: style, layout: layout, sheetRows: sheetRows, rowSource: rowSource, selectedRow: selectedRow,

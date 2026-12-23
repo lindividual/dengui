@@ -235,6 +235,7 @@ private struct DengDeferredRow: View {
       let selected = isSelected(item)
       DengSemanticItemRow(item: item, resolveText: resolveText, avatarView: avatarView, onTrigger: onTrigger,
                           palette: palette, isCard: cardRadius != nil)
+        .environment(\.dengSlots, nil)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .overlay {
           if selected, let cardRadius, let palette {

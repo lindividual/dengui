@@ -716,7 +716,7 @@ private fun DengSlotRowTexts(
   val slots = LocalDengSlots.current
   val cell = remember(slots, id) { slots?.cell(id) }
   val activeTitle = cell?.title ?: fallbackTitle
-  val activeSub = if (slots != null) cell?.subtitle else fallbackSubtitle
+  val activeSub = if (cell?.hasSubtitle == true) cell.subtitle else fallbackSubtitle
   DengRichText(
     text = activeTitle,
     style = MaterialTheme.typography.bodyLarge,
@@ -741,7 +741,7 @@ private fun DengSlotRowValueText(
 ) {
   val slots = LocalDengSlots.current
   val cell = remember(slots, id) { slots?.cell(id) }
-  val activeValue = if (slots != null) cell?.valueText else fallbackValue
+  val activeValue = if (cell?.hasValueText == true) cell.valueText else fallbackValue
   activeValue?.let { valText ->
     DengRichText(
       text = valText,
@@ -756,7 +756,7 @@ private fun DengSlotRowValueText(
 private fun DengProgress(item: DengUiItem.Progress, resolveText: (String, Map<String, String>) -> String) {
   val slots = LocalDengSlots.current
   val cell = remember(slots, item.id) { slots?.cell(item.id) }
-  val activeCompleted = if (slots != null) cell?.progressCompleted else item.completed
+  val activeCompleted = if (cell?.hasProgressCompleted == true) cell.progressCompleted else item.completed
   val activeLabel = cell?.progressLabel ?: item.label
   val name = item.title.resolve(resolveText)
   val status = activeLabel.resolve(resolveText)
@@ -1315,7 +1315,7 @@ private fun DengSlotSliderLeaf(
     }
   }
   val activeValue = if (dragging) (localValue ?: modelValue) else modelValue
-  val activeLabel = if (slots != null) cell?.labelText else item.label
+  val activeLabel = if (cell?.hasLabelText == true) cell.labelText else item.label
   val displayValue = activeLabel?.resolve(resolveText) ?: formatSliderNumber(activeValue)
   val stepsCount = if (item.step > 0.0) {
     ((item.max - item.min) / item.step).toInt().let { if (it > 1) it - 1 else 0 }

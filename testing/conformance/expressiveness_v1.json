@@ -1,0 +1,789 @@
+{
+  "version": 1,
+  "host_var_expr": [
+    {
+      "name": "clamp_in_range",
+      "expr": {
+        "kind": "clamp",
+        "scale": -0.15,
+        "offset": 0,
+        "min": -24,
+        "max": 0
+      },
+      "input": 100,
+      "expected": -15.0
+    },
+    {
+      "name": "clamp_low",
+      "expr": {
+        "kind": "clamp",
+        "scale": -0.15,
+        "offset": 0,
+        "min": -24,
+        "max": 0
+      },
+      "input": 400,
+      "expected": -24.0
+    },
+    {
+      "name": "clamp_high",
+      "expr": {
+        "kind": "clamp",
+        "scale": 0.5,
+        "offset": 2,
+        "min": 0,
+        "max": 10
+      },
+      "input": 40,
+      "expected": 10.0
+    },
+    {
+      "name": "interpolate_mid",
+      "expr": {
+        "kind": "interpolate",
+        "stops": [
+          [
+            0,
+            2
+          ],
+          [
+            1,
+            18
+          ]
+        ]
+      },
+      "input": 0.5,
+      "expected": 10.0
+    },
+    {
+      "name": "interpolate_below_first",
+      "expr": {
+        "kind": "interpolate",
+        "stops": [
+          [
+            0.2,
+            1.0
+          ],
+          [
+            0.8,
+            1.2
+          ]
+        ]
+      },
+      "input": 0.0,
+      "expected": 1.0
+    },
+    {
+      "name": "interpolate_above_last",
+      "expr": {
+        "kind": "interpolate",
+        "stops": [
+          [
+            0.2,
+            1.0
+          ],
+          [
+            0.8,
+            1.2
+          ]
+        ]
+      },
+      "input": 1.5,
+      "expected": 1.2
+    },
+    {
+      "name": "spring_projection",
+      "expr": {
+        "kind": "spring",
+        "scale": 2.0,
+        "offset": 4.0,
+        "stiffness": 300,
+        "damping": 24
+      },
+      "input": 5.0,
+      "expected": 14.0
+    }
+  ],
+  "node_validation": {
+    "valid_active": [
+      {
+        "name": "scroll_snap_and_p1a_modifiers",
+        "node": {
+          "kind": "scroll",
+          "slot": -1,
+          "gap": 0,
+          "run_gap": 0,
+          "align": "stretch",
+          "axis": "horizontal",
+          "snap": "page",
+          "below": 0,
+          "weight": 0,
+          "children": [
+            {
+              "kind": "row",
+              "slot": -1,
+              "gap": 8,
+              "run_gap": 0,
+              "align": "center",
+              "axis": "",
+              "below": 0,
+              "weight": 0,
+              "children": [],
+              "modifiers": [
+                {
+                  "kind": "safe_area_inset",
+                  "safe_top": true,
+                  "safe_bottom": true
+                },
+                {
+                  "kind": "hover_style",
+                  "paint": {
+                    "light": 15790320,
+                    "dark": 2105376,
+                    "opacity": 100
+                  },
+                  "factor": 1.04,
+                  "alpha": 0.9
+                },
+                {
+                  "kind": "accessibility",
+                  "label": {
+                    "kind": "literal",
+                    "text": "Featured cards"
+                  },
+                  "hint": {
+                    "kind": "literal",
+                    "text": "Swipe horizontally"
+                  },
+                  "role": "summary"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "phase_c_micro_interactions",
+        "node": {
+          "kind": "column",
+          "slot": -1,
+          "gap": 8,
+          "run_gap": 0,
+          "align": "stretch",
+          "axis": "",
+          "below": 0,
+          "weight": 0,
+          "children": [],
+          "modifiers": [
+            {
+              "kind": "on_tap",
+              "id": "card_tap",
+              "action": {
+                "event_json": {
+                  "type": "open"
+                },
+                "dismiss_sheet": false
+              }
+            },
+            {
+              "kind": "context_menu",
+              "actions": [
+                {
+                  "id": "ctx_pin",
+                  "label": {
+                    "kind": "literal",
+                    "text": "Pin"
+                  },
+                  "role": "secondary",
+                  "disabled": false,
+                  "action": {
+                    "event_json": {
+                      "type": "pin"
+                    },
+                    "dismiss_sheet": false
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "swipe_actions",
+              "trailing_actions": [
+                {
+                  "id": "sw_del",
+                  "label": {
+                    "kind": "literal",
+                    "text": "Delete"
+                  },
+                  "role": "destructive",
+                  "disabled": false,
+                  "action": {
+                    "event_json": {
+                      "type": "delete"
+                    },
+                    "dismiss_sheet": false
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "animate",
+              "ms": 0,
+              "curve": "spring",
+              "stiffness": 280.0,
+              "damping": 22.0
+            },
+            {
+              "kind": "transition",
+              "fade": true,
+              "x": 0,
+              "y": 12,
+              "factor": 0.96,
+              "ms": 180,
+              "curve": "ease_out"
+            },
+            {
+              "kind": "matched_id",
+              "id": "hero_card",
+              "group": "feed"
+            },
+            {
+              "kind": "draggable",
+              "id": "drag_1",
+              "drag_type": "task_card",
+              "payload": "t1"
+            },
+            {
+              "kind": "drop_target",
+              "id": "drop_1",
+              "accepts": [
+                "task_card"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "phase_d_host_bind_and_effect",
+        "node": {
+          "kind": "column",
+          "slot": -1,
+          "gap": 0,
+          "run_gap": 0,
+          "align": "stretch",
+          "axis": "",
+          "below": 0,
+          "weight": 0,
+          "children": [],
+          "modifiers": [
+            {
+              "kind": "host_bind",
+              "bindings": [
+                {
+                  "source": {
+                    "kind": "scroll",
+                    "id": "main",
+                    "channel": "offset_y"
+                  },
+                  "expr": {
+                    "kind": "clamp",
+                    "scale": -0.15,
+                    "offset": 0,
+                    "min": -24,
+                    "max": 0
+                  },
+                  "target": "offset_y"
+                },
+                {
+                  "source": {
+                    "kind": "interaction",
+                    "id": "hero",
+                    "channel": "hovered"
+                  },
+                  "expr": {
+                    "kind": "interpolate",
+                    "stops": [
+                      [
+                        0,
+                        1.0
+                      ],
+                      [
+                        1,
+                        1.05
+                      ]
+                    ]
+                  },
+                  "target": "scale"
+                }
+              ]
+            },
+            {
+              "kind": "effect",
+              "id": "liquid_aurora",
+              "uniforms": [
+                {
+                  "name": "u_blur",
+                  "kind": "float",
+                  "value": 2.0
+                }
+              ],
+              "bindings": [
+                {
+                  "source": {
+                    "kind": "scroll",
+                    "id": "main",
+                    "channel": "progress"
+                  },
+                  "expr": {
+                    "kind": "interpolate",
+                    "stops": [
+                      [
+                        0,
+                        2
+                      ],
+                      [
+                        1,
+                        18
+                      ]
+                    ]
+                  },
+                  "target": "uniform:u_blur"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "invalid_active": [
+      {
+        "name": "snap_on_non_scroll",
+        "node": {
+          "kind": "row",
+          "slot": -1,
+          "gap": 0,
+          "run_gap": 0,
+          "align": "stretch",
+          "axis": "",
+          "snap": "page",
+          "below": 0,
+          "weight": 0,
+          "children": []
+        }
+      },
+      {
+        "name": "invalid_snap_value",
+        "node": {
+          "kind": "scroll",
+          "slot": -1,
+          "gap": 0,
+          "run_gap": 0,
+          "align": "stretch",
+          "axis": "horizontal",
+          "snap": "elastic",
+          "below": 0,
+          "weight": 0,
+          "children": [
+            {
+              "kind": "row",
+              "slot": -1,
+              "gap": 0,
+              "run_gap": 0,
+              "align": "start",
+              "axis": "",
+              "below": 0,
+              "weight": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      {
+        "name": "empty_safe_area_inset",
+        "node": {
+          "kind": "column",
+          "slot": -1,
+          "gap": 0,
+          "run_gap": 0,
+          "align": "stretch",
+          "axis": "",
+          "below": 0,
+          "weight": 0,
+          "children": [],
+          "modifiers": [
+            {
+              "kind": "safe_area_inset",
+              "safe_top": false
+            }
+          ]
+        }
+      },
+      {
+        "name": "empty_hover_style",
+        "node": {
+          "kind": "column",
+          "slot": -1,
+          "gap": 0,
+          "run_gap": 0,
+          "align": "stretch",
+          "axis": "",
+          "below": 0,
+          "weight": 0,
+          "children": [],
+          "modifiers": [
+            {
+              "kind": "hover_style"
+            }
+          ]
+        }
+      },
+      {
+        "name": "invalid_a11y_role",
+        "node": {
+          "kind": "column",
+          "slot": -1,
+          "gap": 0,
+          "run_gap": 0,
+          "align": "stretch",
+          "axis": "",
+          "below": 0,
+          "weight": 0,
+          "children": [],
+          "modifiers": [
+            {
+              "kind": "accessibility",
+              "role": "marquee"
+            }
+          ]
+        }
+      },
+      {
+        "name": "duplicate_effect_uniform",
+        "node": {
+          "kind": "column",
+          "slot": -1,
+          "gap": 0,
+          "run_gap": 0,
+          "align": "stretch",
+          "axis": "",
+          "below": 0,
+          "weight": 0,
+          "children": [],
+          "modifiers": [
+            {
+              "kind": "effect",
+              "id": "dup_fx",
+              "uniforms": [
+                {
+                  "name": "u_a",
+                  "kind": "float",
+                  "value": 1.0
+                },
+                {
+                  "name": "u_a",
+                  "kind": "float",
+                  "value": 2.0
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "slot_validation": {
+      "valid_passive": {
+        "kind": "column",
+        "slot": -1,
+        "gap": 4,
+        "run_gap": 0,
+        "align": "stretch",
+        "axis": "",
+        "below": 0,
+        "weight": 0,
+        "children": [],
+        "modifiers": [
+          {
+            "kind": "safe_area_inset",
+            "safe_top": true
+          },
+          {
+            "kind": "hover_style",
+            "factor": 1.02
+          },
+          {
+            "kind": "accessibility",
+            "label": {
+              "kind": "literal",
+              "text": "Summary"
+            },
+            "role": "header"
+          },
+          {
+            "kind": "animate",
+            "ms": 180,
+            "curve": "ease_out"
+          }
+        ]
+      },
+      "interactive_cell_slot": {
+        "kind": "text",
+        "slot": -1,
+        "gap": 0,
+        "run_gap": 0,
+        "align": "start",
+        "axis": "",
+        "below": 0,
+        "weight": 0,
+        "caption": {
+          "kind": "literal",
+          "text": "Retry"
+        },
+        "typography": {
+          "size": 12,
+          "weight": 600,
+          "line_height": 1.2,
+          "tracking": 0,
+          "heading": 0
+        },
+        "children": [],
+        "modifiers": [
+          {
+            "kind": "on_tap",
+            "id": "cell_retry",
+            "action": {
+              "event_json": {
+                "type": "retry_row",
+                "row": "r1"
+              },
+              "dismiss_sheet": false
+            }
+          },
+          {
+            "kind": "context_menu",
+            "actions": [
+              {
+                "id": "cell_inspect",
+                "label": {
+                  "kind": "literal",
+                  "text": "Inspect"
+                },
+                "role": "secondary",
+                "disabled": false,
+                "action": {
+                  "event_json": {
+                    "type": "inspect_row",
+                    "row": "r1"
+                  },
+                  "dismiss_sheet": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "disallowed_in_interactive_slot": {
+        "kind": "column",
+        "slot": -1,
+        "gap": 0,
+        "run_gap": 0,
+        "align": "stretch",
+        "axis": "",
+        "below": 0,
+        "weight": 0,
+        "children": [],
+        "modifiers": [
+          {
+            "kind": "draggable",
+            "id": "drag_in_slot",
+            "drag_type": "task",
+            "payload": "p1"
+          }
+        ]
+      }
+    }
+  },
+  "screen_overlays": {
+    "id": "expressiveness_conformance",
+    "title": {
+      "kind": "literal",
+      "text": "Conformance"
+    },
+    "title_mode": "large",
+    "sections": [
+      {
+        "id": "main_sec",
+        "header": {
+          "kind": "literal",
+          "text": "Jobs"
+        },
+        "footer": null,
+        "items": [
+          {
+            "kind": "button",
+            "button": {
+              "id": "anchor_btn",
+              "label": {
+                "kind": "literal",
+                "text": "Filters"
+              },
+              "role": "secondary",
+              "disabled": false,
+              "action": {
+                "event_json": {
+                  "type": "open_filters"
+                },
+                "dismiss_sheet": false
+              }
+            }
+          },
+          {
+            "kind": "table",
+            "id": "jobs_tbl",
+            "title": {
+              "kind": "literal",
+              "text": "Jobs"
+            },
+            "columns": [
+              {
+                "id": "name",
+                "title": {
+                  "kind": "literal",
+                  "text": "Job"
+                },
+                "align": "start",
+                "sortable": false
+              },
+              {
+                "id": "act",
+                "title": {
+                  "kind": "literal",
+                  "text": "Action"
+                },
+                "align": "end",
+                "sortable": false
+              }
+            ],
+            "rows": [
+              {
+                "id": "r1",
+                "cells": [
+                  {
+                    "kind": "literal",
+                    "text": "Sync"
+                  },
+                  {
+                    "kind": "literal",
+                    "text": "Retry"
+                  }
+                ],
+                "action": null,
+                "cell_contents": {
+                  "1": {
+                    "kind": "text",
+                    "slot": -1,
+                    "gap": 0,
+                    "run_gap": 0,
+                    "align": "start",
+                    "axis": "",
+                    "below": 0,
+                    "weight": 0,
+                    "caption": {
+                      "kind": "literal",
+                      "text": "Retry"
+                    },
+                    "typography": {
+                      "size": 12,
+                      "weight": 600,
+                      "line_height": 1.2,
+                      "tracking": 0,
+                      "heading": 0
+                    },
+                    "children": [],
+                    "modifiers": [
+                      {
+                        "kind": "on_tap",
+                        "id": "cell_retry",
+                        "action": {
+                          "event_json": {
+                            "type": "retry_row",
+                            "row": "r1"
+                          },
+                          "dismiss_sheet": false
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "sort": null,
+            "striped": false
+          }
+        ]
+      }
+    ],
+    "nav_stack": {
+      "entries": [
+        {
+          "id": "root",
+          "title": {
+            "kind": "literal",
+            "text": "Home"
+          },
+          "sections": []
+        },
+        {
+          "id": "detail",
+          "title": {
+            "kind": "literal",
+            "text": "Job Detail"
+          },
+          "sections": []
+        }
+      ],
+      "on_pop": {
+        "event_json": {
+          "type": "nav_pop"
+        },
+        "dismiss_sheet": false
+      }
+    },
+    "popover": {
+      "id": "filter_pop",
+      "anchor_id": "anchor_btn",
+      "edge": "bottom",
+      "sections": [
+        {
+          "id": "pop_sec",
+          "header": null,
+          "footer": null,
+          "items": [
+            {
+              "kind": "row",
+              "id": "pop_row",
+              "title": {
+                "kind": "literal",
+                "text": "Active only"
+              },
+              "tone": "default",
+              "accessory": null,
+              "disabled": false
+            }
+          ]
+        }
+      ],
+      "on_dismiss": {
+        "event_json": {
+          "type": "close_popover"
+        },
+        "dismiss_sheet": false
+      }
+    },
+    "presentation": {
+      "id": "detail_sheet",
+      "on_dismiss": {
+        "event": "dismiss_detail"
+      },
+      "placement": "fullscreen"
+    }
+  }
+}

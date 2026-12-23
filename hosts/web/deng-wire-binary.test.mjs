@@ -425,3 +425,111 @@ test("DGW2 golden snapshot_native_screen_fields decodes Row.accessory and native
     text: { kind: "literal", text: expected.native_screen_badge_text },
   });
 });
+
+test("DGW2 decodes native extended screen fields (flags & 16384) on Web", () => {
+  const strings = [
+    "main", "ext-screen", "Extended",
+    "history", "entries",
+    "sc1", "k", "Search",
+    "d1", "Detail", "dsec",
+    "pop1", "anchor_btn", "psec",
+  ];
+  const varint = (buf, val) => {
+    let v = val >>> 0;
+    while (v >= 0x80) { buf.push((v & 0x7f) | 0x80); v >>>= 7; }
+    buf.push(v);
+  };
+  const i32 = (buf, val) => {
+    const tmp = new ArrayBuffer(4);
+    new DataView(tmp).setInt32(0, val, true);
+    buf.push(...new Uint8Array(tmp));
+  };
+  const tlv = (buf, tag, payload) => {
+    buf.push(tag); i32(buf, payload.length); buf.push(...payload);
+  };
+  const enc = new TextEncoder();
+  const strTbl = [];
+  varint(strTbl, strings.length);
+  for (const s of strings) {
+    const b = enc.encode(s);
+    varint(strTbl, b.length);
+    strTbl.push(...b);
+  }
+  const body = [];
+  varint(body, 0);
+  varint(body, 1);
+  body.push(0); varint(body, 2);
+  body.push(0, 0x00, 0x40); // title_mode=0, flags=16384
+  varint(body, 0); // 0 sections
+  varint(body, 0); // 0 sheets
+
+  body.push(0x3f); // ext_flags = all 6 fields
+  // bit 0: route + allows_exit
+  body.push(3);
+  i32(body, 5); i32(body, 1);
+  varint(body, 2); i32(body, 1); i32(body, 4);
+  varint(body, 3); i32(body, 1); i32(body, 2); i32(body, 4);
+  // bit 1: motion_theme
+  for (const v of [300, 220, 400, 200, 70, 310, 95, 24, 18]) i32(body, v);
+  // bit 2: sheet_rows
+  varint(body, 1); varint(body, 3); varint(body, 4);
+  // bit 3: shortcuts
+  varint(body, 1);
+  body.push(3);
+  varint(body, 5); varint(body, 6);
+  varint(body, 2); body.push(0, 1);
+  body.push(0);
+  body.push(0); varint(body, 7);
+  // bit 4: nav_stack
+  varint(body, 1);
+  varint(body, 8); body.push(0); varint(body, 9);
+  varint(body, 1); varint(body, 10); body.push(0); varint(body, 1); body.push(0x0a);
+  body.push(0);
+  // bit 5: popover
+  varint(body, 11); varint(body, 12); body.push(3);
+  varint(body, 1); varint(body, 13); body.push(0); varint(body, 1); body.push(0x0a);
+  body.push(0);
+
+  const frame = [0x44, 0x47, 0x57, 0x32, 2, 1, 3, 0];
+  tlv(frame, 0x0a, strTbl);
+  const revB = []; i32(revB, 1); tlv(frame, 0x01, revB);
+  tlv(frame, 0x0c, body);
+
+  const decoded = decodeBinaryStep(new Uint8Array(frame));
+  assert.equal(decoded.ok, true);
+  const screen = decoded.slices.main;
+  assert.deepEqual(screen.route, {
+    version: 5,
+    path: [1, 4],
+    retained: [1, 2, 4],
+    presented: true,
+    tab: 1,
+  });
+  assert.equal(screen.allows_exit, true);
+  assert.deepEqual(screen.motion_theme, {
+    route_ms: 300,
+    tab_ms: 220,
+    card_ms: 400,
+    fade_ms: 200,
+    press_ms: 70,
+    release_ms: 310,
+    press_percent: 95,
+    parallax_percent: 24,
+    corner: 18,
+  });
+  assert.deepEqual(screen.sheet_rows, { history: "entries" });
+  assert.equal(screen.shortcuts.length, 1);
+  assert.equal(screen.shortcuts[0].id, "sc1");
+  assert.equal(screen.shortcuts[0].key, "k");
+  assert.deepEqual(screen.shortcuts[0].modifiers, ["primary", "shift"]);
+  assert.deepEqual(screen.shortcuts[0].label, { kind: "literal", text: "Search" });
+  assert.equal(screen.shortcuts[0].allow_in_input, true);
+  assert.equal(screen.nav_stack.entries.length, 1);
+  assert.equal(screen.nav_stack.entries[0].id, "d1");
+  assert.equal(screen.nav_stack.entries[0].title.text, "Detail");
+  assert.equal(screen.nav_stack.entries[0].sections[0].id, "dsec");
+  assert.equal(screen.popover.id, "pop1");
+  assert.equal(screen.popover.anchor_id, "anchor_btn");
+  assert.equal(screen.popover.edge, "trailing");
+  assert.equal(screen.popover.sections[0].id, "psec");
+});

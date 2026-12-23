@@ -378,11 +378,22 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
 
   let effectRuntime: EffectRuntime
   let subscriptionRuntime: SubscriptionRuntime
+  public let isOffMainThread: Bool
+  private let coreQueue: DispatchQueue?
+  private var pendingCoreOps: Int = 0
+  private var idleContinuations: [CheckedContinuation<Void, Never>] = []
   private var started = false
   private var debugServerStarted = false
   private var opQueue: [() -> Void] = []
   private var isDraining = false
   private var isFlushingCoalesced = false
+
+  private enum CoreStepOutcome: Sendable {
+    case decodedBinary(DengDgw2StepFrame)
+    case binaryDecodeFailure(byteCount: Int, errorDescription: String)
+    case jsonString(String)
+    case none
+  }
   private lazy var coalescer: DengFrameCoalescer<String> = DengFrameCoalescer { [weak self] batch in
     guard let self else { return }
     self.isFlushingCoalesced = true
@@ -451,7 +462,9 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   init(
     initial: VM,
     effectRuntime: EffectRuntime? = nil,
-    subscriptionRuntime: SubscriptionRuntime? = nil
+    subscriptionRuntime: SubscriptionRuntime? = nil,
+    offMainThread: Bool = false,
+    coreQueue: DispatchQueue? = nil
   ) {
     let network = DengResource { EffectRuntime.makeSharedSession() }
     let subRuntime = subscriptionRuntime ?? SubscriptionRuntime(network: network)
@@ -460,6 +473,75 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     self.effectRuntime = effRuntime
     self.subscriptionRuntime = subRuntime
     self.effectRuntime.subscriptionRuntime = subRuntime
+    self.isOffMainThread = offMainThread
+    self.coreQueue = offMainThread ? (coreQueue ?? DispatchQueue(label: "ai.dengui.core", qos: .userInitiated)) : nil
+  }
+
+  /// Waits until all queued off-main-thread Core operations and their `@MainActor` commits finish.
+  public func awaitCoreIdle() async {
+    if pendingCoreOps == 0 { return }
+    await withCheckedContinuation { cont in
+      if pendingCoreOps == 0 {
+        cont.resume()
+      } else {
+        idleContinuations.append(cont)
+      }
+    }
+  }
+
+  private func finishCoreOp() {
+    pendingCoreOps = max(0, pendingCoreOps - 1)
+    if pendingCoreOps == 0 && !idleContinuations.isEmpty {
+      let continuations = idleContinuations
+      idleContinuations.removeAll()
+      for cont in continuations {
+        cont.resume()
+      }
+    }
+  }
+
+  private func runCoreStepOffMain(_ work: @escaping @Sendable () -> CoreStepOutcome) {
+    guard let queue = coreQueue else { return }
+    pendingCoreOps += 1
+    queue.async { [weak self] in
+      let outcome = work()
+      Task { @MainActor [weak self] in
+        guard let self else { return }
+        defer { self.finishCoreOp() }
+        switch outcome {
+        case .decodedBinary(let frame):
+          self.applyDecodedBinaryStep(frame)
+        case .binaryDecodeFailure(let byteCount, let errorDescription):
+          self.recordDecodeError(
+            context: "dgw2_step",
+            payloadSnippet: "DGW2(\(byteCount) bytes)",
+            error: NSError(domain: "DengBinaryWire", code: 3, userInfo: [NSLocalizedDescriptionKey: errorDescription])
+          )
+        case .jsonString(let raw):
+          self.applyBridgeStepJSON(raw)
+        case .none:
+          break
+        }
+      }
+    }
+  }
+
+  /// Test hook: runs a binary step producer + DGW2 decode on the serial off-main-thread core queue
+  /// and commits the decoded `DengDgw2StepFrame` back on `@MainActor`.
+  func submitOffMainBinaryFrame(_ produce: @escaping @Sendable () -> Data?) {
+    if isOffMainThread {
+      runCoreStepOffMain {
+        guard let data = produce() else { return .none }
+        do {
+          let decoded = try DengBinaryWire.decodeStep(data)
+          return .decodedBinary(decoded)
+        } catch {
+          return .binaryDecodeFailure(byteCount: data.count, errorDescription: String(describing: error))
+        }
+      }
+    } else if let data = produce() {
+      applyBinaryStep(data)
+    }
   }
 
   private func drainQueue() {
@@ -484,6 +566,21 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   func start() {
     guard !started else { return }
     started = true
+    if isOffMainThread {
+      runCoreStepOffMain {
+        moonbit_init()
+        deng_setup()
+        if deng_bridge_has_binary() != 0, let frame = takeMoonbitBytes(deng_bridge_snapshot_bin()) {
+          do {
+            return .decodedBinary(try DengBinaryWire.decodeStep(frame))
+          } catch {
+            return .binaryDecodeFailure(byteCount: frame.count, errorDescription: String(describing: error))
+          }
+        }
+        return .jsonString(takeMoonbitString(deng_snapshot()))
+      }
+      return
+    }
     moonbit_init()
     deng_setup()
     if useBinaryWire, let frame = takeMoonbitBytes(deng_bridge_snapshot_bin()) {
@@ -556,6 +653,26 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
 
   public func dispatchJSON(_ json: String) {
     if !isFlushingCoalesced { coalescer.flush() }
+    if isOffMainThread {
+      runCoreStepOffMain {
+        if deng_bridge_has_binary() != 0, let ptr = makeMoonbitBytes(Data(json.utf8)) {
+          let frame = takeMoonbitBytes(deng_bridge_dispatch_bin(ptr))
+          moonbit_decref(ptr)
+          if let frame {
+            do {
+              return .decodedBinary(try DengBinaryWire.decodeStep(frame))
+            } catch {
+              return .binaryDecodeFailure(byteCount: frame.count, errorDescription: String(describing: error))
+            }
+          }
+        }
+        guard let ptr = makeMoonbitString(json) else { return .none }
+        let raw = takeMoonbitString(deng_dispatch(ptr))
+        moonbit_decref(ptr)
+        return .jsonString(raw)
+      }
+      return
+    }
     enqueueOp {
       if self.useBinaryWire, let ptr = makeMoonbitBytes(Data(json.utf8)) {
         let frame = takeMoonbitBytes(deng_bridge_dispatch_bin(ptr))
@@ -603,6 +720,27 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   func setEnvironment(_ env: [String: JSONValue]) {
     if !isFlushingCoalesced { coalescer.flush() }
     guard let data = try? encoder.encode(env) else { return }
+    if isOffMainThread {
+      runCoreStepOffMain {
+        if deng_bridge_has_binary() != 0, let ptr = makeMoonbitBytes(data) {
+          let frame = takeMoonbitBytes(deng_bridge_set_env_bin(ptr))
+          moonbit_decref(ptr)
+          if let frame {
+            do {
+              return .decodedBinary(try DengBinaryWire.decodeStep(frame))
+            } catch {
+              return .binaryDecodeFailure(byteCount: frame.count, errorDescription: String(describing: error))
+            }
+          }
+        }
+        guard let json = String(data: data, encoding: .utf8),
+              let ptr = makeMoonbitString(json) else { return .none }
+        let raw = takeMoonbitString(deng_set_env(ptr))
+        moonbit_decref(ptr)
+        return .jsonString(raw)
+      }
+      return
+    }
     enqueueOp {
       if self.useBinaryWire, let ptr = makeMoonbitBytes(data) {
         let frame = takeMoonbitBytes(deng_bridge_set_env_bin(ptr))
@@ -622,6 +760,27 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
 
   func resolve(effectId: Int32, result: JSONValue) {
     let resultData = (try? encoder.encode(result)) ?? Data("null".utf8)
+    if isOffMainThread {
+      runCoreStepOffMain {
+        if deng_bridge_has_binary() != 0, let ptr = makeMoonbitBytes(resultData) {
+          let frame = takeMoonbitBytes(deng_bridge_resolve_bin(effectId, ptr))
+          moonbit_decref(ptr)
+          if let frame {
+            do {
+              return .decodedBinary(try DengBinaryWire.decodeStep(frame))
+            } catch {
+              return .binaryDecodeFailure(byteCount: frame.count, errorDescription: String(describing: error))
+            }
+          }
+        }
+        let resultJSON = String(data: resultData, encoding: .utf8) ?? "null"
+        guard let ptr = makeMoonbitString(resultJSON) else { return .none }
+        let raw = takeMoonbitString(deng_resolve(effectId, ptr))
+        moonbit_decref(ptr)
+        return .jsonString(raw)
+      }
+      return
+    }
     enqueueOp {
       if self.useBinaryWire, let ptr = makeMoonbitBytes(resultData) {
         let frame = takeMoonbitBytes(deng_bridge_resolve_bin(effectId, ptr))
@@ -917,6 +1076,11 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
       recordDecodeError(context: "dgw2_step", payloadSnippet: "DGW2(\(data.count) bytes)", error: error)
       return
     }
+    applyDecodedBinaryStep(frame)
+  }
+
+  /// Commits a pre-decoded `DengDgw2StepFrame` on `@MainActor`.
+  func applyDecodedBinaryStep(_ frame: DengDgw2StepFrame) {
     guard frame.ok else {
       let msg = frame.error ?? "unknown DGW2 error"
       recordDecodeError(

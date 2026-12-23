@@ -145,3 +145,46 @@ test "Items without slots omit content and cell_contents" {
   assert_true(!wire.contains("\"content\""))
   assert_true(!wire.contains("\"cell_contents\""))
 }
+
+///|
+test "P1-B interactive TableCell slot supports on_tap and context_menu across JSON and UiSession" {
+  let cell_chip = @ui.text("act_lbl", Literal("Retry"), size=12, weight=600)
+    .on_tap("cell_retry", @ui.ui_dispatch({ "type": "retry_row", "row": "r1" }))
+    .context_menu([
+      @ui.ui_button(
+        "cell_inspect",
+        Literal("Inspect"),
+        @ui.ui_dispatch({ "type": "inspect_row", "row": "r1" }),
+      ),
+    ])
+  assert_true(@ui.ui_slot(cell_chip) is None)
+  assert_true(@ui.ui_interactive_slot(cell_chip) is Some(_))
+
+  let sec = @ui.ui_section("jobs", [
+    Table(
+      id="jobs_tbl",
+      title=Literal("Jobs"),
+      columns=[
+        @ui.table_column("name", Literal("Job")),
+        @ui.table_column("action", Literal("Action")),
+      ],
+      rows=[
+        @ui.table_row("r1", [Literal("Sync"), Literal("Retry")])
+        .with_interactive_cell_content(1, cell_chip),
+      ],
+      sort=None,
+      striped=false,
+    ),
+  ])
+  let json = sec.to_json_value()
+  assert_eq(@ui.UiSection::from_json_value(json), Ok(sec))
+
+  let page = @ui.ui_page("jobs_page", Literal("Jobs"), [@ui.stack([sec])])
+  let session = @ui.UiSession::new()
+  assert_eq(session.present_layout(page), Ok(()))
+  let inspected = session.inspect_ui().stringify()
+  assert_true(inspected.contains("\"cell_retry\""))
+  assert_true(inspected.contains("\"cell_inspect\""))
+  let r1 = session.command({ "cmd": "activate", "id": "cell_retry", "rev": 1 })
+  assert_true(r1.stringify().contains("\"retry_row\""))
+}

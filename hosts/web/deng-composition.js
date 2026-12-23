@@ -124,8 +124,20 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
     }
     delete el.dataset.elevation;
     delete el.dataset.material;
-    if (n.kind === 'scroll') el.dataset.axis = n.axis || 'horizontal';
-    else delete el.dataset.axis;
+    if (n.kind === 'scroll') {
+      el.dataset.axis = n.axis || 'horizontal';
+      if (n.snap) {
+        el.dataset.snap = n.snap;
+        el.style.scrollSnapType = `${n.axis === 'vertical' ? 'y' : 'x'} mandatory`;
+      } else {
+        delete el.dataset.snap;
+        el.style.scrollSnapType = '';
+      }
+    } else {
+      delete el.dataset.axis;
+      delete el.dataset.snap;
+      el.style.scrollSnapType = '';
+    }
     el.classList.remove('du-text-gradient');
     const px = v => v ? v + 'px' : '';
     const hasExplicitWidth = node => Array.isArray(node.modifiers) && node.modifiers.some(m => m.kind === 'size' && m.width > 0);
@@ -245,6 +257,16 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
         ? `clamp(0px, (max(${n.below}px, ${n.below / 16}rem) - 100%) * 10000, 100%)`
         : '0%';
       reconcile(el, n.children.map((child, i) => visit(child, el.children[i], childBasis)));
+      if (n.kind === 'scroll') {
+        const inner = el.firstElementChild;
+        const snapTargets = inner && inner.children && inner.children.length > 0 ? Array.from(inner.children) : (inner ? [inner] : []);
+        for (const t of snapTargets) {
+          if (t && t.style) {
+            t.style.scrollSnapAlign = n.snap ? 'start' : '';
+            t.style.scrollSnapStop = n.snap === 'page' ? 'always' : '';
+          }
+        }
+      }
     }
     if (n.gesture || el.duGestures) bindGestures(el, n.gesture, ctx.emitGesture);
     if (n.pager) bindPager(el, n.pager, ctx.activateContainer);
@@ -282,6 +304,14 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
       el.duEffectCleanup();
       delete el.duEffectCleanup;
     }
+    if (el.duHoverCleanup) {
+      el.duHoverCleanup();
+      delete el.duHoverCleanup;
+    }
+    if (el.duA11yCleanup) {
+      el.duA11yCleanup();
+      delete el.duA11yCleanup;
+    }
     el.draggable = false;
     el.style.minWidth = '';
     el.style.minHeight = '';
@@ -305,6 +335,9 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
     delete el.dataset.duAccepts;
     delete el.dataset.duHostBind;
     delete el.dataset.duEffect;
+    delete el.dataset.duSafeArea;
+    delete el.dataset.duHoverStyle;
+    delete el.dataset.duA11yRole;
     el.classList.remove('du-drop-over');
     if (!Array.isArray(modifiers) || modifiers.length === 0) return;
     const cssEasing = (m) => {
@@ -783,6 +816,71 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
             }
           }
           break;
+        case 'safe_area_inset': {
+          const edges = [];
+          const applyEdge = (prop, insetName) => {
+            const envVal = `env(safe-area-inset-${insetName}, 0px)`;
+            const cur = el.style[prop];
+            el.style[prop] = cur ? `calc(${cur} + ${envVal})` : envVal;
+          };
+          if (m.safe_top) { edges.push('top'); applyEdge('paddingTop', 'top'); }
+          if (m.safe_trailing) { edges.push('trailing'); applyEdge('paddingInlineEnd', 'right'); }
+          if (m.safe_bottom) { edges.push('bottom'); applyEdge('paddingBottom', 'bottom'); }
+          if (m.safe_leading) { edges.push('leading'); applyEdge('paddingInlineStart', 'left'); }
+          if (edges.length > 0) el.dataset.duSafeArea = edges.join(',');
+          break;
+        }
+        case 'hover_style': {
+          el.dataset.duHoverStyle = '1';
+          let savedBg = null, savedTransform = null, savedOpacity = null;
+          const onEnter = () => {
+            savedBg = el.style.backgroundColor;
+            savedTransform = el.style.transform;
+            savedOpacity = el.style.opacity;
+            if (m.paint) el.style.backgroundColor = paint(m.paint);
+            if (m.factor != null) {
+              el.style.transform = savedTransform ? `${savedTransform} scale(${m.factor})` : `scale(${m.factor})`;
+            }
+            if (m.alpha != null) el.style.opacity = String(m.alpha);
+          };
+          const onLeave = () => {
+            if (savedBg !== null) el.style.backgroundColor = savedBg;
+            if (savedTransform !== null) el.style.transform = savedTransform;
+            if (savedOpacity !== null) el.style.opacity = savedOpacity;
+          };
+          el.addEventListener('pointerenter', onEnter);
+          el.addEventListener('pointerleave', onLeave);
+          el.duHoverCleanup = () => {
+            el.removeEventListener('pointerenter', onEnter);
+            el.removeEventListener('pointerleave', onLeave);
+          };
+          break;
+        }
+        case 'accessibility': {
+          const addedAttrs = [];
+          if (m.label) {
+            el.setAttribute('aria-label', text(m.label));
+            addedAttrs.push('aria-label');
+          }
+          if (m.hint) {
+            el.setAttribute('aria-description', text(m.hint));
+            addedAttrs.push('aria-description');
+          }
+          if (m.role) {
+            const roleMap = { button: 'button', header: 'heading', link: 'link', image: 'img', summary: 'region' };
+            if (roleMap[m.role]) {
+              el.setAttribute('role', roleMap[m.role]);
+              addedAttrs.push('role');
+            }
+            el.dataset.duA11yRole = m.role;
+          }
+          if (addedAttrs.length > 0) {
+            el.duA11yCleanup = () => {
+              for (const attr of addedAttrs) el.removeAttribute(attr);
+            };
+          }
+          break;
+        }
       }
     }
     if (transforms.length > 0) el.style.transform = transforms.join(' ');
