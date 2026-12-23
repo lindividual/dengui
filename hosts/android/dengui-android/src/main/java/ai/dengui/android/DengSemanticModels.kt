@@ -99,20 +99,6 @@ sealed interface DengUiText {
   }
 }
 
-enum class DengUiTone(val wire: String) {
-  Default("default"),
-  Secondary("secondary"),
-  Accent("accent"),
-  Destructive("destructive"),
-  Positive("positive"),
-  Warning("warning");
-
-  companion object {
-    fun fromWire(wire: String): DengUiTone =
-      entries.firstOrNull { it.wire == wire } ?: Default
-  }
-}
-
 @Immutable
 sealed interface DengUiIcon {
   val wire: String
@@ -169,24 +155,9 @@ sealed interface DengUiIcon {
   }
 
   companion object {
-    fun isValidSvgPath(d: String): Boolean {
-      if (d.isEmpty() || d.length > 2048) return false
-      var hasMove = false
-      for (c in d) {
-        if (c == 'M' || c == 'm') hasMove = true
-        val ok = (c in 'a'..'z') || (c in 'A'..'Z') || (c in '0'..'9') ||
-          c == ' ' || c == '.' || c == ',' || c == '-' || c == '+' || c == '\t' || c == '\n' || c == '\r'
-        if (!ok) return false
-      }
-      return hasMove
-    }
+    fun isValidSvgPath(d: String): Boolean = DengSemanticProtocol.isValidSvgPath(d)
 
-    fun isValidAssetPath(path: String): Boolean {
-      if (path.isEmpty() || path.length > 512 || path.startsWith('/') || path.contains("..") || path.contains("//")) {
-        return false
-      }
-      return path.all { (it in 'a'..'z') || (it in 'A'..'Z') || (it in '0'..'9') || it == '.' || it == '/' || it == '-' || it == '_' }
-    }
+    fun isValidAssetPath(path: String): Boolean = DengSemanticProtocol.isValidAssetPath(path)
 
     fun fromWire(wire: String): DengUiIcon? = when {
       wire.startsWith("svg:") -> wire.substring(4).takeIf(::isValidSvgPath)?.let(::Svg)
@@ -218,16 +189,6 @@ sealed interface DengUiIcon {
   }
 }
 
-enum class DengUiTitleMode(val wire: String) {
-  Large("large"),
-  Inline("inline");
-
-  companion object {
-    fun fromWire(wire: String): DengUiTitleMode =
-      entries.firstOrNull { it.wire == wire } ?: Large
-  }
-}
-
 sealed interface DengUiAccessory {
   data object Empty : DengUiAccessory
   data object Chevron : DengUiAccessory
@@ -244,28 +205,6 @@ sealed interface DengUiAccessory {
       }
       else -> Empty
     }
-  }
-}
-
-enum class DengUiButtonRole(val wire: String) {
-  Primary("primary"),
-  Secondary("secondary"),
-  Destructive("destructive"),
-  Plain("plain");
-
-  companion object {
-    fun fromWire(wire: String): DengUiButtonRole =
-      entries.firstOrNull { it.wire == wire } ?: Secondary
-  }
-}
-
-enum class DengUiPickerStyle(val wire: String) {
-  Segmented("segmented"),
-  Menu("menu");
-
-  companion object {
-    fun fromWire(wire: String): DengUiPickerStyle =
-      entries.firstOrNull { it.wire == wire } ?: Segmented
   }
 }
 
@@ -398,71 +337,6 @@ data class DengUiBanner(
       retryAction = obj.optJSONObject("retry_action")?.let { DengUiAction.fromJson(it) },
       retryLabel = obj.optJSONObject("retry_label")?.let { DengUiText.fromJson(it) },
     )
-  }
-}
-
-enum class DengUiDateMode(val wire: String) {
-  Date("date"),
-  Time("time"),
-  DateTime("date_time"),
-  ;
-
-  companion object {
-    fun fromWire(value: String): DengUiDateMode =
-      entries.firstOrNull { it.wire == value } ?: throw IllegalArgumentException("Unknown UiDateMode: $value")
-  }
-}
-
-enum class DengUiKeyboard(val wire: String) {
-  Default("default"),
-  Email("email"),
-  Number("number"),
-  Decimal("decimal"),
-  Phone("phone"),
-  Url("url"),
-  ;
-
-  companion object {
-    fun fromWire(value: String): DengUiKeyboard =
-      entries.firstOrNull { it.wire == value } ?: throw IllegalArgumentException("Unknown UiKeyboard: $value")
-  }
-}
-
-enum class DengUiSubmitLabel(val wire: String) {
-  Default("default"),
-  Done("done"),
-  Next("next"),
-  Go("go"),
-  Search("search"),
-  Send("send"),
-  ;
-
-  companion object {
-    fun fromWire(value: String): DengUiSubmitLabel =
-      entries.firstOrNull { it.wire == value } ?: throw IllegalArgumentException("Unknown UiSubmitLabel: $value")
-  }
-}
-
-enum class DengUiColumnAlign(val wire: String) {
-  Start("start"),
-  Center("center"),
-  End("end"),
-  ;
-
-  companion object {
-    fun fromWire(value: String): DengUiColumnAlign =
-      entries.firstOrNull { it.wire == value } ?: throw IllegalArgumentException("Unknown UiColumnAlign: $value")
-  }
-}
-
-enum class DengUiSortDirection(val wire: String) {
-  Asc("asc"),
-  Desc("desc"),
-  ;
-
-  companion object {
-    fun fromWire(value: String): DengUiSortDirection =
-      entries.firstOrNull { it.wire == value } ?: throw IllegalArgumentException("Unknown UiSortDirection: $value")
   }
 }
 
@@ -636,18 +510,6 @@ data class DengUiFocus(val id: String, val seq: Int) {
   }
 }
 
-enum class DengUiKeyModifier(val wire: String) {
-  Primary("primary"),
-  Shift("shift"),
-  Alt("alt"),
-  ;
-
-  companion object {
-    fun fromWire(value: String): DengUiKeyModifier =
-      entries.firstOrNull { it.wire == value } ?: throw IllegalArgumentException("Invalid shortcut modifier: $value")
-  }
-}
-
 @Immutable
 data class DengUiShortcut(
   val id: String,
@@ -719,37 +581,8 @@ internal fun inputEventAction(id: String, kind: String, value: Any): DengUiActio
   return DengUiAction(JSONObject().put("\$dengui_input", payload), null, false, null)
 }
 
-internal fun validDateValue(raw: String, mode: DengUiDateMode): Boolean {
-  fun validDatePart(part: String): Boolean {
-    val parts = part.split('-')
-    if (parts.size != 3 || parts[0].length != 4 || parts[1].length != 2 || parts[2].length != 2) return false
-    val y = parts[0].toIntOrNull() ?: return false
-    val m = parts[1].toIntOrNull() ?: return false
-    val d = parts[2].toIntOrNull() ?: return false
-    if (y !in 1..9999 || m !in 1..12) return false
-    val maxDay = when (m) {
-      2 -> if (y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)) 29 else 28
-      4, 6, 9, 11 -> 30
-      else -> 31
-    }
-    return d in 1..maxDay
-  }
-  fun validTimePart(part: String): Boolean {
-    val parts = part.split(':')
-    if (parts.size != 2 || parts[0].length != 2 || parts[1].length != 2) return false
-    val h = parts[0].toIntOrNull() ?: return false
-    val min = parts[1].toIntOrNull() ?: return false
-    return h in 0..23 && min in 0..59
-  }
-  return when (mode) {
-    DengUiDateMode.Date -> validDatePart(raw)
-    DengUiDateMode.Time -> validTimePart(raw)
-    DengUiDateMode.DateTime -> {
-      val idx = raw.indexOf('T')
-      idx > 0 && validDatePart(raw.substring(0, idx)) && validTimePart(raw.substring(idx + 1))
-    }
-  }
-}
+internal fun validDateValue(raw: String, mode: DengUiDateMode): Boolean =
+  DengSemanticProtocol.isValidDateValue(raw, mode)
 
 @Immutable
 sealed interface DengUiItem {

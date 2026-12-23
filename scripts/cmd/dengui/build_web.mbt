@@ -155,6 +155,9 @@ async fn AppBuild::web(
   let modules : Map[String, String] = {
     "bundle.js": @fs.read_text(app),
     "deng-core.js": @fs.read_text(host + "deng-core.js"),
+    "deng-semantic-protocol.generated.js": @fs.read_text(
+      host + "deng-semantic-protocol.generated.js",
+    ),
     "deng-keyed.js": @fs.read_text(host + "deng-keyed.js"),
     "deng-icons.js": @fs.read_text(host + "deng-icons.js"),
     "deng-graphic.js": @fs.read_text(host + "deng-graphic.js"),
@@ -206,13 +209,15 @@ async fn AppBuild::web(
       |> inline_dependency("deng-graphic")
       |> inline_dependency("deng-composition")
       |> inline_module("deng-navigation.mjs")
+    } else if name == "deng-core.js" || name == "deng-icons.js" {
+      inline_dependency(source, "deng-semantic-protocol.generated")
     } else if linked && (name == "semantic.js" || name == "measured.js") {
       inline_dependency(source, "bundle")
     } else {
       source
     }
     let key = if [
-        "semantic.js", "measured.js", "deng-core.js", "deng-keyed.js", "deng-icons.js",
+        "semantic.js", "measured.js", "deng-core.js", "deng-semantic-protocol.generated.js", "deng-keyed.js", "deng-icons.js",
         "deng-graphic.js", "deng-composition.js", "deng-navigation.mjs",
       ].contains(name) ||
       (linked && name == "bundle.js") {

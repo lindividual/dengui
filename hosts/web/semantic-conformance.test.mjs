@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { SYMBOLS, isSafeSvgPath, isLocalAsset, symbol } from "./deng-icons.js";
 import { applyValuesPatchToScreen, isValidDateValue } from "./deng-core.js";
+import { BUILTIN_ICON_NAMES } from "./deng-semantic-protocol.generated.js";
 
 const fixture = JSON.parse(
   fs.readFileSync(
@@ -96,6 +97,7 @@ function isValidIconWire(raw) {
 }
 
 test("semantic_ui_v1 icon_validation conformance", () => {
+  assert.deepEqual(Object.keys(SYMBOLS).sort(), [...BUILTIN_ICON_NAMES].sort());
   const restore = installFakeDocument();
   try {
     for (const raw of fixture.icon_validation.valid) {

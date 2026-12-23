@@ -1,0 +1,160 @@
+///|
+let sample_protocol_schema_json : String =
+  #|{
+  #|  "version": 1,
+  #|  "name": "DengSemanticProtocol",
+  #|  "enums": [
+  #|    {
+  #|      "name": "DengUiTone",
+  #|      "cases": ["default", "secondary", "accent"],
+  #|      "fallback": "default"
+  #|    },
+  #|    {
+  #|      "name": "DengUiDateMode",
+  #|      "cases": ["date", "time", "date_time"],
+  #|      "swift_public": true,
+  #|      "kotlin_error": "Unknown UiDateMode"
+  #|    },
+  #|    {
+  #|      "name": "DengUiKeyModifier",
+  #|      "cases": ["primary", "shift", "alt"],
+  #|      "swift_hashable": true,
+  #|      "kotlin_error": "Invalid shortcut modifier"
+  #|    }
+  #|  ],
+  #|  "icons": {
+  #|    "builtin": ["sparkles", "home", "settings"],
+  #|    "svg_max_length": 2048,
+  #|    "asset_max_length": 512
+  #|  },
+  #|  "date_validation": {
+  #|    "min_year": 1,
+  #|    "max_year": 9999
+  #|  },
+  #|  "values_patch": {
+  #|    "screen_title_key": "$title",
+  #|    "items": [
+  #|      {
+  #|        "kinds": ["row"],
+  #|        "fields": [
+  #|          { "suffix": "", "target": "title", "transform": "compact_text" },
+  #|          { "suffix": ".$subtitle", "target": "subtitle", "transform": "compact_opt_text" }
+  #|        ]
+  #|      },
+  #|      {
+  #|        "kinds": ["text_field", "text_area"],
+  #|        "fields": [
+  #|          { "suffix": "", "target": "value", "transform": "raw" },
+  #|          { "suffix": ".$error", "target": "error", "transform": "compact_opt_text" }
+  #|        ]
+  #|      },
+  #|      {
+  #|        "kinds": ["search_picker"],
+  #|        "fields": [
+  #|          { "suffix": "", "target": "selected", "transform": "opt_string" }
+  #|        ]
+  #|      },
+  #|      {
+  #|        "kinds": ["toggle"],
+  #|        "fields": [
+  #|          { "suffix": "", "target": "checked", "transform": "bool" }
+  #|        ]
+  #|      },
+  #|      {
+  #|        "kinds": ["progress"],
+  #|        "object_fields": [
+  #|          { "source": "completed", "target": "completed", "transform": "raw" },
+  #|          { "source": "label", "target": "label", "transform": "compact_text" }
+  #|        ]
+  #|      }
+  #|    ]
+  #|  }
+  #|}
+
+///|
+test "parse_protocol_schema validates errors" {
+  let bad_fallback =
+    #|{
+    #|  "version": 1,
+    #|  "name": "P",
+    #|  "enums": [{ "name": "E", "cases": ["a"], "fallback": "missing" }],
+    #|  "icons": { "builtin": ["home"], "svg_max_length": 10, "asset_max_length": 10 },
+    #|  "date_validation": { "min_year": 1, "max_year": 9999 },
+    #|  "values_patch": { "screen_title_key": "$title", "items": [{ "kinds": ["row"], "fields": [{ "suffix": "", "target": "title", "transform": "raw" }] }] }
+    #|}
+  assert_true(@codegen.parse_protocol_schema(bad_fallback) is Err(_))
+
+  let bad_transform =
+    #|{
+    #|  "version": 1,
+    #|  "name": "P",
+    #|  "enums": [],
+    #|  "icons": { "builtin": ["home"], "svg_max_length": 10, "asset_max_length": 10 },
+    #|  "date_validation": { "min_year": 1, "max_year": 9999 },
+    #|  "values_patch": { "screen_title_key": "$title", "items": [{ "kinds": ["row"], "fields": [{ "suffix": "", "target": "title", "transform": "bogus" }] }] }
+    #|}
+  assert_true(@codegen.parse_protocol_schema(bad_transform) is Err(_))
+
+  let empty_icons =
+    #|{
+    #|  "version": 1,
+    #|  "name": "P",
+    #|  "enums": [],
+    #|  "icons": { "builtin": [], "svg_max_length": 10, "asset_max_length": 10 },
+    #|  "date_validation": { "min_year": 1, "max_year": 9999 },
+    #|  "values_patch": { "screen_title_key": "$title", "items": [{ "kinds": ["row"], "fields": [{ "suffix": "", "target": "title", "transform": "raw" }] }] }
+    #|}
+  assert_true(@codegen.parse_protocol_schema(empty_icons) is Err(_))
+}
+
+///|
+test "emit_protocol_swift generates enums, validators, and patcher" {
+  guard @codegen.parse_protocol_schema(sample_protocol_schema_json) is Ok(schema) else {
+    fail("expected valid protocol schema")
+  }
+  let swift = @codegen.emit_protocol_swift(schema)
+  assert_true(swift.contains("enum DengUiTone: String, Codable, Equatable, Sendable"))
+  assert_true(swift.contains("case `default`"))
+  assert_true(swift.contains("public enum DengUiDateMode: String, Codable, Equatable, Sendable"))
+  assert_true(swift.contains("case dateTime = \"date_time\""))
+  assert_true(swift.contains("enum DengUiKeyModifier: String, Codable, Equatable, Hashable, Sendable"))
+  assert_true(swift.contains("static func isValidSvgPath(_ d: String) -> Bool"))
+  assert_true(swift.contains("static func isValidAssetPath(_ path: String) -> Bool"))
+  assert_true(swift.contains("static func isValidDateValue(_ raw: String, mode: DengUiDateMode) -> Bool"))
+  assert_true(swift.contains("static func applyValuesPatchJSON(_ values: [String: JSONValue], to prev: JSONValue) -> JSONValue"))
+  assert_true(swift.contains("case \"text_field\", \"text_area\":"))
+}
+
+///|
+test "emit_protocol_kotlin generates enums with fallback/strict errors and CoW patcher" {
+  guard @codegen.parse_protocol_schema(sample_protocol_schema_json) is Ok(schema) else {
+    fail("expected valid protocol schema")
+  }
+  let kt = @codegen.emit_protocol_kotlin(schema)
+  assert_true(kt.contains("package ai.dengui.android"))
+  assert_true(kt.contains("entries.firstOrNull { it.wire == wire } ?: Default"))
+  assert_true(kt.contains("throw IllegalArgumentException(\"Unknown UiDateMode: $wire\")"))
+  assert_true(kt.contains("private fun patchJsonSectionArrayCow("))
+  assert_true(kt.contains("values.has(\"\\$title\")"))
+  assert_true(kt.contains("values.has(\"$id.\\$subtitle\")"))
+  assert_true(kt.contains("\"text_field\", \"text_area\" ->"))
+}
+
+///|
+test "emit_protocol_js and emit_protocol_dts generate matching Web protocol" {
+  guard @codegen.parse_protocol_schema(sample_protocol_schema_json) is Ok(schema) else {
+    fail("expected valid protocol schema")
+  }
+  let js = @codegen.emit_protocol_js(schema)
+  assert_true(js.contains("export const BUILTIN_ICON_NAMES = Object.freeze(['sparkles', 'home', 'settings']);"))
+  assert_true(js.contains("export function isValidSvgPath(d)"))
+  assert_true(js.contains("export function isValidAssetPath(src)"))
+  assert_true(js.contains("export function isValidDateValue(raw, mode)"))
+  assert_true(js.contains("export function applyValuesPatchToScreen(prev, values)"))
+  assert_true(js.contains("item.kind === 'text_field' || item.kind === 'text_area'"))
+
+  let dts = @codegen.emit_protocol_dts(schema)
+  assert_true(dts.contains("export type DengUiTone = \"default\" | \"secondary\" | \"accent\";"))
+  assert_true(dts.contains("export type DengUiBuiltinIcon = \"sparkles\" | \"home\" | \"settings\";"))
+  assert_true(dts.contains("export function applyValuesPatchToScreen<T>"))
+}

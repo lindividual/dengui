@@ -24,6 +24,12 @@ class SemanticConformanceTest {
       assertEquals(raw, icon!!.wire)
     }
 
+    for (raw in DengSemanticProtocol.builtinIcons) {
+      val icon = DengUiIcon.fromWire(raw)
+      assertNotNull("Expected built-in icon: $raw", icon)
+      assertEquals(raw, icon!!.wire)
+    }
+
     val invalid = iconValidation.getJSONArray("invalid")
     for (i in 0 until invalid.length()) {
       val entry = invalid.getJSONObject(i)

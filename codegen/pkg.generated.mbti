@@ -12,6 +12,14 @@ pub fn emit_kotlin_compose(AppSchema, package_name? : String) -> String
 
 pub fn emit_moonbit(AppSchema) -> String
 
+pub fn emit_protocol_dts(ProtocolSchema) -> String
+
+pub fn emit_protocol_js(ProtocolSchema) -> String
+
+pub fn emit_protocol_kotlin(ProtocolSchema, package_name? : String) -> String
+
+pub fn emit_protocol_swift(ProtocolSchema) -> String
+
 pub fn emit_swift(AppSchema) -> String
 
 pub fn emit_swift_store(AppSchema) -> String
@@ -19,6 +27,8 @@ pub fn emit_swift_store(AppSchema) -> String
 pub fn emit_ts(AppSchema) -> String
 
 pub fn parse_field_type(String) -> Result[FieldType, String]
+
+pub fn parse_protocol_schema(String) -> Result[ProtocolSchema, String]
 
 pub fn parse_schema(String) -> Result[AppSchema, String]
 
@@ -67,6 +77,66 @@ pub(all) enum FieldType {
   TOptional(FieldType)
   TArray(FieldType)
   TNamed(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProtocolDateSpec {
+  min_year : Int32
+  max_year : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProtocolEnumDef {
+  name : String
+  cases : Array[String]
+  fallback : String?
+  swift_public : Bool
+  swift_hashable : Bool
+  kotlin_error : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProtocolIconSpec {
+  builtin : Array[String]
+  svg_max_length : Int32
+  asset_max_length : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProtocolPatchField {
+  suffix : String
+  target : String
+  transform : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProtocolPatchItem {
+  kinds : Array[String]
+  fields : Array[ProtocolPatchField]
+  object_fields : Array[ProtocolPatchObjectField]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProtocolPatchObjectField {
+  source : String
+  target : String
+  transform : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProtocolSchema {
+  version : Int32
+  name : String
+  enums : Array[ProtocolEnumDef]
+  icons : ProtocolIconSpec
+  date_validation : ProtocolDateSpec
+  values_patch : ProtocolValuesPatchSpec
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProtocolValuesPatchSpec {
+  screen_title_key : String
+  items : Array[ProtocolPatchItem]
 }
 
 #derive(Eq, @debug.Debug)

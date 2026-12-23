@@ -1,7 +1,7 @@
 # ADR: Host Modularization & Wire Decode Optimization
 
 **Branch**: `arch/host-modular-and-fast-decode`  
-**Status**: Phase 1 implemented; Phases 2–3 specified below
+**Status**: Phases 1–2 implemented; Phase 3 specified below
 
 ## Context
 
@@ -41,9 +41,18 @@ Split the 4,093-line `DengSemanticUI.kt` along the same 3-file boundary as Apple
   - Android: `hosts/android/dengui-android/src/test/java/ai/dengui/android/SemanticConformanceTest.kt` (registered in `build.gradle.kts`)
   - Web: `hosts/web/semantic-conformance.test.mjs` (added `isValidDateValue` parity helper in `hosts/web/deng-core.js` and guarded `date_picker` inputs/slot updates in `hosts/web/deng-semantic.js`)
 
+## Phase 2 Changes (Implemented)
+
+- **Single-source protocol schema**: Added `ui/protocol/semantic_ui_v1.schema.json` defining all 10 shared wire enums (`DengUiTone`, `DengUiTitleMode`, `DengUiButtonRole`, `DengUiPickerStyle`, `DengUiDateMode`, `DengUiKeyboard`, `DengUiSubmitLabel`, `DengUiColumnAlign`, `DengUiSortDirection`, `DengUiKeyModifier`), the 22 built-in icon names and SVG/asset length bounds, date range bounds, and `$values` patch rules.
+- **Additive `dengui/codegen` protocol emitters & CLI**: Added `codegen/protocol_schema.mbt`, `emit_protocol_swift.mbt`, `emit_protocol_kotlin.mbt`, `emit_protocol_web.mbt`, and `dengui codegen --protocol` (`--swift`, `--kotlin`, `--js`, `--dts`, `--check`) without changing any existing `codegen/pkg.generated.mbti` APIs.
+- **3-host generated protocol layer**:
+  - Apple: `hosts/apple/DengSemanticProtocol.generated.swift` (wired into all 5 Apple build manifests; `DengSemanticModels.swift` and `DengCore.swift` delegate directly).
+  - Android: `hosts/android/dengui-android/src/main/java/ai/dengui/android/DengSemanticProtocol.generated.kt` (preserves structural copy-on-write `$values` patching; `DengSemanticModels.kt` and `DengCore.kt` delegate directly).
+  - Web: `hosts/web/deng-semantic-protocol.generated.js` and `.d.ts` (re-exported by `deng-icons.js` and `deng-core.js`, wired into all 6 Web bundling/inlining manifests).
+- **CI drift gate**: Added `dengui codegen --protocol ... --check` to `.github/workflows/ci.yml` (alongside `hosts/web/deng-gestures.test.mjs`).
+
 ## Next Phases (Follow-up Work)
 
-- **Phase 2 (Schema-Driven Host Codegen)**: Dogfood `dengui/codegen` to generate `DengSemanticModels` (struct/data class + `Codable`/JSON parsers + range validators + `$values` patchers) for Swift, Kotlin, and TypeScript from one schema.
 - **Phase 3 (Binary Production Wire & Declarative Gestures)**:
   - Keep JSON on `deng_debug` / `dengui inspect` for Agent-Native ergonomics, while adding a compact UTF-8/TLV binary framing option for `deng_dispatch` / `deng_snapshot` / `readRows` to remove UTF-16↔UTF-8 copying and string-key parsing.
   - Generalize `GesturePreview` (`DengGestures.swift` / `DengGestures.kt`) into declarative host-local gesture-to-property bindings with spring snap thresholds so 120 Hz direct manipulation stays local to the host and only dispatches state transitions to MoonBit Core.

@@ -1,5 +1,12 @@
 // Offline semantic vector icons on a 24-unit stroke grid plus a shared
 // SVG icon primitive. No icon font or remote assets are needed.
+import {
+  isValidSvgPath as isSafeSvgPath,
+  isValidAssetPath as isLocalAsset,
+} from './deng-semantic-protocol.generated.js';
+
+export { isSafeSvgPath, isLocalAsset };
+
 const CIRCLE = 'M12 2.5a9.5 9.5 0 1 1 0 19 9.5 9.5 0 1 1 0-19Z';
 
 export const SYMBOLS = Object.freeze({
@@ -29,24 +36,6 @@ export const SYMBOLS = Object.freeze({
 
 const symbolTemplates = new Map();
 const MAX_ICON_CACHE = 256;
-
-export function isSafeSvgPath(d) {
-  return typeof d === 'string' &&
-    d.length > 0 &&
-    d.length <= 2048 &&
-    /[Mm]/.test(d) &&
-    /^[a-zA-Z0-9 .,\-+\t\n\r]+$/.test(d);
-}
-
-export function isLocalAsset(src) {
-  return typeof src === 'string' &&
-    src.length > 0 &&
-    src.length <= 512 &&
-    !src.startsWith('/') &&
-    !src.includes('..') &&
-    !src.includes('//') &&
-    /^[a-zA-Z0-9./\-_]+$/.test(src);
-}
 
 export function createSvgIcon(pathData, cls = 'du-icon') {
   const el = document.createElement('span');

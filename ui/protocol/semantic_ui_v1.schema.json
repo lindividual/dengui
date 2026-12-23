@@ -1,0 +1,142 @@
+{
+  "version": 1,
+  "name": "DengSemanticProtocol",
+  "enums": [
+    {
+      "name": "DengUiTone",
+      "cases": ["default", "secondary", "accent", "destructive", "positive", "warning"],
+      "fallback": "default"
+    },
+    {
+      "name": "DengUiTitleMode",
+      "cases": ["large", "inline"],
+      "fallback": "large"
+    },
+    {
+      "name": "DengUiButtonRole",
+      "cases": ["primary", "secondary", "destructive", "plain"],
+      "fallback": "secondary"
+    },
+    {
+      "name": "DengUiPickerStyle",
+      "cases": ["segmented", "menu"],
+      "fallback": "segmented"
+    },
+    {
+      "name": "DengUiDateMode",
+      "cases": ["date", "time", "date_time"],
+      "swift_public": true,
+      "kotlin_error": "Unknown UiDateMode"
+    },
+    {
+      "name": "DengUiKeyboard",
+      "cases": ["default", "email", "number", "decimal", "phone", "url"],
+      "kotlin_error": "Unknown UiKeyboard"
+    },
+    {
+      "name": "DengUiSubmitLabel",
+      "cases": ["default", "done", "next", "go", "search", "send"],
+      "kotlin_error": "Unknown UiSubmitLabel"
+    },
+    {
+      "name": "DengUiColumnAlign",
+      "cases": ["start", "center", "end"],
+      "kotlin_error": "Unknown UiColumnAlign"
+    },
+    {
+      "name": "DengUiSortDirection",
+      "cases": ["asc", "desc"],
+      "kotlin_error": "Unknown UiSortDirection"
+    },
+    {
+      "name": "DengUiKeyModifier",
+      "cases": ["primary", "shift", "alt"],
+      "swift_hashable": true,
+      "kotlin_error": "Invalid shortcut modifier"
+    }
+  ],
+  "icons": {
+    "builtin": [
+      "sparkles",
+      "person",
+      "globe",
+      "buildings",
+      "chat",
+      "wrench",
+      "sign_out",
+      "search",
+      "check",
+      "refresh",
+      "info",
+      "warning",
+      "shield",
+      "clock",
+      "home",
+      "bookmark",
+      "settings",
+      "heart",
+      "plus",
+      "trash",
+      "calendar",
+      "mail"
+    ],
+    "svg_max_length": 2048,
+    "asset_max_length": 512
+  },
+  "date_validation": {
+    "min_year": 1,
+    "max_year": 9999
+  },
+  "values_patch": {
+    "screen_title_key": "$title",
+    "items": [
+      {
+        "kinds": ["row"],
+        "fields": [
+          { "suffix": "", "target": "title", "transform": "compact_text" },
+          { "suffix": ".$subtitle", "target": "subtitle", "transform": "compact_opt_text" },
+          { "suffix": ".$value", "target": "value", "transform": "compact_opt_text" }
+        ]
+      },
+      {
+        "kinds": ["slider"],
+        "fields": [
+          { "suffix": "", "target": "value", "transform": "raw" },
+          { "suffix": ".$label", "target": "label", "transform": "compact_opt_text" }
+        ]
+      },
+      {
+        "kinds": ["text_field", "text_area"],
+        "fields": [
+          { "suffix": "", "target": "value", "transform": "raw" },
+          { "suffix": ".$error", "target": "error", "transform": "compact_opt_text" }
+        ]
+      },
+      {
+        "kinds": ["search_picker"],
+        "fields": [
+          { "suffix": "", "target": "selected", "transform": "opt_string" }
+        ]
+      },
+      {
+        "kinds": ["date_picker"],
+        "fields": [
+          { "suffix": "", "target": "value", "transform": "raw" }
+        ]
+      },
+      {
+        "kinds": ["toggle"],
+        "fields": [
+          { "suffix": "", "target": "checked", "transform": "bool" }
+        ]
+      },
+      {
+        "kinds": ["progress"],
+        "object_fields": [
+          { "source": "completed", "target": "completed", "transform": "raw" },
+          { "source": "label", "target": "label", "transform": "compact_text" }
+        ]
+      }
+    ]
+  }
+}

@@ -129,14 +129,7 @@ enum DengUiText: Codable, Hashable, Sendable {
   }
 }
 
-enum DengUiTone: String, Codable, Equatable, Sendable {
-  case `default`
-  case secondary
-  case accent
-  case destructive
-  case positive
-  case warning
-
+extension DengUiTone {
   func color(in palette: DengUiPalette?) -> Color {
     if let palette {
       switch self {
@@ -243,34 +236,11 @@ enum DengUiIcon: Codable, Equatable, Sendable {
   }
 
   static func isValidSvgPath(_ d: String) -> Bool {
-    guard !d.isEmpty, d.count <= 2048 else { return false }
-    var hasMove = false
-    for scalar in d.unicodeScalars {
-      if scalar == "M" || scalar == "m" { hasMove = true }
-      switch scalar.value {
-      case 0x61...0x7A, 0x41...0x5A, 0x30...0x39, 0x20, 0x2E, 0x2C, 0x2D, 0x2B, 0x09, 0x0A, 0x0D:
-        continue
-      default:
-        return false
-      }
-    }
-    return hasMove
+    DengSemanticProtocol.isValidSvgPath(d)
   }
 
   static func isValidAssetPath(_ path: String) -> Bool {
-    guard !path.isEmpty, path.count <= 512,
-          !path.hasPrefix("/"), !path.contains(".."), !path.contains("//") else {
-      return false
-    }
-    for scalar in path.unicodeScalars {
-      switch scalar.value {
-      case 0x61...0x7A, 0x41...0x5A, 0x30...0x39, 0x2E, 0x2F, 0x2D, 0x5F:
-        continue
-      default:
-        return false
-      }
-    }
-    return true
+    DengSemanticProtocol.isValidAssetPath(path)
   }
 
   init(from decoder: Decoder) throws {
@@ -524,11 +494,6 @@ struct DengIconView: View {
   }
 }
 
-enum DengUiTitleMode: String, Codable, Equatable, Sendable {
-  case large
-  case inline
-}
-
 enum DengUiAccessory: Codable, Equatable, Sendable {
   case empty
   case chevron
@@ -563,18 +528,6 @@ enum DengUiAccessory: Codable, Equatable, Sendable {
       try c.encode(t, forKey: .text)
     }
   }
-}
-
-enum DengUiButtonRole: String, Codable, Equatable, Sendable {
-  case primary
-  case secondary
-  case destructive
-  case plain
-}
-
-enum DengUiPickerStyle: String, Codable, Equatable, Sendable {
-  case segmented
-  case menu
 }
 
 struct DengUiConfirm: Codable, Equatable, Sendable {
@@ -663,41 +616,6 @@ struct DengUiBanner: Codable, Equatable, Sendable {
     case retryAction = "retry_action"
     case retryLabel = "retry_label"
   }
-}
-
-public enum DengUiDateMode: String, Codable, Equatable, Sendable {
-  case date
-  case time
-  case dateTime = "date_time"
-}
-
-enum DengUiKeyboard: String, Codable, Equatable, Sendable {
-  case `default`
-  case email
-  case number
-  case decimal
-  case phone
-  case url
-}
-
-enum DengUiSubmitLabel: String, Codable, Equatable, Sendable {
-  case `default`
-  case done
-  case next
-  case go
-  case search
-  case send
-}
-
-enum DengUiColumnAlign: String, Codable, Equatable, Sendable {
-  case start
-  case center
-  case end
-}
-
-enum DengUiSortDirection: String, Codable, Equatable, Sendable {
-  case asc
-  case desc
 }
 
 struct DengUiTableColumn: Codable, Equatable, Sendable {
@@ -831,10 +749,6 @@ struct DengUiFocus: Codable, Equatable, Sendable {
   }
 
   private enum CodingKeys: String, CodingKey { case id, seq }
-}
-
-enum DengUiKeyModifier: String, Codable, Equatable, Hashable, Sendable {
-  case primary, shift, alt
 }
 
 struct DengUiShortcut: Codable, Equatable, Sendable, Identifiable {
@@ -1033,34 +947,7 @@ enum DengUiItem: Codable, Equatable, Sendable {
   }
 
   static func validDateValue(_ raw: String, mode: DengUiDateMode) -> Bool {
-    func digits(_ s: Substring, count: Int) -> Int? {
-      guard s.count == count, s.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
-      return Int(s)
-    }
-    func validDatePart(_ s: Substring) -> Bool {
-      let parts = s.split(separator: "-", omittingEmptySubsequences: false)
-      guard parts.count == 3,
-            let y = digits(parts[0], count: 4), (1...9999).contains(y),
-            let m = digits(parts[1], count: 2), (1...12).contains(m),
-            let d = digits(parts[2], count: 2) else { return false }
-      let maxDays = [31, (y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)) ? 29 : 28,
-                     31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1]
-      return (1...maxDays).contains(d)
-    }
-    func validTimePart(_ s: Substring) -> Bool {
-      let parts = s.split(separator: ":", omittingEmptySubsequences: false)
-      guard parts.count == 2,
-            let h = digits(parts[0], count: 2), (0...23).contains(h),
-            let m = digits(parts[1], count: 2), (0...59).contains(m) else { return false }
-      return true
-    }
-    switch mode {
-    case .date: return validDatePart(raw[...])
-    case .time: return validTimePart(raw[...])
-    case .dateTime:
-      let parts = raw.split(separator: "T", omittingEmptySubsequences: false)
-      return parts.count == 2 && validDatePart(parts[0]) && validTimePart(parts[1])
-    }
+    DengSemanticProtocol.isValidDateValue(raw, mode: mode)
   }
 
   private enum CodingKeys: String, CodingKey {

@@ -84,7 +84,8 @@ async fn main {
   }
   for
     name in [
-      "reading.js", "bundle.js", "semantic.js", "measured.js", "deng-core.js", "deng-semantic.js",
+      "reading.js", "bundle.js", "semantic.js", "measured.js", "deng-core.js",
+      "deng-semantic-protocol.generated.js", "deng-semantic.js",
       "deng-keyed.js", "deng-icons.js", "deng-graphic.js", "deng-composition.js",
       "deng-navigation.mjs",
     ] {

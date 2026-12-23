@@ -75,7 +75,53 @@ async fn run_codegen(matches : @argparse.Matches) -> Unit {
   let schema_path = opt_value(matches, "schema")
   require(schema_path != "", "missing schema path")
   let check_only = flag_set(matches, "check")
+  let protocol_mode = flag_set(matches, "protocol")
   let raw = @fs.read_text(schema_path)
+  if protocol_mode {
+    let schema = match @codegen.parse_protocol_schema(raw) {
+      Ok(s) => s
+      Err(e) => fail("protocol schema error in \{schema_path}: \{e}")
+    }
+    let swift_out = opt_value(matches, "swift")
+    let kt_out = opt_value(matches, "kotlin")
+    let js_out = opt_value(matches, "js")
+    let dts_out = opt_value(matches, "dts")
+    require(
+      swift_out != "" || kt_out != "" || js_out != "" || dts_out != "",
+      "specify at least one of --swift, --kotlin, --js, or --dts with --protocol",
+    )
+    if swift_out != "" {
+      write_or_check_output(
+        swift_out,
+        @codegen.emit_protocol_swift(schema),
+        check_only,
+      )
+    }
+    if kt_out != "" {
+      let kt_pkg = opt_value(matches, "kotlin-package")
+      let content = if kt_pkg != "" {
+        @codegen.emit_protocol_kotlin(schema, package_name=kt_pkg)
+      } else {
+        @codegen.emit_protocol_kotlin(schema)
+      }
+      write_or_check_output(kt_out, content, check_only)
+    }
+    if js_out != "" {
+      write_or_check_output(
+        js_out,
+        @codegen.emit_protocol_js(schema),
+        check_only,
+      )
+    }
+    if dts_out != "" {
+      write_or_check_output(
+        dts_out,
+        @codegen.emit_protocol_dts(schema),
+        check_only,
+      )
+    }
+    return
+  }
   let schema = match @codegen.parse_schema(raw) {
     Ok(s) => s
     Err(e) => fail("schema error in \{schema_path}: \{e}")
@@ -693,18 +739,23 @@ async fn run_smoke(matches : @argparse.Matches) -> Unit {
 async fn main {
   let codegen_cmd = @argparse.Command(
     "codegen",
-    flags=[@argparse.FlagArg("check", long="check")],
+    flags=[
+      @argparse.FlagArg("check", long="check"),
+      @argparse.FlagArg("protocol", long="protocol"),
+    ],
     options=[
       @argparse.OptionArg("swift", long="swift"),
       @argparse.OptionArg("swift-store", long="swift-store"),
       @argparse.OptionArg("ts", long="ts"),
+      @argparse.OptionArg("js", long="js"),
+      @argparse.OptionArg("dts", long="dts"),
       @argparse.OptionArg("mbt", long="mbt"),
       @argparse.OptionArg("kotlin", long="kotlin"),
       @argparse.OptionArg("kotlin-compose", long="kotlin-compose"),
       @argparse.OptionArg("kotlin-package", long="kotlin-package"),
     ],
     positionals=[@argparse.PositionArg("schema")],
-    about="Generate typed MoonBit, Swift, TypeScript, and Kotlin bindings from schema.json",
+    about="Generate typed MoonBit, Swift, TypeScript, and Kotlin bindings (or cross-host protocol layer with --protocol) from schema.json",
     arg_required_else_help=true,
   )
   let build_cmd = @argparse.Command(

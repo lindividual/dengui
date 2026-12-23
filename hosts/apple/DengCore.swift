@@ -322,81 +322,8 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     }
   }
 
-  private static func compactTextJSON(_ raw: JSONValue) -> JSONValue {
-    if case .string(let s) = raw {
-      return .object(["kind": .string("literal"), "text": .string(s)])
-    }
-    return raw
-  }
-
-  private static func compactOptTextJSON(_ raw: JSONValue) -> JSONValue {
-    raw == .null ? .null : compactTextJSON(raw)
-  }
-
-  private static func patchJSONItems(_ items: [JSONValue], values: [String: JSONValue]) -> [JSONValue] {
-    items.map { item in
-      guard case .object(var obj) = item,
-            case .string(let id)? = obj["id"],
-            case .string(let kind)? = obj["kind"] else {
-        return item
-      }
-      var changed = false
-      switch kind {
-      case "row":
-        if let v = values[id] { obj["title"] = compactTextJSON(v); changed = true }
-        if let v = values["\(id).$subtitle"] { obj["subtitle"] = compactOptTextJSON(v); changed = true }
-        if let v = values["\(id).$value"] { obj["value"] = compactOptTextJSON(v); changed = true }
-      case "slider":
-        if let v = values[id] { obj["value"] = v; changed = true }
-        if let v = values["\(id).$label"] { obj["label"] = compactOptTextJSON(v); changed = true }
-      case "text_field", "text_area":
-        if let v = values[id] { obj["value"] = v; changed = true }
-        if let v = values["\(id).$error"] { obj["error"] = compactOptTextJSON(v); changed = true }
-      case "search_picker":
-        if let v = values[id] { obj["selected"] = v; changed = true }
-      case "date_picker":
-        if let v = values[id] { obj["value"] = v; changed = true }
-      case "toggle":
-        if let v = values[id] { obj["checked"] = v; changed = true }
-      case "progress":
-        if case .object(let p)? = values[id] {
-          if let completed = p["completed"] { obj["completed"] = completed; changed = true }
-          if let label = p["label"] { obj["label"] = compactTextJSON(label); changed = true }
-        }
-      default:
-        break
-      }
-      return changed ? .object(obj) : item
-    }
-  }
-
   static func applyingValuesPatchJSON(_ values: [String: JSONValue], to prev: JSONValue) -> JSONValue {
-    guard case .object(var screen) = prev else { return prev }
-    if let title = values["$title"] {
-      screen["title"] = compactTextJSON(title)
-    }
-    if case .array(let sections)? = screen["sections"] {
-      screen["sections"] = .array(sections.map { sec in
-        guard case .object(var secObj) = sec,
-              case .array(let items)? = secObj["items"] else { return sec }
-        secObj["items"] = .array(patchJSONItems(items, values: values))
-        return .object(secObj)
-      })
-    }
-    if case .array(let sheets)? = screen["sheets"] {
-      screen["sheets"] = .array(sheets.map { sheet in
-        guard case .object(var sheetObj) = sheet,
-              case .array(let sections)? = sheetObj["sections"] else { return sheet }
-        sheetObj["sections"] = .array(sections.map { sec in
-          guard case .object(var secObj) = sec,
-                case .array(let items)? = secObj["items"] else { return sec }
-          secObj["items"] = .array(patchJSONItems(items, values: values))
-          return .object(secObj)
-        })
-        return .object(sheetObj)
-      })
-    }
-    return .object(screen)
+    DengSemanticProtocol.applyValuesPatchJSON(values, to: prev)
   }
   private var publishingSlices: [String: JSONValue]?
   private let decoder = JSONDecoder()

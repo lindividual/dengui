@@ -66,6 +66,12 @@ final class SemanticConformanceTests: XCTestCase {
       XCTAssertEqual(decoded.wireValue, raw, "Expected valid icon \(raw) to round-trip")
     }
 
+    for raw in DengSemanticProtocol.builtinIcons {
+      let data = try encoder.encode(raw)
+      let decoded = try decoder.decode(DengUiIcon.self, from: data)
+      XCTAssertEqual(decoded.wireValue, raw, "Expected built-in icon \(raw) to round-trip")
+    }
+
     for entry in fixture.icon_validation.invalid {
       let data = try encoder.encode(entry.value)
       XCTAssertThrowsError(

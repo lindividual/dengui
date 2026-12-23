@@ -42,7 +42,7 @@ async fn offline(out : String) -> Unit {
   let imports : Map[String, Json] = Map([])
   for
     name in [
-      "bundle.js", "deng-core.js", "semantic.js", "deng-semantic.js", "deng-keyed.js",
+      "bundle.js", "deng-core.js", "deng-semantic-protocol.generated.js", "semantic.js", "deng-semantic.js", "deng-keyed.js",
       "deng-icons.js", "deng-graphic.js", "deng-composition.js", "deng-navigation.mjs",
       "measured.js",
     ] {
@@ -55,6 +55,10 @@ async fn offline(out : String) -> Unit {
       .replace(old="'./deng-composition.js'", new="'dengui/deng-composition.js'")
       .replace(old="'./deng-navigation.mjs'", new="'dengui/deng-navigation.mjs'")
       .replace(old="'./deng-core.js'", new="'dengui/deng-core.js'")
+      .replace(
+        old="'./deng-semantic-protocol.generated.js'",
+        new="'dengui/deng-semantic-protocol.generated.js'",
+      )
     let key = if name == "semantic.js" {
       "dengui/semantic"
     } else if name == "measured.js" {
@@ -63,7 +67,7 @@ async fn offline(out : String) -> Unit {
       "dengui/keyed"
     } else if [
         "deng-icons.js", "deng-graphic.js", "deng-composition.js", "deng-navigation.mjs",
-        "deng-core.js",
+        "deng-core.js", "deng-semantic-protocol.generated.js",
       ].contains(name) {
       "dengui/" + name
     } else {
@@ -102,7 +106,7 @@ async fn main {
   )
   for
     file in [
-      "deng-core.js", "deng-semantic.js", "deng-semantic.css", "reading.js", "deng-keyed.js",
+      "deng-core.js", "deng-semantic-protocol.generated.js", "deng-semantic.js", "deng-semantic.css", "reading.js", "deng-keyed.js",
       "deng-icons.js", "deng-graphic.js", "deng-composition.js", "deng-navigation.mjs",
     ] {
     @fs.write_binary(out + file, @fs.read_binary("hosts/web/" + file))

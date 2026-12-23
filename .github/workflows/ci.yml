@@ -44,6 +44,15 @@ jobs:
       - name: Run Wasm-GC tests
         run: moon test --target wasm-gc --deny-warn
 
+      - name: Check Semantic UI v1 protocol codegen drift
+        run: |
+          moon run --target native scripts/cmd/dengui -- codegen --protocol ui/protocol/semantic_ui_v1.schema.json --check \
+            --swift hosts/apple/DengSemanticProtocol.generated.swift \
+            --kotlin hosts/android/dengui-android/src/main/java/ai/dengui/android/DengSemanticProtocol.generated.kt \
+            --kotlin-package ai.dengui.android \
+            --js hosts/web/deng-semantic-protocol.generated.js \
+            --dts hosts/web/deng-semantic-protocol.generated.d.ts
+
       - name: Check native selector, page and bridge samples
         run: |
           moon check --deny-warn benchmarks/core/report.mbtx
@@ -223,7 +232,7 @@ jobs:
           ./hosts/web/build.sh demos/todo/app
           ./hosts/web/build.sh demos/chat_realtime/app
           node hosts/web/conformance.test.mjs ./dist/web/todo/bundle.js ./dist/web/chat/bundle.js
-          node --test hosts/web/deng-navigation.test.mjs hosts/web/deng-icons.test.mjs hosts/web/semantic-conformance.test.mjs
+          node --test hosts/web/deng-navigation.test.mjs hosts/web/deng-icons.test.mjs hosts/web/deng-gestures.test.mjs hosts/web/semantic-conformance.test.mjs
           moon run hosts/web/build-reading.mbtx
           node --test hosts/web/deng-slots.test.mjs
           moon run hosts/web/test-reading.mbtx
