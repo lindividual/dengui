@@ -64,6 +64,156 @@ fn submit_label_ord(sl : UiSubmitLabel) -> Byte {
 }
 
 ///|
+fn picker_style_ord(style : UiPickerStyle) -> Byte {
+  match style {
+    Segmented => b'\x00'
+    Menu => b'\x01'
+  }
+}
+
+///|
+fn column_align_ord(align : UiColumnAlign) -> Byte {
+  match align {
+    Start => b'\x00'
+    Center => b'\x01'
+    End => b'\x02'
+  }
+}
+
+///|
+fn sort_direction_ord(dir : UiSortDirection) -> Byte {
+  match dir {
+    Ascending => b'\x00'
+    Descending => b'\x01'
+  }
+}
+
+///|
+fn curve_ord(curve : UiCurve) -> Byte {
+  match curve {
+    Linear => b'\x00'
+    EaseOut => b'\x01'
+    EaseInOut => b'\x02'
+  }
+}
+
+///|
+fn sheet_placement_ord(p : UiSheetPlacement) -> Byte {
+  match p {
+    Modal => b'\x00'
+    Bottom => b'\x01'
+    Fullscreen => b'\x02'
+  }
+}
+
+///|
+fn write_dgw2_accessory(
+  w : @core.Dgw2Writer,
+  st : @core.Dgw2StringTable,
+  acc : UiAccessory,
+) -> Unit {
+  match acc {
+    Empty => w.write_u8(b'\x00')
+    Chevron => w.write_u8(b'\x01')
+    Checkmark => w.write_u8(b'\x02')
+    Badge(text) => {
+      w.write_u8(b'\x03')
+      write_dgw2_text(w, st, text)
+    }
+  }
+}
+
+///|
+fn write_dgw2_palette(w : @core.Dgw2Writer, p : UiPalette) -> Unit {
+  w.write_i32_le(p.page)
+  w.write_i32_le(p.surface)
+  w.write_i32_le(p.ink)
+  w.write_i32_le(p.muted)
+  w.write_i32_le(p.accent)
+}
+
+///|
+fn write_dgw2_style(w : @core.Dgw2Writer, s : UiStyle) -> Unit {
+  write_dgw2_palette(w, s.light)
+  write_dgw2_palette(w, s.dark)
+  w.write_i32_le(s.inset)
+  w.write_i32_le(s.gap)
+  w.write_i32_le(s.radius)
+  w.write_i32_le(s.min_column)
+  w.write_i32_le(s.max_width)
+  w.write_i32_le(s.motion_ms)
+  w.write_u8(if s.serif { b'\x01' } else { b'\x00' })
+}
+
+///|
+fn write_dgw2_group(w : @core.Dgw2Writer, g : GroupSpec) -> Unit {
+  w.write_i32_le(g.count)
+  w.write_i32_le(g.columns)
+  w.write_i32_le(g.min_column)
+  w.write_i32_le(g.motion.ms)
+  w.write_u8(curve_ord(g.motion.curve))
+  w.write_u8(if g.motion.fade { b'\x01' } else { b'\x00' })
+  w.write_i32_le(g.motion.rise)
+  w.write_i32_le(g.motion.scale)
+}
+
+///|
+fn write_dgw2_navigation(
+  w : @core.Dgw2Writer,
+  st : @core.Dgw2StringTable,
+  nav : NavigationSpec,
+) -> Unit {
+  let nflags = (if nav.style is Some(_) { 1 } else { 0 }) |
+    (if nav.destinations is Some(_) { 2 } else { 0 })
+  w.write_u8(nflags.to_byte())
+  w.write_str_ref(st, nav.section)
+  w.write_str_ref(st, nav.selected)
+  w.write_i32_le(nav.rail_width)
+  if nav.style is Some(s) {
+    w.write_str_ref(st, s)
+  }
+  if nav.destinations is Some(ds) {
+    w.write_uvarint(ds.length())
+    for d in ds {
+      w.write_str_ref(st, d)
+    }
+  }
+}
+
+///|
+fn write_dgw2_floating_bars(
+  w : @core.Dgw2Writer,
+  st : @core.Dgw2StringTable,
+  bars : FloatingBars,
+) -> Unit {
+  let bflags = (if bars.navigation is Some(_) { 1 } else { 0 }) |
+    (if bars.toolbar is Some(_) { 2 } else { 0 })
+  w.write_u8(bflags.to_byte())
+  if bars.navigation is Some(n) {
+    w.write_str_ref(st, n)
+  }
+  if bars.toolbar is Some(t) {
+    w.write_str_ref(st, t)
+  }
+}
+
+///|
+fn write_dgw2_presentation(
+  w : @core.Dgw2Writer,
+  st : @core.Dgw2StringTable,
+  p : SheetPresentation,
+) -> Unit {
+  let pflags = (if p.split { 1 } else { 0 }) |
+    (if p.placement != Modal { 2 } else { 0 })
+  w.write_u8(pflags.to_byte())
+  w.write_str_ref(st, p.id)
+  w.write_bval(st, p.on_dismiss)
+  if p.placement != Modal {
+    w.write_u8(sheet_placement_ord(p.placement))
+  }
+}
+
+///|
 fn write_dgw2_text(
   w : @core.Dgw2Writer,
   st : @core.Dgw2StringTable,
@@ -379,7 +529,7 @@ fn write_dgw2_item(
         }
       }
       if has_acc {
-        w.write_bval(st, accessory.to_json_value())
+        write_dgw2_accessory(w, st, accessory)
       }
       if content is Some(slot) {
         w.write_bval(st, slot.to_json_value())
@@ -544,6 +694,86 @@ fn write_dgw2_item(
       write_dgw2_banner(w, st, b)
     }
     Divider => w.write_u8(b'\x0A')
+    Picker(id~, title~, style~, selected~, options~) => {
+      w.write_u8(b'\x0C')
+      w.write_str_ref(st, id)
+      write_dgw2_text(w, st, title)
+      w.write_u8(picker_style_ord(style))
+      w.write_str_ref(st, selected)
+      w.write_uvarint(options.length())
+      for opt in options {
+        w.write_str_ref(st, opt.value)
+        write_dgw2_text(w, st, opt.label)
+        write_dgw2_action(w, st, opt.action)
+      }
+    }
+    Menu(id~, title~, icon~, disabled~, actions~, content~) => {
+      w.write_u8(b'\x0D')
+      let flags = (if icon is Some(_) { 1 } else { 0 }) |
+        (if disabled { 2 } else { 0 }) |
+        (if content is Some(_) { 4 } else { 0 })
+      w.write_u8(flags.to_byte())
+      w.write_str_ref(st, id)
+      write_dgw2_text(w, st, title)
+      if icon is Some(ic) {
+        write_dgw2_icon(w, st, Some(ic))
+      }
+      w.write_uvarint(actions.length())
+      for b in actions {
+        write_dgw2_button(w, st, b, None)
+      }
+      if content is Some(slot) {
+        w.write_bval(st, slot.to_json_value())
+      }
+    }
+    Table(id~, title~, columns~, rows~, sort~, striped~) => {
+      w.write_u8(b'\x0E')
+      let flags = (if sort is Some(_) { 1 } else { 0 }) |
+        (if striped { 2 } else { 0 })
+      w.write_u8(flags.to_byte())
+      w.write_str_ref(st, id)
+      write_dgw2_text(w, st, title)
+      w.write_uvarint(columns.length())
+      for c in columns {
+        let cflags = (if c.sortable { 1 } else { 0 }) |
+          (if c.width is Some(_) { 2 } else { 0 }) |
+          (if c.align != Start { 4 } else { 0 })
+        w.write_u8(cflags.to_byte())
+        w.write_str_ref(st, c.id)
+        write_dgw2_text(w, st, c.title)
+        if c.align != Start {
+          w.write_u8(column_align_ord(c.align))
+        }
+        if c.width is Some(width) {
+          w.write_i32_le(width)
+        }
+      }
+      w.write_uvarint(rows.length())
+      for r in rows {
+        let rflags = (if r.action is Some(_) { 1 } else { 0 }) |
+          (if !r.cell_contents.is_empty() { 2 } else { 0 })
+        w.write_u8(rflags.to_byte())
+        w.write_str_ref(st, r.id)
+        w.write_uvarint(r.cells.length())
+        for cell in r.cells {
+          write_dgw2_text(w, st, cell)
+        }
+        if r.action is Some(a) {
+          write_dgw2_action(w, st, a)
+        }
+        if !r.cell_contents.is_empty() {
+          w.write_uvarint(r.cell_contents.length())
+          for col_index, slot in r.cell_contents {
+            w.write_uvarint(col_index)
+            w.write_bval(st, slot.to_json_value())
+          }
+        }
+      }
+      if sort is Some(s) {
+        w.write_str_ref(st, s.column)
+        w.write_u8(sort_direction_ord(s.direction))
+      }
+    }
     other => {
       w.write_u8(b'\x0B')
       w.write_bval(st, item_to_json_with_styles(other, styles))
@@ -603,16 +833,6 @@ pub fn UiLayout::encode_dgw2_screen(
   write_dgw2_text(w, st, self.screen.title)
   w.write_u8(title_mode_ord(self.screen.title_mode))
   let extras : Map[String, Json] = Map([])
-  if self.style.valid() {
-    extras["style"] = Json(self.style)
-  }
-  extras["layout"] = Json(self.groups)
-  if self.navigation is Some(nav) {
-    extras["navigation"] = Json(nav)
-  }
-  if self.floating_bars is Some(bars) {
-    extras["floating_bars"] = Json(bars)
-  }
   if self.route is Some(route) && route.valid() {
     extras["route"] = Json(route)
     if self.allows_exit {
@@ -621,19 +841,6 @@ pub fn UiLayout::encode_dgw2_screen(
   }
   if self.motion_theme is Some(theme) && theme.valid() {
     extras["motion_theme"] = Json(theme)
-  }
-  if self.presentation is Some(p) {
-    let presentation : Map[String, Json] = {
-      "id": Json(p.id),
-      "on_dismiss": p.on_dismiss,
-    }
-    if p.split {
-      presentation["split"] = true
-    }
-    if p.placement != Modal {
-      presentation["placement"] = Json::string(p.placement.to_wire())
-    }
-    extras["presentation"] = Json::object(presentation)
   }
   if !self.sheet_rows.is_empty() {
     extras["sheet_rows"] = Json(self.sheet_rows)
@@ -650,6 +857,8 @@ pub fn UiLayout::encode_dgw2_screen(
     extras["popover"] = pop.to_json_value()
   }
   let has_extras = !extras.is_empty()
+  let has_style = self.style.valid()
+  let has_layout = !self.groups.is_empty()
   let flags = (if self.selected_row is Some(_) { 1 } else { 0 }) |
     (if self.row_source is Some(_) { 2 } else { 0 }) |
     (if self.toast is Some(_) { 4 } else { 0 }) |
@@ -658,7 +867,12 @@ pub fn UiLayout::encode_dgw2_screen(
     (if self.refresh is Some(_) { 32 } else { 0 }) |
     (if self.labels is Some(_) { 64 } else { 0 }) |
     (if has_extras { 128 } else { 0 }) |
-    (if self.scroll_to is Some(_) { 256 } else { 0 })
+    (if self.scroll_to is Some(_) { 256 } else { 0 }) |
+    (if has_style { 512 } else { 0 }) |
+    (if has_layout { 1024 } else { 0 }) |
+    (if self.navigation is Some(_) { 2048 } else { 0 }) |
+    (if self.floating_bars is Some(_) { 4096 } else { 0 }) |
+    (if self.presentation is Some(_) { 8192 } else { 0 })
   w.write_u16_le(flags)
   w.write_uvarint(self.screen.sections.length())
   for sec in self.screen.sections {
@@ -713,6 +927,24 @@ pub fn UiLayout::encode_dgw2_screen(
   }
   if self.scroll_to is Some(target) {
     write_dgw2_scroll_target(w, st, target)
+  }
+  if has_style {
+    write_dgw2_style(w, self.style)
+  }
+  if has_layout {
+    w.write_uvarint(self.groups.length())
+    for g in self.groups {
+      write_dgw2_group(w, g)
+    }
+  }
+  if self.navigation is Some(nav) {
+    write_dgw2_navigation(w, st, nav)
+  }
+  if self.floating_bars is Some(bars) {
+    write_dgw2_floating_bars(w, st, bars)
+  }
+  if self.presentation is Some(p) {
+    write_dgw2_presentation(w, st, p)
   }
   w.to_bytes()
 }

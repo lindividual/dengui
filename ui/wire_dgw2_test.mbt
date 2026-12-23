@@ -217,7 +217,7 @@ test "DGW2 encodes LazyGrid section metadata in snapshot and patches items" {
 }
 
 ///|
-test "DGW2 direct extras encoder preserves floating_bars without full JSON AST" {
+test "DGW2 encodes style, layout, navigation, and floating_bars natively without extras" {
   let nav = @ui.navigation(
     "routes",
     Literal("Browse"),
@@ -240,13 +240,21 @@ test "DGW2 direct extras encoder preserves floating_bars without full JSON AST" 
   let st = @core.Dgw2StringTable::new()
   let bin = page.encode_dgw2_screen(st)
   assert_true(bin.length() > 0)
-  // Verify top-level extra keys were interned directly without calling to_json_value.
-  let encoded_len = st.encode().length()
-  let _ = st.intern("floating_bars")
-  let _ = st.intern("navigation")
-  let _ = st.intern("layout")
-  let _ = st.intern("style")
-  assert_eq(st.encode().length(), encoded_len)
+  guard @core.decode_dgw2_string_table(st.encode()) is Ok(strings) else {
+    fail("DGW2 string table decode failed")
+  }
+  // None of the promoted top-level keys should be interned into the string table.
+  assert_false(strings.contains("floating_bars"))
+  assert_false(strings.contains("navigation"))
+  assert_false(strings.contains("layout"))
+  assert_false(strings.contains("style"))
+  let rd = @core.Dgw2Reader::new(bin)
+  assert_eq(rd.read_str_ref(strings), Ok("mail"))
+  assert_eq(rd.read_u8(), Ok(b'\x00'))
+  assert_eq(rd.read_str_ref(strings), Ok("Mail"))
+  assert_eq(rd.read_u8(), Ok(b'\x00'))
+  // flags = style (512) | layout (1024) | navigation (2048) | floating_bars (4096) = 7680
+  assert_eq(rd.read_u16_le(), Ok(7680))
 }
 
 ///|
@@ -285,4 +293,314 @@ test "DGW2 diff_dgw2_patch classifies Row, SearchPicker, and TextField string sl
     fail("decode DGW2 form patch failed")
   }
   assert_true(p.ok && p.changed && p.slices.length() == 1 && p.slices[0] is Patch("main", _))
+}
+
+///|
+test "DGW2 encodes Picker, Menu, and Table natively without JSON AST fallback" {
+  let picker : @ui.UiItem = Picker(
+    id="p1",
+    title=Literal("View"),
+    style=Menu,
+    selected="grid",
+    options=[
+      { value: "grid", label: Literal("Grid"), action: @ui.ui_event(1), },
+      { value: "list", label: Literal("List"), action: @ui.ui_event(2), },
+    ],
+  )
+  let menu : @ui.UiItem = Menu(
+    id="m1",
+    title=Literal("More"),
+    icon=Some(Settings),
+    disabled=false,
+    actions=[
+      @ui.ui_button("b1", Literal("Export"), @ui.ui_event(3), role=Primary),
+    ],
+    content=None,
+  )
+  let table : @ui.UiItem = Table(
+    id="t1",
+    title=Literal("Orders"),
+    columns=[
+      @ui.table_column("c_sym", Literal("Symbol"), sortable=true),
+      @ui.table_column(
+        "c_px",
+        Literal("Price"),
+        align=End,
+        sortable=true,
+        width=120,
+      ),
+    ],
+    rows=[
+      @ui.table_row("row1", [Literal("AAPL"), Literal("192.50")]),
+      @ui.table_row("row2", [Literal("MSFT"), Literal("420.10")]),
+    ],
+    sort=Some(@ui.table_sort("c_px", Descending)),
+    striped=true,
+  )
+  let page = @ui.ui_page("native-items", Literal("Catalog"), [
+    @ui.stack([@ui.ui_section("sec1", [picker, menu, table])]),
+  ])
+  let st = @core.Dgw2StringTable::new()
+  let bin = page.encode_dgw2_screen(st)
+  let json_len = page.to_json_string().length()
+  assert_true(bin.length() > 0 && bin.length() < json_len)
+  // Read the actual screen payload. The layout metadata may legitimately
+  // intern "columns", so a string-table key cannot identify item fallback.
+  guard @core.decode_dgw2_string_table(st.encode()) is Ok(strings) else {
+    fail("DGW2 string table decode failed")
+  }
+  let rd = @core.Dgw2Reader::new(bin)
+  fn literal(expected : String) -> Unit raise {
+    assert_eq(rd.read_u8(), Ok(b'\x00'))
+    assert_eq(rd.read_str_ref(strings), Ok(expected))
+  }
+  fn event(expected : Int32) -> Unit raise {
+    assert_eq(rd.read_u8(), Ok(b'\x01'))
+    assert_eq(
+      rd.read_bval(strings),
+      Ok(Json::object({ "event": Json(expected) })),
+    )
+  }
+  assert_eq(rd.read_str_ref(strings), Ok("native-items"))
+  literal("Catalog")
+  assert_eq(rd.read_u8(), Ok(b'\x00')) // large title
+  assert_eq(rd.read_u16_le(), Ok(1536)) // native style (512) | layout (1024), no extras
+  assert_eq(rd.read_uvarint(), Ok(1))
+  assert_eq(rd.read_str_ref(strings), Ok("sec1"))
+  assert_eq(rd.read_u8(), Ok(b'\x00')) // no section extras
+  assert_eq(rd.read_uvarint(), Ok(3))
+
+  // Picker: native tag, selection, options, and event envelopes.
+  assert_eq(rd.read_u8(), Ok(b'\x0C'))
+  assert_eq(rd.read_str_ref(strings), Ok("p1"))
+  literal("View")
+  assert_eq(rd.read_u8(), Ok(b'\x01')) // menu style
+  assert_eq(rd.read_str_ref(strings), Ok("grid"))
+  assert_eq(rd.read_uvarint(), Ok(2))
+  assert_eq(rd.read_str_ref(strings), Ok("grid"))
+  literal("Grid")
+  event(1)
+  assert_eq(rd.read_str_ref(strings), Ok("list"))
+  literal("List")
+  event(2)
+
+  // Menu: native tag, icon, and primary button action.
+  assert_eq(rd.read_u8(), Ok(b'\x0D'))
+  assert_eq(rd.read_u8(), Ok(b'\x01')) // icon present
+  assert_eq(rd.read_str_ref(strings), Ok("m1"))
+  literal("More")
+  assert_eq(rd.read_u8(), Ok(b'\x01')) // builtin icon
+  assert_eq(rd.read_u8(), Ok(b'\x10')) // settings
+  assert_eq(rd.read_uvarint(), Ok(1))
+  assert_eq(rd.read_u8(), Ok(b'\x00')) // button flags
+  assert_eq(rd.read_str_ref(strings), Ok("b1"))
+  literal("Export")
+  assert_eq(rd.read_u8(), Ok(b'\x00')) // primary role
+  event(3)
+
+  // Table: native tag, sortable columns, rows, and sort direction.
+  assert_eq(rd.read_u8(), Ok(b'\x0E'))
+  assert_eq(rd.read_u8(), Ok(b'\x03')) // sort and striped
+  assert_eq(rd.read_str_ref(strings), Ok("t1"))
+  literal("Orders")
+  assert_eq(rd.read_uvarint(), Ok(2))
+  assert_eq(rd.read_u8(), Ok(b'\x01')) // sortable
+  assert_eq(rd.read_str_ref(strings), Ok("c_sym"))
+  literal("Symbol")
+  assert_eq(rd.read_u8(), Ok(b'\x07')) // sortable, width, alignment
+  assert_eq(rd.read_str_ref(strings), Ok("c_px"))
+  literal("Price")
+  assert_eq(rd.read_u8(), Ok(b'\x02')) // end alignment
+  assert_eq(rd.read_i32_le(), Ok(120))
+  assert_eq(rd.read_uvarint(), Ok(2))
+  for row in [("row1", "AAPL", "192.50"), ("row2", "MSFT", "420.10")] {
+    assert_eq(rd.read_u8(), Ok(b'\x00')) // no row action or cell slots
+    assert_eq(rd.read_str_ref(strings), Ok(row.0))
+    assert_eq(rd.read_uvarint(), Ok(2))
+    literal(row.1)
+    literal(row.2)
+  }
+  assert_eq(rd.read_str_ref(strings), Ok("c_px"))
+  assert_eq(rd.read_u8(), Ok(b'\x01')) // descending
+  assert_eq(rd.read_uvarint(), Ok(0)) // no sheets
+  // Native style: light(5*i32) + dark(5*i32) + 6*i32 + serif(u8)
+  assert_eq(rd.read_i32_le(), Ok(0xf3f2ed))
+  for _ in 0..<9 {
+    let _ = rd.read_i32_le()
+  }
+  assert_eq(rd.read_i32_le(), Ok(16)) // inset
+  assert_eq(rd.read_i32_le(), Ok(20)) // gap
+  assert_eq(rd.read_i32_le(), Ok(20)) // radius
+  assert_eq(rd.read_i32_le(), Ok(360)) // min_column
+  assert_eq(rd.read_i32_le(), Ok(1040)) // max_width
+  assert_eq(rd.read_i32_le(), Ok(200)) // motion_ms
+  assert_eq(rd.read_u8(), Ok(b'\x00')) // serif = false
+  // Native layout: 1 group (stack)
+  assert_eq(rd.read_uvarint(), Ok(1))
+  assert_eq(rd.read_i32_le(), Ok(1)) // count
+  assert_eq(rd.read_i32_le(), Ok(1)) // columns
+  assert_eq(rd.read_i32_le(), Ok(360)) // min_column
+  assert_eq(rd.read_i32_le(), Ok(200)) // motion.ms
+  assert_eq(rd.read_u8(), Ok(b'\x01')) // EaseOut
+  assert_eq(rd.read_u8(), Ok(b'\x01')) // fade = true
+  assert_eq(rd.read_i32_le(), Ok(0)) // rise
+  assert_eq(rd.read_i32_le(), Ok(100)) // scale
+  assert_eq(rd.remaining(), 0)
+}
+
+///|
+fn encode_base64_for_test(data : Bytes) -> String {
+  let alphabet : Array[Char] = [
+    'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O',
+    'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'a', 'b', 'c', 'd',
+    'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's',
+    't', 'u', 'v', 'w', 'x', 'y', 'z', '0', '1', '2', '3', '4', '5', '6', '7',
+    '8', '9', '+', '/',
+  ]
+  let out = StringBuilder()
+  let len = data.length()
+  let mut i = 0
+  while i < len {
+    let b0 = data[i].to_int()
+    let has1 = i + 1 < len
+    let has2 = i + 2 < len
+    let b1 = if has1 { data[i + 1].to_int() } else { 0 }
+    let b2 = if has2 { data[i + 2].to_int() } else { 0 }
+    out.write_char(alphabet[(b0 >> 2) & 0x3F])
+    out.write_char(alphabet[((b0 & 0x03) << 4) | ((b1 >> 4) & 0x0F)])
+    if has1 {
+      out.write_char(alphabet[((b1 & 0x0F) << 2) | ((b2 >> 6) & 0x03)])
+    } else {
+      out.write_char('=')
+    }
+    if has2 {
+      out.write_char(alphabet[b2 & 0x3F])
+    } else {
+      out.write_char('=')
+    }
+    i += 3
+  }
+  out.to_string()
+}
+
+///|
+test "DGW2 snapshot_native_items matches cross-host golden fixture byte-for-byte" {
+  let picker : @ui.UiItem = Picker(
+    id="p1",
+    title=Literal("View"),
+    style=Menu,
+    selected="grid",
+    options=[
+      { value: "grid", label: Literal("Grid"), action: @ui.ui_event(1), },
+      { value: "list", label: Literal("List"), action: @ui.ui_event(2), },
+    ],
+  )
+  let menu : @ui.UiItem = Menu(
+    id="m1",
+    title=Literal("More"),
+    icon=Some(Settings),
+    disabled=false,
+    actions=[
+      @ui.ui_button("b1", Literal("Export"), @ui.ui_event(3), role=Primary),
+    ],
+    content=None,
+  )
+  let table : @ui.UiItem = Table(
+    id="t1",
+    title=Literal("Orders"),
+    columns=[
+      @ui.table_column("c_sym", Literal("Symbol"), sortable=true),
+      @ui.table_column(
+        "c_px",
+        Literal("Price"),
+        align=End,
+        sortable=true,
+        width=120,
+      ),
+    ],
+    rows=[
+      @ui.table_row("row1", [Literal("AAPL"), Literal("192.50")]),
+      @ui.table_row("row2", [Literal("MSFT"), Literal("420.10")]),
+    ],
+    sort=Some(@ui.table_sort("c_px", Descending)),
+    striped=true,
+  )
+  let rt : @core.Core[Int, Int] = @ui.app(
+    init=() => @core.pure(0),
+    update=(_, st) => @core.pure(st),
+    view=(_, _) =>
+      @ui.ui_page("native-items", Literal("Catalog"), [
+        @ui.stack([@ui.ui_section("sec1", [picker, menu, table])]),
+      ]),
+  )
+  let frame = rt.host_step_binary(Snapshot)
+  let expected_golden = "REdXMgIBAwAKmAAAABsEbWFpbgxuYXRpdmUtaXRlbXMHQ2F0YWxvZwRzZWMxAnAxBFZpZXcEZ3JpZARHcmlkBWV2ZW50BGxpc3QETGlzdAJtMQRNb3JlAmIxBkV4cG9ydAJ0MQZPcmRlcnMFY19zeW0GU3ltYm9sBGNfcHgFUHJpY2UEcm93MQRBQVBMBjE5Mi41MARyb3cyBE1TRlQGNDIwLjEwAQQAAAABAAAAAgQAAAAAAAAAAwQAAAAAAAAABAQAAABtYWluDMEAAAAAAQACAAAGAQMAAwwEAAUBBgIGAAcBCAEIAwEAAAAJAAoBCAEIAwIAAAANAQsADAEQAQANAA4AAQgBCAMDAAAADgMPABACAREAEgcTABQCeAAAAAIAFQIAFgAXABgCABkAGhMBAO3y8wD///8AKi0VAGdpWQBTYhQAFxgQACcoGwDu9fEAwcSzAM3lkQAQAAAAFAAAABQAAABoAQAAEAQAAMgAAAAAAQEAAAABAAAAaAEAAMgAAAABAQAAAABkAAAAGQIAAAAIAA=="
+  assert_eq(encode_base64_for_test(frame), expected_golden)
+}
+
+///|
+test "DGW2 encodes Row.accessory and screen fields natively and matches golden fixture" {
+  let nav = @ui.navigation(
+    "routes",
+    Literal("Browse"),
+    [
+      @ui.destination("one", Literal("Inbox"), 1, icon=Mail),
+      @ui.destination("two", Literal("Sent"), 2, icon=Globe),
+    ],
+    selected="one",
+  )
+  let toolbar = @ui.floating_toolbar("tools", Literal("Actions"), [
+    @ui.ui_button("copy", Literal("Copy"), @ui.ui_event(3)),
+  ])
+  let detail : @ui.UiSheet = {
+    id: "detail",
+    title: Literal("Details"),
+    sections: [@ui.ui_section("detail_sec", [Divider])],
+  }
+  let make_page = fn() -> @ui.UiLayout {
+    @ui.ui_page(
+      "native-screen",
+      Literal("Workspace"),
+      [
+        @ui.stack([
+          @ui.ui_section("items", [
+            @ui.ui_row("r_chev", Literal("Open"), accessory=Chevron),
+            @ui.ui_row("r_chk", Literal("Done"), accessory=Checkmark),
+            @ui.ui_row("r_badge", Literal("Alerts"), accessory=Badge(Literal("3"))),
+          ]),
+        ]),
+      ],
+      navigation=nav.floating(),
+      toolbar~,
+    ).present_sheet(detail, on_dismiss=9, placement=Bottom)
+  }
+
+  // 1. Strict binary-boundary check on Row.accessory + promoted screen fields.
+  let st = @core.Dgw2StringTable::new()
+  let bin = make_page().encode_dgw2_screen(st)
+  guard @core.decode_dgw2_string_table(st.encode()) is Ok(strings) else {
+    fail("DGW2 string table decode failed")
+  }
+  assert_false(strings.contains("chevron"))
+  assert_false(strings.contains("checkmark"))
+  assert_false(strings.contains("badge"))
+  assert_false(strings.contains("presentation"))
+  assert_false(strings.contains("floating_bars"))
+  let rd = @core.Dgw2Reader::new(bin)
+  assert_eq(rd.read_str_ref(strings), Ok("native-screen"))
+  assert_eq(rd.read_u8(), Ok(b'\x00'))
+  assert_eq(rd.read_str_ref(strings), Ok("Workspace"))
+  assert_eq(rd.read_u8(), Ok(b'\x00'))
+  // flags = style(512) | layout(1024) | navigation(2048) | floating_bars(4096) | presentation(8192) = 15872
+  assert_eq(rd.read_u16_le(), Ok(15872))
+
+  // 2. Byte-for-byte cross-host golden fixture match.
+  let rt : @core.Core[Int, Int] = @ui.app(
+    init=() => @core.pure(0),
+    update=(_, st) => @core.pure(st),
+    view=(_, _) => make_page(),
+  )
+  let frame = rt.host_step_binary(Snapshot)
+  let expected_golden = "REdXMgIBAwAKrAAAABoEbWFpbg1uYXRpdmUtc2NyZWVuCVdvcmtzcGFjZQZyb3V0ZXMGQnJvd3NlA29uZQVJbmJveAVldmVudAN0d28EU2VudAV0b29scwdBY3Rpb25zBGNvcHkEQ29weQVpdGVtcwZyX2NoZXYET3BlbgVyX2NoawREb25lB3JfYmFkZ2UGQWxlcnRzATMGZGV0YWlsB0RldGFpbHMKZGV0YWlsX3NlYwZib3R0b20BBAAAAAEAAAACBAAAAAAAAAADBAAAAAAAAAAEBAAAAG1haW4MDAEAAAABAAIAAD4DAwEABAIIAQUABgEBCAEHAwEAAAABFQgBCAAJAQEIAQcDAgAAAAECCgEACwEIAAwADQEBCAEHAwMAAAAOAAMAQA8AEAABAEARABIAAgBAEwAUAAMAFQEWABcBGAABCu3y8wD///8AKi0VAGdpWQBTYhQAFxgQACcoGwDu9fEAwcSzAM3lkQAQAAAAFAAAABQAAABoAQAAEAQAAMgAAAAAAwEAAAABAAAAaAEAAAAAAAABAAAAAABkAAAAAQAAAAEAAABoAQAAAAAAAAEAAAAAAGQAAAABAAAAAQAAAGgBAADIAAAAAQEAAAAAZAAAAAEDBQAAAAAZAwMKAhYIAQcDCQAAAAEZAgAAAAgA"
+  assert_eq(encode_base64_for_test(frame), expected_golden)
 }
