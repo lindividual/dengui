@@ -2,6 +2,25 @@
 
 export const PROTOCOL_VERSION = 1;
 export const BUILTIN_ICON_NAMES = Object.freeze(['sparkles', 'person', 'globe', 'buildings', 'chat', 'wrench', 'sign_out', 'search', 'check', 'refresh', 'info', 'warning', 'shield', 'clock', 'home', 'bookmark', 'settings', 'heart', 'plus', 'trash', 'calendar', 'mail']);
+export const ENUM_CASES = Object.freeze({
+  DengUiTone: Object.freeze(['default', 'secondary', 'accent', 'destructive', 'positive', 'warning']),
+  DengUiTitleMode: Object.freeze(['large', 'inline']),
+  DengUiButtonRole: Object.freeze(['primary', 'secondary', 'destructive', 'plain']),
+  DengUiPickerStyle: Object.freeze(['segmented', 'menu']),
+  DengUiDateMode: Object.freeze(['date', 'time', 'date_time']),
+  DengUiKeyboard: Object.freeze(['default', 'email', 'number', 'decimal', 'phone', 'url']),
+  DengUiSubmitLabel: Object.freeze(['default', 'done', 'next', 'go', 'search', 'send']),
+  DengUiColumnAlign: Object.freeze(['start', 'center', 'end']),
+  DengUiSortDirection: Object.freeze(['asc', 'desc']),
+  DengUiKeyModifier: Object.freeze(['primary', 'shift', 'alt']),
+});
+export function enumFromOrdinal(name, ordinal) {
+  const list = ENUM_CASES[name];
+  return list && ordinal >= 0 && ordinal < list.length ? list[ordinal] : null;
+}
+export function builtinIconAt(ordinal) {
+  return ordinal >= 0 && ordinal < BUILTIN_ICON_NAMES.length ? BUILTIN_ICON_NAMES[ordinal] : null;
+}
 export const SVG_PATH_MAX_LENGTH = 2048;
 export const ASSET_PATH_MAX_LENGTH = 512;
 

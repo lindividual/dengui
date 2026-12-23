@@ -138,5 +138,120 @@
         ]
       }
     ]
-  }
+  },
+  "dtos": [
+    {
+      "name": "DengUiConfirm",
+      "kotlin_immutable": true,
+      "fields": [
+        { "name": "title", "type": "DengUiText" },
+        { "name": "body", "type": "DengUiText?" },
+        { "name": "confirmLabel", "wire": "confirm_label", "type": "DengUiText" },
+        { "name": "cancelLabel", "wire": "cancel_label", "type": "DengUiText?" },
+        { "name": "destructive", "type": "bool", "default": true }
+      ]
+    },
+    {
+      "name": "DengUiBanner",
+      "kotlin_immutable": true,
+      "fields": [
+        { "name": "id", "type": "string" },
+        { "name": "text", "type": "DengUiText" },
+        { "name": "tone", "type": "DengUiTone", "default": "default" },
+        { "name": "icon", "type": "DengUiIcon?" },
+        { "name": "retryAction", "wire": "retry_action", "type": "DengUiAction?" },
+        { "name": "retryLabel", "wire": "retry_label", "type": "DengUiText?" }
+      ]
+    },
+    {
+      "name": "DengUiTableColumn",
+      "kotlin_immutable": true,
+      "fields": [
+        { "name": "id", "type": "string" },
+        { "name": "title", "type": "DengUiText" },
+        { "name": "align", "type": "DengUiColumnAlign", "default": "start", "swift_optional": true },
+        { "name": "sortable", "type": "bool", "default": false, "swift_optional": true },
+        { "name": "width", "type": "int?", "exact_int": true }
+      ]
+    },
+    {
+      "name": "DengUiTableRow",
+      "kotlin_immutable": true,
+      "fields": [
+        { "name": "id", "type": "string" },
+        { "name": "cells", "type": "[DengUiText]" },
+        { "name": "action", "type": "DengUiAction?" }
+      ]
+    },
+    {
+      "name": "DengUiTableSort",
+      "kotlin_immutable": true,
+      "fields": [
+        { "name": "column", "type": "string" },
+        { "name": "direction", "type": "DengUiSortDirection" }
+      ]
+    },
+    {
+      "name": "DengUiChoice",
+      "kotlin_immutable": true,
+      "swift_custom_init": true,
+      "fields": [
+        { "name": "value", "type": "string" },
+        { "name": "label", "type": "DengUiText" },
+        { "name": "detail", "type": "DengUiText?" },
+        { "name": "icon", "type": "DengUiIcon?" }
+      ]
+    },
+    {
+      "name": "DengUiRefresh",
+      "kotlin_immutable": true,
+      "fields": [
+        { "name": "action", "type": "DengUiAction" },
+        { "name": "refreshing", "type": "bool" }
+      ]
+    },
+    {
+      "name": "DengUiToast",
+      "kotlin_immutable": true,
+      "kotlin_nullable_from_json": true,
+      "fields": [
+        { "name": "id", "type": "string", "non_empty": true },
+        { "name": "message", "type": "DengUiText" },
+        { "name": "tone", "type": "DengUiTone", "default": "default" },
+        { "name": "durationMs", "wire": "duration_ms", "type": "int", "default": 3000, "exact_int": true, "min": 0, "max": 15000 },
+        { "name": "action", "type": "DengUiButton?" },
+        { "name": "onDismiss", "wire": "on_dismiss", "type": "DengUiAction?" }
+      ]
+    },
+    {
+      "name": "DengUiSearch",
+      "kotlin_immutable": true,
+      "swift_custom_init": true,
+      "fields": [
+        { "name": "id", "type": "string", "slot_id": true },
+        { "name": "value", "type": "string", "single_line": true },
+        { "name": "placeholder", "type": "DengUiText?" },
+        { "name": "disabled", "type": "bool", "default": false },
+        { "name": "onSubmit", "wire": "on_submit", "type": "DengUiAction?" }
+      ]
+    },
+    {
+      "name": "DengUiFocus",
+      "kotlin_immutable": true,
+      "swift_custom_init": true,
+      "fields": [
+        { "name": "id", "type": "string", "slot_id": true },
+        { "name": "seq", "type": "int", "exact_int": true, "min": 1 }
+      ]
+    },
+    {
+      "name": "DengUiOption",
+      "kotlin_immutable": true,
+      "fields": [
+        { "name": "value", "type": "string" },
+        { "name": "label", "type": "DengUiText" },
+        { "name": "action", "type": "DengUiAction" }
+      ]
+    }
+  ]
 }

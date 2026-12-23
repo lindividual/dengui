@@ -158,3 +158,56 @@ test "emit_protocol_js and emit_protocol_dts generate matching Web protocol" {
   assert_true(dts.contains("export type DengUiBuiltinIcon = \"sparkles\" | \"home\" | \"settings\";"))
   assert_true(dts.contains("export function applyValuesPatchToScreen<T>"))
 }
+
+///|
+test "emit_protocol emits DTOs and binary enum ordinals across Swift, Kotlin, and Web" {
+  let json_with_dto =
+    #|{
+    #|  "version": 1,
+    #|  "name": "DengSemanticProtocol",
+    #|  "enums": [
+    #|    { "name": "DengUiTone", "cases": ["default", "positive"], "fallback": "default" }
+    #|  ],
+    #|  "icons": { "builtin": ["home", "settings"], "svg_max_length": 2048, "asset_max_length": 512 },
+    #|  "date_validation": { "min_year": 1, "max_year": 9999 },
+    #|  "values_patch": {
+    #|    "screen_title_key": "$title",
+    #|    "items": [{ "kinds": ["row"], "fields": [{ "suffix": "", "target": "title", "transform": "raw" }] }]
+    #|  },
+    #|  "dtos": [
+    #|    {
+    #|      "name": "DengUiFocus",
+    #|      "kotlin_immutable": true,
+    #|      "swift_custom_init": true,
+    #|      "fields": [
+    #|        { "name": "id", "type": "string", "slot_id": true },
+    #|        { "name": "seq", "type": "int", "exact_int": true, "min": 1 }
+    #|      ]
+    #|    }
+    #|  ]
+    #|}
+  guard @codegen.parse_protocol_schema(json_with_dto) is Ok(schema) else {
+    fail("expected valid schema with dto")
+  }
+  let swift = @codegen.emit_protocol_swift(schema)
+  assert_true(swift.contains("var binaryOrdinal: UInt8"))
+  assert_true(swift.contains("static func fromBinaryOrdinal(_ ordinal: UInt8)"))
+  assert_true(swift.contains("static func builtinIcon(at ordinal: UInt8)"))
+  assert_true(swift.contains("struct DengUiFocus: Codable, Equatable, Sendable"))
+  assert_true(swift.contains("seq >= 1"))
+
+  let kt = @codegen.emit_protocol_kotlin(schema)
+  assert_true(kt.contains("val binaryOrdinal: Int"))
+  assert_true(kt.contains("fun fromBinaryOrdinal(ordinal: Int): DengUiTone"))
+  assert_true(kt.contains("fun builtinIconAt(ordinal: Int): String?"))
+  assert_true(kt.contains("data class DengUiFocus("))
+  assert_true(kt.contains("require("))
+
+  let js = @codegen.emit_protocol_js(schema)
+  assert_true(js.contains("export const ENUM_CASES"))
+  assert_true(js.contains("export function enumFromOrdinal(name, ordinal)"))
+  assert_true(js.contains("export function builtinIconAt(ordinal)"))
+
+  let dts = @codegen.emit_protocol_dts(schema)
+  assert_true(dts.contains("export interface DengUiFocus"))
+}

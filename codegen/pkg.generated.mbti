@@ -3,6 +3,7 @@ package "dengui/codegen"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -86,6 +87,31 @@ pub(all) struct ProtocolDateSpec {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ProtocolDtoDef {
+  name : String
+  fields : Array[ProtocolDtoField]
+  kotlin_immutable : Bool
+  kotlin_nullable_from_json : Bool
+  swift_hashable : Bool
+  swift_custom_init : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProtocolDtoField {
+  name : String
+  wire : String
+  field_type : String
+  default_value : @json.Json?
+  exact_int : Bool
+  min_int : Int32?
+  max_int : Int32?
+  slot_id : Bool
+  single_line : Bool
+  non_empty : Bool
+  swift_optional : Bool
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ProtocolEnumDef {
   name : String
   cases : Array[String]
@@ -131,6 +157,7 @@ pub(all) struct ProtocolSchema {
   icons : ProtocolIconSpec
   date_validation : ProtocolDateSpec
   values_patch : ProtocolValuesPatchSpec
+  dtos : Array[ProtocolDtoDef]
 }
 
 #derive(Eq, @debug.Debug)

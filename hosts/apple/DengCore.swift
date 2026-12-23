@@ -124,6 +124,8 @@ private struct WeakScreenObserver {
   typealias Publish = @MainActor () -> Void
   let prepare: ((KeyedDecodingContainer<SliceKey>, SliceKey) -> Publish?)?
   let decodeData: ((Data) -> Publish?)?
+  let applyDecodedScreen: (@MainActor (DengUiScreen) -> Void)?
+  let applyBinaryPatch: (@MainActor (DengBinaryValuesPatch) -> Void)?
   let apply: @MainActor (JSONValue) -> Void
 }
 
@@ -396,7 +398,7 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   private var screenObservers: [String: [WeakScreenObserver]] = [:]
 
   func observeScreen(key: String, owner: AnyObject, apply: @escaping @MainActor (JSONValue) -> Void) {
-    screenObservers[key, default: []].append(WeakScreenObserver(owner: owner, prepare: nil, decodeData: nil, apply: apply))
+    screenObservers[key, default: []].append(WeakScreenObserver(owner: owner, prepare: nil, decodeData: nil, applyDecodedScreen: nil, applyBinaryPatch: nil, apply: apply))
     if let current = publishingSlices?[key] ?? slices[key] {
       apply(current)
     }
@@ -409,8 +411,17 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     owner: AnyObject,
     as _: S.Type,
     applyDecoded: @escaping @MainActor (S) -> Void,
-    applyRaw: @escaping @MainActor (JSONValue) -> Void
+    applyRaw: @escaping @MainActor (JSONValue) -> Void,
+    applyBinaryPatch: (@MainActor (DengBinaryValuesPatch) -> Void)? = nil
   ) {
+    let applyTypedScreen: (@MainActor (DengUiScreen) -> Void)? = {
+      if S.self == DengUiScreen.self {
+        return { screen in
+          if let cast = screen as? S { applyDecoded(cast) }
+        }
+      }
+      return nil
+    }()
     screenObservers[key, default: []].append(WeakScreenObserver(
       owner: owner,
       prepare: { slices, name in
@@ -421,6 +432,8 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
         guard let decoded = try? JSONDecoder().decode(S.self, from: data) else { return nil }
         return { applyDecoded(decoded) }
       },
+      applyDecodedScreen: applyTypedScreen,
+      applyBinaryPatch: applyBinaryPatch,
       apply: applyRaw
     ))
     if let current = publishingSlices?[key] ?? slices[key] {
@@ -896,6 +909,10 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   /// Apply a compact `DGW1` UTF-8/TLV binary `StepReply` (or `ErrorReply`) frame
   /// directly without UTF-16 copying or outer JSON envelope decoding.
   func applyBinaryStep(_ data: Data) {
+    if DengBinaryWire.isDgw2(data) {
+      applyDgw2Step(data)
+      return
+    }
     let frame: DengBinaryStepFrame
     do {
       frame = try DengBinaryWire.decodeStep(data)
@@ -1010,6 +1027,100 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     for effData in frame.effects {
       if let effect = try? decoder.decode(EffectRequestModel.self, from: effData) {
         scheduleEffect(effect)
+      }
+    }
+  }
+
+  /// Zero-JSON fast path for `DGW2` frames: decodes directly into `DengUiScreen`
+  /// and `DengBinaryValuesPatch` without touching `JSONDecoder` or `JSONValue`.
+  func applyDgw2Step(_ data: Data) {
+    let frame: DengDgw2StepFrame
+    do {
+      frame = try DengBinaryWire.decodeStepV2(data)
+    } catch {
+      recordDecodeError(context: "dgw2_step", payloadSnippet: "DGW2(\(data.count) bytes)", error: error)
+      return
+    }
+    guard frame.ok else {
+      let msg = frame.error ?? "unknown DGW2 error"
+      recordDecodeError(
+        context: "dgw2_step",
+        payloadSnippet: msg,
+        error: NSError(domain: "DengBinaryWire", code: 2, userInfo: [NSLocalizedDescriptionKey: msg])
+      )
+      return
+    }
+    rev = frame.rev
+    pendingEffects = frame.pendingEffects
+    activeSubscriptions = frame.activeSubscriptions
+    lastChangedSlices = frame.changedSlices
+    for effectId in frame.cancelledEffects {
+      effectTasks[effectId]?.cancel()
+      effectTasks.removeValue(forKey: effectId)
+    }
+    for entry in frame.slices {
+      switch entry {
+      case .screen(let key, let decodedScreen):
+        if let boxes = screenObservers[key] {
+          for observer in boxes where observer.owner != nil {
+            if let fn = observer.applyDecodedScreen {
+              fn(decodedScreen)
+            }
+          }
+          screenObservers[key]?.removeAll { $0.owner == nil }
+          if screenObservers[key]?.isEmpty == true { screenObservers[key] = nil }
+        }
+      case .patch(let key, let binPatch):
+        if let boxes = screenObservers[key] {
+          for observer in boxes where observer.owner != nil {
+            if let fn = observer.applyBinaryPatch {
+              fn(binPatch)
+            }
+          }
+          screenObservers[key]?.removeAll { $0.owner == nil }
+          if screenObservers[key]?.isEmpty == true { screenObservers[key] = nil }
+        }
+      case .value(let key, let val):
+        if val == .null {
+          slices.removeValue(forKey: key)
+        } else {
+          slices[key] = val
+        }
+        if let observers = sliceObservers[key] {
+          for obs in observers where obs.owner != nil {
+            obs.applyMerged(val)
+          }
+          sliceObservers[key]?.removeAll { $0.owner == nil }
+          if sliceObservers[key]?.isEmpty == true { sliceObservers[key] = nil }
+        }
+        if let boxes = screenObservers[key] {
+          for obs in boxes where obs.owner != nil {
+            obs.apply(val)
+          }
+        }
+      }
+    }
+    if let vmVal = frame.viewModel, frame.changed || rev <= 1 {
+      if let cast = vmVal as? VM {
+        viewModel = cast
+      } else if let encoded = try? encoder.encode(vmVal),
+                let decoded = try? decoder.decode(VM.self, from: encoded) {
+        viewModel = decoded
+      }
+    }
+    if !frame.subOps.isEmpty {
+      let ops = frame.subOps.compactMap { DengUiScreen.decodeValue(SubOpModel.self, from: $0) }
+      if !ops.isEmpty {
+        subscriptionRuntime.apply(ops) { [weak self] subId, payload in
+          Task { @MainActor [weak self] in
+            self?.resolve(effectId: subId, result: payload)
+          }
+        }
+      }
+    }
+    for effVal in frame.effects {
+      if let eff = DengUiScreen.decodeValue(EffectRequestModel.self, from: effVal) {
+        scheduleEffect(eff)
       }
     }
   }

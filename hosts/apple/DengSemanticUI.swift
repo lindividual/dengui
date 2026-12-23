@@ -273,6 +273,9 @@ public final class DenguiApplication {
       },
       applyRaw: { [weak box] raw in
         box?.apply(rawSlice: raw)
+      },
+      applyBinaryPatch: { [weak box] patch in
+        box?.apply(binaryPatch: patch)
       }
     )
   }

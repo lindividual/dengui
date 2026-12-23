@@ -118,6 +118,87 @@ final class WireBinaryTests: XCTestCase {
     XCTAssertEqual(pageErr.error, exp.row_page_error_message)
   }
 
+  private struct FixtureV2: Decodable {
+    struct Frames: Decodable {
+      let snapshot_screen: String
+      let patch_leaf: String
+      let patch_lists: String
+      let error: String
+    }
+
+    struct Expected: Decodable {
+      let screen_id: String
+      let snapshot_rev: Int32
+      let snapshot_title: String
+      let snapshot_item_count: Int
+      let snapshot_row_source: String
+      let patch_leaf_rev: Int32
+      let patch_leaf_title: String
+      let patch_leaf_selected_row: String
+      let patch_leaf_toast_message: String
+      let patch_leaf_volume: Double
+      let patch_leaf_volume_label: String
+      let patch_lists_rev: Int32
+      let patch_lists_ids: [String]
+      let patch_lists_r1_title: String
+      let error_message: String
+    }
+
+    let version: Int
+    let frames: Frames
+    let expected: Expected
+  }
+
+  @MainActor
+  func testGoldenDgw2FramesAndZeroJsonDecode() throws {
+    let url = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent()
+      .appendingPathComponent("../../../../testing/conformance/wire_binary_v2.json")
+    let fixture = try JSONDecoder().decode(FixtureV2.self, from: Data(contentsOf: url))
+    let exp = fixture.expected
+
+    let snapData = try decodeBase64(fixture.frames.snapshot_screen)
+    let leafData = try decodeBase64(fixture.frames.patch_leaf)
+    let listsData = try decodeBase64(fixture.frames.patch_lists)
+    let errData = try decodeBase64(fixture.frames.error)
+
+    XCTAssertTrue(DengBinaryWire.isDgw2(snapData))
+    let errFrame = try DengBinaryWire.decodeStepV2(errData)
+    XCTAssertFalse(errFrame.ok)
+    XCTAssertEqual(errFrame.error, exp.error_message)
+
+    let core = DengCore<StepVM>(initial: StepVM(step: -1))
+    let box = DengScreenBox()
+    core.observeScreen(
+      key: "main",
+      owner: box,
+      as: DengUiScreen.self,
+      applyDecoded: { [weak box] screen in box?.apply(decoded: screen) },
+      applyRaw: { [weak box] raw in box?.apply(rawSlice: raw) },
+      applyBinaryPatch: { [weak box] patch in box?.apply(binaryPatch: patch) }
+    )
+
+    core.applyBinaryStep(snapData)
+    XCTAssertEqual(core.rev, exp.snapshot_rev)
+    XCTAssertEqual(box.currentScreen.id, exp.screen_id)
+    XCTAssertEqual(box.currentScreen.title, .literal(exp.snapshot_title))
+    XCTAssertEqual(box.currentScreen.sections[0].items.count, exp.snapshot_item_count)
+    XCTAssertEqual(box.currentScreen.rowSource, exp.snapshot_row_source)
+
+    core.applyBinaryStep(leafData)
+    XCTAssertEqual(core.rev, exp.patch_leaf_rev)
+    XCTAssertEqual(box.slots.titleCell.title, .literal(exp.patch_leaf_title))
+    XCTAssertEqual(box.slots.transient.selectedRow, exp.patch_leaf_selected_row)
+    XCTAssertEqual(box.slots.transient.toast?.message, .literal(exp.patch_leaf_toast_message))
+    XCTAssertEqual(box.slots.cell(for: "volume").numberValue, exp.patch_leaf_volume)
+    XCTAssertEqual(box.slots.cell(for: "volume").labelText, .literal(exp.patch_leaf_volume_label))
+
+    core.applyBinaryStep(listsData)
+    XCTAssertEqual(core.rev, exp.patch_lists_rev)
+    XCTAssertEqual(box.currentScreen.sections[0].items.compactMap(\.itemKey), exp.patch_lists_ids)
+    XCTAssertEqual(box.slots.cell(for: "r-1").title, .literal(exp.patch_lists_r1_title))
+  }
+
   func testMalformedBinaryFramesRejected() {
     XCTAssertThrowsError(try DengBinaryWire.decodeStep(Data()))
     XCTAssertThrowsError(try DengBinaryWire.decodeStep(Data("NOPE\u{01}\u{01}\u{02}\u{00}".utf8)))

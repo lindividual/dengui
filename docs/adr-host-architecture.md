@@ -72,3 +72,22 @@ Split the 4,093-line `DengSemanticUI.kt` along the same 3-file boundary as Apple
 - **General Frame Coalescing (`DengFrameCoalescer` / `dispatchCoalesced`)**:
   - Added keyed last-wins frame coalescing across Apple (`hosts/apple/DengCore.swift`), Android (`hosts/android/.../DengCore.kt`), and Web (`hosts/web/deng-core.js`).
   - High-frequency updates collapse to at most one `dispatch` / `dispatchBatch` call per frame; discrete `dispatch` / `setEnvironment` calls auto-flush pending coalesced events first to preserve causal ordering; `$dengui_row` payloads bypass batching and dispatch individually.
+
+## Phase 5 Changes (Implemented)
+
+- **Schema-Driven Protocol DTOs & Enum Binary Ordinals (`codegen/`)**:
+  - Extended `ui/protocol/semantic_ui_v1.schema.json` and `codegen/protocol_schema.mbt` with `"dtos"` defining 11 shared core DTOs (`DengUiConfirm`, `DengUiBanner`, `DengUiTableColumn`, `DengUiTableRow`, `DengUiTableSort`, `DengUiChoice`, `DengUiRefresh`, `DengUiToast`, `DengUiSearch`, `DengUiFocus`, `DengUiOption`).
+  - Added canonical 1-byte enum ordinals (`binaryOrdinal` / `fromBinaryOrdinal` on Swift & Kotlin, `ENUM_CASES` / `enumFromOrdinal` on Web), built-in icon ordinal lookup, and DTO emission across `emit_protocol_{swift,kotlin,web}.mbt`.
+  - Removed ~350 lines of duplicate hand-written DTO definitions from `hosts/apple/DengSemanticModels.swift` and `hosts/android/.../DengSemanticModels.kt`.
+- **`DGW2` Zero-JSON Binary Wire Format**:
+  - Added `core/wire_dgw2.mbt` (`Dgw2StringTable`, `Dgw2Writer`, `Dgw2Reader`, `Core::host_step_binary_v2`, `decode_step_dgw2`), `Slice::select_with_patch_dgw2` in `core/slice.mbt`, and `ui/wire_dgw2.mbt` (`UiLayout::encode_dgw2_screen`, `UiLayout::diff_dgw2_patch`) wired into `ui/app.mbt`.
+  - Kept `DGW1`, `deng_debug` JSON, and the frozen v1.0 6-symbol ABI unchanged.
+  - Added zero-JSON `DGW2` decoders and direct screen/patch fast paths on Apple (`DengWireBinary.swift`, `DengSemanticModels.swift`, `DengCore.swift`), Android (`DengWireBinary.kt`, `DengSemanticModels.kt`, `DengCore.kt`, `DenguiView.kt`), and Web (`deng-wire-binary.js`).
+  - Added golden MoonBit-generated fixture `testing/conformance/wire_binary_v2.json` (`DGW2` snapshot 541 B vs `DGW1` 1,422 B, **−62%**) verified identically across MoonBit, Apple, Android, and Web.
+- **Measured Decode & Patch Benchmarks**:
+
+| Host | `full_500_json_ms` | `full_500_dgw2_ms` | `values_patch_json_ms` | `values_patch_dgw1_ms` | `values_patch_dgw2_ms` |
+|---|---:|---:|---:|---:|---:|
+| Apple (Swift) | 4.409 | **0.645** (6.84×) | 0.336 | 0.331 | **0.148** (2.27×) |
+| Android (Kotlin/JVM) | 0.971 | **0.347** (2.80×) | 0.140 | 0.075 | **0.010** (14.0×) |
+| Web (Node V8) | 0.259 | **0.252** | — | 0.001 | **0.001** |

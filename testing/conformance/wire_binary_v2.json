@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "description": "Golden DGW2 zero-JSON binary wire frames generated directly by MoonBit Core::host_step_binary_v2.",
+  "frames": {
+    "snapshot_screen": "REdXMgIBAwAK+AAAACcEbWFpbglkZ3cyLWRlbW8IU2V0dGluZ3MIbWFpbl9zZWMGdm9sdW1lBlZvbHVtZQMyNSUDci0xBUFscGhhA3ItMgRCZXRhA3ItMwVHYW1tYQRmZWVkBXN0eWxlBWxpZ2h0BHBhZ2UHc3VyZmFjZQNpbmsFbXV0ZWQGYWNjZW50BGRhcmsFaW5zZXQDZ2FwBnJhZGl1cwptaW5fY29sdW1uCW1heF93aWR0aAltb3Rpb25fbXMFc2VyaWYGbGF5b3V0BWNvdW50B2NvbHVtbnMGbW90aW9uAm1zBWN1cnZlB0Vhc2VPdXQEZmFkZQRyaXNlBXNjYWxlAQQAAAABAAAAAgQAAAAAAAAAAwQAAAAAAAAABAQAAABtYWluDOgAAAAAAQACAIIAAQMABAEBBAAFAAAAAAAAOUAAAAAAAAAAAAAAAAAAAFlAAAAAAAAA8D8ABgAABwAIAAAACQAKAAAACwAMAAANCAIOCAkPCAUQA+3y8wARA////wASAyotFQATA2dpWQAUA1NiFAAVCAUQAxcYEAARAycoGwASA+718QATA8HEswAUA83lkQAWAxAAAAAXAxQAAAAYAxQAAAAZA2gBAAAaAxAEAAAbA8gAAAAcAR0HAQgEHgMBAAAAHwMBAAAAGQNoAQAAIAgFIQPIAAAAIgUjJAIlBAAAAAAAAAAAJgNkAAAAGQIAAAAIAA==",
+    "patch_leaf": "REdXMgIBAwAKJgAAAAcEbWFpbgdVcGRhdGVkA3ItMQJ0MQVTYXZlZAZ2b2x1bWUDODAlAQQAAAACAAAAAgQAAAAAAAAAAwQAAAAAAAAABAQAAABtYWluDSIAAAAABQEAAQIBAgMBAAMABAS4CwAACAUAAAAAAABUQAkFAQAGGQIAAAAIAA==",
+    "patch_lists": "REdXMgIBAwAKKQAAAAcEbWFpbgNyLTEHQWxwaGEgKghtYWluX3NlYwNyLTIDci00BURlbHRhAQQAAAADAAAAAgQAAAAAAAAAAwQAAAAAAAAABAQAAABtYWluDRcAAAAAAgUBAAIPAAMDAAQBAQICAgAABQAGABkCAAAACAA=",
+    "error": "REdXMgIDAAAfGgAAAGV4cGVjdGVkIFVJIGV2ZW50IGVudmVsb3Bl"
+  },
+  "expected": {
+    "screen_id": "dgw2-demo",
+    "snapshot_rev": 1,
+    "snapshot_title": "Settings",
+    "snapshot_item_count": 4,
+    "snapshot_row_source": "feed",
+    "patch_leaf_rev": 2,
+    "patch_leaf_title": "Updated",
+    "patch_leaf_selected_row": "r-1",
+    "patch_leaf_toast_message": "Saved",
+    "patch_leaf_volume": 80.0,
+    "patch_leaf_volume_label": "80%",
+    "patch_lists_rev": 3,
+    "patch_lists_ids": [
+      "volume",
+      "r-3",
+      "r-4",
+      "r-1"
+    ],
+    "patch_lists_r1_title": "Alpha *",
+    "error_message": "expected UI event envelope"
+  }
+}

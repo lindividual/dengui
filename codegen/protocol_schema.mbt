@@ -58,6 +58,33 @@ pub(all) struct ProtocolValuesPatchSpec {
 
 ///|
 #derive(Eq, Debug)
+pub(all) struct ProtocolDtoField {
+  name : String
+  wire : String
+  field_type : String
+  default_value : Json?
+  exact_int : Bool
+  min_int : Int32?
+  max_int : Int32?
+  slot_id : Bool
+  single_line : Bool
+  non_empty : Bool
+  swift_optional : Bool
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct ProtocolDtoDef {
+  name : String
+  fields : Array[ProtocolDtoField]
+  kotlin_immutable : Bool
+  kotlin_nullable_from_json : Bool
+  swift_hashable : Bool
+  swift_custom_init : Bool
+}
+
+///|
+#derive(Eq, Debug)
 pub(all) struct ProtocolSchema {
   version : Int32
   name : String
@@ -65,6 +92,7 @@ pub(all) struct ProtocolSchema {
   icons : ProtocolIconSpec
   date_validation : ProtocolDateSpec
   values_patch : ProtocolValuesPatchSpec
+  dtos : Array[ProtocolDtoDef]
 }
 
 ///|
@@ -412,5 +440,190 @@ pub fn parse_protocol_schema(json_text : String) -> Result[ProtocolSchema, Strin
       }
     None => return Err("protocol schema missing values_patch")
   }
-  Ok({ version, name, enums, icons, date_validation, values_patch })
+  let dtos : Array[ProtocolDtoDef] = []
+  let seen_dtos : Map[String, Bool] = Map([])
+  match root.get("dtos") {
+    None => ()
+    Some(Array(darr)) =>
+      for item in darr {
+        match parse_protocol_dto(item, seen_enums, seen_dtos) {
+          Ok(dto) => {
+            if seen_dtos.contains(dto.name) {
+              return Err("duplicate protocol dto '\{dto.name}'")
+            }
+            seen_dtos[dto.name] = true
+            dtos.push(dto)
+          }
+          Err(err) => return Err(err)
+        }
+      }
+    _ => return Err("protocol schema dtos must be an array")
+  }
+  Ok({ version, name, enums, icons, date_validation, values_patch, dtos })
+}
+
+///|
+fn is_valid_dto_base_type(
+  t : String,
+  seen_enums : Map[String, Bool],
+  seen_dtos : Map[String, Bool],
+) -> Bool {
+  match t {
+    "string"
+    | "int"
+    | "bool"
+    | "double"
+    | "DengUiText"
+    | "DengUiIcon"
+    | "DengUiAction"
+    | "DengUiButton" => true
+    _ => seen_enums.contains(t) || seen_dtos.contains(t)
+  }
+}
+
+///|
+fn is_valid_dto_field_type(
+  raw : String,
+  seen_enums : Map[String, Bool],
+  seen_dtos : Map[String, Bool],
+) -> Bool {
+  let inner = if raw.has_suffix("?") {
+    raw[:raw.length() - 1].to_owned()
+  } else {
+    raw
+  }
+  if inner.has_prefix("[") && inner.has_suffix("]") {
+    let elem = inner[1:inner.length() - 1].to_owned()
+    return is_valid_dto_base_type(elem, seen_enums, seen_dtos)
+  }
+  is_valid_dto_base_type(inner, seen_enums, seen_dtos)
+}
+
+///|
+fn parse_optional_exact_int(
+  obj : Map[String, Json],
+  key : String,
+  context : String,
+) -> Result[Int32?, String] {
+  match obj.get(key) {
+    None | Some(Null) => Ok(None)
+    Some(v) =>
+      match parse_exact_int(v, "\{context}.\{key}") {
+        Ok(n) => Ok(Some(n))
+        Err(e) => Err(e)
+      }
+  }
+}
+
+///|
+fn parse_protocol_dto(
+  item : Json,
+  seen_enums : Map[String, Bool],
+  seen_dtos : Map[String, Bool],
+) -> Result[ProtocolDtoDef, String] {
+  guard item is Object(obj) else { return Err("protocol dto must be an object") }
+  let name = match obj.get("name") {
+    Some(String(s)) if s != "" => s
+    _ => return Err("protocol dto missing name")
+  }
+  let kotlin_immutable = match
+    parse_optional_bool(obj, "kotlin_immutable", "dto \{name}") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let kotlin_nullable_from_json = match
+    parse_optional_bool(obj, "kotlin_nullable_from_json", "dto \{name}") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let swift_hashable = match
+    parse_optional_bool(obj, "swift_hashable", "dto \{name}") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let swift_custom_init = match
+    parse_optional_bool(obj, "swift_custom_init", "dto \{name}") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  guard obj.get("fields") is Some(Array(farr)) && farr.length() > 0 else {
+    return Err("protocol dto \{name} must define non-empty fields array")
+  }
+  let fields : Array[ProtocolDtoField] = []
+  let seen_fields : Map[String, Bool] = Map([])
+  for f in farr {
+    guard f is Object(fobj) else {
+      return Err("protocol dto \{name} field must be an object")
+    }
+    let fname = match fobj.get("name") {
+      Some(String(s)) if s != "" => s
+      _ => return Err("protocol dto \{name} field missing name")
+    }
+    if seen_fields.contains(fname) {
+      return Err("protocol dto \{name} duplicate field '\{fname}'")
+    }
+    seen_fields[fname] = true
+    let wire = match parse_optional_string(fobj, "wire", "dto \{name}.\{fname}") {
+      Ok(Some(s)) => s
+      Ok(None) => fname
+      Err(e) => return Err(e)
+    }
+    let field_type = match fobj.get("type") {
+      Some(String(s)) if is_valid_dto_field_type(s, seen_enums, seen_dtos) => s
+      Some(String(s)) =>
+        return Err("protocol dto \{name}.\{fname} has invalid type '\{s}'")
+      _ => return Err("protocol dto \{name}.\{fname} missing type")
+    }
+    let default_value = fobj.get("default")
+    let ctx = "dto \{name}.\{fname}"
+    let exact_int = match parse_optional_bool(fobj, "exact_int", ctx) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let min_int = match parse_optional_exact_int(fobj, "min", ctx) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let max_int = match parse_optional_exact_int(fobj, "max", ctx) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let slot_id = match parse_optional_bool(fobj, "slot_id", ctx) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let single_line = match parse_optional_bool(fobj, "single_line", ctx) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let non_empty = match parse_optional_bool(fobj, "non_empty", ctx) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let swift_optional = match parse_optional_bool(fobj, "swift_optional", ctx) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    fields.push({
+      name: fname,
+      wire,
+      field_type,
+      default_value,
+      exact_int,
+      min_int,
+      max_int,
+      slot_id,
+      single_line,
+      non_empty,
+      swift_optional,
+    })
+  }
+  Ok({
+    name,
+    fields,
+    kotlin_immutable,
+    kotlin_nullable_from_json,
+    swift_hashable,
+    swift_custom_init,
+  })
 }

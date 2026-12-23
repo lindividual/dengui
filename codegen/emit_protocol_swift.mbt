@@ -73,12 +73,37 @@ pub fn emit_protocol_swift(schema : ProtocolSchema) -> String {
         out = out + "  case \{escaped} = \"\{c}\"\n"
       }
     }
+    out = out + "\n  var binaryOrdinal: UInt8 {\n    switch self {\n"
+    for i, c in e.cases {
+      let escaped = swift_escape_case_ident(to_camel_case(c))
+      out = out + "    case .\{escaped}: return \{i}\n"
+    }
+    out = out + "    }\n  }\n\n"
+    out = out + "  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {\n    switch ordinal {\n"
+    for i, c in e.cases {
+      let escaped = swift_escape_case_ident(to_camel_case(c))
+      out = out + "    case \{i}: return .\{escaped}\n"
+    }
+    match e.fallback {
+      Some(fb) => {
+        let escaped = swift_escape_case_ident(to_camel_case(fb))
+        out = out + "    default: return .\{escaped}\n"
+      }
+      None => out = out + "    default: return nil\n"
+    }
+    out = out + "    }\n  }\n"
     out = out + "}\n\n"
+  }
+  for dto in schema.dtos {
+    out = out + emit_dto_swift(dto, schema.enums) + "\n\n"
   }
   out = out + "enum \{schema.name} {\n"
   out = out + "  static let protocolVersion: Int = \{schema.version}\n"
   let icons_lit = schema.icons.builtin.map(fn(s) { "\"\{s}\"" }).join(", ")
-  out = out + "  static let builtinIcons: Set<String> = [\{icons_lit}]\n"
+  out = out + "  static let builtinIconsList: [String] = [\{icons_lit}]\n"
+  out = out + "  static let builtinIcons: Set<String> = Set(builtinIconsList)\n"
+  out = out +
+    "  static func builtinIcon(at ordinal: UInt8) -> String? {\n    let idx = Int(ordinal)\n    return idx >= 0 && idx < builtinIconsList.count ? builtinIconsList[idx] : nil\n  }\n"
   out = out +
     "  static let svgPathMaxLength: Int = \{schema.icons.svg_max_length}\n"
   out = out +
@@ -327,4 +352,152 @@ pub fn emit_protocol_swift(schema : ProtocolSchema) -> String {
     #|}
   out = out + screen_tail + "\n"
   out
+}
+
+///|
+fn swift_dto_type(t : String, swift_optional : Bool) -> String {
+  let is_opt = t.has_suffix("?")
+  let core = if is_opt { t[:t.length() - 1].to_owned() } else { t }
+  let mapped = match core {
+    "string" => "String"
+    "int" => "Int"
+    "bool" => "Bool"
+    "double" => "Double"
+    _ => core
+  }
+  if is_opt || swift_optional {
+    mapped + "?"
+  } else {
+    mapped
+  }
+}
+
+///|
+fn swift_dto_default(f : ProtocolDtoField, enums : Array[ProtocolEnumDef]) -> String? {
+  if f.swift_optional {
+    return Some("nil")
+  }
+  if f.field_type.has_suffix("?") {
+    return Some("nil")
+  }
+  match f.default_value {
+    Some(True) => Some("true")
+    Some(False) => Some("false")
+    Some(Number(n, ..)) =>
+      if f.field_type == "int" {
+        Some(n.to_int().to_string())
+      } else {
+        Some(n.to_string())
+      }
+    Some(String(s)) => {
+      if enums.iter().any(fn(e) { e.name == f.field_type }) {
+        Some("." + swift_escape_case_ident(to_camel_case(s)))
+      } else {
+        Some("\"\{s}\"")
+      }
+    }
+    _ => None
+  }
+}
+
+///|
+fn emit_dto_swift(dto : ProtocolDtoDef, enums : Array[ProtocolEnumDef]) -> String {
+  let conformances = if dto.swift_hashable {
+    "Codable, Equatable, Hashable, Sendable"
+  } else {
+    "Codable, Equatable, Sendable"
+  }
+  let mut out = "struct \{dto.name}: \{conformances} {\n"
+  let needs_coding_keys = dto.fields.iter().any(fn(f) { f.name != f.wire })
+  let needs_custom_decoder = dto.fields
+    .iter()
+    .any(fn(f) {
+      f.slot_id ||
+      f.single_line ||
+      f.non_empty ||
+      f.min_int is Some(_) ||
+      f.max_int is Some(_)
+    })
+  for f in dto.fields {
+    let ty = swift_dto_type(f.field_type, f.swift_optional)
+    let mut decl = "  let \{f.name}: \{ty}"
+    if f.swift_optional {
+      decl = "  var \{f.name}: \{ty} = nil"
+    } else if dto.name == "DengUiTableRow" && f.name == "action" {
+      decl = "  var \{f.name}: \{ty} = nil"
+    }
+    out = out + decl + "\n"
+  }
+  if needs_coding_keys || needs_custom_decoder {
+    out = out + "\n  private enum CodingKeys: String, CodingKey {\n"
+    for f in dto.fields {
+      if f.name == f.wire {
+        out = out + "    case \{f.name}\n"
+      } else {
+        out = out + "    case \{f.name} = \"\{f.wire}\"\n"
+      }
+    }
+    out = out + "  }\n"
+  }
+  if dto.swift_custom_init || needs_custom_decoder {
+    let params : Array[String] = []
+    for f in dto.fields {
+      let ty = swift_dto_type(f.field_type, f.swift_optional)
+      match swift_dto_default(f, enums) {
+        Some(dv) => params.push("\{f.name}: \{ty} = \{dv}")
+        None => params.push("\{f.name}: \{ty}")
+      }
+    }
+    out = out + "\n  init(\{params.join(", ")}) {\n"
+    for f in dto.fields {
+      out = out + "    self.\{f.name} = \{f.name}\n"
+    }
+    out = out + "  }\n"
+  }
+  if needs_custom_decoder {
+    out = out + "\n  init(from decoder: Decoder) throws {\n"
+    out = out + "    let c = try decoder.container(keyedBy: CodingKeys.self)\n"
+    for f in dto.fields {
+      let ty = swift_dto_type(f.field_type, f.swift_optional)
+      let base_ty = if ty.has_suffix("?") { ty[:ty.length() - 1].to_owned() } else { ty }
+      if f.field_type.has_suffix("?") || f.swift_optional {
+        out = out + "    let \{f.name} = try c.decodeIfPresent(\{base_ty}.self, forKey: .\{f.name})\n"
+      } else {
+        match swift_dto_default(f, enums) {
+          Some(dv) =>
+            out = out + "    let \{f.name} = try c.decodeIfPresent(\{base_ty}.self, forKey: .\{f.name}) ?? \{dv}\n"
+          None =>
+            out = out + "    let \{f.name} = try c.decode(\{base_ty}.self, forKey: .\{f.name})\n"
+        }
+      }
+    }
+    let checks : Array[String] = []
+    for f in dto.fields {
+      if f.slot_id {
+        checks.push("!\{f.name}.isEmpty, !\{f.name}.hasPrefix(\"$\"), !\{f.name}.contains(\".$\")")
+      }
+      if f.non_empty {
+        checks.push("!\{f.name}.isEmpty")
+      }
+      if f.single_line {
+        checks.push("!\{f.name}.contains(\"\\n\"), !\{f.name}.contains(\"\\r\")")
+      }
+      match (f.min_int, f.max_int) {
+        (Some(lo), Some(hi)) => checks.push("(\{lo}...\{hi}).contains(\{f.name})")
+        (Some(lo), None) => checks.push("\{f.name} >= \{lo}")
+        (None, Some(hi)) => checks.push("\{f.name} <= \{hi}")
+        (None, None) => ()
+      }
+    }
+    if checks.length() > 0 {
+      out = out + "    guard \{checks.join(", ")} else {\n"
+      out = out + "      throw DecodingError.dataCorruptedError(forKey: .\{dto.fields[0].name}, in: c, debugDescription: \"Invalid \{dto.name}\")\n"
+      out = out + "    }\n"
+    }
+    for f in dto.fields {
+      out = out + "    self.\{f.name} = \{f.name}\n"
+    }
+    out = out + "  }\n"
+  }
+  out + "}"
 }

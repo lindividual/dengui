@@ -13,6 +13,7 @@ pub struct Slice[Model] {
   priv evaluate_wire : ((Model, Environment) -> (Slice[Model], String)?)?
   priv evaluate_patch : ((Model, Environment, Bool) -> (Slice[Model], SlicePatch)?)?
   priv materialize_wire : (() -> String)?
+  priv encode_dgw2 : ((Dgw2StringTable) -> (Byte, Bytes)?)?
   priv source : RowSource?
 }
 
@@ -56,7 +57,31 @@ pub fn[Model, Key : Eq, Value] Slice::select_with_patch(
   render_wire : (Value) -> String,
   diff_patch : (Value, Value, Bool) -> SlicePatch,
 ) -> Slice[Model] {
-  slice_for_key_patch(select, project, render, render_wire, diff_patch, None)
+  slice_for_key_patch(select, project, render, render_wire, diff_patch, None, None, None)
+}
+
+///|
+/// Like `Slice::select_with_patch`, plus zero-JSON `DGW2` screen/patch encoders
+/// used by `Core::host_step_binary_v2`.
+pub fn[Model, Key : Eq, Value] Slice::select_with_patch_dgw2(
+  select : (Model, Environment) -> Key,
+  project : (Key) -> Value,
+  render : (Value) -> Json,
+  render_wire : (Value) -> String,
+  diff_patch : (Value, Value, Bool) -> SlicePatch,
+  encode_screen : (Value, Dgw2StringTable) -> Bytes,
+  encode_patch : (Value, Value, Dgw2StringTable) -> Bytes?,
+) -> Slice[Model] {
+  slice_for_key_patch(
+    select,
+    project,
+    render,
+    render_wire,
+    diff_patch,
+    Some((encode_screen, encode_patch)),
+    None,
+    None,
+  )
 }
 
 ///|
@@ -66,21 +91,40 @@ fn[Model, Key : Eq, Value] slice_for_key_patch(
   render : (Value) -> Json,
   render_wire : (Value) -> String,
   diff_patch : (Value, Value, Bool) -> SlicePatch,
+  dgw2_hooks : ((Value, Dgw2StringTable) -> Bytes, (Value, Value, Dgw2StringTable) -> Bytes?)?,
   previous : (Key, Value)?,
+  last_dgw2_prev : (Value, Bool)?,
 ) -> Slice[Model] {
-  let make_next = fn(key : Key, value : Value) {
+  let make_next = fn(key : Key, value : Value, prev_for_dgw2 : (Value, Bool)?) {
     slice_for_key_patch(
       select,
       project,
       render,
       render_wire,
       diff_patch,
+      dgw2_hooks,
       Some((key, value)),
+      prev_for_dgw2,
     )
   }
   let materialize_wire = match previous {
     Some((_, old_val)) => Some(fn() { render_wire(old_val) })
     None => None
+  }
+  let encode_dgw2 : ((Dgw2StringTable) -> (Byte, Bytes)?)? = match
+    (dgw2_hooks, previous) {
+    (Some((enc_screen, enc_patch)), Some((_, cur_val))) =>
+      Some(fn(st : Dgw2StringTable) {
+        match last_dgw2_prev {
+          Some((prev_val, true)) =>
+            match enc_patch(prev_val, cur_val, st) {
+              Some(bytes) => Some((dgw2_tag_slice_patch_bin, bytes))
+              None => Some((dgw2_tag_slice_screen_bin, enc_screen(cur_val, st)))
+            }
+          _ => Some((dgw2_tag_slice_screen_bin, enc_screen(cur_val, st)))
+        }
+      })
+    _ => None
   }
   let eval_impl = fn(model : Model, env : Environment, wire_only : Bool) -> (
     Slice[Model],
@@ -95,18 +139,19 @@ fn[Model, Key : Eq, Value] slice_for_key_patch(
       None => {
         let j = if wire_only { Json::null() } else { render(val) }
         let w = render_wire(val)
-        Some((make_next(key, val), Full(j, w)))
+        Some((make_next(key, val, Some((val, false))), Full(j, w)))
       }
       Some((_, old_val)) =>
         match diff_patch(old_val, val, wire_only) {
-          Unchanged => Some((make_next(key, old_val), Unchanged))
-          Patch(j, w) => Some((make_next(key, val), Patch(j, w)))
-          Full(j, w) => Some((make_next(key, val), Full(j, w)))
+          Unchanged => Some((make_next(key, old_val, Some((old_val, false))), Unchanged))
+          Patch(j, w) => Some((make_next(key, val, Some((old_val, true))), Patch(j, w)))
+          Full(j, w) => Some((make_next(key, val, Some((val, false))), Full(j, w)))
         }
     }
   }
   {
     source: None,
+    encode_dgw2,
     evaluate: fn(model, env) {
       match eval_impl(model, env, false) {
         None => None
@@ -139,6 +184,7 @@ fn[Model, Key : Eq] slice_for_key(
     evaluate_wire: None,
     evaluate_patch: None,
     materialize_wire: None,
+    encode_dgw2: None,
     evaluate: fn(model, env) {
       let key = select(model, env)
       if previous is Some(old) && old == key {
@@ -161,6 +207,7 @@ fn[Model, Key : Eq] slice_for_key_wire(
     source: None,
     evaluate_patch: None,
     materialize_wire: None,
+    encode_dgw2: None,
     evaluate: fn(model, env) {
       let key = select(model, env)
       if previous is Some(old) && old == key {
@@ -251,11 +298,13 @@ pub fn[Child, Parent] Slice::contramap(
         }
       })
   }
+  let encode_dgw2 = self.encode_dgw2
   {
     source: self.source,
     evaluate_wire,
     evaluate_patch,
     materialize_wire: self.materialize_wire,
+    encode_dgw2,
     evaluate: (model, env) => {
       match (self.evaluate)(read(model), env) {
         None => None

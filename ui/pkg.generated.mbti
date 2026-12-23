@@ -608,7 +608,9 @@ pub struct UiLayout {
   // private fields
 }
 pub fn UiLayout::apply_values_patch(Self, Map[String, @json.Json]) -> Result[Self, String]
+pub fn UiLayout::diff_dgw2_patch(Self, Self, @core.Dgw2StringTable) -> Bytes?
 pub fn UiLayout::diff_values_patch(Self, Self) -> (@json.Json, String)?
+pub fn UiLayout::encode_dgw2_screen(Self, @core.Dgw2StringTable) -> Bytes
 pub fn UiLayout::measure(Self, @core.Environment) -> Result[UiLayoutMetrics, String]
 pub fn[Event : @json.ToJson] UiLayout::present_detail(Self, UiSheet, env~ : @core.Environment, on_dismiss~ : Event, rows? : String, min_column? : Int32) -> Self
 pub fn[Event : @json.ToJson] UiLayout::present_sheet(Self, UiSheet, on_dismiss~ : Event, rows? : String) -> Self

@@ -26,6 +26,19 @@ pub fn emit_protocol_js(schema : ProtocolSchema) -> String {
   let icons_lit = schema.icons.builtin.map(fn(s) { "'\{s}'" }).join(", ")
   out = out +
     "export const BUILTIN_ICON_NAMES = Object.freeze([\{icons_lit}]);\n"
+  out = out + "export const ENUM_CASES = Object.freeze({\n"
+  for e in schema.enums {
+    let cases_lit = e.cases.map(fn(c) { "'\{c}'" }).join(", ")
+    out = out + "  \{e.name}: Object.freeze([\{cases_lit}]),\n"
+  }
+  out = out + "});\n"
+  out = out + "export function enumFromOrdinal(name, ordinal) {\n"
+  out = out + "  const list = ENUM_CASES[name];\n"
+  out = out + "  return list && ordinal >= 0 && ordinal < list.length ? list[ordinal] : null;\n"
+  out = out + "}\n"
+  out = out + "export function builtinIconAt(ordinal) {\n"
+  out = out + "  return ordinal >= 0 && ordinal < BUILTIN_ICON_NAMES.length ? BUILTIN_ICON_NAMES[ordinal] : null;\n"
+  out = out + "}\n"
   out = out +
     "export const SVG_PATH_MAX_LENGTH = \{schema.icons.svg_max_length};\n"
   out = out +
@@ -254,8 +267,55 @@ pub fn emit_protocol_dts(schema : ProtocolSchema) -> String {
   let decls =
     #|export const PROTOCOL_VERSION: number;
     #|export const BUILTIN_ICON_NAMES: readonly DengUiBuiltinIcon[];
+    #|export const ENUM_CASES: Readonly<Record<string, readonly string[]>>;
+    #|export function enumFromOrdinal(name: string, ordinal: number): string | null;
+    #|export function builtinIconAt(ordinal: number): DengUiBuiltinIcon | null;
     #|export const SVG_PATH_MAX_LENGTH: number;
     #|export const ASSET_PATH_MAX_LENGTH: number;
+    #|
+    #|export type DengUiText =
+    #|  | { kind: "literal"; text: string }
+    #|  | { kind: "key"; key: string; args: Record<string, string> };
+    #|export type DengUiIcon = DengUiBuiltinIcon | string;
+    #|export interface DengUiAction {
+    #|  event_json: unknown | null;
+    #|  open_sheet: string | null;
+    #|  dismiss_sheet: boolean;
+    #|  confirm: DengUiConfirm | null;
+    #|}
+    #|export interface DengUiButton {
+    #|  id: string;
+    #|  label: DengUiText;
+    #|  icon: DengUiIcon | null;
+    #|  role: DengUiButtonRole;
+    #|  disabled: boolean;
+    #|  action: DengUiAction;
+    #|}
+  let mut dto_ts = ""
+  for dto in schema.dtos {
+    dto_ts = dto_ts + "\nexport interface \{dto.name} {\n"
+    for f in dto.fields {
+      let is_opt = f.field_type.has_suffix("?")
+      let core = if is_opt {
+        f.field_type[:f.field_type.length() - 1].to_owned()
+      } else {
+        f.field_type
+      }
+      let ts_ty = if core.has_prefix("[") && core.has_suffix("]") {
+        core[1:core.length() - 1].to_owned() + "[]"
+      } else {
+        match core {
+          "string" => "string"
+          "int" | "double" => "number"
+          "bool" => "boolean"
+          _ => core
+        }
+      }
+      dto_ts = dto_ts + "  \{f.wire}: \{ts_ty}\{if is_opt { " | null" } else { "" }};\n"
+    }
+    dto_ts = dto_ts + "}\n"
+  }
+  let tail_decls =
     #|
     #|export function isValidSvgPath(d: unknown): d is string;
     #|export function isValidAssetPath(src: unknown): src is string;
@@ -263,5 +323,5 @@ pub fn emit_protocol_dts(schema : ProtocolSchema) -> String {
     #|export function isValuesPatch(value: unknown): value is { $values: Record<string, unknown> };
     #|export function decodeCompactUiText(raw: unknown): unknown;
     #|export function applyValuesPatchToScreen<T>(prev: T, values: Record<string, unknown>): T;
-  out + decls + "\n"
+  out + decls + dto_ts + tail_decls + "\n"
 }

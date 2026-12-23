@@ -548,6 +548,10 @@ class DengCore<VM>(
    * without parsing an outer JSON envelope.
    */
   internal fun applyBinaryStep(frame: ByteArray, scheduleEffects: Boolean = true) {
+    if (DengBinaryWire.isDgw2(frame)) {
+      applyDgw2Step(frame, scheduleEffects)
+      return
+    }
     val decoded = try {
       DengBinaryWire.decodeStep(frame)
     } catch (t: Throwable) {
@@ -602,6 +606,91 @@ class DengCore<VM>(
     if (scheduleEffects) {
       for (effBytes in decoded.effects) {
         scheduleEffect(JSONObject(String(effBytes, Charsets.UTF_8)))
+      }
+    }
+  }
+
+  private class BinaryScreenObserver(
+    val onScreen: (DengUiScreen) -> Unit,
+    val onPatch: (DengBinaryValuesPatch) -> Unit,
+    val onClear: () -> Unit,
+  )
+
+  private val binaryScreenListeners = LinkedHashMap<String, MutableList<BinaryScreenObserver>>()
+
+  internal fun observeScreenBinary(
+    key: String,
+    onScreen: (DengUiScreen) -> Unit,
+    onPatch: (DengBinaryValuesPatch) -> Unit,
+    onClear: () -> Unit,
+  ): () -> Unit {
+    val obs = BinaryScreenObserver(onScreen, onPatch, onClear)
+    binaryScreenListeners.getOrPut(key) { mutableListOf() }.add(obs)
+    return {
+      binaryScreenListeners[key]?.remove(obs)
+      if (binaryScreenListeners[key]?.isEmpty() == true) {
+        binaryScreenListeners.remove(key)
+      }
+    }
+  }
+
+  /** Zero-JSON fast path for `DGW2` frames (bypasses `JSONTokener` & `JSONObject`). */
+  internal fun applyDgw2Step(frame: ByteArray, scheduleEffects: Boolean = true) {
+    val decoded = try {
+      DengBinaryWire.decodeStepV2(frame)
+    } catch (t: Throwable) {
+      recordDecodeError("dgw2_step", "DGW2(${frame.size} bytes)", t)
+      return
+    }
+    if (!decoded.ok) {
+      recordDecodeError("dgw2_step", decoded.error ?: "unknown DGW2 error", IllegalStateException(decoded.error ?: "DGW2 error"))
+      return
+    }
+    _rev.value = decoded.rev
+    _pendingEffects.value = decoded.pendingEffects
+    _activeSubscriptions.value = decoded.activeSubscriptions
+    for (effId in decoded.cancelledEffects) {
+      effectJobs.remove(effId)?.cancel()
+    }
+    for (entry in decoded.slices) {
+      when (entry) {
+        is DengDgw2SliceEntry.Screen -> {
+          binaryScreenListeners[entry.key]?.toList()?.forEach { it.onScreen(entry.screen) }
+        }
+        is DengDgw2SliceEntry.Patch -> {
+          binaryScreenListeners[entry.key]?.toList()?.forEach { it.onPatch(entry.patch) }
+        }
+        is DengDgw2SliceEntry.Value -> {
+          val updated = _slices.value.toMutableMap()
+          if (entry.value == null || entry.value === JSONObject.NULL) {
+            updated.remove(entry.key)
+            binaryScreenListeners[entry.key]?.toList()?.forEach { it.onClear() }
+          } else {
+            updated[entry.key] = entry.value
+          }
+          _slices.value = updated
+          sliceFlows[entry.key]?.get()?.value = entry.value.takeUnless { it === JSONObject.NULL }
+        }
+      }
+    }
+    val vmObj = decoded.viewModel as? JSONObject
+    if (vmObj != null && (decoded.changed || decoded.rev <= 1)) {
+      try {
+        _viewModel.value = decodeViewModel(vmObj)
+      } catch (t: Throwable) {
+        recordDecodeError("view_model", vmObj, t)
+      }
+    }
+    if (decoded.subOps.isNotEmpty()) {
+      val subOpsArr = JSONArray()
+      decoded.subOps.forEach { subOpsArr.put(it) }
+      subscriptionRuntime.apply(subOpsArr) { subId, payload ->
+        resolve(subId, payload)
+      }
+    }
+    if (scheduleEffects) {
+      for (eff in decoded.effects) {
+        if (eff is JSONObject) scheduleEffect(eff)
       }
     }
   }

@@ -8,11 +8,49 @@ enum DengUiTone: String, Codable, Equatable, Sendable {
   case destructive
   case positive
   case warning
+
+  var binaryOrdinal: UInt8 {
+    switch self {
+    case .`default`: return 0
+    case .secondary: return 1
+    case .accent: return 2
+    case .destructive: return 3
+    case .positive: return 4
+    case .warning: return 5
+    }
+  }
+
+  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
+    switch ordinal {
+    case 0: return .`default`
+    case 1: return .secondary
+    case 2: return .accent
+    case 3: return .destructive
+    case 4: return .positive
+    case 5: return .warning
+    default: return .`default`
+    }
+  }
 }
 
 enum DengUiTitleMode: String, Codable, Equatable, Sendable {
   case large
   case inline
+
+  var binaryOrdinal: UInt8 {
+    switch self {
+    case .large: return 0
+    case .inline: return 1
+    }
+  }
+
+  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
+    switch ordinal {
+    case 0: return .large
+    case 1: return .inline
+    default: return .large
+    }
+  }
 }
 
 enum DengUiButtonRole: String, Codable, Equatable, Sendable {
@@ -20,17 +58,68 @@ enum DengUiButtonRole: String, Codable, Equatable, Sendable {
   case secondary
   case destructive
   case plain
+
+  var binaryOrdinal: UInt8 {
+    switch self {
+    case .primary: return 0
+    case .secondary: return 1
+    case .destructive: return 2
+    case .plain: return 3
+    }
+  }
+
+  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
+    switch ordinal {
+    case 0: return .primary
+    case 1: return .secondary
+    case 2: return .destructive
+    case 3: return .plain
+    default: return .secondary
+    }
+  }
 }
 
 enum DengUiPickerStyle: String, Codable, Equatable, Sendable {
   case segmented
   case menu
+
+  var binaryOrdinal: UInt8 {
+    switch self {
+    case .segmented: return 0
+    case .menu: return 1
+    }
+  }
+
+  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
+    switch ordinal {
+    case 0: return .segmented
+    case 1: return .menu
+    default: return .segmented
+    }
+  }
 }
 
 public enum DengUiDateMode: String, Codable, Equatable, Sendable {
   case date
   case time
   case dateTime = "date_time"
+
+  var binaryOrdinal: UInt8 {
+    switch self {
+    case .date: return 0
+    case .time: return 1
+    case .dateTime: return 2
+    }
+  }
+
+  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
+    switch ordinal {
+    case 0: return .date
+    case 1: return .time
+    case 2: return .dateTime
+    default: return nil
+    }
+  }
 }
 
 enum DengUiKeyboard: String, Codable, Equatable, Sendable {
@@ -40,6 +129,29 @@ enum DengUiKeyboard: String, Codable, Equatable, Sendable {
   case decimal
   case phone
   case url
+
+  var binaryOrdinal: UInt8 {
+    switch self {
+    case .`default`: return 0
+    case .email: return 1
+    case .number: return 2
+    case .decimal: return 3
+    case .phone: return 4
+    case .url: return 5
+    }
+  }
+
+  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
+    switch ordinal {
+    case 0: return .`default`
+    case 1: return .email
+    case 2: return .number
+    case 3: return .decimal
+    case 4: return .phone
+    case 5: return .url
+    default: return nil
+    }
+  }
 }
 
 enum DengUiSubmitLabel: String, Codable, Equatable, Sendable {
@@ -49,28 +161,296 @@ enum DengUiSubmitLabel: String, Codable, Equatable, Sendable {
   case go
   case search
   case send
+
+  var binaryOrdinal: UInt8 {
+    switch self {
+    case .`default`: return 0
+    case .done: return 1
+    case .next: return 2
+    case .go: return 3
+    case .search: return 4
+    case .send: return 5
+    }
+  }
+
+  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
+    switch ordinal {
+    case 0: return .`default`
+    case 1: return .done
+    case 2: return .next
+    case 3: return .go
+    case 4: return .search
+    case 5: return .send
+    default: return nil
+    }
+  }
 }
 
 enum DengUiColumnAlign: String, Codable, Equatable, Sendable {
   case start
   case center
   case end
+
+  var binaryOrdinal: UInt8 {
+    switch self {
+    case .start: return 0
+    case .center: return 1
+    case .end: return 2
+    }
+  }
+
+  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
+    switch ordinal {
+    case 0: return .start
+    case 1: return .center
+    case 2: return .end
+    default: return nil
+    }
+  }
 }
 
 enum DengUiSortDirection: String, Codable, Equatable, Sendable {
   case asc
   case desc
+
+  var binaryOrdinal: UInt8 {
+    switch self {
+    case .asc: return 0
+    case .desc: return 1
+    }
+  }
+
+  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
+    switch ordinal {
+    case 0: return .asc
+    case 1: return .desc
+    default: return nil
+    }
+  }
 }
 
 enum DengUiKeyModifier: String, Codable, Equatable, Hashable, Sendable {
   case primary
   case shift
   case alt
+
+  var binaryOrdinal: UInt8 {
+    switch self {
+    case .primary: return 0
+    case .shift: return 1
+    case .alt: return 2
+    }
+  }
+
+  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
+    switch ordinal {
+    case 0: return .primary
+    case 1: return .shift
+    case 2: return .alt
+    default: return nil
+    }
+  }
+}
+
+struct DengUiConfirm: Codable, Equatable, Sendable {
+  let title: DengUiText
+  let body: DengUiText?
+  let confirmLabel: DengUiText
+  let cancelLabel: DengUiText?
+  let destructive: Bool
+
+  private enum CodingKeys: String, CodingKey {
+    case title
+    case body
+    case confirmLabel = "confirm_label"
+    case cancelLabel = "cancel_label"
+    case destructive
+  }
+}
+
+struct DengUiBanner: Codable, Equatable, Sendable {
+  let id: String
+  let text: DengUiText
+  let tone: DengUiTone
+  let icon: DengUiIcon?
+  let retryAction: DengUiAction?
+  let retryLabel: DengUiText?
+
+  private enum CodingKeys: String, CodingKey {
+    case id
+    case text
+    case tone
+    case icon
+    case retryAction = "retry_action"
+    case retryLabel = "retry_label"
+  }
+}
+
+struct DengUiTableColumn: Codable, Equatable, Sendable {
+  let id: String
+  let title: DengUiText
+  var align: DengUiColumnAlign? = nil
+  var sortable: Bool? = nil
+  let width: Int?
+}
+
+struct DengUiTableRow: Codable, Equatable, Sendable {
+  let id: String
+  let cells: [DengUiText]
+  var action: DengUiAction? = nil
+}
+
+struct DengUiTableSort: Codable, Equatable, Sendable {
+  let column: String
+  let direction: DengUiSortDirection
+}
+
+struct DengUiChoice: Codable, Equatable, Sendable {
+  let value: String
+  let label: DengUiText
+  let detail: DengUiText?
+  let icon: DengUiIcon?
+
+  init(value: String, label: DengUiText, detail: DengUiText? = nil, icon: DengUiIcon? = nil) {
+    self.value = value
+    self.label = label
+    self.detail = detail
+    self.icon = icon
+  }
+}
+
+struct DengUiRefresh: Codable, Equatable, Sendable {
+  let action: DengUiAction
+  let refreshing: Bool
+}
+
+struct DengUiToast: Codable, Equatable, Sendable {
+  let id: String
+  let message: DengUiText
+  let tone: DengUiTone
+  let durationMs: Int
+  let action: DengUiButton?
+  let onDismiss: DengUiAction?
+
+  private enum CodingKeys: String, CodingKey {
+    case id
+    case message
+    case tone
+    case durationMs = "duration_ms"
+    case action
+    case onDismiss = "on_dismiss"
+  }
+
+  init(id: String, message: DengUiText, tone: DengUiTone = .`default`, durationMs: Int = 3000, action: DengUiButton? = nil, onDismiss: DengUiAction? = nil) {
+    self.id = id
+    self.message = message
+    self.tone = tone
+    self.durationMs = durationMs
+    self.action = action
+    self.onDismiss = onDismiss
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    let id = try c.decode(String.self, forKey: .id)
+    let message = try c.decode(DengUiText.self, forKey: .message)
+    let tone = try c.decodeIfPresent(DengUiTone.self, forKey: .tone) ?? .`default`
+    let durationMs = try c.decodeIfPresent(Int.self, forKey: .durationMs) ?? 3000
+    let action = try c.decodeIfPresent(DengUiButton.self, forKey: .action)
+    let onDismiss = try c.decodeIfPresent(DengUiAction.self, forKey: .onDismiss)
+    guard !id.isEmpty, (0...15000).contains(durationMs) else {
+      throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "Invalid DengUiToast")
+    }
+    self.id = id
+    self.message = message
+    self.tone = tone
+    self.durationMs = durationMs
+    self.action = action
+    self.onDismiss = onDismiss
+  }
+}
+
+struct DengUiSearch: Codable, Equatable, Sendable {
+  let id: String
+  let value: String
+  let placeholder: DengUiText?
+  let disabled: Bool
+  let onSubmit: DengUiAction?
+
+  private enum CodingKeys: String, CodingKey {
+    case id
+    case value
+    case placeholder
+    case disabled
+    case onSubmit = "on_submit"
+  }
+
+  init(id: String, value: String, placeholder: DengUiText? = nil, disabled: Bool = false, onSubmit: DengUiAction? = nil) {
+    self.id = id
+    self.value = value
+    self.placeholder = placeholder
+    self.disabled = disabled
+    self.onSubmit = onSubmit
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    let id = try c.decode(String.self, forKey: .id)
+    let value = try c.decode(String.self, forKey: .value)
+    let placeholder = try c.decodeIfPresent(DengUiText.self, forKey: .placeholder)
+    let disabled = try c.decodeIfPresent(Bool.self, forKey: .disabled) ?? false
+    let onSubmit = try c.decodeIfPresent(DengUiAction.self, forKey: .onSubmit)
+    guard !id.isEmpty, !id.hasPrefix("$"), !id.contains(".$"), !value.contains("\n"), !value.contains("\r") else {
+      throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "Invalid DengUiSearch")
+    }
+    self.id = id
+    self.value = value
+    self.placeholder = placeholder
+    self.disabled = disabled
+    self.onSubmit = onSubmit
+  }
+}
+
+struct DengUiFocus: Codable, Equatable, Sendable {
+  let id: String
+  let seq: Int
+
+  private enum CodingKeys: String, CodingKey {
+    case id
+    case seq
+  }
+
+  init(id: String, seq: Int) {
+    self.id = id
+    self.seq = seq
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    let id = try c.decode(String.self, forKey: .id)
+    let seq = try c.decode(Int.self, forKey: .seq)
+    guard !id.isEmpty, !id.hasPrefix("$"), !id.contains(".$"), seq >= 1 else {
+      throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "Invalid DengUiFocus")
+    }
+    self.id = id
+    self.seq = seq
+  }
+}
+
+struct DengUiOption: Codable, Equatable, Sendable {
+  let value: String
+  let label: DengUiText
+  let action: DengUiAction
 }
 
 enum DengSemanticProtocol {
   static let protocolVersion: Int = 1
-  static let builtinIcons: Set<String> = ["sparkles", "person", "globe", "buildings", "chat", "wrench", "sign_out", "search", "check", "refresh", "info", "warning", "shield", "clock", "home", "bookmark", "settings", "heart", "plus", "trash", "calendar", "mail"]
+  static let builtinIconsList: [String] = ["sparkles", "person", "globe", "buildings", "chat", "wrench", "sign_out", "search", "check", "refresh", "info", "warning", "shield", "clock", "home", "bookmark", "settings", "heart", "plus", "trash", "calendar", "mail"]
+  static let builtinIcons: Set<String> = Set(builtinIconsList)
+  static func builtinIcon(at ordinal: UInt8) -> String? {
+    let idx = Int(ordinal)
+    return idx >= 0 && idx < builtinIconsList.count ? builtinIconsList[idx] : nil
+  }
   static let svgPathMaxLength: Int = 2048
   static let assetPathMaxLength: Int = 512
 

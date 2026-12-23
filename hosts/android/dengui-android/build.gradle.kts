@@ -42,6 +42,7 @@ android {
             it.inputs.file("../../../ui/driver/fixtures/progress/__snapshot__/progress.json")
             it.inputs.file("../../../testing/conformance/semantic_ui_v1.json")
             it.inputs.file("../../../testing/conformance/wire_binary_v1.json")
+            it.inputs.file("../../../testing/conformance/wire_binary_v2.json")
             it.inputs.file("../../../testing/conformance/gesture_bindings_v1.json")
         }
     }

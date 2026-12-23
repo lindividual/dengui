@@ -14,8 +14,105 @@ export type DengUiBuiltinIcon = "sparkles" | "person" | "globe" | "buildings" | 
 
 export const PROTOCOL_VERSION: number;
 export const BUILTIN_ICON_NAMES: readonly DengUiBuiltinIcon[];
+export const ENUM_CASES: Readonly<Record<string, readonly string[]>>;
+export function enumFromOrdinal(name: string, ordinal: number): string | null;
+export function builtinIconAt(ordinal: number): DengUiBuiltinIcon | null;
 export const SVG_PATH_MAX_LENGTH: number;
 export const ASSET_PATH_MAX_LENGTH: number;
+
+export type DengUiText =
+  | { kind: "literal"; text: string }
+  | { kind: "key"; key: string; args: Record<string, string> };
+export type DengUiIcon = DengUiBuiltinIcon | string;
+export interface DengUiAction {
+  event_json: unknown | null;
+  open_sheet: string | null;
+  dismiss_sheet: boolean;
+  confirm: DengUiConfirm | null;
+}
+export interface DengUiButton {
+  id: string;
+  label: DengUiText;
+  icon: DengUiIcon | null;
+  role: DengUiButtonRole;
+  disabled: boolean;
+  action: DengUiAction;
+}
+export interface DengUiConfirm {
+  title: DengUiText;
+  body: DengUiText | null;
+  confirm_label: DengUiText;
+  cancel_label: DengUiText | null;
+  destructive: boolean;
+}
+
+export interface DengUiBanner {
+  id: string;
+  text: DengUiText;
+  tone: DengUiTone;
+  icon: DengUiIcon | null;
+  retry_action: DengUiAction | null;
+  retry_label: DengUiText | null;
+}
+
+export interface DengUiTableColumn {
+  id: string;
+  title: DengUiText;
+  align: DengUiColumnAlign;
+  sortable: boolean;
+  width: number | null;
+}
+
+export interface DengUiTableRow {
+  id: string;
+  cells: DengUiText[];
+  action: DengUiAction | null;
+}
+
+export interface DengUiTableSort {
+  column: string;
+  direction: DengUiSortDirection;
+}
+
+export interface DengUiChoice {
+  value: string;
+  label: DengUiText;
+  detail: DengUiText | null;
+  icon: DengUiIcon | null;
+}
+
+export interface DengUiRefresh {
+  action: DengUiAction;
+  refreshing: boolean;
+}
+
+export interface DengUiToast {
+  id: string;
+  message: DengUiText;
+  tone: DengUiTone;
+  duration_ms: number;
+  action: DengUiButton | null;
+  on_dismiss: DengUiAction | null;
+}
+
+export interface DengUiSearch {
+  id: string;
+  value: string;
+  placeholder: DengUiText | null;
+  disabled: boolean;
+  on_submit: DengUiAction | null;
+}
+
+export interface DengUiFocus {
+  id: string;
+  seq: number;
+}
+
+export interface DengUiOption {
+  value: string;
+  label: DengUiText;
+  action: DengUiAction;
+}
 
 export function isValidSvgPath(d: unknown): d is string;
 export function isValidAssetPath(src: unknown): src is string;

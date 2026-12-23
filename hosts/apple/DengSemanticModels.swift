@@ -530,19 +530,7 @@ enum DengUiAccessory: Codable, Equatable, Sendable {
   }
 }
 
-struct DengUiConfirm: Codable, Equatable, Sendable {
-  let title: DengUiText
-  let body: DengUiText?
-  let confirmLabel: DengUiText
-  let cancelLabel: DengUiText?
-  let destructive: Bool
-
-  private enum CodingKeys: String, CodingKey {
-    case title, body, destructive
-    case confirmLabel = "confirm_label"
-    case cancelLabel = "cancel_label"
-  }
-}
+// DengUiConfirm is generated in DengSemanticProtocol.generated.swift.
 
 struct DengUiAction: Codable, Equatable, Sendable {
   let eventJson: JSONValue?
@@ -603,118 +591,15 @@ struct DengUiButton: Codable, Equatable, Sendable {
   }
 }
 
-struct DengUiBanner: Codable, Equatable, Sendable {
-  let id: String
-  let text: DengUiText
-  let tone: DengUiTone
-  let icon: DengUiIcon?
-  let retryAction: DengUiAction?
-  let retryLabel: DengUiText?
-
-  private enum CodingKeys: String, CodingKey {
-    case id, text, tone, icon
-    case retryAction = "retry_action"
-    case retryLabel = "retry_label"
-  }
-}
-
-struct DengUiTableColumn: Codable, Equatable, Sendable {
-  let id: String
-  let title: DengUiText
-  var align: DengUiColumnAlign? = nil
-  var sortable: Bool? = nil
-  var width: Int? = nil
-
+// DengUiBanner, DengUiTableColumn, DengUiTableRow, DengUiTableSort, DengUiChoice,
+// DengUiRefresh, DengUiToast, DengUiSearch, and DengUiFocus are generated in
+// DengSemanticProtocol.generated.swift. Keep only Swift host convenience extensions here.
+extension DengUiTableColumn {
   var resolvedAlign: DengUiColumnAlign { align ?? .start }
   var isSortable: Bool { sortable ?? false }
 }
 
-struct DengUiTableRow: Codable, Equatable, Sendable {
-  let id: String
-  let cells: [DengUiText]
-  var action: DengUiAction? = nil
-}
-
-struct DengUiTableSort: Codable, Equatable, Sendable {
-  let column: String
-  let direction: DengUiSortDirection
-}
-
-struct DengUiChoice: Codable, Equatable, Sendable {
-  let value: String
-  let label: DengUiText
-  let detail: DengUiText?
-  let icon: DengUiIcon?
-
-  init(value: String, label: DengUiText, detail: DengUiText? = nil, icon: DengUiIcon? = nil) {
-    self.value = value
-    self.label = label
-    self.detail = detail
-    self.icon = icon
-  }
-}
-
-struct DengUiRefresh: Codable, Equatable, Sendable {
-  let action: DengUiAction
-  let refreshing: Bool
-}
-
-struct DengUiToast: Codable, Equatable, Sendable {
-  let id: String
-  let message: DengUiText
-  let tone: DengUiTone
-  let durationMs: Int
-  let action: DengUiButton?
-  let onDismiss: DengUiAction?
-
-  private enum CodingKeys: String, CodingKey {
-    case id, message, tone, action
-    case durationMs = "duration_ms"
-    case onDismiss = "on_dismiss"
-  }
-}
-
-struct DengUiSearch: Codable, Equatable, Sendable {
-  let id: String
-  let value: String
-  let placeholder: DengUiText?
-  let disabled: Bool
-  let onSubmit: DengUiAction?
-
-  private enum CodingKeys: String, CodingKey {
-    case id, value, placeholder, disabled
-    case onSubmit = "on_submit"
-  }
-
-  init(
-    id: String,
-    value: String,
-    placeholder: DengUiText? = nil,
-    disabled: Bool = false,
-    onSubmit: DengUiAction? = nil
-  ) {
-    self.id = id
-    self.value = value
-    self.placeholder = placeholder
-    self.disabled = disabled
-    self.onSubmit = onSubmit
-  }
-
-  init(from decoder: Decoder) throws {
-    let c = try decoder.container(keyedBy: CodingKeys.self)
-    let id = try c.decode(String.self, forKey: .id)
-    let value = try c.decode(String.self, forKey: .value)
-    guard !id.isEmpty, !id.hasPrefix("$"), !id.contains(".$"),
-          !value.contains("\n"), !value.contains("\r") else {
-      throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "Invalid UiSearch")
-    }
-    self.id = id
-    self.value = value
-    self.placeholder = try c.decodeIfPresent(DengUiText.self, forKey: .placeholder)
-    self.disabled = try c.decodeIfPresent(Bool.self, forKey: .disabled) ?? false
-    self.onSubmit = try c.decodeIfPresent(DengUiAction.self, forKey: .onSubmit)
-  }
-
+extension DengUiSearch {
   func edit(_ next: String) -> DengUiAction? {
     guard !disabled, !next.contains("\n"), !next.contains("\r") else { return nil }
     return DengUiAction(
@@ -726,29 +611,6 @@ struct DengUiSearch: Codable, Equatable, Sendable {
       confirm: nil
     )
   }
-}
-
-struct DengUiFocus: Codable, Equatable, Sendable {
-  let id: String
-  let seq: Int
-
-  init(id: String, seq: Int) {
-    self.id = id
-    self.seq = seq
-  }
-
-  init(from decoder: Decoder) throws {
-    let c = try decoder.container(keyedBy: CodingKeys.self)
-    let id = try c.decode(String.self, forKey: .id)
-    let seq = try c.decode(Int.self, forKey: .seq)
-    guard !id.isEmpty, !id.hasPrefix("$"), !id.contains(".$"), seq >= 1 else {
-      throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "Invalid UiFocus")
-    }
-    self.id = id
-    self.seq = seq
-  }
-
-  private enum CodingKeys: String, CodingKey { case id, seq }
 }
 
 struct DengUiShortcut: Codable, Equatable, Sendable, Identifiable {
@@ -824,15 +686,8 @@ private struct DengCustomSlotKey: EnvironmentKey {
   static let defaultValue: DengCustomSlotBox? = nil
 }
 
-struct DengUiOption: Codable, Equatable, Sendable, Hashable {
-  let value: String
-  let label: DengUiText
-  let action: DengUiAction
-
-  static func == (lhs: DengUiOption, rhs: DengUiOption) -> Bool {
-    lhs.value == rhs.value && lhs.label == rhs.label && lhs.action == rhs.action
-  }
-
+// DengUiOption is generated in DengSemanticProtocol.generated.swift.
+extension DengUiOption: Hashable {
   func hash(into hasher: inout Hasher) {
     hasher.combine(value)
   }
@@ -2553,6 +2408,32 @@ final class DengSlotStore {
       }
     }
   }
+
+  func applyBinaryPatch(_ patch: DengBinaryValuesPatch) {
+    for op in patch.ops {
+      switch op {
+      case .screenTitle(let t): titleCell.setTitle(t)
+      case .selectedRow(let sr): transient.setSelectedRow(sr)
+      case .toast(let t): transient.setToast(t)
+      case .focus(let f): transient.setFocus(f)
+      case .slotTitle(let id, let t): cell(for: id).setTitle(t)
+      case .slotSubtitle(let id, let s): cell(for: id).setSubtitle(s)
+      case .slotValueText(let id, let v): cell(for: id).setValueText(v)
+      case .slotNumber(let id, let n): cell(for: id).setNumberValue(n)
+      case .slotLabelText(let id, let l): cell(for: id).setLabelText(l)
+      case .slotString(let id, let s): cell(for: id).setStringValue(s)
+      case .slotErrorText(let id, let e): cell(for: id).setErrorText(e)
+      case .slotChoice(let id, let c): cell(for: id).setChoiceValue(c)
+      case .slotBool(let id, let b): cell(for: id).setBoolValue(b)
+      case .slotProgress(let id, let completed, let label):
+        let c = cell(for: id)
+        c.setProgressCompleted(completed)
+        c.setProgressLabel(label)
+      case .listOps:
+        break
+      }
+    }
+  }
 }
 
 @MainActor
@@ -2607,6 +2488,20 @@ final class DengScreenBox: ObservableObject {
     currentScreen = decoded
     if screen != decoded {
       screen = decoded
+    }
+  }
+
+  /// Zero-JSON fast path for `DGW2` binary `$values` + `$lists` patches.
+  func apply(binaryPatch: DengBinaryValuesPatch) {
+    guard !currentScreen.id.isEmpty else { return }
+    currentScreen = currentScreen.applyingBinaryPatch(binaryPatch)
+    if binaryPatch.hasListOps {
+      slots.sync(from: currentScreen)
+      if screen != currentScreen {
+        screen = currentScreen
+      }
+    } else {
+      slots.applyBinaryPatch(binaryPatch)
     }
   }
 }
@@ -3025,6 +2920,125 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
                                stickyHeader: sec.stickyHeader, reorderable: sec.reorderable, composition: sec.composition)
         }
       )
+    }
+    return DengUiScreen(
+      id: id, title: nextTitle, titleMode: titleMode, sections: nextSections, sheets: nextSheets,
+      style: style, layout: layout, sheetRows: sheetRows, rowSource: rowSource, selectedRow: nextSelectedRow,
+      presentation: presentation, navigation: navigation, route: route, allowsExit: allowsExit,
+      motionTheme: motionTheme, labels: labels, refresh: refresh, toast: nextToast,
+      search: search, focus: nextFocus, shortcuts: shortcuts
+    )
+  }
+
+  func applyingBinaryPatch(_ patch: DengBinaryValuesPatch) -> DengUiScreen {
+    var nextTitle = title
+    var nextSelectedRow = selectedRow
+    var nextToast = toast
+    var nextFocus = focus
+    var listPatches: [DengBinaryListSectionPatch] = []
+    var titles: [String: DengUiText] = [:]
+    var subtitles: [String: DengUiText?] = [:]
+    var valueTexts: [String: DengUiText?] = [:]
+    var numbers: [String: Double] = [:]
+    var labelsMap: [String: DengUiText?] = [:]
+    var stringsMap: [String: String] = [:]
+    var errorsMap: [String: DengUiText?] = [:]
+    var choicesMap: [String: String?] = [:]
+    var boolsMap: [String: Bool] = [:]
+    var progressMap: [String: (Int32?, DengUiText)] = [:]
+
+    for op in patch.ops {
+      switch op {
+      case .screenTitle(let t): nextTitle = t
+      case .selectedRow(let sr): nextSelectedRow = sr
+      case .toast(let t): nextToast = t
+      case .focus(let f): nextFocus = f
+      case .slotTitle(let id, let t): titles[id] = t
+      case .slotSubtitle(let id, let s): subtitles[id] = s
+      case .slotValueText(let id, let v): valueTexts[id] = v
+      case .slotNumber(let id, let n): numbers[id] = n
+      case .slotLabelText(let id, let l): labelsMap[id] = l
+      case .slotString(let id, let s): stringsMap[id] = s
+      case .slotErrorText(let id, let e): errorsMap[id] = e
+      case .slotChoice(let id, let c): choicesMap[id] = c
+      case .slotBool(let id, let b): boolsMap[id] = b
+      case .slotProgress(let id, let completed, let lbl): progressMap[id] = (completed, lbl)
+      case .listOps(let lp): listPatches.append(lp)
+      }
+    }
+
+    func applyListOps(_ items: [DengUiItem], ops: [DengBinaryListOp]) -> [DengUiItem] {
+      var out = items
+      for lop in ops {
+        switch lop {
+        case .remove(let targetId):
+          if let idx = out.firstIndex(where: { $0.itemKey == targetId }) { out.remove(at: idx) }
+        case .move(let targetId, let newIdx):
+          if let oldIdx = out.firstIndex(where: { $0.itemKey == targetId }), newIdx >= 0 && newIdx < out.count {
+            let moved = out.remove(at: oldIdx)
+            out.insert(moved, at: newIdx)
+          }
+        case .insert(let idx, let item):
+          if let newId = item.itemKey, idx >= 0 && idx <= out.count, !out.contains(where: { $0.itemKey == newId }) {
+            out.insert(item, at: idx)
+          }
+        }
+      }
+      return out
+    }
+
+    let hasLeafEdits = !titles.isEmpty || !subtitles.isEmpty || !valueTexts.isEmpty || !numbers.isEmpty ||
+      !labelsMap.isEmpty || !stringsMap.isEmpty || !errorsMap.isEmpty || !choicesMap.isEmpty ||
+      !boolsMap.isEmpty || !progressMap.isEmpty
+
+    func patchItems(_ items: [DengUiItem]) -> [DengUiItem] {
+      guard hasLeafEdits else { return items }
+      return items.map { item in
+        switch item {
+        case .row(let id, let rowTitle, let subtitle, let value, let icon, let tone, let accessory, let disabled, let action, let actions):
+          let t = titles[id] ?? rowTitle
+          let sub = subtitles[id] ?? subtitle
+          let val = valueTexts[id] ?? value
+          return .row(id: id, title: t, subtitle: sub, value: val, icon: icon, tone: tone, accessory: accessory, disabled: disabled, action: action, actions: actions)
+        case .slider(let id, let stitle, let value, let minV, let maxV, let step, let label, let disabled):
+          let n = numbers[id] ?? value
+          let lbl = labelsMap[id] ?? label
+          return .slider(id: id, title: stitle, value: n, min: minV, max: maxV, step: step, label: lbl, disabled: disabled)
+        case .textField(let id, let ftitle, let value, let placeholder, let disabled, let minLines, let maxLines, let secure, let keyboard, let submitLabel, let onSubmit, let error):
+          let v = stringsMap[id] ?? value
+          let e = errorsMap[id] ?? error
+          return .textField(id: id, title: ftitle, value: v, placeholder: placeholder, disabled: disabled, minLines: minLines, maxLines: maxLines, secure: secure, keyboard: keyboard, submitLabel: submitLabel, onSubmit: onSubmit, error: e)
+        case .searchPicker(let id, let ptitle, let selected, let options, let placeholder, let clearable, let disabled):
+          let sel = choicesMap[id] ?? selected
+          return .searchPicker(id: id, title: ptitle, selected: sel, options: options, placeholder: placeholder, clearable: clearable, disabled: disabled)
+        case .datePicker(let id, let ptitle, let value, let mode, let minV, let maxV, let disabled):
+          let v = stringsMap[id] ?? value
+          return .datePicker(id: id, title: ptitle, value: v, mode: mode, min: minV, max: maxV, disabled: disabled)
+        case .toggle(let id, let ttitle, let subtitle, let checked, let action):
+          let b = boolsMap[id] ?? checked
+          return .toggle(id: id, title: ttitle, subtitle: subtitle, checked: b, action: action)
+        case .progress(let id, let ptitle, _, _, let total):
+          guard let (c, l) = progressMap[id] else { return item }
+          return .progress(id: id, title: ptitle, label: l, completed: c, total: total)
+        default:
+          return item
+        }
+      }
+    }
+
+    let nextSections = sections.map { sec -> DengUiSection in
+      let lp = listPatches.first { $0.sheetID == nil && $0.sectionID == sec.id }
+      let baseItems = lp.map { applyListOps(sec.items, ops: $0.ops) } ?? sec.items
+      return DengUiSection(id: sec.id, header: sec.header, footer: sec.footer, items: patchItems(baseItems),
+                           stickyHeader: sec.stickyHeader, reorderable: sec.reorderable, composition: sec.composition)
+    }
+    let nextSheets = sheets.map { sheet in
+      DengUiSheet(id: sheet.id, title: sheet.title, sections: sheet.sections.map { sec -> DengUiSection in
+        let lp = listPatches.first { $0.sheetID == sheet.id && $0.sectionID == sec.id }
+        let baseItems = lp.map { applyListOps(sec.items, ops: $0.ops) } ?? sec.items
+        return DengUiSection(id: sec.id, header: sec.header, footer: sec.footer, items: patchItems(baseItems),
+                             stickyHeader: sec.stickyHeader, reorderable: sec.reorderable, composition: sec.composition)
+      })
     }
     return DengUiScreen(
       id: id, title: nextTitle, titleMode: titleMode, sections: nextSections, sheets: nextSheets,

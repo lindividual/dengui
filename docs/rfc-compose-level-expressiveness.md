@@ -2,7 +2,7 @@
 
 **Status**: Draft  
 **Target**: `dengui` v2.0 UI Expressiveness & Unified Node Architecture  
-**Related Docs**: `docs/adr-host-architecture.md`, `docs/hybrid-custom-slot.md`, `docs/semantic-ui.md`
+**Related Docs**: `docs/adr-host-architecture.md`, `docs/agent-native-v2.md`, `docs/hybrid-custom-slot.md`, `docs/semantic-ui.md`
 
 ---
 
@@ -172,3 +172,19 @@ pub fn asset_card(asset : Asset, on_open : () -> Event) -> UiNode {
 ### Phase D：宿主响应式变量（`HostVar`）与包裹式 Shader Effect
 - 将现有 `gesture.bindings` 泛化为 `HostVar`（统一覆盖手势、滚动、几何、悬停、时钟）。
 - 新增 `Modifier::Effect(shader_id, uniforms, bindings)`，打通 Apple Metal `ShaderLibrary`、Android AGSL `RuntimeShader` 与 Web Filter/WebGL 后期管线。
+
+---
+
+## 8. Agent-Native 可观测性与无头验证契约
+
+`dengui` 区别于 SwiftUI / Jetpack Compose / NitroUI 的核心护城河之一，是 `docs/agent-native-v2.md` 定义的**无头确定性验证体系**（`dengui inspect`、`actions` 发现、`explore` 状态空间 BFS、虚拟时钟 `clock`/`advance`、`flush_storage`/`restart`、`trace_replay`）。所有新增表达能力都必须满足以下 4 条 Agent-Native 契约，避免表达力上升把 UI 变成 Agent 看不见的黑盒：
+
+1. **统一节点树全量可发现与可操作**
+   - 任何带交互的节点（包括嵌套在 `TableCell`、`Button`、`Popover`、`NavigationStack` 栈顶页面、`ContextMenu` 或 `SwipeActions` 里的控件）都必须具备稳定语义 `id` 与 `role`。
+   - `dengui inspect` 的 `actions`、`control`、`explore` 直接遍历 `UiNode` v2 树，保持带 `rev` 校验的无头触发与状态探索能力不退化。
+2. **宿主响应式变量（`HostVar`）可无头仿真**
+   - 延续现有 `layout` + `elapsed_ms` 预测动画帧的做法，在 `dengui inspect` 中增加 `simulate_host_var`（如模拟滚动偏移 `scroll.y = 420`、手势位移 `drag.dx = 120` 或视口宽度变化），直接返回绑定表达式计算出的目标属性与应触发的离散事件，无需启动模拟器即可验证交互闭环。
+3. **视觉扩展（`CustomSlot` / `Modifier::Effect`）声明式可审计**
+   - `CustomSlot` 的 `id`、`slice`、`fallback` 文本，以及 `Modifier::Effect` 的 `shader_id` 与静态 `uniforms` 均对 `inspect` / `explore` 可见；Agent 能自动校验对比度、无障碍 fallback 是否缺失，以及降级路径是否合法。
+4. **面向 Coding Agent 的“编译即校验”闭环**
+   - 坚持纯 MoonBit Compose 风格函数式树 + 强类型枚举，不做私有 DSL 或 JS 运行时桥接：Coding Agent 写完页面后，通过 `moon check`（毫秒级类型诊断）→ `dengui inspect --script`（无头验证交互、虚拟时钟、多宽度布局与对比度）→ `trace_replay`（确定性回归），形成零模拟器依赖的端到端开发闭环。

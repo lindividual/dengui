@@ -7,13 +7,73 @@ import {
 }
 
 // Values
+pub let bval_array : Byte
+
+pub let bval_f64 : Byte
+
+pub let bval_false : Byte
+
+pub let bval_i32 : Byte
+
+pub let bval_inline_str : Byte
+
+pub let bval_null : Byte
+
+pub let bval_object : Byte
+
+pub let bval_str_ref : Byte
+
+pub let bval_true : Byte
+
 pub fn db_migration(Int32, Array[DbStatement]) -> DbMigration
 
 pub fn db_stmt(String, params? : Array[@json.Json]) -> DbStatement
 
+pub fn decode_dgw2_string_table(Bytes) -> Result[Array[String], String]
+
 pub fn decode_row_page_binary(Bytes) -> Result[BinaryRowPageFrame, String]
 
 pub fn decode_step_binary(Bytes) -> Result[BinaryStepFrame, String]
+
+pub fn decode_step_dgw2(Bytes) -> Result[Dgw2StepFrame, String]
+
+pub let dgw2_flag_changed : Int32
+
+pub let dgw2_flag_ok : Int32
+
+pub let dgw2_kind_error : Byte
+
+pub let dgw2_kind_row_page : Byte
+
+pub let dgw2_kind_step : Byte
+
+pub let dgw2_tag_active_subs : Byte
+
+pub let dgw2_tag_cancelled_effect : Byte
+
+pub let dgw2_tag_changed_slice : Byte
+
+pub let dgw2_tag_effect_bval : Byte
+
+pub let dgw2_tag_error_utf8 : Byte
+
+pub let dgw2_tag_pending_effects : Byte
+
+pub let dgw2_tag_rev : Byte
+
+pub let dgw2_tag_slice_bin_value : Byte
+
+pub let dgw2_tag_slice_patch_bin : Byte
+
+pub let dgw2_tag_slice_screen_bin : Byte
+
+pub let dgw2_tag_string_table : Byte
+
+pub let dgw2_tag_sub_op_bval : Byte
+
+pub let dgw2_tag_view_model_bval : Byte
+
+pub let dgw2_version : Byte
 
 pub fn[Event] effect(String, @json.Json, on_result? : ((@json.Json) -> Event?)?) -> Effect[Event]
 
@@ -60,6 +120,8 @@ pub fn[Event] effect_timer_after(Int32, (@json.Json) -> Event?) -> Effect[Event]
 pub fn[Event] effect_ws_send(String, @json.Json, on_result? : ((@json.Json) -> Event?)?) -> Effect[Event]
 
 pub fn encode_binary_error(String) -> Bytes
+
+pub fn encode_dgw2_error(String) -> Bytes
 
 pub fn json_diff(@json.Json, @json.Json, String, Array[@json.Json]) -> Unit
 
@@ -157,6 +219,7 @@ pub fn[Model, Event] Core::environment(Self[Model, Event]) -> Environment
 pub fn[Model, Event] Core::fork(Self[Model, Event]) -> Self[Model, Event]
 pub fn[Model, Event] Core::host_step(Self[Model, Event], HostRequest) -> String
 pub fn[Model, Event] Core::host_step_binary(Self[Model, Event], HostRequest) -> Bytes
+pub fn[Model, Event] Core::host_step_binary_v2(Self[Model, Event], HostRequest) -> Bytes
 pub fn[Model, Event] Core::is_settled(Self[Model, Event]) -> Bool
 pub fn[Model, Event] Core::model(Self[Model, Event]) -> Model
 pub fn[Model, Event] Core::new(AppSpec[Model, Event]) -> Self[Model, Event]
@@ -184,6 +247,68 @@ pub(all) struct DbStatement {
   sql : String
   params : Array[@json.Json]
 }
+
+pub struct Dgw2Reader {
+  data : Bytes
+  mut pos : Int32
+}
+pub fn Dgw2Reader::new(Bytes) -> Self
+pub fn Dgw2Reader::read_bval(Self, Array[String]) -> Result[@json.Json, String]
+pub fn Dgw2Reader::read_bytes(Self, Int32) -> Result[Bytes, String]
+pub fn Dgw2Reader::read_f64_le(Self) -> Result[Double, String]
+pub fn Dgw2Reader::read_i32_le(Self) -> Result[Int32, String]
+pub fn Dgw2Reader::read_str_ref(Self, Array[String]) -> Result[String, String]
+pub fn Dgw2Reader::read_u16_le(Self) -> Result[Int32, String]
+pub fn Dgw2Reader::read_u8(Self) -> Result[Byte, String]
+pub fn Dgw2Reader::read_uvarint(Self) -> Result[Int32, String]
+pub fn Dgw2Reader::remaining(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Dgw2SliceEntry {
+  Value(String, @json.Json)
+  Screen(String, Bytes)
+  Patch(String, Bytes)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Dgw2StepFrame {
+  ok : Bool
+  error : String?
+  rev : Int32
+  changed : Bool
+  pending_effects : Int32
+  active_subscriptions : Int32
+  changed_slices : Array[String]
+  strings : Array[String]
+  slices : Array[Dgw2SliceEntry]
+  effects : Array[@json.Json]
+  sub_ops : Array[@json.Json]
+  cancelled_effects : Array[Int32]
+  view_model : @json.Json?
+}
+
+pub struct Dgw2StringTable {
+  strings : Array[String]
+  index : Map[String, Int32]
+}
+pub fn Dgw2StringTable::encode(Self) -> Bytes
+pub fn Dgw2StringTable::intern(Self, String) -> Int32
+pub fn Dgw2StringTable::is_empty(Self) -> Bool
+pub fn Dgw2StringTable::new() -> Self
+
+pub struct Dgw2Writer {
+  buf : Array[Byte]
+}
+pub fn Dgw2Writer::new(capacity? : Int32) -> Self
+pub fn Dgw2Writer::to_bytes(Self) -> Bytes
+pub fn Dgw2Writer::write_bval(Self, Dgw2StringTable, @json.Json) -> Unit
+pub fn Dgw2Writer::write_bytes(Self, Bytes) -> Unit
+pub fn Dgw2Writer::write_f64_le(Self, Double) -> Unit
+pub fn Dgw2Writer::write_i32_le(Self, Int32) -> Unit
+pub fn Dgw2Writer::write_str_ref(Self, Dgw2StringTable, String) -> Unit
+pub fn Dgw2Writer::write_u16_le(Self, Int32) -> Unit
+pub fn Dgw2Writer::write_u8(Self, Byte) -> Unit
+pub fn Dgw2Writer::write_uvarint(Self, Int32) -> Unit
 
 pub(all) struct Effect[Event] {
   kind : String
@@ -299,6 +424,7 @@ pub fn[Model, Key : Eq] Slice::interactive_rows((Model, Environment) -> Key, cou
 pub fn[Model, Key : Eq] Slice::rows((Model, Environment) -> Key, count~ : (Key) -> Int32, item~ : (Key, Int32) -> @json.Json) -> Self[Model]
 pub fn[Model, Key : Eq] Slice::select((Model, Environment) -> Key, (Key) -> @json.Json) -> Self[Model]
 pub fn[Model, Key : Eq, Value] Slice::select_with_patch((Model, Environment) -> Key, (Key) -> Value, (Value) -> @json.Json, (Value) -> String, (Value, Value, Bool) -> SlicePatch) -> Self[Model]
+pub fn[Model, Key : Eq, Value] Slice::select_with_patch_dgw2((Model, Environment) -> Key, (Key) -> Value, (Value) -> @json.Json, (Value) -> String, (Value, Value, Bool) -> SlicePatch, (Value, Dgw2StringTable) -> Bytes, (Value, Value, Dgw2StringTable) -> Bytes?) -> Self[Model]
 pub fn[Model, Key : Eq] Slice::select_with_wire((Model, Environment) -> Key, (Key) -> @json.Json, (Key) -> String) -> Self[Model]
 
 pub(all) enum SlicePatch {
