@@ -60,7 +60,18 @@ swiftc -O $SWIFT_DEBUG_FLAG \
   hosts/apple/SQLiteStore.swift \
   hosts/apple/SubscriptionRuntime.swift \
   hosts/apple/EffectRuntime.swift \
+  hosts/apple/HostPlugins.swift \
   hosts/apple/DengCore.swift \
+  hosts/apple/DengWireBinary.swift \
+  hosts/apple/DengSemanticProtocol.generated.swift \
+  hosts/apple/DengSemanticModels.swift \
+  hosts/apple/DengSemanticControls.swift \
+  hosts/apple/DengSemanticUI.swift \
+  hosts/apple/DengInlineContent.swift \
+  hosts/apple/DengMotion.swift \
+  hosts/apple/DengBars.swift \
+  hosts/apple/DengGraphic.swift \
+  hosts/apple/DengGestures.swift \
   hosts/macos/TodoApp.swift \
   -import-objc-header hosts/apple/bridge.h \
   $OBJS "$RT_A" $DEP_AS "$HOME/.moon/lib/libmoonbitrun.o" \

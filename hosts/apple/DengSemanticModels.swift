@@ -1145,23 +1145,36 @@ struct DengBuiltInShaderModifier: ViewModifier {
     let blur = resolvedFloat("u_blur", default: 0.0, elapsedSec: elapsedSec)
     let w = Float(max(1, frame.width))
     let h = Float(max(1, frame.height))
-    let lib = ShaderLibrary.bundle(.module)
-    Group {
-      if effect.id == "prism_grid" {
-        content.colorEffect(lib.prismGrid(.float2(w, h), .float(Float(time)), .float(Float(intensity))))
-      } else {
-        content.colorEffect(lib.liquidAurora(.float2(w, h), .float(Float(time)), .float(Float(intensity))))
+    #if SWIFT_PACKAGE
+      let lib = ShaderLibrary.bundle(.module)
+      Group {
+        if effect.id == "prism_grid" {
+          content.colorEffect(lib.prismGrid(.float2(w, h), .float(Float(time)), .float(Float(intensity))))
+        } else {
+          content.colorEffect(lib.liquidAurora(.float2(w, h), .float(Float(time)), .float(Float(intensity))))
+        }
       }
-    }
-    .blur(radius: blur > 0 ? CGFloat(blur) : 0)
-    .onHover { isHovered = $0 }
-    .background(
-      GeometryReader { proxy in
-        Color.clear
-          .onAppear { frame = proxy.frame(in: .global) }
-          .onChange(of: proxy.frame(in: .global)) { _, next in frame = next }
-      }
-    )
+      .blur(radius: blur > 0 ? CGFloat(blur) : 0)
+      .onHover { isHovered = $0 }
+      .background(
+        GeometryReader { proxy in
+          Color.clear
+            .onAppear { frame = proxy.frame(in: .global) }
+            .onChange(of: proxy.frame(in: .global)) { _, next in frame = next }
+        }
+      )
+    #else
+      content
+        .blur(radius: blur > 0 ? CGFloat(blur) : 0)
+        .onHover { isHovered = $0 }
+        .background(
+          GeometryReader { proxy in
+            Color.clear
+              .onAppear { frame = proxy.frame(in: .global) }
+              .onChange(of: proxy.frame(in: .global)) { _, next in frame = next }
+          }
+        )
+    #endif
   }
 
   func body(content: Content) -> some View {

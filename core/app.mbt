@@ -705,6 +705,7 @@ fn[Model, Event] Core::recompute_slices(
           self.slice_state[name] = next
           if self.last_slices.get(name) != Some(encoded) {
             changed.push(name)
+            self.step_wire[name] = encoded
             delta[name] = Json::null()
           }
           next_slices[name] = encoded
