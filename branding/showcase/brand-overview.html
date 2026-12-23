@@ -1,0 +1,109 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1800px;height:1120px;background:#F6EFE2}
+  body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Helvetica Neue","PingFang SC","Microsoft YaHei",sans-serif;color:#14263B;position:relative;overflow:hidden}
+  .bg{position:absolute;inset:0;background:
+    radial-gradient(1200px 800px at 8% 8%, #FCF8EF 0%, rgba(252,248,239,0) 70%),
+    radial-gradient(900px 900px at 90% 90%, #EFE3CC 0%, rgba(239,227,204,0) 72%),
+    #F6EFE2}
+  .bg:after{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(20,38,59,.05) .7px, transparent .8px);background-size:7px 7px;opacity:.5;mix-blend-mode:multiply}
+  .page{position:relative;z-index:2;width:100%;height:100%;padding:46px 92px 38px}
+  .top{display:flex;align-items:center;justify-content:space-between;height:46px}
+  .top img{height:36px;width:auto;display:block}
+  .kicker{font-size:11.5px;letter-spacing:.18em;text-transform:uppercase;color:#6B6A60;font-weight:600}
+  .main{display:flex;justify-content:space-between;margin-top:58px}
+  .left{width:850px;padding-top:8px}
+  .eyebrow{font-size:12.5px;letter-spacing:.2em;text-transform:uppercase;color:#9A7A45;font-weight:650;display:flex;align-items:center;gap:12px;margin-bottom:20px}
+  .eyebrow:before{content:"";width:28px;height:1px;background:#B9A17D}
+  h1{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;font-weight:700;font-size:90px;line-height:.98;letter-spacing:-.035em;color:#14263B}
+  h1 em{font-style:italic;color:#B8741A;font-weight:700}
+  .zh{font-family:"Songti SC","STSong","Noto Serif CJK SC",serif;font-size:24px;line-height:1.5;color:rgba(20,38,59,.78);margin-top:22px;letter-spacing:.02em}
+  .tiles{display:flex;gap:22px;margin-top:32px}
+  .tilewrap{width:178px}
+  .tile{width:178px;height:178px;border-radius:26px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;border:1px solid rgba(20,38,59,.08)}
+  .tile.day{background:radial-gradient(circle at 48% 42%,#FFFDF8 0%,#F7EFDF 72%,#F1E7D4 100%);box-shadow:0 14px 30px rgba(102,74,35,.10)}
+  .tile.day img{height:142px;width:auto;display:block}
+  .tile.night{background:radial-gradient(circle at 48% 44%,#172536 0%,#0B111A 72%);box-shadow:0 14px 30px rgba(11,17,26,.22);border-color:rgba(255,255,255,.06)}
+  .tile.night img{height:142px;width:auto;display:block;filter:drop-shadow(0 0 26px rgba(255,170,70,.22))}
+  .tile.icon{background:none;border:0;box-shadow:none;overflow:visible}
+  .tile.icon img{height:178px;width:178px;display:block;border-radius:26px;box-shadow:0 14px 30px rgba(102,74,35,.14)}
+  .tilelabel{display:flex;justify-content:space-between;align-items:baseline;margin-top:11px;padding:0 3px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#6E6A60;font-weight:650}
+  .tilelabel small{font-size:10px;letter-spacing:.05em;text-transform:none;color:#9A9385;font-weight:500}
+  .palette{display:flex;gap:26px;margin-top:28px;align-items:flex-start}
+  .sw{width:78px}
+  .sw .dot{width:32px;height:32px;border-radius:50%;border:1px solid rgba(20,38,59,.12);box-shadow:inset 0 1px 1px rgba(255,255,255,.35)}
+  .sw .name{font-size:11px;font-weight:650;margin-top:7px;letter-spacing:.01em}
+  .sw .hex{font-size:9.5px;color:#8C867A;letter-spacing:.04em;margin-top:2px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .rule{margin-top:26px;padding-top:16px;border-top:1px solid rgba(20,38,59,.12);display:flex;align-items:center;gap:15px;font-size:11.5px;color:#6E6A60;letter-spacing:.01em}
+  .rule b{color:#14263B;font-weight:650}
+  .rule .sep{width:3px;height:3px;border-radius:50%;background:#B8A78C}
+  .story{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;font-style:italic;font-size:24px;line-height:1.48;color:rgba(20,38,59,.8);margin-top:22px;max-width:800px;letter-spacing:-.005em}
+  .right{width:690px;height:854px;border-radius:38px;position:relative;overflow:hidden;background:#070C13;box-shadow:0 34px 70px rgba(16,22,30,.34),inset 0 0 0 1px rgba(255,255,255,.06)}
+  .right .bgimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;transform:scale(1.02)}
+  .right:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(7,12,19,.28) 0%,rgba(7,12,19,0) 20%,rgba(7,12,19,0) 72%,rgba(7,12,19,.86) 100%);pointer-events:none}
+  .rcap{position:absolute;left:36px;top:31px;z-index:3;color:#F6EAD5;display:flex;align-items:center;gap:12px;font-size:11px;letter-spacing:.18em;text-transform:uppercase;font-weight:650}
+  .rcap:before{content:"";width:28px;height:1px;background:rgba(246,234,213,.45)}
+  .rcap span{color:#BBAE9A;font-weight:500}
+  .rfoot{position:absolute;left:37px;right:37px;bottom:31px;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:20px}
+  .rfoot img{height:46px;width:auto;display:block}
+  .rfoot .tag{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:rgba(246,234,213,.62);text-align:right;line-height:1.7}
+  .rfoot .tag b{display:block;color:#F6EAD5;font-weight:650}
+  .foot{position:absolute;left:92px;right:92px;bottom:29px;display:flex;justify-content:space-between;align-items:center;font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:#8B8477;font-weight:550;z-index:3}
+  .foot b{color:#5F594E;font-weight:650}
+</style></head>
+<body>
+<div class="bg"></div>
+<div class="page">
+  <div class="top">
+    <img src="../wordmark/lockup/lockup-horizontal-light.svg" alt="dengui">
+    <div class="kicker">DengUI · Brand identity · December 2026</div>
+  </div>
+  <div class="main">
+    <div class="left">
+      <div class="eyebrow">A light for the page</div>
+      <h1>A book that opens<br>into a <em>lamp.</em></h1>
+      <div class="zh">书页绕书脊展开，灯亮成一个 D。</div>
+      <div class="tiles">
+        <div class="tilewrap">
+          <div class="tile day"><img src="../mark/dengui-mark.svg" alt="DengUI day mark"></div>
+          <div class="tilelabel">Day mark <small>ink cover</small></div>
+        </div>
+        <div class="tilewrap">
+          <div class="tile night"><img src="../mark/dengui-mark-night.svg" alt="DengUI night mark"></div>
+          <div class="tilelabel">Night mark <small>lit page</small></div>
+        </div>
+        <div class="tilewrap">
+          <div class="tile icon"><img src="../lamp/oblique/mechanism/renders/icon-cream-tile-ink-1024.png" alt="DengUI 3D app icon"></div>
+          <div class="tilelabel">App icon <small>3D S1</small></div>
+        </div>
+      </div>
+      <div class="palette">
+        <div class="sw"><div class="dot" style="background:#14263B"></div><div class="name">Ink</div><div class="hex">#14263B</div></div>
+        <div class="sw"><div class="dot" style="background:#F6EAD5"></div><div class="name">Cream</div><div class="hex">#F6EAD5</div></div>
+        <div class="sw"><div class="dot" style="background:#FFB23E"></div><div class="name">Amber</div><div class="hex">#FFB23E</div></div>
+        <div class="sw"><div class="dot" style="background:#B8741A"></div><div class="name">Honey</div><div class="hex">#B8741A</div></div>
+        <div class="sw"><div class="dot" style="background:#C8421C"></div><div class="name">Vermilion</div><div class="hex">#C8421C</div></div>
+        <div class="sw"><div class="dot" style="background:#7C441F"></div><div class="name">Walnut</div><div class="hex">#7C441F</div></div>
+        <div class="sw"><div class="dot" style="background:#0B111A"></div><div class="name">Night</div><div class="hex">#0B111A</div></div>
+      </div>
+      <div class="rule">
+        <span><b>7</b> fanned D pages</span><span class="sep"></span>
+        <span>cover opens <b>25°</b></span><span class="sep"></span>
+        <span>pages fan <b>45°</b></span><span class="sep"></span>
+        <span><b>2</b> lighting states</span>
+      </div>
+      <div class="story">A D-shaped book, not a fan inside a frame: the cover opens like a book, seven pages fan around the vertical spine, and light fills the letter.</div>
+    </div>
+    <div class="right">
+      <img class="bgimg" src="../lamp/oblique/mechanism/renders/mechanism-dark-2048.png" alt="DengUI folding book lamp 3D">
+      <div class="rcap">The source object <span>· vertical-spine fold</span></div>
+      <div class="rfoot">
+        <img src="../wordmark/lockup/lockup-horizontal-dark.svg" alt="dengui night lockup">
+        <div class="tag"><b>Folding D book</b>ink cover · warm paper fan</div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>Lowercase serif wordmark · outlined <b>Iowan Old Style Bold</b></span><span>Full system: <b>branding/</b> · mechanism study · brand sheet</span></div>
+</div>
+</body></html>

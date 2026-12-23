@@ -33,7 +33,7 @@ export { SLIDER_THROTTLE_MS, createSliderThrottle };
 
 export function mountSemantic(root, core, key, { resolveText = defaultText, resolveAsset, embeddedDialogs = false, sheetPlacement, avatar, renderRow, renderCustomSlot, destinationHref, historyHost, onRouteRestore, onError = console.error } = {}) {
   const session = createSession();
-  const text = (label) => label?.kind === 'key' ? resolveText(label.key, label.args ?? {}) : label?.text ?? '';
+  const text = (label) => label?.kind === 'key' ? resolveText(label.key, label.args ?? {}) : label?.kind === 'rich' ? (label.spans ?? []).map((s) => s.text ?? '').join('') : label?.text ?? '';
   const main = node('div', 'du-screen');
   // Modal top-layer nodes ignore their containing block. Center them over
   // the visible part of an embedded application while retaining native
@@ -79,14 +79,24 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
   const searchWrap = node('div', 'du-search');
   searchWrap.hidden = true;
   const content = node('div', 'du-sections');
+  const navStackEl = node('div', 'du-nav-stack');
+  navStackEl.hidden = true;
   const sheet = node('dialog', 'du-sheet');
+  const popoverBackdrop = node('div', 'du-popover-backdrop');
+  popoverBackdrop.hidden = true;
+  const popoverEl = node('div', 'du-popover');
+  popoverEl.setAttribute('role', 'dialog');
+  popoverEl.hidden = true;
+  popoverBackdrop.addEventListener('click', (e) => {
+    if (e.target === popoverBackdrop && !confirm.open) press('dismiss_popover');
+  });
   const confirm = node('dialog', 'du-confirm');
   const toastEl = node('div', 'du-toast');
   toastEl.setAttribute('role', 'status');
   toastEl.setAttribute('aria-live', 'polite');
   toastEl.hidden = true;
   pagePane.append(pageHeader, searchWrap, content);
-  main.append(pagePane, sheet, confirm, toastEl);
+  main.append(pagePane, navStackEl, sheet, popoverBackdrop, popoverEl, confirm, toastEl);
   root.replaceChildren(main);
   let darkMedia = '(prefers-color-scheme: dark)';
   let activeScheme = '';
@@ -121,6 +131,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
   let toastTimer = null;
   let searchState = null;
   let lastFocusKey = null;
+  let lastScrollKey = null;
 
   function clearToastTimer() {
     if (toastTimer != null) {
@@ -248,6 +259,21 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
     const target = [...main.querySelectorAll('[data-du-id]')].find((el) => el.dataset.duId === focus.id);
     if (target && !target.disabled && typeof target.focus === 'function') {
       target.focus();
+    }
+  }
+
+  function applyScrollTo(scrollTo) {
+    if (!scrollTo || !scrollTo.id) return;
+    const scrollKey = scrollTo.id + '\0' + scrollTo.seq;
+    if (scrollKey === lastScrollKey) return;
+    lastScrollKey = scrollKey;
+    const target = [...main.querySelectorAll('[data-du-id], [data-du-section], [data-du-row-id]')].find(
+      (el) => el.dataset.duId === scrollTo.id || el.dataset.duSection === scrollTo.id || el.dataset.duRowId === scrollTo.id
+    );
+    if (target && typeof target.scrollIntoView === 'function') {
+      const block = scrollTo.anchor === 'center' ? 'center' : scrollTo.anchor === 'end' ? 'end' : 'start';
+      const behavior = scrollTo.animated === false ? 'instant' : 'smooth';
+      target.scrollIntoView({ behavior, block });
     }
   }
 
@@ -451,6 +477,52 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
   }
 
   const changes = new WeakMap();
+  function applyRichText(target, label) {
+    const isSafeUrl = (u) => typeof u === 'string' && (u.startsWith('https://') || u.startsWith('http://') || u.startsWith('mailto:'));
+    const frag = document.createDocumentFragment();
+    for (const sp of (label.spans ?? [])) {
+      const el = isSafeUrl(sp.link) ? document.createElement('a') : document.createElement('span');
+      el.textContent = sp.text ?? '';
+      if (el.tagName === 'A') {
+        el.href = sp.link;
+        el.target = '_blank';
+        el.rel = 'noopener noreferrer';
+      }
+      if (sp.bold) el.style.fontWeight = '600';
+      if (sp.italic) el.style.fontStyle = 'italic';
+      if (sp.code) el.style.fontFamily = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+      const decs = [];
+      if (sp.strikethrough) decs.push('line-through');
+      if (sp.underline) decs.push('underline');
+      if (decs.length) el.style.textDecoration = decs.join(' ');
+      if (sp.tone && sp.tone !== 'default') el.dataset.tone = sp.tone;
+      frag.append(el);
+    }
+    target.replaceChildren(frag);
+    if (typeof label.line_limit === 'number' && label.line_limit >= 1) {
+      target.style.display = '-webkit-box';
+      target.style.webkitBoxOrient = 'vertical';
+      target.style.webkitLineClamp = String(label.line_limit);
+      target.style.overflow = 'hidden';
+    } else {
+      target.style.removeProperty('-webkit-line-clamp');
+    }
+    target.style.userSelect = label.selectable ? 'text' : '';
+  }
+
+  function updateTextLabel(target, label, motion, now) {
+    if (label?.kind === 'rich') {
+      const sig = JSON.stringify(label);
+      if (target.dataset.duRichSig === sig) return;
+      target.dataset.duRichSig = sig;
+      applyRichText(target, label);
+      revealChange(target, motion, now);
+      return;
+    }
+    delete target.dataset.duRichSig;
+    updateValue(target, text(label), motion, now);
+  }
+
   function updateValue(target, value, motion, now) {
     if (target.textContent === value) return;
     target.textContent = value;
@@ -465,11 +537,15 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
   }
 
   function updateHeading(copy, h, motion, now) {
-    updateValue(copy.firstElementChild, text(h.title), motion, now);
+    updateTextLabel(copy.firstElementChild, h.title, motion, now);
     const sub = copy.querySelector('small');
     if (!h.subtitle) sub?.remove();
-    else if (sub) updateValue(sub, text(h.subtitle), motion, now);
-    else copy.firstElementChild.after(node('small', '', text(h.subtitle)));
+    else if (sub) updateTextLabel(sub, h.subtitle, motion, now);
+    else {
+      const nextSub = node('small', '');
+      updateTextLabel(nextSub, h.subtitle, null, now);
+      copy.firstElementChild.after(nextSub);
+    }
     const detail = copy.querySelector('code');
     if (!h.mono_detail) detail?.remove();
     else if (!detail) copy.append(node('code', '', h.mono_detail));
@@ -610,6 +686,11 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
           rows.set(id, prior);
           continue;
         }
+        const renderSlot = (slotNode) => {
+          const host = node('div', 'du-slot-host');
+          renderComposition(host, slotNode, [], [], compositionCtx, motion, now);
+          return host;
+        };
         let el;
         if (field) {
           el = textField(item, prior?.kind === item.kind ? prior.el : null);
@@ -624,7 +705,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
         } else if (item.kind === 'progress') {
           el = progress(item, prior?.kind === item.kind ? prior.el : null, motion);
         } else {
-          el = render(item);
+          el = render(item, undefined, renderSlot);
         }
         if (prev && prior?.kind !== item.kind && motion?.ms &&
             (item.kind === 'row' || item.kind === 'banner')) {
@@ -641,6 +722,20 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
       list.classList.toggle('du-composition',!!tree);
       const isReorderable = Boolean(section.reorderable && !tree);
       list.classList.toggle('du-reorderable', isReorderable);
+      const grid = !tree && !isReorderable && section.grid ? section.grid : null;
+      list.classList.toggle('du-lazy-grid', Boolean(grid));
+      if (grid) {
+        const gap = Math.max(0, Math.min(64, Number(grid.spacing ?? 12)));
+        list.style.display = 'grid';
+        list.style.gap = `${gap}px`;
+        list.style.gridTemplateColumns = grid.min_width != null
+          ? `repeat(auto-fill, minmax(${Math.max(40, Number(grid.min_width))}px, 1fr))`
+          : `repeat(${Math.max(1, Math.min(12, Number(grid.columns ?? 2)))}, minmax(0, 1fr))`;
+      } else {
+        list.style.display = '';
+        list.style.gap = '';
+        list.style.gridTemplateColumns = '';
+      }
       if (tree) renderComposition(list, tree, section.items, [...rows.values()], compositionCtx, motion, now);
       else if (isReorderable) renderReorderableList(list, section, rows);
       else reconcile(list, Array.from(rows.values(), (r) => r.el));
@@ -1093,7 +1188,8 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
     if (next && (next !== activeSheet || moved)) {
       // Respect split layouts. Sheet placement is independent of the
       // semantic session and never changes confirmation dialog modality.
-      const placement = inline ? null : sheetPlacement?.(next.id);
+      const screenPlacement = screen.presentation?.id === next.id ? screen.presentation.placement : null;
+      const placement = inline ? null : (screenPlacement && screenPlacement !== 'modal' ? screenPlacement : sheetPlacement?.(next.id));
       if (placement === 'bottom' || placement === 'fullscreen') sheet.dataset.placement = placement;
       else delete sheet.dataset.placement;
       sheet.dataset.duSheet = next.id;
@@ -1146,6 +1242,65 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
       confirm.append(buttons);
       showModal(confirm);
       cancel.focus();
+    }
+  }
+
+  function paintNavStack(navStack) {
+    if (!navStack || !Array.isArray(navStack.entries) || navStack.entries.length === 0) {
+      navStackEl.hidden = true;
+      navStackEl.replaceChildren();
+      delete navStackEl.dataset.duNavEntry;
+      cache.delete('nav_stack');
+      slotScopes.delete('nav_stack');
+      return;
+    }
+    const top = navStack.entries[navStack.entries.length - 1];
+    navStackEl.dataset.duNavEntry = top.id;
+    const bar = node('div', 'du-nav-stack-bar');
+    const back = button('\u2190', () => {
+      if (!confirm.open) press('pop');
+    }, 'du-nav-back du-link');
+    back.setAttribute('aria-label', screen?.labels?.back || resolveText('app.back', {}) || 'Back');
+    const headingEl = node('h2', 'du-nav-stack-title', text(top.title));
+    const body = node('div', 'du-sections');
+    bar.append(back, headingEl);
+    navStackEl.replaceChildren(bar, body);
+    paintSections(body, top.sections ?? [], 'nav_stack', {
+      ms: screen?.style?.motion_ms, curve: 'EaseOut', fade: true, rise: 0, scale: 100,
+    });
+    navStackEl.hidden = false;
+  }
+
+  function paintPopover(popover) {
+    if (!popover) {
+      popoverBackdrop.hidden = true;
+      popoverEl.hidden = true;
+      popoverEl.replaceChildren();
+      delete popoverEl.dataset.duPopover;
+      delete popoverEl.dataset.edge;
+      cache.delete('popover');
+      slotScopes.delete('popover');
+      return;
+    }
+    popoverEl.dataset.duPopover = popover.id;
+    popoverEl.dataset.edge = popover.edge ?? 'bottom';
+    const body = node('div', 'du-sections');
+    popoverEl.replaceChildren(body);
+    paintSections(body, popover.sections ?? [], 'popover', {
+      ms: screen?.style?.motion_ms, curve: 'EaseOut', fade: true, rise: 0, scale: 100,
+    });
+    popoverBackdrop.hidden = false;
+    popoverEl.hidden = false;
+    const anchor = [...main.querySelectorAll('[data-du-id], [data-du-section]')].find(
+      (el) => el.dataset.duId === popover.anchor_id || el.dataset.duSection === popover.anchor_id
+    );
+    if (anchor && typeof anchor.getBoundingClientRect === 'function') {
+      const r = anchor.getBoundingClientRect();
+      if (r && (r.width > 0 || r.height > 0)) {
+        const edge = popover.edge ?? 'bottom';
+        popoverEl.style.left = (edge === 'trailing' ? r.right + 8 : r.left) + 'px';
+        popoverEl.style.top = (edge === 'top' ? Math.max(8, r.top - 8) : r.bottom + 8) + 'px';
+      }
     }
   }
 
@@ -1220,6 +1375,10 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
         applyFocus(rawVal ?? null);
         continue;
       }
+      if (slotKey === '$scroll_to') {
+        applyScrollTo(rawVal ?? null);
+        continue;
+      }
       let matched = false;
       for (const map of slotScopes.values()) {
         const updaters = map.get(slotKey);
@@ -1255,9 +1414,12 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
     cache.clear();
     slotScopes.clear();
     pruneCustomSlots(null);
+    paintNavStack(null);
+    paintPopover(null);
     paintToast(null);
     paintSearch(null);
     lastFocusKey = null;
+    lastScrollKey = null;
     content.replaceChildren();
     sheet.replaceChildren();
     confirm.replaceChildren();
@@ -1274,9 +1436,16 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
     if (sheet.open && !split() && !confirm.open) press('dismiss');
   });
   main.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !e.isComposing && !e.defaultPrevented && split() && !confirm.open) {
-      e.preventDefault();
-      press('dismiss');
+    if (e.key === 'Escape' && !e.isComposing && !e.defaultPrevented && !confirm.open) {
+      if (!popoverEl.hidden) {
+        e.preventDefault();
+        press('dismiss_popover');
+        return;
+      }
+      if (split()) {
+        e.preventDefault();
+        press('dismiss');
+      }
     }
   });
   const onShortcutKeyDown = (e) => {
@@ -1379,8 +1548,11 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
     attachRows(main, screen.row_source, meta?.slices);
     if (selectionChanged && !initial) sources.get(main)?.port.querySelectorAll('.du-row').forEach(markCurrent);
     paintDialogs(meta?.slices);
+    paintNavStack(screen.nav_stack ?? null);
+    paintPopover(screen.popover ?? null);
     paintToast(screen.toast);
     applyFocus(screen.focus);
+    applyScrollTo(screen.scroll_to);
   });
   return {
     command,

@@ -13,6 +13,7 @@ export const ENUM_CASES = Object.freeze({
   DengUiColumnAlign: Object.freeze(['start', 'center', 'end']),
   DengUiSortDirection: Object.freeze(['asc', 'desc']),
   DengUiKeyModifier: Object.freeze(['primary', 'shift', 'alt']),
+  DengUiScrollAnchor: Object.freeze(['start', 'center', 'end']),
 });
 export function enumFromOrdinal(name, ordinal) {
   const list = ENUM_CASES[name];
@@ -218,6 +219,9 @@ export function applyValuesPatchToScreen(prev, values) {
   }
   if (Object.hasOwn(values, '$focus')) {
     next.focus = values['$focus'] ?? null;
+  }
+  if (Object.hasOwn(values, '$scroll_to')) {
+    next.scroll_to = values['$scroll_to'] ?? null;
   }
   const listEntries = Array.isArray(values.$lists) ? values.$lists : null;
   if (Array.isArray(prev.sections)) {

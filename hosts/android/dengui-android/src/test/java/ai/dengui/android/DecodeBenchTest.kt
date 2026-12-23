@@ -27,33 +27,6 @@ class DecodeBenchTest {
   private fun makeStepJson(rev: Int, sliceJson: String): String =
     """{"version":2,"ok":true,"rev":$rev,"changed":true,"view_model":{"step":$rev},"effects":[],"pending_effects":0,"sub_ops":[],"active_subscriptions":0,"changed_slices":["main"],"slices":{"main":$sliceJson}}"""
 
-  private fun makeBinaryStepFrame(rev: Int, sliceKey: String, sliceJson: String): ByteArray {
-    val out = ByteArrayOutputStream()
-    fun writeLe32(v: Int) {
-      out.write(v and 0xFF)
-      out.write((v ushr 8) and 0xFF)
-      out.write((v ushr 16) and 0xFF)
-      out.write((v ushr 24) and 0xFF)
-    }
-    fun writeLe16(v: Int) {
-      out.write(v and 0xFF)
-      out.write((v ushr 8) and 0xFF)
-    }
-    out.write(byteArrayOf(0x44, 0x47, 0x57, 0x31, 1, 1, 3, 0)) // DGW1 v1 StepReply OK|CHANGED
-    // TAG_REV = 0x01
-    out.write(0x01)
-    writeLe32(4)
-    writeLe32(rev)
-    // TAG_SLICE_ENTRY = 0x05
-    val keyBytes = sliceKey.toByteArray(Charsets.UTF_8)
-    val valBytes = sliceJson.toByteArray(Charsets.UTF_8)
-    out.write(0x05)
-    writeLe32(2 + keyBytes.size + valBytes.size)
-    writeLe16(keyBytes.size)
-    out.write(keyBytes)
-    out.write(valBytes)
-    return out.toByteArray()
-  }
 
   private fun makeDgw2ScreenFrame(rev: Int, itemCount: Int): ByteArray {
     val strings = ArrayList<String>()
@@ -244,20 +217,9 @@ class DecodeBenchTest {
 
     val afterJsonPatch = core.slices.value["main"] as JSONObject
     assertSame(untouchedRef, afterJsonPatch.getJSONArray("sections").getJSONObject(1))
-
-    val binPatchStartNs = System.nanoTime()
-    for (i in 0 until patchIters) {
-      val v = (i % 100) + 1
-      val patchSlice = """{"${'$'}values":{"volume":$v.0,"volume.${'$'}label":"$v%"}}"""
-      core.applyBinaryStep(makeBinaryStepFrame(300 + i, "main", patchSlice), scheduleEffects = false)
-    }
-    val binPatchAvgMs = (System.nanoTime() - binPatchStartNs) / 1_000_000.0 / patchIters
-
-    val afterBinPatch = core.slices.value["main"] as JSONObject
-    assertSame(untouchedRef, afterBinPatch.getJSONArray("sections").getJSONObject(1))
-    val slider = afterBinPatch.getJSONArray("sections").getJSONObject(0).getJSONArray("items").getJSONObject(0)
+    val slider = afterJsonPatch.getJSONArray("sections").getJSONObject(0).getJSONArray("items").getJSONObject(0)
     assertEquals(100.0, slider.getDouble("value"), 0.0)
-    assertEquals(untouchedBefore.getString("id"), afterBinPatch.getJSONArray("sections").getJSONObject(1).getString("id"))
+    assertEquals(untouchedBefore.getString("id"), afterJsonPatch.getJSONArray("sections").getJSONObject(1).getString("id"))
 
     val dgw2PatchFrames = (0 until patchIters).map { i ->
       val v = (i % 100) + 1
@@ -272,8 +234,8 @@ class DecodeBenchTest {
 
     println(
       String.format(
-        "[bench:android] full_500_json_ms=%.3f full_500_dgw2_ms=%.3f values_patch_json_ms=%.3f values_patch_dgw1_ms=%.3f values_patch_dgw2_ms=%.3f",
-        fullAvgMs, dgw2FullAvgMs, jsonPatchAvgMs, binPatchAvgMs, dgw2PatchAvgMs,
+        "[bench:android] full_500_json_ms=%.3f full_500_dgw2_ms=%.3f values_patch_json_ms=%.3f values_patch_dgw2_ms=%.3f",
+        fullAvgMs, dgw2FullAvgMs, jsonPatchAvgMs, dgw2PatchAvgMs,
       )
     )
     unsub()

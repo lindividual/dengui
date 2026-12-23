@@ -72,10 +72,16 @@ import org.json.JSONObject
 sealed interface DengUiText {
   data class Literal(val text: String) : DengUiText
   data class Key(val key: String, val args: Map<String, String>) : DengUiText
+  data class Rich(
+    val spans: List<DengUiTextSpan>,
+    val lineLimit: Int? = null,
+    val selectable: Boolean = false,
+  ) : DengUiText
 
   fun resolve(resolver: (String, Map<String, String>) -> String): String = when (this) {
     is Literal -> text
     is Key -> resolver(key, args)
+    is Rich -> spans.joinToString("") { it.text }
   }
 
   companion object {
@@ -93,6 +99,15 @@ sealed interface DengUiText {
           }
         }
         Key(key, args)
+      }
+      "rich" -> {
+        val arr = obj.optJSONArray("spans")
+        val spans = if (arr != null) List(arr.length()) { idx -> DengUiTextSpan.fromJson(arr.getJSONObject(idx)) } else emptyList()
+        val lineLimit = if (obj.has("line_limit") && !obj.isNull("line_limit")) {
+          (obj.opt("line_limit") as? Number)?.toInt()?.takeIf { it >= 1 }
+        } else null
+        val selectable = obj.optBoolean("selectable", false)
+        Rich(spans, lineLimit, selectable)
       }
       else -> Literal("")
     }
@@ -288,6 +303,7 @@ data class DengUiButton(
   val disabled: Boolean,
   val action: DengUiAction,
   val look: DengButtonLook? = null,
+  val content: DengNode? = null,
 ) {
   companion object {
     fun fromJson(obj: JSONObject): DengUiButton = DengUiButton(
@@ -298,11 +314,47 @@ data class DengUiButton(
       look = DengButtonLook.read(obj.optJSONObject("appearance")),
       disabled = obj.optBoolean("disabled", false),
       action = DengUiAction.fromJson(obj.getJSONObject("action")),
+      content = obj.optJSONObject("content")?.let { runCatching { DengNode.fromPassiveJson(it) }.getOrNull() },
     )
   }
 }
 
-// DengUiBanner, DengUiTableColumn, DengUiTableRow, DengUiTableSort, DengUiChoice,
+@Immutable
+data class DengUiTableRow(
+  val id: String,
+  val cells: List<DengUiText>,
+  val action: DengUiAction? = null,
+  val cellContents: Map<Int, DengNode> = emptyMap(),
+) {
+  companion object {
+    fun fromJson(obj: JSONObject): DengUiTableRow {
+      val rawCells = obj.optJSONObject("cell_contents")
+      val cellContents = if (rawCells == null) {
+        emptyMap()
+      } else {
+        val out = LinkedHashMap<Int, DengNode>()
+        val keys = rawCells.keys()
+        while (keys.hasNext() && out.size < 256) {
+          val k = keys.next()
+          val idx = k.toIntOrNull()
+          if (idx != null && idx >= 0) {
+            val raw = rawCells.optJSONObject(k) ?: continue
+            runCatching { DengNode.fromPassiveJson(raw) }.getOrNull()?.let { out[idx] = it }
+          }
+        }
+        out
+      }
+      return DengUiTableRow(
+        id = obj.getString("id"),
+        cells = obj.getJSONArray("cells").toList { DengUiText.fromJson(it) },
+        action = if (obj.isNull("action")) null else obj.optJSONObject("action")?.let { DengUiAction.fromJson(it) },
+        cellContents = cellContents,
+      )
+    }
+  }
+}
+
+// DengUiBanner, DengUiTableColumn, DengUiTableSort, DengUiChoice,
 // DengUiRefresh, DengUiToast, DengUiSearch, and DengUiFocus are generated in
 // DengSemanticProtocol.generated.kt.
 @Immutable
@@ -392,6 +444,7 @@ sealed interface DengUiItem {
     val disabled: Boolean = false,
     val action: DengUiAction? = null,
     val actions: List<DengUiButton> = emptyList(),
+    val content: DengNode? = null,
   ) : DengUiItem
 
   data class Toggle(
@@ -486,6 +539,7 @@ sealed interface DengUiItem {
     val icon: DengUiIcon?,
     val disabled: Boolean,
     val actions: List<DengUiButton>,
+    val content: DengNode? = null,
   ) : DengUiItem {
     init {
       require(id.isNotEmpty())
@@ -600,6 +654,7 @@ sealed interface DengUiItem {
         disabled = obj.optBoolean("disabled", false),
         action = obj.optJSONObject("action")?.let { DengUiAction.fromJson(it) },
         actions = obj.optJSONArray("actions").toList { DengUiButton.fromJson(it) },
+        content = obj.optJSONObject("content")?.let { runCatching { DengNode.fromPassiveJson(it) }.getOrNull() },
       )
       "text_field", "text_area" -> {
         val multiline = kind == "text_area"
@@ -662,6 +717,7 @@ sealed interface DengUiItem {
         icon = if (obj.isNull("icon")) null else DengUiIcon.fromWire(obj.optString("icon", "")),
         disabled = obj.optBoolean("disabled", false),
         actions = obj.optJSONArray("actions").toList { DengUiButton.fromJson(it) },
+        content = obj.optJSONObject("content")?.let { runCatching { DengNode.fromPassiveJson(it) }.getOrNull() },
       )
       "search_picker" -> SearchPicker(
         id = obj.getString("id"),
@@ -713,6 +769,7 @@ data class DengUiSection(
   val composition: DengNode? = null,
   val stickyHeader: Boolean = false,
   val reorderable: Boolean = false,
+  val grid: DengUiGridLayout? = null,
 ) {
   internal fun reorderAction(nextIds: List<String>): DengUiAction? {
     if (!reorderable || composition != null) return null
@@ -734,10 +791,19 @@ data class DengUiSection(
         items = items,
         stickyHeader = obj.optBoolean("sticky_header", false),
         reorderable = obj.optBoolean("reorderable", false),
+        grid = obj.optJSONObject("grid")?.let { DengUiGridLayout.fromJson(it) },
         composition = obj.optJSONObject("composition")?.let { DengNode.fromJson(it, items) },
       )
     }
   }
+}
+
+internal fun DengUiGridLayout.resolvedColumns(availableWidthDp: Float): Int {
+  val fixed = columns
+  if (fixed != null) return fixed.coerceIn(1, 12)
+  val minW = (minWidth ?: 160).coerceAtLeast(40)
+  val gap = spacing.coerceIn(0, 64)
+  return ((availableWidthDp + gap) / (minW + gap)).toInt().coerceIn(1, 12)
 }
 
 internal fun DengUiItem.rawItemId(): String? = when (this) {
@@ -961,6 +1027,7 @@ data class DengUiPresentation(
   val id: String,
   val dismissal: DengUiAction,
   val split: Boolean = false,
+  val placement: String? = null,
 ) {
   companion object {
     fun fromJson(obj: JSONObject): DengUiPresentation? {
@@ -968,7 +1035,69 @@ data class DengUiPresentation(
       val event = obj.optJSONObject("on_dismiss") ?: return null
       if (event.length() != 1 || !event.has("event")) return null
       val split = if (!obj.has("split")) false else obj.opt("split") as? Boolean ?: return null
-      return DengUiPresentation(id, DengUiAction(event, null, false, null), split)
+      val placement = if (!obj.has("placement") || obj.isNull("placement")) null else {
+        val p = obj.opt("placement") as? String ?: return null
+        if (p == "modal" || p == "bottom" || p == "fullscreen") p else return null
+      }
+      return DengUiPresentation(id, DengUiAction(event, null, false, null), split, placement)
+    }
+  }
+}
+
+@Immutable
+data class DengUiNavEntry(
+  val id: String,
+  val title: DengUiText,
+  val sections: List<DengUiSection>,
+) {
+  companion object {
+    fun fromJson(obj: JSONObject): DengUiNavEntry = DengUiNavEntry(
+      id = obj.getString("id").also { require(it.isNotEmpty()) },
+      title = DengUiText.fromJson(obj.getJSONObject("title")),
+      sections = obj.optJSONArray("sections").toList { DengUiSection.fromJson(it) },
+    )
+  }
+}
+
+@Immutable
+data class DengUiNavStack(
+  val entries: List<DengUiNavEntry>,
+  val onPop: DengUiAction,
+) {
+  companion object {
+    fun fromJson(obj: JSONObject): DengUiNavStack {
+      val entries = obj.optJSONArray("entries").toList { DengUiNavEntry.fromJson(it) }
+      require(entries.size <= 32) { "Too many nav_stack entries" }
+      return DengUiNavStack(
+        entries = entries,
+        onPop = DengUiAction.fromJson(obj.getJSONObject("on_pop")),
+      )
+    }
+  }
+}
+
+@Immutable
+data class DengUiPopover(
+  val id: String,
+  val anchorId: String,
+  val edge: String,
+  val sections: List<DengUiSection>,
+  val onDismiss: DengUiAction,
+) {
+  companion object {
+    fun fromJson(obj: JSONObject): DengUiPopover {
+      val id = obj.getString("id").also { require(it.isNotEmpty()) }
+      val anchorId = obj.getString("anchor_id").also { require(it.isNotEmpty()) }
+      val edge = obj.optString("edge", "bottom").also {
+        require(it in setOf("top", "bottom", "leading", "trailing")) { "Invalid popover edge: $it" }
+      }
+      return DengUiPopover(
+        id = id,
+        anchorId = anchorId,
+        edge = edge,
+        sections = obj.optJSONArray("sections").toList { DengUiSection.fromJson(it) },
+        onDismiss = DengUiAction.fromJson(obj.getJSONObject("on_dismiss")),
+      )
     }
   }
 }
@@ -998,8 +1127,11 @@ data class DengUiScreen(
   val toast: DengUiToast? = null,
   val search: DengUiSearch? = null,
   val focus: DengUiFocus? = null,
+  val scrollTo: DengUiScrollTarget? = null,
   val shortcuts: List<DengUiShortcut> = emptyList(),
   val floatingBars: DengUiFloatingBars? = null,
+  val navStack: DengUiNavStack? = null,
+  val popover: DengUiPopover? = null,
 ) {
   internal val requestedSheet: String?
     get() = presentation?.id?.takeIf { id -> sheets.any { it.id == id } }
@@ -1090,6 +1222,13 @@ data class DengUiScreen(
           DengUiFocus.fromJson(raw)
         }
       },
+      scrollTo = when {
+        !obj.has("scroll_to") || obj.isNull("scroll_to") -> null
+        else -> {
+          val raw = obj.optJSONObject("scroll_to") ?: throw IllegalArgumentException("Invalid UiScreen.scroll_to")
+          DengUiScrollTarget.fromJson(raw)
+        }
+      },
       shortcuts = when {
         !obj.has("shortcuts") || obj.isNull("shortcuts") -> emptyList()
         else -> {
@@ -1106,6 +1245,12 @@ data class DengUiScreen(
           out
         }
       },
+      navStack = if (!obj.has("nav_stack") || obj.isNull("nav_stack")) null
+        else obj.optJSONObject("nav_stack")?.let(DengUiNavStack::fromJson)
+          ?: throw IllegalArgumentException("Invalid UiScreen.nav_stack"),
+      popover = if (!obj.has("popover") || obj.isNull("popover")) null
+        else obj.optJSONObject("popover")?.let(DengUiPopover::fromJson)
+          ?: throw IllegalArgumentException("Invalid UiScreen.popover"),
     )
   }
 
@@ -1125,6 +1270,10 @@ data class DengUiScreen(
       val raw = values.get("\$focus")
       if (raw === JSONObject.NULL) null else (raw as? JSONObject)?.let { runCatching { DengUiFocus.fromJson(it) }.getOrNull() } ?: focus
     } else focus
+    val nextScrollTo = if (values.has("\$scroll_to")) {
+      val raw = values.get("\$scroll_to")
+      if (raw === JSONObject.NULL) null else (raw as? JSONObject)?.let { runCatching { DengUiScrollTarget.fromJson(it) }.getOrNull() } ?: scrollTo
+    } else scrollTo
 
     fun patchItems(items: List<DengUiItem>): List<DengUiItem> = items.map { item ->
       when (item) {
@@ -1245,6 +1394,7 @@ data class DengUiScreen(
       selectedRow = nextSelectedRow,
       toast = nextToast,
       focus = nextFocus,
+      scrollTo = nextScrollTo,
     )
   }
 
@@ -1253,6 +1403,7 @@ data class DengUiScreen(
     var nextSelectedRow = selectedRow
     var nextToast = toast
     var nextFocus = focus
+    var nextScrollTo = scrollTo
     val listPatches = ArrayList<DengBinaryListSectionPatch>()
     val titles = HashMap<String, DengUiText>()
     val subtitles = HashMap<String, DengUiText?>()
@@ -1271,6 +1422,7 @@ data class DengUiScreen(
         is DengBinaryPatchOp.SelectedRow -> nextSelectedRow = op.id
         is DengBinaryPatchOp.Toast -> nextToast = op.toast
         is DengBinaryPatchOp.Focus -> nextFocus = op.focus
+        is DengBinaryPatchOp.ScrollTo -> nextScrollTo = op.target
         is DengBinaryPatchOp.SlotTitle -> titles[op.id] = op.title
         is DengBinaryPatchOp.SlotSubtitle -> subtitles[op.id] = op.subtitle
         is DengBinaryPatchOp.SlotValueText -> valueTexts[op.id] = op.value
@@ -1378,6 +1530,7 @@ data class DengUiScreen(
       selectedRow = nextSelectedRow,
       toast = nextToast,
       focus = nextFocus,
+      scrollTo = nextScrollTo,
     )
   }
 }
@@ -1433,6 +1586,7 @@ class DengSlotStore {
   var selectedRow by mutableStateOf<String?>(null)
   var toast by mutableStateOf<DengUiToast?>(null)
   var focus by mutableStateOf<DengUiFocus?>(null)
+  var scrollTo by mutableStateOf<DengUiScrollTarget?>(null)
   private val cells = mutableMapOf<String, DengSlotCell>()
 
   fun cell(id: String): DengSlotCell = cells.getOrPut(id) { DengSlotCell() }
@@ -1443,6 +1597,7 @@ class DengSlotStore {
     selectedRow = null
     toast = null
     focus = null
+    scrollTo = null
     cells.values.forEach { it.reset() }
   }
 
@@ -1452,6 +1607,7 @@ class DengSlotStore {
     selectedRow = screen.selectedRow
     toast = screen.toast
     focus = screen.focus
+    scrollTo = screen.scrollTo
     fun syncSections(sections: List<DengUiSection>) {
       for (section in sections) {
         for (item in section.items) {
@@ -1514,6 +1670,10 @@ class DengSlotStore {
         key == "\$focus" -> {
           hasTransient = true
           focus = if (raw === JSONObject.NULL) null else (raw as? JSONObject)?.let { runCatching { DengUiFocus.fromJson(it) }.getOrNull() }
+        }
+        key == "\$scroll_to" -> {
+          hasTransient = true
+          scrollTo = if (raw === JSONObject.NULL) null else (raw as? JSONObject)?.let { runCatching { DengUiScrollTarget.fromJson(it) }.getOrNull() }
         }
         key.endsWith(".\$subtitle") -> {
           val id = key.removeSuffix(".\$subtitle")
@@ -1584,6 +1744,10 @@ class DengSlotStore {
         is DengBinaryPatchOp.Focus -> {
           hasTransient = true
           focus = op.focus
+        }
+        is DengBinaryPatchOp.ScrollTo -> {
+          hasTransient = true
+          scrollTo = op.target
         }
         is DengBinaryPatchOp.SlotTitle -> cell(op.id).title = op.title
         is DengBinaryPatchOp.SlotSubtitle -> cell(op.id).subtitle = op.subtitle

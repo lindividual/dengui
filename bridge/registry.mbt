@@ -167,7 +167,7 @@ pub fn debug(command_json : String) -> String {
 }
 
 ///|
-/// Compact `DGW1` UTF-8/TLV binary production bridge functions.
+/// Zero-JSON `DGW2` binary production bridge functions.
 pub fn snapshot_bin() -> Bytes {
   match current.val {
     Some(b) => (b.snapshot_bin)()

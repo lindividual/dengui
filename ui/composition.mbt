@@ -146,18 +146,6 @@ priv struct NodeSpec {
   axis : String
   below : Int32
   weight : Int32
-  width : Int32
-  height : Int32
-  pad_top : Int32
-  pad_trailing : Int32
-  pad_bottom : Int32
-  pad_leading : Int32
-  radius : Int32
-  elevation : Int32
-  background : UiPaint?
-  gradient : GradientSpec?
-  material : String?
-  border : UiPaint?
   typography : TypeSpec?
   image : ImageSpec?
   custom : CustomSlotSpec?
@@ -166,6 +154,7 @@ priv struct NodeSpec {
   gesture : GestureSpec?
   pager : PagerSpec?
   refresh : ContainerRefreshSpec?
+  modifiers : Array[ModifierSpec]?
 }
 
 ///|
@@ -226,18 +215,6 @@ fn node(
     axis,
     below: below.clamp(min=0, max=8192),
     weight: 0,
-    width: 0,
-    height: 0,
-    pad_top: 0,
-    pad_trailing: 0,
-    pad_bottom: 0,
-    pad_leading: 0,
-    radius: 0,
-    elevation: 0,
-    background: None,
-    gradient: None,
-    material: None,
-    border: None,
     typography,
     image,
     custom,
@@ -246,6 +223,7 @@ fn node(
     gesture: None,
     pager: None,
     refresh: None,
+    modifiers: None,
   }
   {
     spec,
@@ -393,76 +371,6 @@ pub fn custom_slot(
 }
 
 ///|
-pub fn UiNode::padding(self : UiNode, x~ : Int32 = 0, y~ : Int32 = 0) -> UiNode {
-  self.padding_edges(top=y, trailing=x, bottom=y, leading=x)
-}
-
-///|
-/// Logical edge padding (leading/trailing flip automatically in RTL).
-pub fn UiNode::padding_edges(
-  self : UiNode,
-  top~ : Int32 = 0,
-  trailing~ : Int32 = 0,
-  bottom~ : Int32 = 0,
-  leading~ : Int32 = 0,
-) -> UiNode {
-  {
-    ..self,
-    spec: {
-      ..self.spec,
-      pad_top: top.clamp(min=0, max=512),
-      pad_trailing: trailing.clamp(min=0, max=512),
-      pad_bottom: bottom.clamp(min=0, max=512),
-      pad_leading: leading.clamp(min=0, max=512),
-    },
-  }
-}
-
-///|
-pub fn UiNode::background(self : UiNode, paint : UiPaint) -> UiNode {
-  { ..self, spec: { ..self.spec, background: Some(paint), }, }
-}
-
-///|
-/// Apply a linear or radial gradient background to the node.
-pub fn UiNode::background_gradient(
-  self : UiNode,
-  gradient : UiGradient,
-) -> UiNode {
-  {
-    ..self,
-    spec: { ..self.spec, gradient: Some(GradientSpec::from_ui(gradient)), },
-  }
-}
-
-///|
-/// Apply a semantic backdrop material to the node.
-pub fn UiNode::material(self : UiNode, material : UiMaterial) -> UiNode {
-  let wire = match material {
-    Thin => "thin"
-    Regular => "regular"
-    Thick => "thick"
-  }
-  { ..self, spec: { ..self.spec, material: Some(wire), }, }
-}
-
-///|
-pub fn UiNode::border(self : UiNode, paint : UiPaint) -> UiNode {
-  { ..self, spec: { ..self.spec, border: Some(paint), }, }
-}
-
-///|
-pub fn UiNode::radius(self : UiNode, radius : Int32) -> UiNode {
-  { ..self, spec: { ..self.spec, radius: radius.clamp(min=0, max=512), }, }
-}
-
-///|
-/// Semantic elevation level (0..3) mapped to host surface shadows.
-pub fn UiNode::elevation(self : UiNode, level : Int32) -> UiNode {
-  { ..self, spec: { ..self.spec, elevation: level.clamp(min=0, max=3), }, }
-}
-
-///|
 /// Proportional share of the remaining horizontal space in a row (1..12).
 pub fn UiNode::weight(self : UiNode, weight : Int32) -> UiNode {
   { ..self, spec: { ..self.spec, weight: weight.clamp(min=1, max=12), }, }
@@ -472,16 +380,6 @@ pub fn UiNode::weight(self : UiNode, weight : Int32) -> UiNode {
 /// Equal share (`weight(1)`) of the remaining horizontal space in a row.
 pub fn UiNode::grow(self : UiNode) -> UiNode {
   self.weight(1)
-}
-
-///|
-pub fn UiNode::width(self : UiNode, width : Int32) -> UiNode {
-  { ..self, spec: { ..self.spec, width: width.clamp(min=0, max=8192), }, }
-}
-
-///|
-pub fn UiNode::height(self : UiNode, height : Int32) -> UiNode {
-  { ..self, spec: { ..self.spec, height: height.clamp(min=0, max=8192), }, }
 }
 
 ///|
@@ -603,6 +501,35 @@ fn UiNode::flatten(
 }
 
 ///|
+/// Flatten a `UiNode` subtree into a self-contained passive `NodeSpec` suitable
+/// for custom component slots (`Button`, `Row`, `Menu`, `TableCell`).
+fn UiNode::flatten_passive(self : UiNode) -> NodeSpec {
+  let mut remaining = 256
+  fn visit(n : UiNode, depth : Int32) -> NodeSpec {
+    remaining -= 1
+    if remaining < 0 || depth > 24 {
+      remaining = -1
+      return { ..n.spec, kind: "invalid", }
+    }
+    if n.leaf is Some(Row(title~, ..)) && n.spec.kind is ("text" | "image") {
+      return { ..n.spec, slot: -1, caption: Some(title.to_json_value()), }
+    }
+    if n.leaf is Some(_) {
+      return { ..n.spec, kind: "invalid", }
+    }
+    let children = []
+    for child in n.children {
+      children.push(visit(child, depth + 1))
+      if remaining < 0 {
+        break
+      }
+    }
+    { ..n.spec, slot: -1, children, }
+  }
+  visit(self, 1)
+}
+
+///|
 /// Build a section with an attached composition tree, usable in `grid`,
 /// `stack`, or `UiSheet`.
 pub fn composed_section(
@@ -645,6 +572,7 @@ fn UiNode::compose_section(
     items,
     sticky_header,
     reorderable: false,
+    grid: None,
     composition: Some(tree),
     button_styles,
   }
@@ -733,7 +661,7 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
     if n.pager is Some(p) {
       guard !passive &&
         valid_slot_ident(p.id) &&
-        n.height > 0 &&
+        n.has_explicit_height() &&
         p.selected >= 0 &&
         p.selected < n.children.length() &&
         p.actions.length() == n.children.length() &&
@@ -744,7 +672,7 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
     if n.refresh is Some(r) {
       guard !passive &&
         valid_slot_ident(r.id) &&
-        n.height > 0 &&
+        n.has_explicit_height() &&
         n.children.length() == 1 &&
         container_action_valid(r.action) else {
         return false
@@ -763,26 +691,7 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
       n.below <= 8192 &&
       n.weight >= 0 &&
       n.weight <= 12 &&
-      n.pad_top >= 0 &&
-      n.pad_top <= 512 &&
-      n.pad_trailing >= 0 &&
-      n.pad_trailing <= 512 &&
-      n.pad_bottom >= 0 &&
-      n.pad_bottom <= 512 &&
-      n.pad_leading >= 0 &&
-      n.pad_leading <= 512 &&
-      n.width >= 0 &&
-      n.width <= 8192 &&
-      n.height >= 0 &&
-      n.height <= 8192 &&
-      n.radius >= 0 &&
-      n.radius <= 512 &&
-      n.elevation >= 0 &&
-      n.elevation <= 3 &&
-      n.background.map(p => p.valid()).unwrap_or(true) &&
-      n.gradient.map(GradientSpec::valid).unwrap_or(true) &&
-      n.material.map(m => m is ("thin" | "regular" | "thick")).unwrap_or(true) &&
-      n.border.map(p => p.valid()).unwrap_or(true) else {
+      n.modifiers.map(ms => ms.length() <= 32 && ms.iter().all(m => m.valid(passive))).unwrap_or(true) else {
       return false
     }
     if n.kind != "scroll" && n.axis != "" {
@@ -896,6 +805,101 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
     true
   }
   visit(self, 1, false, false) && next == items.length()
+}
+
+///|
+fn NodeSpec::has_explicit_height(self : NodeSpec) -> Bool {
+  self.modifiers
+    .map(ms => ms.iter().any(m => m.kind == "size" && m.height.map(h => h > 0).unwrap_or(false)))
+    .unwrap_or(false)
+}
+
+///|
+fn NodeSpec::valid_passive(self : NodeSpec) -> Bool {
+  let mut count = 0
+  fn visit(n : NodeSpec, depth : Int32) -> Bool {
+    count += 1
+    guard count <= 256 &&
+      depth <= 24 &&
+      n.gesture is None &&
+      n.pager is None &&
+      n.refresh is None &&
+      n.control is None &&
+      n.custom is None &&
+      n.slot == -1 &&
+      (n.caption is Some(_)) == (n.kind is ("text" | "image")) &&
+      n.align is ("start" | "center" | "end" | "stretch") &&
+      n.gap >= 0 &&
+      n.gap <= 512 &&
+      n.run_gap >= 0 &&
+      n.run_gap <= 512 &&
+      n.below >= 0 &&
+      n.below <= 8192 &&
+      n.weight >= 0 &&
+      n.weight <= 12 &&
+      n.modifiers.map(ms => ms.length() <= 32 && ms.iter().all(m => m.valid(true))).unwrap_or(true) else {
+      return false
+    }
+    if n.kind != "scroll" && n.axis != "" {
+      return false
+    }
+    match n.kind {
+      "column" | "row" | "overlay" | "wrap" =>
+        for child in n.children {
+          if !visit(child, depth + 1) {
+            return false
+          }
+        }
+      "scroll" => {
+        guard n.axis is ("horizontal" | "vertical") && n.children.length() == 1
+        else {
+          return false
+        }
+        if !visit(n.children[0], depth + 1) {
+          return false
+        }
+      }
+      "spacer" => if !n.children.is_empty() { return false }
+      "text" | "image" => {
+        guard n.children.is_empty() else { return false }
+        guard n.caption is Some(raw) && UiText::from_json_value(raw) is Ok(_) else {
+          return false
+        }
+      }
+      _ => return false
+    }
+    guard (n.kind == "text") == (n.typography is Some(_)) &&
+      (n.kind == "image") == (n.image is Some(_)) else {
+      return false
+    }
+    if n.typography is Some(t) {
+      guard t.size >= 8 &&
+        t.size <= 256 &&
+        t.weight >= 100 &&
+        t.weight <= 900 &&
+        t.line_height >= 1 &&
+        t.line_height <= 4 &&
+        t.tracking >= -8 &&
+        t.tracking <= 32 &&
+        t.heading >= 0 &&
+        t.heading <= 6 &&
+        t.color.map(p => p.valid()).unwrap_or(true) &&
+        t.gradient.map(GradientSpec::valid).unwrap_or(true) else {
+        return false
+      }
+    }
+    if n.image is Some(img) {
+      guard valid_image_src(img.src) &&
+        valid_image_src(img.dark) &&
+        img.fit is ("cover" | "contain") &&
+        img.ratio >= 0.05 &&
+        img.ratio <= 20.0 else {
+        return false
+      }
+    }
+    true
+  }
+  visit(self, 1)
 }
 
 ///|

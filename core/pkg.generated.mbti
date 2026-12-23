@@ -33,8 +33,6 @@ pub fn decode_dgw2_string_table(Bytes) -> Result[Array[String], String]
 
 pub fn decode_row_page_binary(Bytes) -> Result[BinaryRowPageFrame, String]
 
-pub fn decode_step_binary(Bytes) -> Result[BinaryStepFrame, String]
-
 pub fn decode_step_dgw2(Bytes) -> Result[Dgw2StepFrame, String]
 
 pub let dgw2_flag_changed : Int32
@@ -121,8 +119,6 @@ pub fn[Event] effect_ws_send(String, @json.Json, on_result? : ((@json.Json) -> E
 
 pub fn encode_binary_error(String) -> Bytes
 
-pub fn encode_dgw2_error(String) -> Bytes
-
 pub fn json_diff(@json.Json, @json.Json, String, Array[@json.Json]) -> Unit
 
 pub fn json_path(@json.Json, String) -> @json.Json?
@@ -185,28 +181,6 @@ pub(all) struct BinaryRowPageFrame {
   items : Array[Bytes]
 }
 
-#derive(Eq, @debug.Debug)
-pub(all) struct BinarySliceEntry {
-  key : String
-  payload : Bytes
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) struct BinaryStepFrame {
-  ok : Bool
-  error : String?
-  rev : Int32
-  changed : Bool
-  pending_effects : Int32
-  active_subscriptions : Int32
-  changed_slices : Array[String]
-  slices : Array[BinarySliceEntry]
-  effects : Array[Bytes]
-  sub_ops : Array[Bytes]
-  cancelled_effects : Array[Int32]
-  view_model : Bytes?
-}
-
 pub struct Core[Model, Event] {
   // private fields
 }
@@ -219,7 +193,6 @@ pub fn[Model, Event] Core::environment(Self[Model, Event]) -> Environment
 pub fn[Model, Event] Core::fork(Self[Model, Event]) -> Self[Model, Event]
 pub fn[Model, Event] Core::host_step(Self[Model, Event], HostRequest) -> String
 pub fn[Model, Event] Core::host_step_binary(Self[Model, Event], HostRequest) -> Bytes
-pub fn[Model, Event] Core::host_step_binary_v2(Self[Model, Event], HostRequest) -> Bytes
 pub fn[Model, Event] Core::is_settled(Self[Model, Event]) -> Bool
 pub fn[Model, Event] Core::model(Self[Model, Event]) -> Model
 pub fn[Model, Event] Core::new(AppSpec[Model, Event]) -> Self[Model, Event]

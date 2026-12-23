@@ -10,6 +10,7 @@ export type DengUiSubmitLabel = "default" | "done" | "next" | "go" | "search" | 
 export type DengUiColumnAlign = "start" | "center" | "end";
 export type DengUiSortDirection = "asc" | "desc";
 export type DengUiKeyModifier = "primary" | "shift" | "alt";
+export type DengUiScrollAnchor = "start" | "center" | "end";
 export type DengUiBuiltinIcon = "sparkles" | "person" | "globe" | "buildings" | "chat" | "wrench" | "sign_out" | "search" | "check" | "refresh" | "info" | "warning" | "shield" | "clock" | "home" | "bookmark" | "settings" | "heart" | "plus" | "trash" | "calendar" | "mail";
 
 export const PROTOCOL_VERSION: number;
@@ -37,6 +38,13 @@ export interface DengUiButton {
   role: DengUiButtonRole;
   disabled: boolean;
   action: DengUiAction;
+  content?: unknown | null;
+}
+export interface DengUiTableRow {
+  id: string;
+  cells: DengUiText[];
+  action: DengUiAction | null;
+  cell_contents?: Record<string, unknown>;
 }
 export interface DengUiConfirm {
   title: DengUiText;
@@ -61,12 +69,6 @@ export interface DengUiTableColumn {
   align: DengUiColumnAlign;
   sortable: boolean;
   width: number | null;
-}
-
-export interface DengUiTableRow {
-  id: string;
-  cells: DengUiText[];
-  action: DengUiAction | null;
 }
 
 export interface DengUiTableSort {
@@ -108,10 +110,34 @@ export interface DengUiFocus {
   seq: number;
 }
 
+export interface DengUiScrollTarget {
+  id: string;
+  anchor: DengUiScrollAnchor;
+  animated: boolean;
+  seq: number;
+}
+
 export interface DengUiOption {
   value: string;
   label: DengUiText;
   action: DengUiAction;
+}
+
+export interface DengUiTextSpan {
+  text: string;
+  bold: boolean;
+  italic: boolean;
+  code: boolean;
+  strikethrough: boolean;
+  underline: boolean;
+  tone: DengUiTone | null;
+  link: string | null;
+}
+
+export interface DengUiGridLayout {
+  columns: number | null;
+  min_width: number | null;
+  spacing: number;
 }
 
 export function isValidSvgPath(d: unknown): d is string;

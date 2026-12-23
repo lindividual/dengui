@@ -5,6 +5,7 @@ fn text_is_empty(text : UiText) -> Bool {
   match text {
     Literal(s) => s.trim() == ""
     Key(k, _) => k.trim() == ""
+    Rich(r) => r.spans.iter().all(fn(sp) { sp.text.trim() == "" })
   }
 }
 
@@ -20,7 +21,7 @@ fn push_key_from_text(
         seen[k] = true
         out.push(k)
       }
-    Literal(_) => ()
+    Literal(_) | Rich(_) => ()
   }
 }
 
@@ -425,6 +426,26 @@ fn audit_sections(
               errors.push(sctx + ": reorderable item IDs must be single-line")
             }
         }
+      }
+    }
+    if sec.grid is Some(g) {
+      if sec.composition is Some(_) {
+        errors.push(sctx + ": grid section cannot use composition")
+      }
+      if sec.reorderable {
+        errors.push(sctx + ": grid section cannot be reorderable")
+      }
+      if g.columns is None && g.min_width is None {
+        errors.push(sctx + ": grid requires columns or min_width")
+      }
+      if g.columns is Some(c) && (c < 1 || c > 12) {
+        errors.push(sctx + ": grid columns must be in 1..12")
+      }
+      if g.min_width is Some(w) && (w < 40 || w > 1200) {
+        errors.push(sctx + ": grid min_width must be in 40..1200")
+      }
+      if g.spacing < 0 || g.spacing > 64 {
+        errors.push(sctx + ": grid spacing must be in 0..64")
       }
     }
     for item in sec.items {

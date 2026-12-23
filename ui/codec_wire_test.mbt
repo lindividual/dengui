@@ -57,6 +57,7 @@ test "UiScreen and UiLayout to_json_string match to_json_value().stringify() byt
       disabled=false,
       action=None,
       actions=[],
+      content=None,
     ),
     Row(
       id="row_null",
@@ -69,6 +70,7 @@ test "UiScreen and UiLayout to_json_string match to_json_value().stringify() byt
       disabled=false,
       action=None,
       actions=[],
+      content=None,
     ),
     Row(
       id="arow_1",
@@ -81,6 +83,7 @@ test "UiScreen and UiLayout to_json_string match to_json_value().stringify() byt
       disabled=true,
       action=Some(action_ev),
       actions=[btn_primary],
+      content=None,
     ),
     Row(
       id="arow_2",
@@ -93,6 +96,7 @@ test "UiScreen and UiLayout to_json_string match to_json_value().stringify() byt
       disabled=false,
       action=Some(action_plain),
       actions=[],
+      content=None,
     ),
     Row(
       id="arow_3",
@@ -105,6 +109,7 @@ test "UiScreen and UiLayout to_json_string match to_json_value().stringify() byt
       disabled=false,
       action=Some(action_plain),
       actions=[],
+      content=None,
     ),
     Row(
       id="arow_4",
@@ -117,6 +122,7 @@ test "UiScreen and UiLayout to_json_string match to_json_value().stringify() byt
       disabled=false,
       action=Some(action_plain),
       actions=[],
+      content=None,
     ),
     TextField(
       id="tf_1",

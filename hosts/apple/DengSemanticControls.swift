@@ -239,7 +239,7 @@ struct DengRowInput: Equatable {
       labels[text] = resolve(key, args)
     }
     switch item {
-    case .row(_, let title, let subtitle, let value, _, _, let accessory, _, _, let actions):
+    case .row(_, let title, let subtitle, let value, _, _, let accessory, _, _, let actions, _):
       include(title)
       include(subtitle)
       include(value)
@@ -260,7 +260,7 @@ struct DengRowInput: Equatable {
       include(label)
     case .datePicker(_, let title, _, _, _, _, _):
       include(title)
-    case .menu(_, let title, _, _, let actions):
+    case .menu(_, let title, _, _, let actions, _):
       include(title)
       for btn in actions { include(btn.label) }
     case .searchPicker(_, let title, _, let options, let placeholder, _, _):
@@ -668,7 +668,8 @@ struct DengSemanticItemRow: View {
     let _ = DengSemanticProbe.rowBodies[item.listIdentity, default: 0] += 1
     #endif
     switch item {
-    case .row(let id, let title, let subtitle, let value, let icon, let tone, let accessory, let disabled, let action, let actions):
+    case .row(let id, let title, let subtitle, let value, let icon, let tone, let accessory, let disabled, let action, let actions, let content):
+      let customSlot = content.flatMap { $0.validPassive ? $0 : nil }
       let base = Group {
         if let action {
           DengSemanticActionControl(
@@ -677,11 +678,20 @@ struct DengSemanticItemRow: View {
             disabled: disabled,
             onTrigger: onTrigger
           ) {
-            rowLabel(id: id, title, subtitle, value, icon, tone, accessory)
-              .contentShape(Rectangle())
+            if let slot = customSlot {
+              DengNodeView(node: slot, items: [], resolve: resolveText, activate: onTrigger, render: { _ in AnyView(EmptyView()) })
+                .contentShape(Rectangle())
+            } else {
+              rowLabel(id: id, title, subtitle, value, icon, tone, accessory)
+                .contentShape(Rectangle())
+            }
           }
           .buttonStyle(.plain)
+          .accessibilityLabel(Text(title.resolve(resolveText)))
           .dengControlID(id, disabled: disabled)
+        } else if let slot = customSlot {
+          DengNodeView(node: slot, items: [], resolve: resolveText, activate: onTrigger, render: { _ in AnyView(EmptyView()) })
+            .accessibilityLabel(Text(title.resolve(resolveText)))
         } else {
           rowLabel(id: id, title, subtitle, value, icon, tone, accessory == .empty ? nil : accessory)
         }
@@ -854,28 +864,47 @@ struct DengSemanticItemRow: View {
         onCommit: { formatted in if let action = item.dateEdit(formatted) { onTrigger(action) } }
       )
 
-    case .menu(let id, let title, let icon, let disabled, let actions):
+    case .menu(let id, let title, let icon, let disabled, let actions, let content):
       Menu {
         rowActionButtons(actions)
       } label: {
-        HStack(spacing: 10) {
-          if let icon {
-            DengIconView(icon: icon, size: 18)
+        if let slot = content, slot.validPassive {
+          DengNodeView(node: slot, items: [], resolve: resolveText, activate: onTrigger, render: { _ in AnyView(EmptyView()) })
+            .contentShape(Rectangle())
+        } else {
+          HStack(spacing: 10) {
+            if let icon {
+              DengIconView(icon: icon, size: 18)
+            }
+            Text(title.resolve(resolveText))
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.up.chevron.down")
+              .font(.caption)
+              .foregroundStyle(palette.map { Color(rgb: $0.muted) } ?? .secondary)
           }
-          Text(title.resolve(resolveText))
-          Spacer(minLength: 8)
-          Image(systemName: "chevron.up.chevron.down")
-            .font(.caption)
-            .foregroundStyle(palette.map { Color(rgb: $0.muted) } ?? .secondary)
+          .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+          .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .contentShape(Rectangle())
       }
       .disabled(disabled)
+      .accessibilityLabel(Text(title.resolve(resolveText)))
       .dengControlID(id, disabled: disabled)
 
     case .button(let btn):
-      if let look = btn.look {
+      if let slot = btn.checkedContent {
+        DengSemanticActionControl(
+          action: btn.action,
+          role: btn.role == .destructive ? .destructive : nil,
+          disabled: btn.disabled,
+          onTrigger: onTrigger
+        ) {
+          DengNodeView(node: slot, items: [], resolve: resolveText, activate: onTrigger, render: { _ in AnyView(EmptyView()) })
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(btn.label.resolve(resolveText)))
+        .dengControlID(btn.id, disabled: btn.disabled)
+      } else if let look = btn.look {
         DengThemedButton(button: btn, look: look, resolve: resolveText, activate: onTrigger)
       } else {
         DengSemanticButtonView(
@@ -988,6 +1017,31 @@ struct DengSemanticItemRow: View {
   }
 }
 
+private struct DengTextView: View {
+  let text: DengUiText
+  let resolveText: (String, [String: String]) -> String
+  @Environment(\.dengButtonPalette) private var palette
+
+  @ViewBuilder
+  private var core: some View {
+    switch text {
+    case .rich:
+      Text(text.attributedString(palette: palette, resolveText: resolveText))
+        .lineLimit(text.richLineLimit)
+    case .literal, .key:
+      Text(text.resolve(resolveText))
+    }
+  }
+
+  var body: some View {
+    if text.richSelectable {
+      core.textSelection(.enabled)
+    } else {
+      core
+    }
+  }
+}
+
 private struct DengSlotRowHeadingLeaf: View {
   let id: String
   let fallbackTitle: DengUiText
@@ -1004,10 +1058,10 @@ private struct DengSlotRowHeadingLeaf: View {
     let activeTitle = cell?.title ?? fallbackTitle
     let activeSub: DengUiText? = slots != nil ? cell?.subtitle : fallbackSubtitle
     VStack(alignment: .leading, spacing: 2) {
-      Text(activeTitle.resolve(resolver))
+      DengTextView(text: activeTitle, resolveText: resolver)
         .foregroundStyle(titleColor)
       if let activeSub {
-        Text(activeSub.resolve(resolver))
+        DengTextView(text: activeSub, resolveText: resolver)
           .font(.subheadline)
           .foregroundStyle(mutedColor)
       }
@@ -1028,7 +1082,7 @@ private struct DengSlotRowValueLeaf: View {
     let resolver = envResolve?.resolve ?? resolveText
     let activeValue: DengUiText? = slots != nil ? cell?.valueText : fallbackValue
     if let activeValue {
-      Text(activeValue.resolve(resolver))
+      DengTextView(text: activeValue, resolveText: resolver)
         .font(.subheadline)
         .foregroundStyle(mutedColor)
         .multilineTextAlignment(.trailing)
@@ -1384,12 +1438,18 @@ private struct DengDataTableView: View {
         ForEach(Array(rows.enumerated()), id: \.element.id) { idx, row in
           let rowContent = HStack(spacing: 0) {
             ForEach(Array(columns.enumerated()), id: \.element.id) { ci, col in
-              Text(row.cells[ci].resolve(resolveText))
-                .font(.subheadline)
-                .monospacedDigit()
-                .frame(width: CGFloat(col.width ?? 100), alignment: alignment(col))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
+              Group {
+                if let slot = row.cellContents?[ci], slot.validPassive {
+                  DengNodeView(node: slot, items: [], resolve: resolveText, activate: onRow, render: { _ in AnyView(EmptyView()) })
+                } else {
+                  Text(row.cells[ci].resolve(resolveText))
+                    .font(.subheadline)
+                    .monospacedDigit()
+                }
+              }
+              .frame(width: CGFloat(col.width ?? 100), alignment: alignment(col))
+              .padding(.horizontal, 12)
+              .padding(.vertical, 10)
             }
           }
           .background(striped && idx % 2 == 1 ? Color.primary.opacity(0.025) : Color.clear)

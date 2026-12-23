@@ -46,7 +46,7 @@ final class SemanticLifecycleTests: XCTestCase {
     provider.core.applyStepJSON(#"{"rev":1,"changed":true,"effects":[],"pending_effects":0,"slices":{"rows":{"count":2,"generation":1}}}"#)
     let source = DengPagedSource(key: "rows", provider: provider)
     let descriptor = source.descriptor
-    guard case .row(_, _, _, _, _, .destructive, _, false, let action?, _) =
+    guard case .row(_, _, _, _, _, .destructive, _, false, let action?, _, _) =
       source.row(0, in: descriptor) else { return XCTFail("Missing inventory row") }
     XCTAssertEqual(action.confirm?.confirmLabel, .literal("Remove"))
     let target = DengPendingRow(rows: source, descriptor: descriptor, index: 0)

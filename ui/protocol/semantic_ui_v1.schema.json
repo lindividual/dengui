@@ -53,6 +53,11 @@
       "cases": ["primary", "shift", "alt"],
       "swift_hashable": true,
       "kotlin_error": "Invalid shortcut modifier"
+    },
+    {
+      "name": "DengUiScrollAnchor",
+      "cases": ["start", "center", "end"],
+      "kotlin_error": "Unknown UiScrollAnchor"
     }
   ],
   "icons": {
@@ -175,15 +180,6 @@
       ]
     },
     {
-      "name": "DengUiTableRow",
-      "kotlin_immutable": true,
-      "fields": [
-        { "name": "id", "type": "string" },
-        { "name": "cells", "type": "[DengUiText]" },
-        { "name": "action", "type": "DengUiAction?" }
-      ]
-    },
-    {
       "name": "DengUiTableSort",
       "kotlin_immutable": true,
       "fields": [
@@ -245,12 +241,50 @@
       ]
     },
     {
+      "name": "DengUiScrollTarget",
+      "kotlin_immutable": true,
+      "swift_custom_init": true,
+      "fields": [
+        { "name": "id", "type": "string", "slot_id": true },
+        { "name": "anchor", "type": "DengUiScrollAnchor", "default": "start" },
+        { "name": "animated", "type": "bool", "default": true },
+        { "name": "seq", "type": "int", "exact_int": true, "min": 1 }
+      ]
+    },
+    {
       "name": "DengUiOption",
       "kotlin_immutable": true,
       "fields": [
         { "name": "value", "type": "string" },
         { "name": "label", "type": "DengUiText" },
         { "name": "action", "type": "DengUiAction" }
+      ]
+    },
+    {
+      "name": "DengUiTextSpan",
+      "kotlin_immutable": true,
+      "swift_hashable": true,
+      "swift_custom_init": true,
+      "fields": [
+        { "name": "text", "type": "string" },
+        { "name": "bold", "type": "bool", "default": false },
+        { "name": "italic", "type": "bool", "default": false },
+        { "name": "code", "type": "bool", "default": false },
+        { "name": "strikethrough", "type": "bool", "default": false },
+        { "name": "underline", "type": "bool", "default": false },
+        { "name": "tone", "type": "DengUiTone?" },
+        { "name": "link", "type": "string?" }
+      ]
+    },
+    {
+      "name": "DengUiGridLayout",
+      "kotlin_immutable": true,
+      "swift_hashable": true,
+      "swift_custom_init": true,
+      "fields": [
+        { "name": "columns", "type": "int?", "exact_int": true },
+        { "name": "minWidth", "wire": "min_width", "type": "int?", "exact_int": true },
+        { "name": "spacing", "type": "int", "default": 12, "exact_int": true, "min": 0, "max": 64 }
       ]
     }
   ]

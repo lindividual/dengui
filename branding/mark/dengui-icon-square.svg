@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="DengUI app icon">
+<title>DengUI app icon</title>
+<defs>
+  <linearGradient id="dgi-tile" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#1A3148"/><stop offset="0.55" stop-color="#0C1A2B"/><stop offset="1" stop-color="#070F18"/>
+  </linearGradient>
+  <radialGradient id="dgi-glow" cx="0.42" cy="0.48" r="0.55">
+    <stop offset="0" stop-color="#FFB23E" stop-opacity="0.38"/><stop offset="1" stop-color="#FFB23E" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="dgi-cream" x1="16" y1="8" x2="48" y2="56" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#FFF8E9"/><stop offset="0.55" stop-color="#F8E7C7"/><stop offset="1" stop-color="#EBD0A0"/>
+  </linearGradient>
+</defs>
+<rect x="0" y="0" width="64" height="64" rx="0" fill="url(#dgi-tile)"/>
+
+<circle cx="27" cy="32" r="28" fill="url(#dgi-glow)"/>
+<path d="M 16 9 H 25 A 23 23 0 0 1 25 55 H 16 A 4 4 0 0 1 12 51 V 13 A 4 4 0 0 1 16 9 Z" fill="url(#dgi-cream)"/>
+<path d="M 32.94 13.64 L 34.13 10.89 A 23 23 0 0 1 37.39 12.62 L 35.78 15.15 A 20 20 0 0 0 32.94 13.64 Z" fill="#0D1B2B"/><path d="M 37.41 23.57 L 44.02 19.07 A 23 23 0 0 1 45.71 21.99 L 38.50 25.47 A 15 15 0 0 0 37.41 23.57 Z" fill="#0D1B2B"/><path d="M 37.97 31.09 L 47.94 30.40 A 23 23 0 0 1 47.94 33.60 L 37.97 32.91 A 13 13 0 0 0 37.97 31.09 Z" fill="#0D1B2B"/><path d="M 38.50 38.53 L 45.71 42.01 A 23 23 0 0 1 44.02 44.93 L 37.41 40.43 A 15 15 0 0 0 38.50 38.53 Z" fill="#0D1B2B"/><path d="M 35.78 48.85 L 37.39 51.38 A 23 23 0 0 1 34.13 53.11 L 32.94 50.36 A 20 20 0 0 0 35.78 48.85 Z" fill="#0D1B2B"/>
+<circle cx="25" cy="32" r="3.0" fill="#FFC15A"/>
+<circle cx="25" cy="32" r="2.0" fill="#FFF5D6"/>
+</svg>

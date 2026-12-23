@@ -236,7 +236,7 @@ public struct DengInlineControl {
   init?(_ item: DengUiItem, page: DengInlinePage,
         resolve: (String, [String: String]) -> String, trigger: @escaping (DengUiAction) -> Void) {
     switch item {
-    case let .row(name, text, sub, detail, mark, _, _, off, action, _):
+    case let .row(name, text, sub, detail, mark, _, _, off, action, _, _):
       id = name
       title = text.resolve(resolve)
       subtitle = sub?.resolve(resolve)
@@ -291,7 +291,7 @@ public struct DengInlineControl {
       kind = .datePicker(value: current, mode: mode, min: minVal, max: maxVal) { next in
         if let edit = item.dateEdit(next) { trigger(edit) }
       }
-    case let .menu(name, text, mark, off, actions):
+    case let .menu(name, text, mark, off, actions, _):
       id = name
       title = text.resolve(resolve)
       icon = mark?.rawValue

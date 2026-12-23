@@ -411,14 +411,6 @@ function sampleScreen({
               axis: "",
               below: 0,
               weight: 0,
-              width: 0,
-              height: 0,
-              pad_top: 0,
-              pad_trailing: 0,
-              pad_bottom: 0,
-              pad_leading: 0,
-              radius: 0,
-              elevation: 0,
               typography: { size: 16, weight: 600, line_height: 1.5, tracking: 0, heading: 0 },
             },
           ],
@@ -428,14 +420,6 @@ function sampleScreen({
           axis: "",
           below: 0,
           weight: 0,
-          width: 0,
-          height: 0,
-          pad_top: 0,
-          pad_trailing: 0,
-          pad_bottom: 0,
-          pad_leading: 0,
-          radius: 0,
-          elevation: 0,
         },
       },
     ],
@@ -705,25 +689,25 @@ test("renderComposition applies gradient CSS, data-material, text gradients, and
       axis: "",
       below: 0,
       weight: 0,
-      width: 0,
-      height: 0,
-      pad_top: 12,
-      pad_trailing: 16,
-      pad_bottom: 12,
-      pad_leading: 16,
-      radius: 16,
-      elevation: 2,
-      material: "regular",
-      gradient: {
-        kind: "linear",
-        angle: 135,
-        cx: 50,
-        cy: 50,
-        stops: [
-          { position: 0, paint: { light: 0x0f766e, dark: 0x134e4a, opacity: 92 } },
-          { position: 100, paint: { light: 0x1d4ed8, dark: 0x1e3a8a, opacity: 88 } },
-        ],
-      },
+      modifiers: [
+        { kind: "padding", top: 12, trailing: 16, bottom: 12, leading: 16 },
+        { kind: "clip_rounded", radius: 16 },
+        { kind: "shadow", elevation: 2 },
+        { kind: "material", material: "regular" },
+        {
+          kind: "gradient",
+          gradient: {
+            kind: "linear",
+            angle: 135,
+            cx: 50,
+            cy: 50,
+            stops: [
+              { position: 0, paint: { light: 0x0f766e, dark: 0x134e4a, opacity: 92 } },
+              { position: 100, paint: { light: 0x1d4ed8, dark: 0x1e3a8a, opacity: 88 } },
+            ],
+          },
+        },
+      ],
       children: [
         {
           kind: "text",
@@ -735,14 +719,6 @@ test("renderComposition applies gradient CSS, data-material, text gradients, and
           axis: "",
           below: 0,
           weight: 0,
-          width: 0,
-          height: 0,
-          pad_top: 0,
-          pad_trailing: 0,
-          pad_bottom: 0,
-          pad_leading: 0,
-          radius: 0,
-          elevation: 0,
           typography: {
             size: 24,
             weight: 700,
@@ -772,14 +748,7 @@ test("renderComposition applies gradient CSS, data-material, text gradients, and
           axis: "",
           below: 0,
           weight: 0,
-          width: 0,
-          height: 0,
-          pad_top: 0,
-          pad_trailing: 0,
-          pad_bottom: 0,
-          pad_leading: 0,
-          radius: 12,
-          elevation: 0,
+          modifiers: [{ kind: "clip_rounded", radius: 12 }],
           image: {
             src: "https://example.com/pic.jpg",
             dark: "https://example.com/pic.jpg",
@@ -870,14 +839,7 @@ test("mountSemantic manages renderCustomSlot lifecycle, fallback, and interactiv
             axis: "",
             below: 0,
             weight: 0,
-            width: 0,
-            height: 0,
-            pad_top: 0,
-            pad_trailing: 0,
-            pad_bottom: 0,
-            pad_leading: 0,
-            radius: 12,
-            elevation: 0,
+            modifiers: [{ kind: "clip_rounded", radius: 12 }],
             custom: { id: "wave", slice: "telemetry", ratio: 2.0 },
           }
         : undefined,
@@ -1622,4 +1584,293 @@ test("createFrameCoalescer and createDengCore dispatchCoalesced batch and preser
     { type: "slide", v: 40 },
     { $dengui_row: { key: "rows", index: 0, generation: 1 } },
   ]);
+});
+
+test("renderComposition applies Phase C-1 micro-interactions and declarative animation modifiers", () => {
+  const restore = installFakeDom();
+  try {
+    const host = document.createElement("div");
+    const fired = [];
+    const tree = {
+      kind: "column",
+      slot: -1,
+      gap: 8,
+      run_gap: 0,
+      align: "stretch",
+      axis: "",
+      below: 0,
+      weight: 0,
+      children: [],
+      modifiers: [
+        {
+          kind: "context_menu",
+          actions: [
+            {
+              id: "ctx_pin",
+              label: { kind: "literal", text: "Pin" },
+              role: "secondary",
+              disabled: false,
+              action: { event_json: { event: "Pin" }, open_sheet: null, dismiss_sheet: false, confirm: null },
+            },
+          ],
+        },
+        {
+          kind: "swipe_actions",
+          leading_actions: [
+            {
+              id: "sw_star",
+              label: { kind: "literal", text: "Star" },
+              role: "primary",
+              disabled: false,
+              action: { event_json: { event: "Star" }, open_sheet: null, dismiss_sheet: false, confirm: null },
+            },
+          ],
+          trailing_actions: [
+            {
+              id: "sw_del",
+              label: { kind: "literal", text: "Delete" },
+              role: "destructive",
+              disabled: false,
+              action: { event_json: { event: "Delete" }, open_sheet: null, dismiss_sheet: false, confirm: null },
+            },
+          ],
+        },
+        { kind: "animate", ms: 220, curve: "ease_out" },
+        { kind: "transition", fade: true, x: 0, y: 12, factor: 0.96, ms: 0, curve: "spring", stiffness: 300, damping: 24 },
+        { kind: "matched_id", id: "hero_card", group: "feed" },
+      ],
+    };
+    renderComposition(
+      host,
+      tree,
+      [],
+      [],
+      {
+        node: (tag, cls, txt) => {
+          const el = document.createElement(tag);
+          if (cls) el.className = cls;
+          if (txt != null) el.textContent = txt;
+          return el;
+        },
+        text: (lbl) => lbl?.text ?? "",
+        reconcile,
+        getDarkMedia: () => "(prefers-color-scheme: dark)",
+        activateContainer: (_el, act) => fired.push(act),
+      },
+      null,
+      0,
+    );
+    const rootNode = host.firstElementChild;
+    assert.equal(rootNode.dataset.duContextMenu, "ctx_pin");
+    assert.equal(rootNode.dataset.duSwipeLeading, "sw_star");
+    assert.equal(rootNode.dataset.duSwipeTrailing, "sw_del");
+    assert.equal(rootNode.dataset.duMatchedId, "hero_card");
+    assert.equal(rootNode.dataset.duMatchedGroup, "feed");
+    assert.equal(rootNode.style.viewTransitionName, "feed-hero_card");
+    assert.equal(rootNode.style.transition.includes("220ms"), true);
+
+    rootNode.dispatchEvent({
+      type: "contextmenu",
+      clientX: 40,
+      clientY: 60,
+      preventDefault() {},
+      stopPropagation() {},
+    });
+    const menu = document.body.children.find((c) => c.className === "du-context-menu");
+    assert.ok(menu);
+    assert.equal(menu.children.length, 1);
+    menu.children[0].dispatchEvent({ type: "click", stopPropagation() {} });
+    assert.equal(fired.length, 1);
+    assert.deepEqual(fired[0].event_json, { event: "Pin" });
+  } finally {
+    restore();
+  }
+});
+
+test("renderComposition wires Phase C-2 draggable and drop_target modifiers", () => {
+  const restore = installFakeDom();
+  try {
+    const host = document.createElement("div");
+    const fired = [];
+    const tree = {
+      kind: "row",
+      slot: -1,
+      gap: 8,
+      run_gap: 0,
+      align: "stretch",
+      axis: "",
+      below: 0,
+      weight: 0,
+      children: [
+        {
+          kind: "column",
+          slot: -1,
+          gap: 0,
+          run_gap: 0,
+          align: "stretch",
+          axis: "",
+          below: 0,
+          weight: 0,
+          children: [],
+          modifiers: [
+            { kind: "draggable", id: "card_1", drag_type: "task", payload: "t-101" },
+          ],
+        },
+        {
+          kind: "column",
+          slot: -1,
+          gap: 0,
+          run_gap: 0,
+          align: "stretch",
+          axis: "",
+          below: 0,
+          weight: 0,
+          children: [],
+          modifiers: [
+            { kind: "drop_target", id: "col_done", accepts: ["task"] },
+          ],
+        },
+      ],
+    };
+    renderComposition(
+      host,
+      tree,
+      [],
+      [],
+      {
+        node: (tag, cls, txt) => {
+          const el = document.createElement(tag);
+          if (cls) el.className = cls;
+          if (txt != null) el.textContent = txt;
+          return el;
+        },
+        text: (lbl) => lbl?.text ?? "",
+        reconcile,
+        getDarkMedia: () => "(prefers-color-scheme: dark)",
+        activateContainer: (_el, act) => fired.push(act),
+      },
+      null,
+      0,
+    );
+    const [dragEl, dropEl] = host.firstElementChild.children;
+    assert.equal(dragEl.draggable, true);
+    assert.equal(dragEl.dataset.duDraggable, "card_1");
+    assert.equal(dragEl.dataset.duDragType, "task");
+    assert.equal(dropEl.dataset.duDropTarget, "col_done");
+    assert.equal(dropEl.dataset.duAccepts, "task");
+
+    const store = new Map();
+    const dt = {
+      setData(k, v) { store.set(k, v); },
+      getData(k) { return store.get(k) ?? ""; },
+      effectAllowed: "",
+      dropEffect: "",
+    };
+    dragEl.dispatchEvent({ type: "dragstart", dataTransfer: dt, stopPropagation() {} });
+    assert.equal(store.has("application/x-dengui-drag"), true);
+
+    dropEl.dispatchEvent({ type: "dragover", dataTransfer: dt, preventDefault() {} });
+    assert.equal(dropEl.classList.contains("du-drop-over"), true);
+
+    dropEl.dispatchEvent({ type: "drop", dataTransfer: dt, preventDefault() {}, stopPropagation() {} });
+    assert.equal(dropEl.classList.contains("du-drop-over"), false);
+    assert.equal(fired.length, 1);
+    assert.deepEqual(fired[0].event_json, {
+      $dengui_input: {
+        id: "col_done",
+        kind: "drop",
+        value: { source_id: "card_1", drag_type: "task", payload: "t-101" },
+      },
+    });
+
+    // Unaccepted drag_type is ignored
+    const badDt = {
+      getData(k) {
+        return k === "application/x-dengui-drag"
+          ? JSON.stringify({ source_id: "img_1", drag_type: "image", payload: "p.png" })
+          : "";
+      },
+    };
+    dropEl.dispatchEvent({ type: "drop", dataTransfer: badDt, preventDefault() {}, stopPropagation() {} });
+    assert.equal(fired.length, 1);
+  } finally {
+    restore();
+  }
+});
+
+test("mountSemantic renders Phase C-2 nav_stack, popover, and presentation.placement", () => {
+  const restore = installFakeDom();
+  try {
+    const lit = (text) => ({ kind: "literal", text });
+    const dispatched = [];
+    let present;
+    const root = document.createElement("div");
+    document.body.append(root);
+    const host = mountSemantic(root, {
+      subscribeSlice(_key, callback) { present = callback; return () => {}; },
+      dispatch(ev) { dispatched.push(ev); },
+    }, "main");
+    const frame = {
+      id: "board",
+      title: lit("Board"),
+      title_mode: "large",
+      sections: [],
+      sheets: [{ id: "editor", title: lit("Editor"), sections: [] }],
+      presentation: { id: "editor", on_dismiss: { event: "CloseEditor" }, placement: "fullscreen" },
+      nav_stack: {
+        entries: [
+          { id: "root", title: lit("Projects"), sections: [] },
+          { id: "detail", title: lit("Sprint 4"), sections: [] },
+        ],
+        on_pop: { event_json: { event: "Pop" }, open_sheet: null, dismiss_sheet: false, confirm: null },
+      },
+      popover: {
+        id: "filter_pop",
+        anchor_id: "filter_btn",
+        edge: "bottom",
+        sections: [],
+        on_dismiss: { event_json: { event: "DismissFilter" }, open_sheet: null, dismiss_sheet: false, confirm: null },
+      },
+    };
+    present(frame);
+
+    const sheetEl = root.querySelector(".du-sheet");
+    assert.equal(sheetEl.open, true);
+    assert.equal(sheetEl.dataset.placement, "fullscreen");
+    // The full-screen sheet owns interaction. Underlying overlays cannot dispatch.
+    const sheetRev = host.inspect().rev;
+    assert.equal(host.command({ cmd: "pop", rev: sheetRev }).ok, false);
+    assert.equal(host.command({ cmd: "dismiss_popover", rev: sheetRev }).ok, false);
+    assert.deepEqual(dispatched, []);
+    assert.equal(host.command({ cmd: "dismiss", rev: sheetRev }).ok, true);
+    assert.deepEqual(dispatched, [{ event: "CloseEditor" }]);
+    const { presentation: _presentation, ...withoutSheet } = frame;
+    present(withoutSheet);
+    assert.equal(sheetEl.open, false);
+
+    const popEl = root.querySelector(".du-popover");
+    const popBackdrop = root.querySelector(".du-popover-backdrop");
+    assert.equal(popEl.hidden, false);
+    assert.equal(popEl.dataset.duPopover, "filter_pop");
+    assert.equal(popEl.dataset.edge, "bottom");
+    // The popover now owns interaction, and the stack remains blocked.
+    assert.equal(host.command({ cmd: "pop", rev: host.inspect().rev }).ok, false);
+    assert.deepEqual(dispatched, [{ event: "CloseEditor" }]);
+    popBackdrop.dispatchEvent({ type: "click" });
+    assert.deepEqual(dispatched, [{ event: "CloseEditor" }, { event: "DismissFilter" }]);
+    const { popover: _popover, ...withoutPopover } = withoutSheet;
+    present(withoutPopover);
+    assert.equal(popEl.hidden, true);
+    assert.equal(popBackdrop.hidden, true);
+    const navEl = root.querySelector(".du-nav-stack");
+    assert.equal(navEl.hidden, false);
+    assert.equal(navEl.dataset.duNavEntry, "detail");
+    assert.equal(navEl.querySelector(".du-nav-stack-title").textContent, "Sprint 4");
+    navEl.querySelector(".du-nav-back").dispatchEvent({ type: "click" });
+    assert.deepEqual(dispatched, [{ event: "CloseEditor" }, { event: "DismissFilter" }, { event: "Pop" }]);
+
+    host.destroy();
+  } finally {
+    restore();
+  }
 });

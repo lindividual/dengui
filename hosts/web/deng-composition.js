@@ -122,29 +122,26 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
     } else if (!n.control) {
       delete el.dataset.duId;
     }
-    if (n.elevation) el.dataset.elevation = String(n.elevation);
-    else delete el.dataset.elevation;
-    if (n.material) el.dataset.material = n.material;
-    else delete el.dataset.material;
+    delete el.dataset.elevation;
+    delete el.dataset.material;
     if (n.kind === 'scroll') el.dataset.axis = n.axis || 'horizontal';
     else delete el.dataset.axis;
     el.classList.remove('du-text-gradient');
     const px = v => v ? v + 'px' : '';
+    const hasExplicitWidth = node => Array.isArray(node.modifiers) && node.modifiers.some(m => m.kind === 'size' && m.width > 0);
     // Weighted rows can switch synchronously when the root font changes.
     // Above the breakpoint each child grows from zero. Below it each
     // starts at full width, forcing one child per flex line.
     const adaptive = n.kind === 'row' && n.below > 0;
-    const wrapRow = adaptive && n.align === 'stretch' && n.children.every(c => c.weight > 0 && !c.width);
+    const wrapRow = adaptive && n.align === 'stretch' && n.children.every(c => c.weight > 0 && !hasExplicitWidth(c));
     Object.assign(el.style, {
       flex: n.weight ? n.weight + ' 1 ' + basis : '',
       flexWrap: wrapRow ? 'wrap' : '',
-      width: px(n.width), height: px(n.height),
-      paddingTop: px(n.pad_top), paddingBottom: px(n.pad_bottom),
-      paddingInlineStart: px(n.pad_leading), paddingInlineEnd: px(n.pad_trailing),
-      borderRadius: px(n.radius), overflow: n.radius && !['scroll', 'pager', 'refresh'].includes(n.kind) ? 'hidden' : '',
-      backgroundImage: n.gradient ? gradientCss(n.gradient) : '',
-      backgroundColor: n.gradient ? '' : paint(n.background),
-      border: n.border ? '1px solid ' + paint(n.border) : '',
+      width: '', height: '',
+      paddingTop: '', paddingBottom: '',
+      paddingInlineStart: '', paddingInlineEnd: '',
+      borderRadius: '', overflow: '',
+      backgroundImage: '', backgroundColor: '', border: '',
       columnGap: px(n.gap),
       rowGap: px(n.kind === 'wrap' ? n.run_gap : n.gap),
       alignItems: n.align, justifyItems: n.kind === 'overlay' ? n.align : '',
@@ -193,7 +190,7 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
         fontSize: t.size / 16 + 'rem', fontWeight: t.weight, lineHeight: t.line_height,
         letterSpacing: t.tracking / 16 + 'rem',
         color: textGrad ? '' : paint(t.color),
-        backgroundImage: textGrad || (n.gradient ? gradientCss(n.gradient) : ''),
+        backgroundImage: textGrad,
       });
     } else if (n.image) {
       // Bundlers may fingerprint local assets. Never pass remote URLs to
@@ -252,7 +249,409 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
     if (n.gesture || el.duGestures) bindGestures(el, n.gesture, ctx.emitGesture);
     if (n.pager) bindPager(el, n.pager, ctx.activateContainer);
     if (n.refresh) bindRefresh(el, n.refresh, () => ctx.activateContainer(el, n.refresh.action));
+    applyModifiers(el, n.modifiers, ctx.activateContainer);
     return el;
+  }
+
+  function applyModifiers(el, modifiers, activateContainer) {
+    if (el.duTapCleanup) {
+      el.duTapCleanup();
+      delete el.duTapCleanup;
+    }
+    if (el.duContextMenuCleanup) {
+      el.duContextMenuCleanup();
+      delete el.duContextMenuCleanup;
+    }
+    if (el.duSwipeCleanup) {
+      el.duSwipeCleanup();
+      delete el.duSwipeCleanup;
+    }
+    if (el.duDragCleanup) {
+      el.duDragCleanup();
+      delete el.duDragCleanup;
+    }
+    if (el.duDropCleanup) {
+      el.duDropCleanup();
+      delete el.duDropCleanup;
+    }
+    el.draggable = false;
+    el.style.minWidth = '';
+    el.style.minHeight = '';
+    el.style.maxWidth = '';
+    el.style.maxHeight = '';
+    el.style.opacity = '';
+    el.style.transform = '';
+    el.style.boxShadow = '';
+    el.style.cursor = '';
+    el.style.transition = '';
+    el.style.viewTransitionName = '';
+    delete el.dataset.duMatchedId;
+    delete el.dataset.duMatchedGroup;
+    delete el.dataset.duContextMenu;
+    delete el.dataset.duSwipeLeading;
+    delete el.dataset.duSwipeTrailing;
+    delete el.dataset.duDraggable;
+    delete el.dataset.duDragType;
+    delete el.dataset.duDropTarget;
+    delete el.dataset.duAccepts;
+    el.classList.remove('du-drop-over');
+    if (!Array.isArray(modifiers) || modifiers.length === 0) return;
+    const cssEasing = (m) => {
+      switch (m.curve) {
+        case 'linear': return { dur: m.ms ?? 220, easing: 'linear' };
+        case 'ease_in': return { dur: m.ms ?? 220, easing: 'ease-in' };
+        case 'ease_out': return { dur: m.ms ?? 220, easing: 'ease-out' };
+        case 'ease_in_out': return { dur: m.ms ?? 220, easing: 'ease-in-out' };
+        case 'spring': {
+          const k = m.stiffness ?? 300;
+          const dur = Math.round(Math.min(800, Math.max(180, (1000 * 2 * Math.PI) / Math.sqrt(k))));
+          return { dur, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' };
+        }
+        default: return { dur: 220, easing: 'ease-out' };
+      }
+    };
+    const transforms = [];
+    for (const m of modifiers) {
+      switch (m.kind) {
+        case 'padding':
+          if (m.top != null) el.style.paddingTop = m.top + 'px';
+          if (m.bottom != null) el.style.paddingBottom = m.bottom + 'px';
+          if (m.leading != null) el.style.paddingInlineStart = m.leading + 'px';
+          if (m.trailing != null) el.style.paddingInlineEnd = m.trailing + 'px';
+          break;
+        case 'background':
+          el.style.backgroundImage = '';
+          el.style.backgroundColor = paint(m.paint);
+          break;
+        case 'gradient':
+          if (m.gradient) {
+            el.style.backgroundColor = '';
+            el.style.backgroundImage = gradientCss(m.gradient);
+          }
+          break;
+        case 'material':
+          if (m.material) el.dataset.material = m.material;
+          break;
+        case 'border':
+          el.style.border = `${m.width ?? 1}px solid ${paint(m.paint)}`;
+          if (m.radius != null && m.radius > 0) el.style.borderRadius = m.radius + 'px';
+          break;
+        case 'clip_rounded':
+          if (m.radius != null) {
+            el.style.borderRadius = m.radius + 'px';
+            if (!['scroll', 'pager', 'refresh'].includes(el.dataset.duNode)) el.style.overflow = 'hidden';
+          }
+          break;
+        case 'clip_circle':
+          el.style.borderRadius = '9999px';
+          el.style.overflow = 'hidden';
+          break;
+        case 'shadow': {
+          const e = m.elevation ?? 0;
+          if (e > 0) {
+            el.dataset.elevation = String(e);
+            el.style.boxShadow = `0 ${e * 2}px ${e * 6}px rgba(0, 0, 0, ${0.08 + e * 0.05})`;
+          }
+          break;
+        }
+        case 'size':
+          if (m.width != null) el.style.width = m.width + 'px';
+          if (m.height != null) el.style.height = m.height + 'px';
+          break;
+        case 'min_size':
+          if (m.width != null) el.style.minWidth = m.width + 'px';
+          if (m.height != null) el.style.minHeight = m.height + 'px';
+          break;
+        case 'max_size':
+          if (m.width != null) el.style.maxWidth = m.width + 'px';
+          if (m.height != null) el.style.maxHeight = m.height + 'px';
+          break;
+        case 'aspect_ratio':
+          if (m.ratio != null) el.style.aspectRatio = String(m.ratio);
+          break;
+        case 'opacity':
+          if (m.alpha != null) el.style.opacity = String(m.alpha);
+          break;
+        case 'offset':
+          transforms.push(`translate(${m.x ?? 0}px, ${m.y ?? 0}px)`);
+          break;
+        case 'scale':
+          if (m.factor != null) transforms.push(`scale(${m.factor})`);
+          break;
+        case 'rotation':
+          if (m.degrees != null) transforms.push(`rotate(${m.degrees}deg)`);
+          break;
+        case 'on_tap':
+          if (m.id && m.action) {
+            el.dataset.duId = m.id;
+            el.setAttribute('role', 'button');
+            el.tabIndex = 0;
+            el.style.cursor = 'pointer';
+            const onClick = e => {
+              e.stopPropagation();
+              activateContainer(el, m.action);
+            };
+            const onKeyDown = e => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.stopPropagation();
+                activateContainer(el, m.action);
+              }
+            };
+            el.addEventListener('click', onClick);
+            el.addEventListener('keydown', onKeyDown);
+            el.duTapCleanup = () => {
+              el.removeEventListener('click', onClick);
+              el.removeEventListener('keydown', onKeyDown);
+              el.removeAttribute('role');
+              el.removeAttribute('tabindex');
+            };
+          }
+          break;
+        case 'context_menu':
+          if (Array.isArray(m.actions) && m.actions.length > 0) {
+            el.dataset.duContextMenu = m.actions.map(b => b.id).join(',');
+            let activeMenu = null;
+            const closeMenu = () => {
+              if (activeMenu) {
+                activeMenu.remove();
+                activeMenu = null;
+              }
+              document.removeEventListener('click', closeMenu);
+              document.removeEventListener('keydown', onEsc);
+            };
+            const onEsc = e => { if (e.key === 'Escape') closeMenu(); };
+            const onContextMenu = e => {
+              e.preventDefault();
+              e.stopPropagation();
+              closeMenu();
+              const menu = node('div', 'du-context-menu');
+              menu.setAttribute('role', 'menu');
+              menu.style.position = 'fixed';
+              menu.style.left = (e.clientX ?? 0) + 'px';
+              menu.style.top = (e.clientY ?? 0) + 'px';
+              menu.style.zIndex = '9999';
+              for (const btn of m.actions) {
+                const item = node('button', 'du-context-menu-item', text(btn.label));
+                item.type = 'button';
+                item.setAttribute('role', 'menuitem');
+                item.dataset.duId = btn.id;
+                if (btn.disabled) item.disabled = true;
+                if (btn.role === 'destructive') item.classList.add('du-danger-control');
+                item.addEventListener('click', ev => {
+                  ev.stopPropagation();
+                  closeMenu();
+                  if (!btn.disabled && btn.action) activateContainer(el, btn.action);
+                });
+                menu.append(item);
+              }
+              document.body?.append(menu);
+              activeMenu = menu;
+              document.addEventListener('click', closeMenu);
+              document.addEventListener('keydown', onEsc);
+            };
+            el.addEventListener('contextmenu', onContextMenu);
+            el.duContextMenuCleanup = () => {
+              closeMenu();
+              el.removeEventListener('contextmenu', onContextMenu);
+            };
+          }
+          break;
+        case 'swipe_actions': {
+          const leading = Array.isArray(m.leading_actions) ? m.leading_actions : [];
+          const trailing = Array.isArray(m.trailing_actions) ? m.trailing_actions : [];
+          if (leading.length > 0 || trailing.length > 0) {
+            if (leading.length > 0) el.dataset.duSwipeLeading = leading.map(b => b.id).join(',');
+            if (trailing.length > 0) el.dataset.duSwipeTrailing = trailing.map(b => b.id).join(',');
+            let startX = null;
+            let tray = null;
+            const closeTray = () => {
+              if (tray) {
+                tray.remove();
+                tray = null;
+              }
+            };
+            const showTray = (buttons, edge) => {
+              closeTray();
+              if (!buttons.length) return;
+              tray = node('div', 'du-swipe-tray du-swipe-' + edge);
+              tray.setAttribute('role', 'toolbar');
+              for (const btn of buttons) {
+                const b = node('button', 'du-swipe-action', text(btn.label));
+                b.type = 'button';
+                b.dataset.duId = btn.id;
+                if (btn.disabled) b.disabled = true;
+                if (btn.role === 'destructive') b.classList.add('du-danger-control');
+                b.addEventListener('click', ev => {
+                  ev.stopPropagation();
+                  closeTray();
+                  if (!btn.disabled && btn.action) activateContainer(el, btn.action);
+                });
+                tray.append(b);
+              }
+              el.append(tray);
+            };
+            const onDown = e => { startX = e.clientX; };
+            const onUp = e => {
+              if (startX == null) return;
+              const dx = e.clientX - startX;
+              startX = null;
+              if (dx >= 48 && leading.length > 0) showTray(leading, 'leading');
+              else if (dx <= -48 && trailing.length > 0) showTray(trailing, 'trailing');
+              else if (Math.abs(dx) < 12) closeTray();
+            };
+            el.addEventListener('pointerdown', onDown);
+            el.addEventListener('pointerup', onUp);
+            el.duSwipeCleanup = () => {
+              closeTray();
+              el.removeEventListener('pointerdown', onDown);
+              el.removeEventListener('pointerup', onUp);
+            };
+          }
+          break;
+        }
+        case 'animate': {
+          const { dur, easing } = cssEasing(m);
+          el.style.transition = `all ${dur}ms ${easing}`;
+          break;
+        }
+        case 'transition': {
+          el.dataset.duTransition = '1';
+          if (!el.duTransitionPlayed && typeof el.animate === 'function') {
+            el.duTransitionPlayed = true;
+            const { dur, easing } = cssEasing(m);
+            const from = {};
+            const to = {};
+            if (m.fade !== false) {
+              from.opacity = 0;
+              to.opacity = 1;
+            }
+            const tParts = [];
+            if ((m.x ?? 0) !== 0 || (m.y ?? 0) !== 0) {
+              tParts.push(`translate(${m.x ?? 0}px, ${m.y ?? 0}px)`);
+            }
+            if (m.factor != null && Math.abs(m.factor - 1) > 0.001) {
+              tParts.push(`scale(${m.factor})`);
+            }
+            if (tParts.length > 0) {
+              from.transform = tParts.join(' ');
+              to.transform = 'none';
+            }
+            if (Object.keys(from).length > 0) {
+              try {
+                el.animate([from, to], { duration: dur, easing, fill: 'both' });
+              } catch (_) {}
+            }
+          }
+          break;
+        }
+        case 'matched_id':
+          if (m.id) {
+            const grp = m.group || 'default';
+            el.dataset.duMatchedId = m.id;
+            el.dataset.duMatchedGroup = grp;
+            el.style.viewTransitionName = `${grp}-${m.id}`.replace(/[^a-zA-Z0-9_-]/g, '-');
+          }
+          break;
+        case 'draggable':
+          if (m.id && m.drag_type != null && m.payload != null) {
+            el.draggable = true;
+            el.dataset.duId = m.id;
+            el.dataset.duDraggable = m.id;
+            el.dataset.duDragType = m.drag_type;
+            const onDragStart = e => {
+              e.stopPropagation();
+              const wire = JSON.stringify({
+                source_id: m.id,
+                drag_type: m.drag_type,
+                payload: String(m.payload),
+              });
+              try {
+                e.dataTransfer?.setData('application/x-dengui-drag', wire);
+                e.dataTransfer?.setData('text/plain', `dengui:${m.drag_type}:${m.id}:${m.payload}`);
+                if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+              } catch (_) {}
+            };
+            el.addEventListener('dragstart', onDragStart);
+            el.duDragCleanup = () => {
+              el.removeEventListener('dragstart', onDragStart);
+              el.draggable = false;
+            };
+          }
+          break;
+        case 'drop_target':
+          if (m.id && Array.isArray(m.accepts) && m.accepts.length > 0) {
+            el.dataset.duId = m.id;
+            el.dataset.duDropTarget = m.id;
+            el.dataset.duAccepts = m.accepts.join(',');
+            const parseTransfer = dt => {
+              if (!dt) return null;
+              const rawJson = dt.getData?.('application/x-dengui-drag');
+              if (rawJson) {
+                try {
+                  const parsed = JSON.parse(rawJson);
+                  if (parsed && typeof parsed.drag_type === 'string' && typeof parsed.payload === 'string') {
+                    return parsed;
+                  }
+                } catch (_) {}
+              }
+              const rawText = dt.getData?.('text/plain');
+              if (typeof rawText === 'string' && rawText.startsWith('dengui:')) {
+                const rest = rawText.slice(7);
+                const first = rest.indexOf(':');
+                if (first > 0) {
+                  const drag_type = rest.slice(0, first);
+                  const tail = rest.slice(first + 1);
+                  const second = tail.indexOf(':');
+                  if (second > 0) {
+                    return {
+                      drag_type,
+                      source_id: tail.slice(0, second),
+                      payload: tail.slice(second + 1),
+                    };
+                  }
+                }
+              }
+              return null;
+            };
+            const onDragOver = e => {
+              e.preventDefault();
+              if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+              el.classList.add('du-drop-over');
+            };
+            const onDragLeave = () => {
+              el.classList.remove('du-drop-over');
+            };
+            const onDrop = e => {
+              e.preventDefault();
+              e.stopPropagation();
+              el.classList.remove('du-drop-over');
+              const info = parseTransfer(e.dataTransfer);
+              if (!info || !m.accepts.includes(info.drag_type)) return;
+              if (m.action) {
+                activateContainer(el, m.action);
+              } else {
+                const value = { drag_type: info.drag_type, payload: info.payload };
+                if (info.source_id) value.source_id = info.source_id;
+                activateContainer(el, {
+                  event_json: { $dengui_input: { id: m.id, kind: 'drop', value } },
+                });
+              }
+            };
+            el.addEventListener('dragover', onDragOver);
+            el.addEventListener('dragleave', onDragLeave);
+            el.addEventListener('drop', onDrop);
+            el.duDropCleanup = () => {
+              el.removeEventListener('dragover', onDragOver);
+              el.removeEventListener('dragleave', onDragLeave);
+              el.removeEventListener('drop', onDrop);
+              el.classList.remove('du-drop-over');
+            };
+          }
+          break;
+      }
+    }
+    if (transforms.length > 0) el.style.transform = transforms.join(' ');
   }
 
   reconcile(list, [visit(tree, list.firstElementChild)]);

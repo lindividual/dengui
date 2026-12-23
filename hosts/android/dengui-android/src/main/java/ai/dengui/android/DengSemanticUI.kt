@@ -39,7 +39,12 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Close
@@ -271,6 +276,44 @@ private fun DengStyledPane(
     val groups = remember(screen, maxWidth, scale, durationScale) {
       screen.groups(maxWidth.value, scale, reduceMotion = durationScale == 0f)
     }
+    val contentWidthDp = (minOf(maxWidth.value, style.maxWidth.toFloat()) - 2f * style.inset).coerceAtLeast(160f)
+    if (onDismiss == null) {
+      DengScrollEffect(screen.scrollTo, listState) { targetId ->
+        var idx = 1 // title header
+        if (screen.search != null) idx += 1
+        for (group in groups) {
+          if (group.columns == 1 && group.sections.any { (it.stickyHeader && it.header != null) || (it.grid != null && it.composition == null) }) {
+            for (section in group.sections) {
+              val grid = if (section.composition == null) section.grid else null
+              if (grid != null) {
+                if (section.header != null) {
+                  if (section.id == targetId) return@DengScrollEffect idx
+                  idx += 1
+                }
+                val cols = grid.resolvedColumns(contentWidthDp)
+                val chunks = section.items.chunked(cols)
+                for (rowItems in chunks) {
+                  if (section.id == targetId || rowItems.any { it.itemKey == targetId }) return@DengScrollEffect idx
+                  idx += 1
+                }
+                if (section.footer != null) idx += 1
+              } else {
+                val hasSticky = section.stickyHeader && section.header != null
+                if (hasSticky) idx += 1
+                if (section.id == targetId || section.items.any { it.itemKey == targetId }) return@DengScrollEffect idx
+                idx += 1
+              }
+            }
+          } else {
+            for (line in group.sections.chunked(group.columns)) {
+              if (line.any { sec -> sec.id == targetId || sec.items.any { it.itemKey == targetId } }) return@DengScrollEffect idx
+              idx += 1
+            }
+          }
+        }
+        null
+      }
+    }
     LazyColumn(
       state = listState,
       modifier = Modifier.widthIn(max = style.maxWidth.dp)
@@ -296,9 +339,59 @@ private fun DengStyledPane(
         }
       }
       groups.forEach { group ->
-        if (group.columns == 1 && group.sections.any { it.stickyHeader && it.header != null }) {
+        if (group.columns == 1 && group.sections.any { (it.stickyHeader && it.header != null) || (it.grid != null && it.composition == null) }) {
           group.sections.forEach { section ->
-            if (section.stickyHeader && section.header != null) {
+            val grid = if (section.composition == null) section.grid else null
+            if (grid != null) {
+              if (section.stickyHeader && section.header != null) {
+                stickyHeader(key = "${section.id}.\$header") { index ->
+                  DengStickySectionHeader(section.header, resolveText, listState, index)
+                }
+              } else if (section.header != null) {
+                item(key = "${section.id}.\$header") {
+                  Text(
+                    text = section.header.resolve(resolveText),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                  )
+                }
+              }
+              val cols = grid.resolvedColumns(contentWidthDp)
+              val chunks = section.items.chunked(cols)
+              items(chunks.size, key = { rIdx -> "${section.id}.\$grid.${chunks[rIdx].first().itemKey ?: rIdx}" }) { rIdx ->
+                val rowItems = chunks[rIdx]
+                CompositionLocalProvider(LocalMotion provides group.motion, LocalDurationScale provides durationScale) {
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(grid.spacing.dp),
+                  ) {
+                    rowItems.forEachIndexed { cIdx, item ->
+                      Surface(
+                        shape = RoundedCornerShape((LocalStyle.current?.radius ?: 18).dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.weight(1f),
+                      ) {
+                        item.WithItemKey(rIdx * cols + cIdx) {
+                          DengSemanticItemView(item, resolveText, avatarContent, onTrigger = executeOrConfirm)
+                        }
+                      }
+                    }
+                    repeat(cols - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                  }
+                }
+              }
+              section.footer?.let { ftr ->
+                item(key = "${section.id}.\$footer") {
+                  Text(
+                    text = ftr.resolve(resolveText),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                  )
+                }
+              }
+            } else if (section.stickyHeader && section.header != null) {
               stickyHeader(key = "${section.id}.\$header") { index ->
                 DengStickySectionHeader(section.header, resolveText, listState, index)
               }
@@ -499,6 +592,15 @@ private fun DengScreenContent(
     } else {
       rememberLazyListState()
     }
+    DengScrollEffect(screen.scrollTo, listState) { targetId ->
+      var idx = if (screen.search != null) 1 else 0
+      for (section in screen.sections) {
+        if (section.stickyHeader && section.header != null) idx += 1
+        if (section.id == targetId || section.items.any { it.itemKey == targetId }) return@DengScrollEffect idx
+        idx += 1
+      }
+      null
+    }
     DengRefreshContainer(screen.refresh, executeOrConfirm, Modifier.fillMaxSize()) {
       LazyColumn(
         state = listState,
@@ -547,6 +649,87 @@ private fun DengScreenContent(
       }
     }
   }
+  val navStack = screen.navStack
+  val topNavEntry = navStack?.entries?.lastOrNull()
+  if (navStack != null && topNavEntry != null) {
+    BackHandler(enabled = pending == null && (sheet == null || split)) {
+      executeOrConfirm(navStack.onPop)
+    }
+    Surface(
+      color = MaterialTheme.colorScheme.background,
+      modifier = Modifier.fillMaxSize(),
+    ) {
+      Column(Modifier.fillMaxSize()) {
+        TopAppBar(
+          title = { Text(topNavEntry.title.resolve(resolveText)) },
+          navigationIcon = {
+            IconButton(onClick = { executeOrConfirm(navStack.onPop) }) {
+              Icon(
+                Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = LocalLabels.current?.cancel ?: resolveText("app.back", emptyMap()),
+              )
+            }
+          },
+          colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.background,
+            titleContentColor = MaterialTheme.colorScheme.onBackground,
+          ),
+        )
+        LazyColumn(
+          contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentPadding),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+          modifier = Modifier.fillMaxSize(),
+        ) {
+          items(topNavEntry.sections, key = { it.id }) { sec ->
+            DengSemanticSectionView(
+              section = sec,
+              resolveText = resolveText,
+              avatarContent = avatarContent,
+              onTrigger = executeOrConfirm,
+            )
+          }
+        }
+      }
+    }
+  }
+  val popover = screen.popover
+  if (popover != null) {
+    val popAlignment = when (popover.edge) {
+      "top" -> Alignment.TopCenter
+      "leading" -> Alignment.CenterStart
+      "trailing" -> Alignment.CenterEnd
+      else -> Alignment.BottomCenter
+    }
+    Popup(
+      alignment = popAlignment,
+      onDismissRequest = { executeOrConfirm(popover.onDismiss) },
+      properties = PopupProperties(focusable = true),
+    ) {
+      Surface(
+        shape = RoundedCornerShape((style?.radius ?: 16).dp),
+        shadowElevation = 8.dp,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+          .padding(16.dp)
+          .widthIn(min = 240.dp, max = 380.dp),
+      ) {
+        Column(
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+          modifier = Modifier.padding(12.dp),
+        ) {
+          popover.sections.forEach { sec ->
+            DengSemanticSectionView(
+              section = sec,
+              resolveText = resolveText,
+              avatarContent = avatarContent,
+              onTrigger = executeOrConfirm,
+            )
+          }
+        }
+      }
+    }
+  }
   DengToastHost(
     fallback = screen.toast,
     bottomContentPadding = bottomContentPadding,
@@ -558,42 +741,91 @@ private fun DengScreenContent(
   }
 
   if (sheet != null && !split) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-      modifier = controlIDs,
-      onDismissRequest = { dismiss(sheet.id) },
-      sheetState = sheetState,
-      containerColor = if (style != null) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-      if (detail != null && style != null) key(sheet.id) {
-        DengStyledPane(detail, style, Modifier.fillMaxWidth(), 28.dp, resolveText,
-          avatarContent, executeOrConfirm, sheetRows, onDismiss = { dismiss(sheet.id) },
-          wrapHeight = true) { action, cache, index ->
-          if (activeSheetId == sheet.id) request(action, cache, index)
-        }
-      } else LazyColumn(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
+    if (screen.presentation?.placement == "fullscreen") {
+      Dialog(
+        onDismissRequest = { dismiss(sheet.id) },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
       ) {
-        item {
-          Text(
-            text = sheet.title.resolve(resolveText),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(bottom = 12.dp),
-          )
+        Surface(
+          color = MaterialTheme.colorScheme.background,
+          modifier = controlIDs.fillMaxSize(),
+        ) {
+          if (detail != null && style != null) key(sheet.id) {
+            DengStyledPane(detail, style, Modifier.fillMaxSize(), 28.dp, resolveText,
+              avatarContent, executeOrConfirm, sheetRows, onDismiss = { dismiss(sheet.id) }) { action, cache, index ->
+              if (activeSheetId == sheet.id) request(action, cache, index)
+            }
+          } else Column(Modifier.fillMaxSize()) {
+            TopAppBar(
+              title = { Text(sheet.title.resolve(resolveText)) },
+              actions = {
+                TextButton(onClick = { dismiss(sheet.id) }) {
+                  Text(LocalLabels.current?.done ?: resolveText("app.done", emptyMap()))
+                }
+              },
+              colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.background,
+                titleContentColor = MaterialTheme.colorScheme.onBackground,
+              ),
+            )
+            LazyColumn(
+              modifier = Modifier.fillMaxSize(),
+              contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
+            ) {
+              items(sheet.sections) { sec ->
+                DengSemanticSectionView(
+                  section = sec,
+                  resolveText = resolveText,
+                  avatarContent = avatarContent,
+                  onTrigger = executeOrConfirm,
+                )
+                Spacer(Modifier.height(12.dp))
+              }
+              dengRows(sheetRows, null, resolveText, avatarContent) { action, cache, index ->
+                if (activeSheetId == sheet.id) request(action, cache, index)
+              }
+            }
+          }
         }
-        items(sheet.sections) { sec ->
-          DengSemanticSectionView(
-            section = sec,
-            resolveText = resolveText,
-            avatarContent = avatarContent,
-            onTrigger = executeOrConfirm,
-          )
-          Spacer(Modifier.height(12.dp))
-        }
-        dengRows(sheetRows, null, resolveText, avatarContent) { action, cache, index ->
-          if (activeSheetId == sheet.id) request(action, cache, index)
+      }
+    } else {
+      val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = screen.presentation?.placement != "bottom")
+      ModalBottomSheet(
+        modifier = controlIDs,
+        onDismissRequest = { dismiss(sheet.id) },
+        sheetState = sheetState,
+        containerColor = if (style != null) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.surfaceContainerLow,
+      ) {
+        if (detail != null && style != null) key(sheet.id) {
+          DengStyledPane(detail, style, Modifier.fillMaxWidth(), 28.dp, resolveText,
+            avatarContent, executeOrConfirm, sheetRows, onDismiss = { dismiss(sheet.id) },
+            wrapHeight = true) { action, cache, index ->
+            if (activeSheetId == sheet.id) request(action, cache, index)
+          }
+        } else LazyColumn(
+          modifier = Modifier.fillMaxWidth(),
+          contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
+        ) {
+          item {
+            Text(
+              text = sheet.title.resolve(resolveText),
+              style = MaterialTheme.typography.titleMedium,
+              color = MaterialTheme.colorScheme.onSurface,
+              modifier = Modifier.padding(bottom = 12.dp),
+            )
+          }
+          items(sheet.sections) { sec ->
+            DengSemanticSectionView(
+              section = sec,
+              resolveText = resolveText,
+              avatarContent = avatarContent,
+              onTrigger = executeOrConfirm,
+            )
+            Spacer(Modifier.height(12.dp))
+          }
+          dengRows(sheetRows, null, resolveText, avatarContent) { action, cache, index ->
+            if (activeSheetId == sheet.id) request(action, cache, index)
+          }
         }
       }
     }
@@ -723,6 +955,36 @@ private fun DengSemanticSectionView(
       }
     } else if (section.reorderable) {
       DengReorderableSection(section, resolveText, avatarContent, onTrigger)
+    } else if (section.grid != null) {
+      val grid = section.grid
+      BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val cols = grid.resolvedColumns(maxWidth.value.coerceAtLeast(160f))
+        val chunks = section.items.chunked(cols)
+        Column(
+          verticalArrangement = Arrangement.spacedBy(grid.spacing.dp),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          chunks.forEachIndexed { rIdx, rowItems ->
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(grid.spacing.dp),
+            ) {
+              rowItems.forEachIndexed { cIdx, item ->
+                Surface(
+                  shape = RoundedCornerShape((LocalStyle.current?.radius ?: 18).dp),
+                  color = MaterialTheme.colorScheme.surfaceContainerLow,
+                  modifier = Modifier.weight(1f),
+                ) {
+                  item.WithItemKey(rIdx * cols + cIdx) {
+                    DengSemanticItemView(item, resolveText, avatarContent, onTrigger = onTrigger)
+                  }
+                }
+              }
+              repeat(cols - rowItems.size) { Spacer(Modifier.weight(1f)) }
+            }
+          }
+        }
+      }
     } else if (isStandaloneButtonSection && LocalStyle.current == null) {
       val btn = (section.items[0] as DengUiItem.Button).button
       DengSemanticButtonRow(button = btn, resolveText = resolveText, onTrigger = onTrigger)
@@ -777,6 +1039,34 @@ private fun DengFocusEffect(
   val activeFocus = if (slots?.hasTransient == true) slots.focus else fallback
   LaunchedEffect(activeFocus) {
     focusRegistry.dispatch(activeFocus)
+  }
+}
+
+@Composable
+private fun DengScrollEffect(
+  fallback: DengUiScrollTarget?,
+  listState: LazyListState,
+  findIndex: (String) -> Int?,
+) {
+  val slots = LocalDengSlots.current
+  val activeScroll = if (slots?.hasTransient == true) slots.scrollTo else fallback
+  var lastConsumed by remember { mutableStateOf<DengUiScrollTarget?>(null) }
+  LaunchedEffect(activeScroll) {
+    val target = activeScroll ?: return@LaunchedEffect
+    if (target == lastConsumed) return@LaunchedEffect
+    val index = findIndex(target.id) ?: return@LaunchedEffect
+    lastConsumed = target
+    val viewport = listState.layoutInfo.viewportSize.height
+    val offset = when (target.anchor) {
+      DengUiScrollAnchor.Start -> 0
+      DengUiScrollAnchor.Center -> -(viewport / 3)
+      DengUiScrollAnchor.End -> -(viewport * 2 / 3)
+    }
+    if (target.animated) {
+      listState.animateScrollToItem(index, offset)
+    } else {
+      listState.scrollToItem(index, offset)
+    }
   }
 }
 

@@ -34,7 +34,7 @@ else
   echo "skip: gradle or ANDROID_HOME not found"
 fi
 
-echo "== [3/3] Web DGW1 wire & live core tests =="
+echo "== [3/3] Web DGW2 wire & live core tests =="
 if command -v node >/dev/null 2>&1; then
   node --test hosts/web/deng-wire-binary.test.mjs
 else

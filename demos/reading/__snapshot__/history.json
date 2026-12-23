@@ -239,14 +239,6 @@
                   "axis": "",
                   "below": 0,
                   "weight": 0,
-                  "width": 0,
-                  "height": 0,
-                  "pad_top": 0,
-                  "pad_trailing": 0,
-                  "pad_bottom": 0,
-                  "pad_leading": 0,
-                  "radius": 0,
-                  "elevation": 0,
                   "typography": {
                     "size": 24,
                     "weight": 700,
@@ -270,14 +262,6 @@
                   "axis": "",
                   "below": 0,
                   "weight": 0,
-                  "width": 0,
-                  "height": 0,
-                  "pad_top": 0,
-                  "pad_trailing": 0,
-                  "pad_bottom": 0,
-                  "pad_leading": 0,
-                  "radius": 0,
-                  "elevation": 0,
                   "typography": {
                     "size": 15,
                     "weight": 400,
@@ -304,15 +288,7 @@
                       "align": "stretch",
                       "axis": "",
                       "below": 0,
-                      "weight": 1,
-                      "width": 0,
-                      "height": 0,
-                      "pad_top": 0,
-                      "pad_trailing": 0,
-                      "pad_bottom": 0,
-                      "pad_leading": 0,
-                      "radius": 0,
-                      "elevation": 0
+                      "weight": 1
                     },
                     {
                       "kind": "item",
@@ -323,15 +299,7 @@
                       "align": "stretch",
                       "axis": "",
                       "below": 0,
-                      "weight": 1,
-                      "width": 0,
-                      "height": 0,
-                      "pad_top": 0,
-                      "pad_trailing": 0,
-                      "pad_bottom": 0,
-                      "pad_leading": 0,
-                      "radius": 0,
-                      "elevation": 0
+                      "weight": 1
                     }
                   ],
                   "gap": 10,
@@ -339,15 +307,7 @@
                   "align": "stretch",
                   "axis": "",
                   "below": 240,
-                  "weight": 0,
-                  "width": 0,
-                  "height": 0,
-                  "pad_top": 0,
-                  "pad_trailing": 0,
-                  "pad_bottom": 0,
-                  "pad_leading": 0,
-                  "radius": 0,
-                  "elevation": 0
+                  "weight": 0
                 }
               ],
               "gap": 8,
@@ -356,24 +316,41 @@
               "axis": "",
               "below": 0,
               "weight": 0,
-              "width": 0,
-              "height": 0,
-              "pad_top": 18,
-              "pad_trailing": 15,
-              "pad_bottom": 18,
-              "pad_leading": 15,
-              "radius": 18,
-              "elevation": 1,
-              "background": {
-                "light": 16777215,
-                "dark": 1779751,
-                "opacity": 100
-              },
-              "border": {
-                "light": 14148061,
-                "dark": 2768186,
-                "opacity": 100
-              }
+              "modifiers": [
+                {
+                  "kind": "padding",
+                  "top": 18,
+                  "trailing": 15,
+                  "bottom": 18,
+                  "leading": 15
+                },
+                {
+                  "kind": "background",
+                  "paint": {
+                    "light": 16777215,
+                    "dark": 1779751,
+                    "opacity": 100
+                  }
+                },
+                {
+                  "kind": "border",
+                  "paint": {
+                    "light": 14148061,
+                    "dark": 2768186,
+                    "opacity": 100
+                  },
+                  "width": 1,
+                  "radius": 0
+                },
+                {
+                  "kind": "clip_rounded",
+                  "radius": 18
+                },
+                {
+                  "kind": "shadow",
+                  "elevation": 1
+                }
+              ]
             },
             {
               "kind": "row",
@@ -393,14 +370,6 @@
                       "axis": "",
                       "below": 0,
                       "weight": 0,
-                      "width": 0,
-                      "height": 0,
-                      "pad_top": 0,
-                      "pad_trailing": 0,
-                      "pad_bottom": 0,
-                      "pad_leading": 0,
-                      "radius": 0,
-                      "elevation": 0,
                       "typography": {
                         "size": 12,
                         "weight": 500,
@@ -424,14 +393,6 @@
                       "axis": "",
                       "below": 0,
                       "weight": 0,
-                      "width": 0,
-                      "height": 0,
-                      "pad_top": 0,
-                      "pad_trailing": 0,
-                      "pad_bottom": 0,
-                      "pad_leading": 0,
-                      "radius": 0,
-                      "elevation": 0,
                       "typography": {
                         "size": 20,
                         "weight": 700,
@@ -452,19 +413,27 @@
                   "axis": "",
                   "below": 0,
                   "weight": 1,
-                  "width": 0,
-                  "height": 0,
-                  "pad_top": 10,
-                  "pad_trailing": 8,
-                  "pad_bottom": 10,
-                  "pad_leading": 8,
-                  "radius": 12,
-                  "elevation": 0,
-                  "background": {
-                    "light": 15987437,
-                    "dark": 1318943,
-                    "opacity": 100
-                  }
+                  "modifiers": [
+                    {
+                      "kind": "padding",
+                      "top": 10,
+                      "trailing": 8,
+                      "bottom": 10,
+                      "leading": 8
+                    },
+                    {
+                      "kind": "background",
+                      "paint": {
+                        "light": 15987437,
+                        "dark": 1318943,
+                        "opacity": 100
+                      }
+                    },
+                    {
+                      "kind": "clip_rounded",
+                      "radius": 12
+                    }
+                  ]
                 },
                 {
                   "kind": "column",
@@ -480,14 +449,6 @@
                       "axis": "",
                       "below": 0,
                       "weight": 0,
-                      "width": 0,
-                      "height": 0,
-                      "pad_top": 0,
-                      "pad_trailing": 0,
-                      "pad_bottom": 0,
-                      "pad_leading": 0,
-                      "radius": 0,
-                      "elevation": 0,
                       "typography": {
                         "size": 12,
                         "weight": 500,
@@ -511,14 +472,6 @@
                       "axis": "",
                       "below": 0,
                       "weight": 0,
-                      "width": 0,
-                      "height": 0,
-                      "pad_top": 0,
-                      "pad_trailing": 0,
-                      "pad_bottom": 0,
-                      "pad_leading": 0,
-                      "radius": 0,
-                      "elevation": 0,
                       "typography": {
                         "size": 20,
                         "weight": 700,
@@ -539,19 +492,27 @@
                   "axis": "",
                   "below": 0,
                   "weight": 1,
-                  "width": 0,
-                  "height": 0,
-                  "pad_top": 10,
-                  "pad_trailing": 8,
-                  "pad_bottom": 10,
-                  "pad_leading": 8,
-                  "radius": 12,
-                  "elevation": 0,
-                  "background": {
-                    "light": 15987437,
-                    "dark": 1318943,
-                    "opacity": 100
-                  }
+                  "modifiers": [
+                    {
+                      "kind": "padding",
+                      "top": 10,
+                      "trailing": 8,
+                      "bottom": 10,
+                      "leading": 8
+                    },
+                    {
+                      "kind": "background",
+                      "paint": {
+                        "light": 15987437,
+                        "dark": 1318943,
+                        "opacity": 100
+                      }
+                    },
+                    {
+                      "kind": "clip_rounded",
+                      "radius": 12
+                    }
+                  ]
                 },
                 {
                   "kind": "column",
@@ -567,14 +528,6 @@
                       "axis": "",
                       "below": 0,
                       "weight": 0,
-                      "width": 0,
-                      "height": 0,
-                      "pad_top": 0,
-                      "pad_trailing": 0,
-                      "pad_bottom": 0,
-                      "pad_leading": 0,
-                      "radius": 0,
-                      "elevation": 0,
                       "typography": {
                         "size": 12,
                         "weight": 500,
@@ -598,14 +551,6 @@
                       "axis": "",
                       "below": 0,
                       "weight": 0,
-                      "width": 0,
-                      "height": 0,
-                      "pad_top": 0,
-                      "pad_trailing": 0,
-                      "pad_bottom": 0,
-                      "pad_leading": 0,
-                      "radius": 0,
-                      "elevation": 0,
                       "typography": {
                         "size": 20,
                         "weight": 700,
@@ -626,19 +571,27 @@
                   "axis": "",
                   "below": 0,
                   "weight": 1,
-                  "width": 0,
-                  "height": 0,
-                  "pad_top": 10,
-                  "pad_trailing": 8,
-                  "pad_bottom": 10,
-                  "pad_leading": 8,
-                  "radius": 12,
-                  "elevation": 0,
-                  "background": {
-                    "light": 15987437,
-                    "dark": 1318943,
-                    "opacity": 100
-                  }
+                  "modifiers": [
+                    {
+                      "kind": "padding",
+                      "top": 10,
+                      "trailing": 8,
+                      "bottom": 10,
+                      "leading": 8
+                    },
+                    {
+                      "kind": "background",
+                      "paint": {
+                        "light": 15987437,
+                        "dark": 1318943,
+                        "opacity": 100
+                      }
+                    },
+                    {
+                      "kind": "clip_rounded",
+                      "radius": 12
+                    }
+                  ]
                 }
               ],
               "gap": 8,
@@ -646,15 +599,7 @@
               "align": "stretch",
               "axis": "",
               "below": 240,
-              "weight": 0,
-              "width": 0,
-              "height": 0,
-              "pad_top": 0,
-              "pad_trailing": 0,
-              "pad_bottom": 0,
-              "pad_leading": 0,
-              "radius": 0,
-              "elevation": 0
+              "weight": 0
             },
             {
               "kind": "item",
@@ -665,15 +610,7 @@
               "align": "stretch",
               "axis": "",
               "below": 0,
-              "weight": 0,
-              "width": 0,
-              "height": 0,
-              "pad_top": 0,
-              "pad_trailing": 0,
-              "pad_bottom": 0,
-              "pad_leading": 0,
-              "radius": 0,
-              "elevation": 0
+              "weight": 0
             }
           ],
           "gap": 12,
@@ -681,15 +618,7 @@
           "align": "stretch",
           "axis": "",
           "below": 0,
-          "weight": 0,
-          "width": 0,
-          "height": 0,
-          "pad_top": 0,
-          "pad_trailing": 0,
-          "pad_bottom": 0,
-          "pad_leading": 0,
-          "radius": 0,
-          "elevation": 0
+          "weight": 0
         }
       },
       {

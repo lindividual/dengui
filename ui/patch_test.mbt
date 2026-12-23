@@ -571,3 +571,183 @@ test "core batch dispatch merges multiple events into one $values + $lists patch
   assert_true(batched.contains("\"op\":\"insert\""))
   assert_true(!batched.contains("\"sections\":"))
 }
+
+///|
+test "scroll_to emits $scroll_to values patch on set, update, and clear" {
+  let rt : @core.Core[Int, String] = @ui.app(
+    init=() => @core.pure(0),
+    update=(ev, st) => match ev {
+      "scroll1" => @core.pure(1)
+      "scroll2" => @core.pure(2)
+      "clear" => @core.pure(0)
+      _ => @core.pure(st)
+    },
+    view=(st, _) => {
+      let scroll_to : @ui.UiScrollTarget? = match st {
+        1 => Some(@ui.ui_scroll_to("r2", 1, anchor=Center, animated=true))
+        2 => Some(@ui.ui_scroll_to("r2", 2, anchor=End, animated=false))
+        _ => None
+      }
+      @ui.ui_page(
+        "s",
+        Literal("Scroll"),
+        [
+          @ui.stack([
+            @ui.ui_section("sec", [
+              @ui.ui_row("r1", Literal("One")),
+              @ui.ui_row("r2", Literal("Two")),
+            ]),
+          ]),
+        ],
+        scroll_to?,
+      )
+    },
+  )
+  let snap = rt.host_step(Snapshot)
+  assert_true(!snap.contains("\"scroll_to\""))
+
+  let p1 = rt.host_step(Dispatch("{\"event\":\"scroll1\"}"))
+  assert_true(p1.contains("\"$values\":"))
+  assert_true(p1.contains("\"$scroll_to\":"))
+  assert_true(p1.contains("\"anchor\":\"center\""))
+  assert_true(p1.contains("\"animated\":true"))
+  assert_true(!p1.contains("\"sections\":"))
+
+  let p2 = rt.host_step(Dispatch("{\"event\":\"scroll2\"}"))
+  assert_true(p2.contains("\"$scroll_to\":"))
+  assert_true(p2.contains("\"anchor\":\"end\""))
+  assert_true(p2.contains("\"animated\":false"))
+  assert_true(p2.contains("\"seq\":2"))
+  assert_true(!p2.contains("\"sections\":"))
+
+  let p3 = rt.host_step(Dispatch("{\"event\":\"clear\"}"))
+  assert_true(p3.contains("\"$scroll_to\":null"))
+  assert_true(!p3.contains("\"sections\":"))
+
+  // Validation: invalid id or seq < 1 rejected.
+  assert_true(
+    @ui.UiScrollTarget::from_json_value(
+      Json::object({ "id": Json::string("$bad"), "seq": Json::number(1.0) }),
+    )
+    is Err(_),
+  )
+  assert_true(
+    @ui.UiScrollTarget::from_json_value(
+      Json::object({ "id": Json::string("r2"), "seq": Json::number(0.0) }),
+    )
+    is Err(_),
+  )
+}
+
+///|
+test "UiText::Rich round-trips JSON, validates links, and patches via $values" {
+  let rich = @ui.ui_rich(
+    [
+      @ui.ui_span("AAPL", bold=true),
+      @ui.ui_span(" +2.4%", tone=Positive),
+      @ui.ui_span(" docs", underline=true, link="https://example.com"),
+    ],
+    line_limit=2,
+    selectable=true,
+  )
+  let json = rich.to_json_value()
+  assert_eq(@ui.UiText::from_json_value(json), Ok(rich))
+
+  // Unsafe link scheme rejected.
+  let bad_span = Json::object({
+    "text": Json::string("xss"),
+    "link": Json::string("javascript:alert(1)"),
+  })
+  assert_true(@ui.UiTextSpan::from_json_value(bad_span) is Err(_))
+
+  // $values patch carries UiText::Rich without full-screen bailout.
+  let rt : @core.Core[Bool, String] = @ui.app(
+    init=() => @core.pure(false),
+    update=(ev, st) => if ev == "enrich" { @core.pure(true) } else { @core.pure(st) },
+    view=(st, _) => {
+      let title : @ui.UiText = if st { rich } else { Literal("Plain") }
+      @ui.ui_page("r", Literal("Rich"), [@ui.stack([@ui.ui_section("s", [@ui.ui_row("row1", title)])])])
+    },
+  )
+  ignore(rt.host_step(Snapshot))
+  let patched = rt.host_step(Dispatch("{\"event\":\"enrich\"}"))
+  assert_true(patched.contains("\"$values\":"))
+  assert_true(patched.contains("\"kind\":\"rich\""))
+  assert_true(patched.contains("\"line_limit\":2"))
+  assert_true(patched.contains("\"selectable\":true"))
+  assert_true(!patched.contains("\"sections\":"))
+}
+
+///|
+test "ui_lazy_grid round-trips JSON, preserves wire parity, and patches items via $values" {
+  let sec_fixed = @ui.ui_lazy_grid(
+    "cards",
+    [
+      @ui.ui_row("c1", Literal("Alpha")),
+      @ui.ui_row("c2", Literal("Beta")),
+    ],
+    columns=3,
+    spacing=16,
+    header=Some(Literal("Catalog")),
+  )
+  let json = sec_fixed.to_json_value()
+  assert_eq(@ui.UiSection::from_json_value(json), Ok(sec_fixed))
+  assert_eq(
+    @ui.ui_page("g", Literal("Grid"), [@ui.stack([sec_fixed])]).to_json_string(),
+    @ui.ui_page("g", Literal("Grid"), [@ui.stack([sec_fixed])]).to_json_value().stringify(),
+  )
+
+  let sec_adaptive = @ui.ui_lazy_grid(
+    "photos",
+    [@ui.ui_row("p1", Literal("Sunset"))],
+    min_width=160,
+    spacing=8,
+  )
+  assert_eq(
+    @ui.UiSection::from_json_value(sec_adaptive.to_json_value()),
+    Ok(sec_adaptive),
+  )
+
+  // Invalid grid (missing both columns and min_width) rejected.
+  let bad = Json::object({ "spacing": Json::number(12.0) })
+  assert_true(@ui.UiGridLayout::from_json_value(bad) is Err(_))
+
+  // Item value updates inside LazyGrid stay on the $values fast path.
+  let rt : @core.Core[(Int, Int), String] = @ui.app(
+    init=() => @core.pure((2, 1)),
+    update=(ev, st) =>
+      if ev == "tick" {
+        @core.pure((st.0, st.1 + 1))
+      } else if ev == "cols" {
+        @core.pure((3, st.1))
+      } else {
+        @core.pure(st)
+      },
+    view=(st, _) =>
+      @ui.ui_page("g", Literal("Grid"), [
+        @ui.stack([
+          @ui.ui_lazy_grid(
+            "cards",
+            [
+              @ui.ui_row("c1", Literal("Count " + st.1.to_string())),
+              @ui.ui_row("c2", Literal("Static")),
+            ],
+            columns=st.0,
+            spacing=12,
+          ),
+        ]),
+      ]),
+  )
+  let snap = rt.host_step(Snapshot)
+  assert_true(snap.contains("\"grid\":{\"spacing\":12,\"columns\":2}"))
+
+  let patched = rt.host_step(Dispatch("{\"event\":\"tick\"}"))
+  assert_true(patched.contains("\"$values\":"))
+  assert_true(patched.contains("Count 2"))
+  assert_true(!patched.contains("\"sections\":"))
+
+  // Changing column count bails out cleanly to a full screen snapshot.
+  let resized = rt.host_step(Dispatch("{\"event\":\"cols\"}"))
+  assert_true(resized.contains("\"grid\":{\"spacing\":12,\"columns\":3}"))
+  assert_true(resized.contains("\"sections\":"))
+}

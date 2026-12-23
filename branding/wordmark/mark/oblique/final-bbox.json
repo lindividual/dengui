@@ -1,0 +1,16 @@
+{
+  "viewBox": "0 0 64 64",
+  "solidBBox": {
+    "x0": 13.57,
+    "y0": 6.35,
+    "x1": 49.18,
+    "y1": 56.24,
+    "w": 35.61,
+    "h": 49.88
+  },
+  "aspect": 0.714,
+  "clearSpace": 24.94,
+  "minMark": 20,
+  "headerLockup": 38,
+  "fan": "front face 4 D-page fan in ink D rim; 3 fanned D cover/page layers behind; ink spine bar; 100deg-total family"
+}

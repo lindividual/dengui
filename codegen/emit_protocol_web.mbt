@@ -224,6 +224,9 @@ pub fn emit_protocol_js(schema : ProtocolSchema) -> String {
     #|  if (Object.hasOwn(values, '$focus')) {
     #|    next.focus = values['$focus'] ?? null;
     #|  }
+    #|  if (Object.hasOwn(values, '$scroll_to')) {
+    #|    next.scroll_to = values['$scroll_to'] ?? null;
+    #|  }
     #|  const listEntries = Array.isArray(values.$lists) ? values.$lists : null;
     #|  if (Array.isArray(prev.sections)) {
     #|    next.sections = prev.sections.map((sec) => {
@@ -290,6 +293,13 @@ pub fn emit_protocol_dts(schema : ProtocolSchema) -> String {
     #|  role: DengUiButtonRole;
     #|  disabled: boolean;
     #|  action: DengUiAction;
+    #|  content?: unknown | null;
+    #|}
+    #|export interface DengUiTableRow {
+    #|  id: string;
+    #|  cells: DengUiText[];
+    #|  action: DengUiAction | null;
+    #|  cell_contents?: Record<string, unknown>;
     #|}
   let mut dto_ts = ""
   for dto in schema.dtos {

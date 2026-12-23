@@ -69,6 +69,7 @@ fn prop_ui_screen_json_roundtrip(
           ),
         ),
         actions=[],
+        content=None,
       ),
       @ui.UiItem::Button(
         @ui.ui_button(

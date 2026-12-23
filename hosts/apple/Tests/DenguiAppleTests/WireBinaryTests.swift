@@ -3,119 +3,8 @@ import XCTest
 @testable import DenguiApple
 
 final class WireBinaryTests: XCTestCase {
-  private struct Fixture: Decodable {
-    struct Frames: Decodable {
-      let snapshot: String
-      let patch: String
-      let error: String
-      let row_page: String
-      let row_page_error: String
-    }
-
-    struct Expected: Decodable {
-      let snapshot_rev: Int32
-      let snapshot_title: String
-      let snapshot_step: Int
-      let patch_rev: Int32
-      let patch_title: String
-      let patch_volume: Double
-      let patch_volume_label: String
-      let patch_pending_effects: Int32
-      let patch_step: Int
-      let error_message: String
-      let row_page_rev: Int32
-      let row_page_generation: Int32
-      let row_page_offset: Int32
-      let row_page_total: Int32
-      let row_page_next_offset: Int32
-      let row_page_error_message: String
-    }
-
-    let version: Int
-    let frames: Frames
-    let expected: Expected
-  }
-
   private struct StepVM: Decodable, Equatable, Sendable {
     let step: Int
-  }
-
-  private func loadFixture() throws -> Fixture {
-    let url = URL(fileURLWithPath: #filePath)
-      .deletingLastPathComponent()
-      .appendingPathComponent("../../../../testing/conformance/wire_binary_v1.json")
-    return try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: url))
-  }
-
-  private func decodeBase64(_ s: String) throws -> Data {
-    try XCTUnwrap(Data(base64Encoded: s))
-  }
-
-  @MainActor
-  func testGoldenBinaryFramesAndDengCoreIntegration() throws {
-    let fixture = try loadFixture()
-    let exp = fixture.expected
-
-    let snapData = try decodeBase64(fixture.frames.snapshot)
-    let patchData = try decodeBase64(fixture.frames.patch)
-    let errData = try decodeBase64(fixture.frames.error)
-    let pageData = try decodeBase64(fixture.frames.row_page)
-    let pageErrData = try decodeBase64(fixture.frames.row_page_error)
-
-    let snapFrame = try DengBinaryWire.decodeStep(snapData)
-    XCTAssertTrue(snapFrame.ok)
-    XCTAssertEqual(snapFrame.rev, exp.snapshot_rev)
-    XCTAssertTrue(snapFrame.changed)
-    XCTAssertEqual(snapFrame.slices.count, 2)
-
-    let patchFrame = try DengBinaryWire.decodeStep(patchData)
-    XCTAssertTrue(patchFrame.ok)
-    XCTAssertEqual(patchFrame.rev, exp.patch_rev)
-    XCTAssertEqual(patchFrame.pendingEffects, exp.patch_pending_effects)
-    XCTAssertEqual(patchFrame.effects.count, 1)
-
-    let errFrame = try DengBinaryWire.decodeStep(errData)
-    XCTAssertFalse(errFrame.ok)
-    XCTAssertEqual(errFrame.error, exp.error_message)
-
-    // Feed real DGW1 frames directly into DengCore + DengScreenBox
-    let core = DengCore<StepVM>(initial: StepVM(step: -1))
-    let box = DengScreenBox()
-    core.observeScreen(
-      key: "main",
-      owner: box,
-      as: DengUiScreen.self,
-      applyDecoded: { [weak box] screen in box?.apply(decoded: screen) },
-      applyRaw: { [weak box] raw in box?.apply(rawSlice: raw) }
-    )
-
-    core.applyBinaryStep(snapData)
-    XCTAssertEqual(core.rev, exp.snapshot_rev)
-    XCTAssertEqual(core.viewModel.step, exp.snapshot_step)
-    XCTAssertEqual(box.currentScreen.title, .literal(exp.snapshot_title))
-    XCTAssertEqual(box.slots.titleCell.title, .literal(exp.snapshot_title))
-
-    core.applyBinaryStep(patchData)
-    XCTAssertEqual(core.rev, exp.patch_rev)
-    XCTAssertEqual(core.viewModel.step, exp.patch_step)
-    XCTAssertEqual(core.pendingEffects, exp.patch_pending_effects)
-    XCTAssertEqual(box.slots.titleCell.title, .literal(exp.patch_title))
-    XCTAssertEqual(box.slots.cell(for: "volume").numberValue, exp.patch_volume)
-    XCTAssertEqual(box.slots.cell(for: "volume").labelText, .literal(exp.patch_volume_label))
-
-    // Row page decoding
-    let page = try XCTUnwrap(core.decodeBinaryRowPage(pageData))
-    XCTAssertTrue(page.ok)
-    XCTAssertEqual(page.rev, exp.row_page_rev)
-    XCTAssertEqual(page.generation, exp.row_page_generation)
-    XCTAssertEqual(page.offset, exp.row_page_offset)
-    XCTAssertEqual(page.total, exp.row_page_total)
-    XCTAssertEqual(page.nextOffset, exp.row_page_next_offset)
-    XCTAssertEqual(page.items.count, 2)
-
-    let pageErr = try XCTUnwrap(core.decodeBinaryRowPage(pageErrData))
-    XCTAssertFalse(pageErr.ok)
-    XCTAssertEqual(pageErr.error, exp.row_page_error_message)
   }
 
   private struct FixtureV2: Decodable {
@@ -149,6 +38,49 @@ final class WireBinaryTests: XCTestCase {
     let expected: Expected
   }
 
+  private func decodeBase64(_ s: String) throws -> Data {
+    try XCTUnwrap(Data(base64Encoded: s))
+  }
+
+  private func makeDgw2RowPage(
+    rev: Int32,
+    generation: Int32,
+    offset: Int32,
+    total: Int32,
+    nextOffset: Int32,
+    items: [String]
+  ) -> Data {
+    var out = Data([0x44, 0x47, 0x57, 0x32, 2, 2, nextOffset >= 0 ? 3 : 2, 0]) // DGW2 v2 RowPageReply
+    func appendLE(_ v: Int32) {
+      var le = v.littleEndian
+      withUnsafeBytes(of: &le) { out.append(contentsOf: $0) }
+    }
+    out.append(0x10) // TAG_ROW_META
+    appendLE(20)
+    appendLE(rev)
+    appendLE(generation)
+    appendLE(offset)
+    appendLE(total)
+    appendLE(nextOffset)
+    for item in items {
+      let bytes = Data(item.utf8)
+      out.append(0x11) // TAG_ROW_ITEM_JSON
+      appendLE(Int32(bytes.count))
+      out.append(bytes)
+    }
+    return out
+  }
+
+  private func makeDgw2Error(_ message: String) -> Data {
+    var out = Data([0x44, 0x47, 0x57, 0x32, 2, 3, 0, 0]) // DGW2 v2 ErrorReply
+    let bytes = Data(message.utf8)
+    out.append(0x1F)
+    var le = Int32(bytes.count).littleEndian
+    withUnsafeBytes(of: &le) { out.append(contentsOf: $0) }
+    out.append(bytes)
+    return out
+  }
+
   @MainActor
   func testGoldenDgw2FramesAndZeroJsonDecode() throws {
     let url = URL(fileURLWithPath: #filePath)
@@ -162,8 +94,7 @@ final class WireBinaryTests: XCTestCase {
     let listsData = try decodeBase64(fixture.frames.patch_lists)
     let errData = try decodeBase64(fixture.frames.error)
 
-    XCTAssertTrue(DengBinaryWire.isDgw2(snapData))
-    let errFrame = try DengBinaryWire.decodeStepV2(errData)
+    let errFrame = try DengBinaryWire.decodeStep(errData)
     XCTAssertFalse(errFrame.ok)
     XCTAssertEqual(errFrame.error, exp.error_message)
 
@@ -197,11 +128,32 @@ final class WireBinaryTests: XCTestCase {
     XCTAssertEqual(core.rev, exp.patch_lists_rev)
     XCTAssertEqual(box.currentScreen.sections[0].items.compactMap(\.itemKey), exp.patch_lists_ids)
     XCTAssertEqual(box.slots.cell(for: "r-1").title, .literal(exp.patch_lists_r1_title))
+
+    // DGW2 row page & error decoding
+    let pageData = makeDgw2RowPage(
+      rev: 2, generation: 2, offset: 0, total: 3, nextOffset: 2,
+      items: ["{\"id\":\"r-0\",\"n\":1}", "{\"id\":\"r-1\",\"n\":2}"]
+    )
+    let page = try XCTUnwrap(core.decodeBinaryRowPage(pageData))
+    XCTAssertTrue(page.ok)
+    XCTAssertEqual(page.rev, 2)
+    XCTAssertEqual(page.generation, 2)
+    XCTAssertEqual(page.offset, 0)
+    XCTAssertEqual(page.total, 3)
+    XCTAssertEqual(page.nextOffset, 2)
+    XCTAssertEqual(page.items.count, 2)
+
+    let pageErr = try XCTUnwrap(core.decodeBinaryRowPage(makeDgw2Error("stale row generation")))
+    XCTAssertFalse(pageErr.ok)
+    XCTAssertEqual(pageErr.error, "stale row generation")
   }
 
-  func testMalformedBinaryFramesRejected() {
+  func testMalformedAndLegacyDgw1FramesRejected() {
     XCTAssertThrowsError(try DengBinaryWire.decodeStep(Data()))
-    XCTAssertThrowsError(try DengBinaryWire.decodeStep(Data("NOPE\u{01}\u{01}\u{02}\u{00}".utf8)))
-    XCTAssertThrowsError(try DengBinaryWire.decodeRowPage(Data([0x44, 0x47, 0x57, 0x31, 0x02, 0x02, 0x02, 0x00])))
+    XCTAssertThrowsError(try DengBinaryWire.decodeStep(Data("NOPE\u{02}\u{01}\u{02}\u{00}".utf8)))
+    XCTAssertThrowsError(try DengBinaryWire.decodeStep(Data([0x44, 0x47, 0x57, 0x31, 0x01, 0x01, 0x02, 0x00])))
+    XCTAssertThrowsError(try DengBinaryWire.decodeStep(Data([0x44, 0x47, 0x57, 0x32, 0x01, 0x01, 0x02, 0x00])))
+    XCTAssertThrowsError(try DengBinaryWire.decodeRowPage(Data([0x44, 0x47, 0x57, 0x31, 0x01, 0x02, 0x02, 0x00])))
+    XCTAssertThrowsError(try DengBinaryWire.decodeRowPage(Data([0x44, 0x47, 0x57, 0x32, 0x01, 0x02, 0x02, 0x00])))
   }
 }

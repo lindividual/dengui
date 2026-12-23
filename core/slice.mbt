@@ -62,7 +62,7 @@ pub fn[Model, Key : Eq, Value] Slice::select_with_patch(
 
 ///|
 /// Like `Slice::select_with_patch`, plus zero-JSON `DGW2` screen/patch encoders
-/// used by `Core::host_step_binary_v2`.
+/// used by `Core::host_step_binary`.
 pub fn[Model, Key : Eq, Value] Slice::select_with_patch_dgw2(
   select : (Model, Environment) -> Key,
   project : (Key) -> Value,

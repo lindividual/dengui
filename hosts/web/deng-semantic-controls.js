@@ -468,17 +468,23 @@ export function createSemanticControls({
     return row;
   }
 
-  function menuItem(item) {
+  function menuItem(item, renderSlot) {
     const details = node('details', 'du-action-menu');
     const summary = node('summary', 'du-row');
     summary.dataset.duId = item.id;
+    summary.setAttribute('aria-label', text(item.title));
     if (item.disabled) {
       summary.setAttribute('aria-disabled', 'true');
       details.tabIndex = -1;
       summary.addEventListener('click', e => e.preventDefault());
     }
-    if (item.icon) summary.append(symbol(item.icon));
-    summary.append(node('strong', 'du-copy', text(item.title)), node('span', 'du-chevron', '▾'));
+    const slotNode = item.content;
+    if (slotNode && renderSlot) {
+      summary.append(renderSlot(slotNode));
+    } else {
+      if (item.icon) summary.append(symbol(item.icon));
+      summary.append(node('strong', 'du-copy', text(item.title)), node('span', 'du-chevron', '▾'));
+    }
     const panel = node('div', 'du-menu-panel');
     for (const btn of item.actions) {
       const el = action({ ...btn, disabled: !!item.disabled || !!btn.disabled });
@@ -496,12 +502,13 @@ export function createSemanticControls({
     return details;
   }
 
-  function render(item, activateRow) {
+  function render(item, activateRow, renderSlot) {
     switch (item.kind) {
       case 'row': {
         const hasAction = !!item.action;
         const hasActions = Array.isArray(item.actions) && item.actions.length > 0;
-        if (!hasAction && !hasActions && renderRow) {
+        const slotNode = item.content;
+        if (!slotNode && !hasAction && !hasActions && renderRow) {
           const custom = renderRow(item, text);
           if (custom) return custom;
         }
@@ -509,13 +516,18 @@ export function createSemanticControls({
           activateRow ? bind(button('', activateRow, 'du-row'), item.id) : control(item.id, '', undefined, 'du-row');
         if (hasAction && item.disabled) row.disabled = true;
         row.dataset.tone = item.tone;
-        leading(row, item);
-        row.append(heading(item));
-        if (item.value) row.append(node('span', 'du-value', text(item.value)));
-        const a = item.accessory;
-        if (a?.kind === 'badge') row.append(node('span', 'du-badge', text(a.text)));
-        if (a?.kind === 'chevron') row.append(node('span', 'du-chevron', '›'));
-        if (a?.kind === 'checkmark') row.append(checkmark());
+        if (slotNode && renderSlot) {
+          row.setAttribute('aria-label', text(item.title));
+          row.append(renderSlot(slotNode));
+        } else {
+          leading(row, item);
+          row.append(heading(item));
+          if (item.value) row.append(node('span', 'du-value', text(item.value)));
+          const a = item.accessory;
+          if (a?.kind === 'badge') row.append(node('span', 'du-badge', text(a.text)));
+          if (a?.kind === 'chevron') row.append(node('span', 'du-chevron', '›'));
+          if (a?.kind === 'checkmark') row.append(checkmark());
+        }
         const rowEl = row;
         const outEl = !hasActions ? row : (() => {
           const wrap = node('div', 'du-row-wrap');
@@ -572,8 +584,8 @@ export function createSemanticControls({
       }
       case 'picker': return picker(item);
       case 'search_picker': return searchPicker(item);
-      case 'table': return dataTable(item);
-      case 'menu': return menuItem(item);
+      case 'table': return dataTable(item, renderSlot);
+      case 'menu': return menuItem(item, renderSlot);
       case 'toggle': {
         const row = control(item.id, '', undefined, 'du-row');
         row.setAttribute('role', 'switch');
@@ -602,7 +614,18 @@ export function createSemanticControls({
         }
         return el;
       }
-      case 'button': return action(item.button);
+      case 'button': {
+        const b = item.button;
+        const slotNode = b.content;
+        if (slotNode && renderSlot) {
+          const el = control(b.id, '', undefined, 'du-btn du-slot-btn');
+          if (b.disabled) el.disabled = true;
+          el.setAttribute('aria-label', text(b.label));
+          el.append(renderSlot(slotNode));
+          return el;
+        }
+        return action(b);
+      }
       case 'divider': return node('hr');
       default: throw new Error('Unknown semantic control ' + item.kind);
     }
@@ -654,7 +677,7 @@ export function createSemanticControls({
     return el;
   }
 
-  function dataTable(item) {
+  function dataTable(item, renderSlot) {
     const wrap = node('div', 'du-table-wrap');
     const table = node('table', 'du-table');
     table.dataset.duId = item.id;
@@ -709,7 +732,12 @@ export function createSemanticControls({
         });
       }
       for (const [ci, cellText] of r.cells.entries()) {
-        const td = node('td', '', text(cellText));
+        const cellSlot = r.cell_contents?.[String(ci)];
+        const td = cellSlot && renderSlot ? node('td') : node('td', '', text(cellText));
+        if (cellSlot && renderSlot) {
+          td.setAttribute('aria-label', text(cellText));
+          td.append(renderSlot(cellSlot));
+        }
         td.dataset.align = item.columns[ci]?.align ?? 'start';
         tr.append(td);
       }

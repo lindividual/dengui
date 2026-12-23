@@ -116,6 +116,8 @@ pub struct UiLayout {
   priv allows_exit : Bool
   priv motion_theme : @motion.MotionTheme?
   priv presentation : SheetPresentation?
+  priv nav_stack : UiNavStack?
+  priv popover : UiPopover?
   priv row_source : String?
   priv selected_row : String?
   priv sheet_rows : Map[String, String]
@@ -123,6 +125,7 @@ pub struct UiLayout {
   priv toast : UiToast?
   priv search : UiSearch?
   priv focus : UiFocus?
+  priv scroll_to : UiScrollTarget?
   priv shortcuts : Array[UiShortcut]
   priv groups : Array[GroupSpec]
 }
@@ -165,6 +168,7 @@ pub fn ui_page(
   toast? : UiToast,
   search? : UiSearch,
   focus? : UiFocus,
+  scroll_to? : UiScrollTarget,
   shortcuts~ : Array[UiShortcut] = [],
 ) -> UiLayout {
   let sections : Array[UiSection] = []
@@ -227,6 +231,8 @@ pub fn ui_page(
     allows_exit,
     motion_theme,
     presentation: None,
+    nav_stack: None,
+    popover: None,
     groups: specs,
     row_source: rows,
     selected_row,
@@ -235,6 +241,7 @@ pub fn ui_page(
     toast,
     search,
     focus,
+    scroll_to,
     shortcuts: shortcuts.copy(),
   }
 }
@@ -245,6 +252,7 @@ priv struct SheetPresentation {
   id : String
   on_dismiss : Json
   split : Bool
+  placement : UiSheetPlacement
 }
 
 ///|
@@ -255,14 +263,48 @@ priv struct SheetPresentation {
 ///
 /// `page.present_sheet(detail, on_dismiss=Close(id))` works with ordinary
 /// controls, deep links and paged actions. Pass `rows="lines"` to give
-/// the detail its own indexed source.
+/// the detail its own indexed source. Pass `placement=Fullscreen` or `Bottom`
+/// to control native presentation style.
 pub fn[Event : ToJson] UiLayout::present_sheet(
   self : UiLayout,
   sheet : UiSheet,
   on_dismiss~ : Event,
   rows? : String,
+  placement~ : UiSheetPlacement = Modal,
 ) -> UiLayout {
-  self.presented(sheet, Json(on_dismiss), rows, split=false)
+  self.presented(sheet, Json(on_dismiss), rows, split=false, placement~)
+}
+
+///|
+/// Show a full-screen modal cover (`.fullScreenCover` on iOS, full-screen
+/// `Dialog` on Android, fullscreen modal on Web).
+pub fn[Event : ToJson] UiLayout::present_fullscreen(
+  self : UiLayout,
+  sheet : UiSheet,
+  on_dismiss~ : Event,
+  rows? : String,
+) -> UiLayout {
+  self.presented(sheet, Json(on_dismiss), rows, split=false, placement=Fullscreen)
+}
+
+///|
+/// Attach a declarative multi-level navigation stack (`NavigationStack` on
+/// Apple, top-of-stack + predictive back on Android, view stack on Web).
+pub fn UiLayout::nav_stack(self : UiLayout, stack : UiNavStack) -> UiLayout {
+  if stack.entries.is_empty() {
+    { ..self, nav_stack: None }
+  } else {
+    { ..self, nav_stack: Some(stack) }
+  }
+}
+
+///|
+/// Present an anchored popover attached to `popover.anchor_id`.
+pub fn UiLayout::present_popover(
+  self : UiLayout,
+  popover : UiPopover,
+) -> UiLayout {
+  { ..self, popover: Some(popover) }
 }
 
 ///|
@@ -291,7 +333,7 @@ pub fn[Event : ToJson] UiLayout::present_detail(
   let split = env.safe_width() - rail.to_double() >=
     2.0 * pane + s.gap.to_double() &&
     pane <= s.max_width.to_double()
-  self.presented(detail, Json(on_dismiss), rows, split~)
+  self.presented(detail, Json(on_dismiss), rows, split~, placement=Modal)
 }
 
 ///|
@@ -301,6 +343,7 @@ fn UiLayout::presented(
   event : Json,
   rows : String?,
   split~ : Bool,
+  placement~ : UiSheetPlacement,
 ) -> UiLayout {
   let sheets = self.screen.sheets.copy()
   sheets.push(sheet)
@@ -316,6 +359,7 @@ fn UiLayout::presented(
       id: sheet.id,
       on_dismiss: Json::object({ "event": event }),
       split,
+      placement,
     }),
   }
 }
@@ -352,7 +396,16 @@ pub fn UiLayout::to_json_value(self : UiLayout) -> Json {
       if p.split {
         presentation["split"] = true
       }
+      if p.placement != Modal {
+        presentation["placement"] = Json::string(p.placement.to_wire())
+      }
       obj["presentation"] = Json::object(presentation)
+    }
+    if self.nav_stack is Some(ns) && !ns.entries.is_empty() {
+      obj["nav_stack"] = ns.to_json_value()
+    }
+    if self.popover is Some(pop) {
+      obj["popover"] = pop.to_json_value()
     }
     if self.row_source is Some(key) {
       obj["row_source"] = Json(key)
@@ -377,6 +430,9 @@ pub fn UiLayout::to_json_value(self : UiLayout) -> Json {
     }
     if self.focus is Some(f) {
       obj["focus"] = f.to_json_value()
+    }
+    if self.scroll_to is Some(st) {
+      obj["scroll_to"] = st.to_json_value()
     }
     if !self.shortcuts.is_empty() {
       obj["shortcuts"] = Json::array(self.shortcuts.map(sc => sc.to_json_value()))
@@ -562,6 +618,7 @@ pub fn UiSession::present_json(
         "id": String(id),
         "on_dismiss": on_dismiss,
         "split"? : value,
+        "placement"? : raw_placement,
         ..
       },
       ..
@@ -571,9 +628,36 @@ pub fn UiSession::present_json(
         None | Some(False) => false
         _ => return Err("invalid split presentation")
       }
-      Some({ id, on_dismiss, split, })
+      let placement = match raw_placement {
+        None | Some(Null) => UiSheetPlacement::Modal
+        Some(String(s)) =>
+          match UiSheetPlacement::from_wire(s) {
+            Some(pl) => pl
+            None => return Err("invalid sheet placement: " + s)
+          }
+        _ => return Err("invalid sheet placement")
+      }
+      Some({ id, on_dismiss, split, placement, })
     }
     { "presentation": _, .. } => return Err("invalid sheet presentation")
+    _ => None
+  }
+  let nav_stack : UiNavStack? = match value {
+    { "nav_stack": Null, .. } => None
+    { "nav_stack": raw_ns, .. } =>
+      match UiNavStack::from_json_value(raw_ns) {
+        Ok(ns) => if ns.entries.is_empty() { None } else { Some(ns) }
+        Err(msg) => return Err("invalid page nav_stack: " + msg)
+      }
+    _ => None
+  }
+  let popover : UiPopover? = match value {
+    { "popover": Null, .. } => None
+    { "popover": raw_pop, .. } =>
+      match UiPopover::from_json_value(raw_pop) {
+        Ok(pop) => Some(pop)
+        Err(msg) => return Err("invalid page popover: " + msg)
+      }
     _ => None
   }
   let sheet_rows : Map[String, String] = if value is { "sheet_rows": raw, .. } {
@@ -581,7 +665,7 @@ pub fn UiSession::present_json(
       _ => return Err("invalid sheet row sources")
     }
   } else {
-    {}
+    Map([])
   }
   let refresh : RefreshSpec? = match value {
     { "refresh": { "action": raw_action, "refreshing": True, .. }, .. } => {
@@ -628,6 +712,15 @@ pub fn UiSession::present_json(
       }
     _ => None
   }
+  let scroll_to : UiScrollTarget? = match value {
+    { "scroll_to": Null, .. } => None
+    { "scroll_to": raw_scroll_to, .. } =>
+      match UiScrollTarget::from_json_value(raw_scroll_to) {
+        Ok(st) => Some(st)
+        Err(msg) => return Err("invalid page scroll_to: " + msg)
+      }
+    _ => None
+  }
   let shortcuts : Array[UiShortcut] = match value {
     { "shortcuts": Null, .. } => []
     { "shortcuts": raw_shortcuts, .. } =>
@@ -647,6 +740,8 @@ pub fn UiSession::present_json(
       allows_exit,
       motion_theme,
       presentation,
+      nav_stack,
+      popover,
       row_source,
       selected_row,
       sheet_rows,
@@ -654,6 +749,7 @@ pub fn UiSession::present_json(
       toast,
       search,
       focus,
+      scroll_to,
       shortcuts,
       style: style.unwrap_or(UiStyle::default()),
       groups,
@@ -702,6 +798,30 @@ fn UiSession::install_layout(
       }
     }
   }
+  if page.nav_stack is Some(ns) {
+    let seen_entries : Map[String, Bool] = Map([])
+    for entry in ns.entries {
+      guard !entry.id.trim().is_empty() && !seen_entries.contains(entry.id) else {
+        return Err("invalid or duplicate nav_stack entry id: " + entry.id)
+      }
+      seen_entries[entry.id] = true
+      for section in entry.sections {
+        if section.composition is Some(tree) && !tree.valid(section.items) {
+          return Err("invalid nav_stack section composition")
+        }
+      }
+    }
+  }
+  if page.popover is Some(pop) {
+    guard !pop.id.trim().is_empty() && !pop.anchor_id.trim().is_empty() else {
+      return Err("invalid popover id or anchor_id")
+    }
+    for section in pop.sections {
+      if section.composition is Some(tree) && !tree.valid(section.items) {
+        return Err("invalid popover section composition")
+      }
+    }
+  }
   if page.refresh is Some(r) {
     guard r.action.event_json is Some(Object(_)) &&
       r.action.open_sheet is None &&
@@ -722,6 +842,12 @@ fn UiSession::install_layout(
       return Err("invalid page focus id")
     }
     guard f.seq >= 1 else { return Err("page focus seq must be >= 1") }
+  }
+  if page.scroll_to is Some(st) {
+    guard !st.id.is_empty() && !st.id.has_prefix("$") && !st.id.contains(".$") else {
+      return Err("invalid page scroll_to id")
+    }
+    guard st.seq >= 1 else { return Err("page scroll_to seq must be >= 1") }
   }
   if page.shortcuts.length() > 32 {
     return Err("too many page shortcuts")

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="112 48 294 420" role="img" aria-label="DengUI night mark">
+<title>DengUI night mark</title>
+<defs>
+  <linearGradient id="dgn-cream" x1="176" y1="60" x2="392" y2="452" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#FFF9EA"/>
+    <stop offset="0.55" stop-color="#F7E7C8"/>
+    <stop offset="1" stop-color="#E8CDA0"/>
+  </linearGradient>
+  <radialGradient id="dgn-glow" cx="196" cy="256" r="140" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#FFD37A" stop-opacity="0.80"/>
+    <stop offset="0.45" stop-color="#FFB23E" stop-opacity="0.22"/>
+    <stop offset="1" stop-color="#FFB23E" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="dgn-hinge" cx="191" cy="248" r="27" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#FFFBE9"/>
+    <stop offset="0.45" stop-color="#FFD273"/>
+    <stop offset="1" stop-color="#FFB23E"/>
+  </radialGradient>
+</defs>
+<g id="dengui-mark-night">
+  <path d="M 146 60 H 196 A 196 196 0 0 1 196 452 H 146 A 20 20 0 0 1 126 432 V 80 A 20 20 0 0 1 146 60 Z" fill="url(#dgn-cream)"/>
+  <path d="M 146 60 H 196 A 196 196 0 0 1 196 452 H 146 A 20 20 0 0 1 126 432 V 80 A 20 20 0 0 1 146 60 Z" fill="none" stroke="#FFF3D7" stroke-opacity="0.72" stroke-width="2.6"/>
+  <circle cx="196" cy="256" r="140" fill="url(#dgn-glow)"/>
+  <path d="M 212.72 233.54 L 297.62 112.30 A 176.0 176.0 0 0 1 311.62 123.31 L 213.87 234.45 A 28.0 28.0 0 0 0 212.72 233.54 Z" fill="#12253A"/><path d="M 220.86 243.11 L 350.21 171.17 A 176.0 176.0 0 0 1 357.99 187.18 L 221.50 244.43 A 28.0 28.0 0 0 0 220.86 243.11 Z" fill="#12253A"/><path d="M 223.99 255.27 L 371.77 247.10 A 176.0 176.0 0 0 1 371.77 264.90 L 223.99 256.73 A 28.0 28.0 0 0 0 223.99 255.27 Z" fill="#12253A"/><path d="M 221.50 267.57 L 357.99 324.82 A 176.0 176.0 0 0 1 350.21 340.83 L 220.86 268.89 A 28.0 28.0 0 0 0 221.50 267.57 Z" fill="#12253A"/><path d="M 213.87 277.55 L 311.62 388.69 A 176.0 176.0 0 0 1 297.62 399.70 L 212.72 278.46 A 28.0 28.0 0 0 0 213.87 277.55 Z" fill="#12253A"/>
+  <path d="M 196 78 V 434" stroke="#12253A" stroke-opacity="0.50" stroke-width="4.5" fill="none"/>
+  <circle cx="196" cy="256" r="22" fill="#12253A"/>
+  <circle cx="196" cy="256" r="18.5" fill="url(#dgn-hinge)"/>
+  <circle cx="196" cy="256" r="8.5" fill="#FFF8E7"/>
+  <circle cx="152" cy="98" r="4" fill="#7A4A22" opacity="0.55"/>
+  <circle cx="152" cy="414" r="4" fill="#7A4A22" opacity="0.55"/>
+</g>
+</svg>

@@ -29,6 +29,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -202,6 +211,7 @@ internal fun DengRowContent(
   onTrigger: ((DengUiAction) -> Unit)?,
   onClick: (() -> Unit)?,
 ) {
+  val customSlot = item.content
   var menuOpen by remember(item.id, actions) { mutableStateOf(false) }
   val hasMenu = actions.isNotEmpty() && !item.disabled && onTrigger != null
   val row = Modifier.fillMaxWidth()
@@ -215,6 +225,23 @@ internal fun DengRowContent(
     )
     onClick != null -> row.testTag(item.id).clickable(enabled = !item.disabled, role = Role.Button, onClick = onClick)
     else -> row
+  }
+  if (customSlot != null) {
+    Box(modifier = tappable) {
+      DengComposition(customSlot, emptyList(), resolveText, onTrigger ?: {}) {}
+      if (hasMenu) {
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+          actions.forEach { btn ->
+            DropdownMenuItem(
+              text = { Text(btn.label.resolve(resolveText)) },
+              enabled = !btn.disabled,
+              onClick = { menuOpen = false; onTrigger?.invoke(btn.action) },
+            )
+          }
+        }
+      }
+    }
+    return
   }
   Row(
     verticalAlignment = Alignment.CenterVertically,
@@ -479,15 +506,26 @@ private fun DengDataTable(
           },
       ) {
         item.columns.forEachIndexed { ci, col ->
-          Text(
-            text = row.cells[ci].resolve(resolveText),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = textAlign(col.align),
-            modifier = Modifier
-              .width((col.width ?: 110).dp)
-              .padding(horizontal = 12.dp, vertical = 10.dp),
-          )
+          val cellSlot = row.cellContents[ci]
+          if (cellSlot != null) {
+            Box(
+              modifier = Modifier
+                .width((col.width ?: 110).dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+              DengComposition(cellSlot, emptyList(), resolveText, onTrigger) {}
+            }
+          } else {
+            Text(
+              text = row.cells[ci].resolve(resolveText),
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurface,
+              textAlign = textAlign(col.align),
+              modifier = Modifier
+                .width((col.width ?: 110).dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+          }
         }
       }
       if (idx + 1 < item.rows.size) {
@@ -508,6 +546,16 @@ internal fun DengSemanticButtonRow(
 ) {
   val label = button.label.resolve(resolveText)
   val tagged = modifier.testTag(button.id)
+  val sectionSlot = if (customLabel == null) button.content else null
+  if (sectionSlot != null) {
+    Box(
+      modifier = tagged
+        .clickable(enabled = !button.disabled, role = Role.Button) { onTrigger(button.action) },
+    ) {
+      DengComposition(sectionSlot, emptyList(), resolveText, onTrigger) {}
+    }
+    return
+  }
   val caption: @Composable () -> Unit = {
     button.icon?.let {
       DengIcon(it, size = 18.dp)
@@ -595,6 +643,69 @@ internal fun DengSemanticButtonRow(
 }
 
 @Composable
+private fun DengRichText(
+  text: DengUiText,
+  style: TextStyle,
+  color: Color,
+  resolveText: (String, Map<String, String>) -> String,
+) {
+  when (text) {
+    is DengUiText.Rich -> {
+      val primaryColor = MaterialTheme.colorScheme.primary
+      val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+      val errorColor = MaterialTheme.colorScheme.error
+      val annotated = buildAnnotatedString {
+        for (sp in text.spans) {
+          val spanColor = when (sp.tone) {
+            DengUiTone.Secondary -> mutedColor
+            DengUiTone.Accent -> primaryColor
+            DengUiTone.Destructive -> errorColor
+            DengUiTone.Positive -> Color(0xFF1F7A4D)
+            DengUiTone.Warning -> Color(0xFFB45309)
+            DengUiTone.Default, null -> if (sp.link != null) primaryColor else Color.Unspecified
+          }
+          val dec = when {
+            sp.strikethrough && (sp.underline || sp.link != null) ->
+              TextDecoration.combine(listOf(TextDecoration.LineThrough, TextDecoration.Underline))
+            sp.strikethrough -> TextDecoration.LineThrough
+            sp.underline || sp.link != null -> TextDecoration.Underline
+            else -> null
+          }
+          val start = length
+          withStyle(
+            SpanStyle(
+              fontWeight = if (sp.bold) FontWeight.SemiBold else null,
+              fontStyle = if (sp.italic) FontStyle.Italic else null,
+              fontFamily = if (sp.code) FontFamily.Monospace else null,
+              textDecoration = dec,
+              color = spanColor,
+            )
+          ) {
+            append(sp.text)
+          }
+          val url = sp.link
+          if (url != null && (url.startsWith("https://") || url.startsWith("http://") || url.startsWith("mailto:"))) {
+            addStringAnnotation(tag = "URL", annotation = url, start = start, end = length)
+          }
+        }
+      }
+      val maxLines = text.lineLimit ?: Int.MAX_VALUE
+      val overflow = if (text.lineLimit != null) TextOverflow.Ellipsis else TextOverflow.Clip
+      if (text.selectable) {
+        SelectionContainer {
+          Text(text = annotated, style = style, color = color, maxLines = maxLines, overflow = overflow)
+        }
+      } else {
+        Text(text = annotated, style = style, color = color, maxLines = maxLines, overflow = overflow)
+      }
+    }
+    else -> {
+      Text(text = text.resolve(resolveText), style = style, color = color)
+    }
+  }
+}
+
+@Composable
 private fun DengSlotRowTexts(
   id: String,
   fallbackTitle: DengUiText,
@@ -606,16 +717,18 @@ private fun DengSlotRowTexts(
   val cell = remember(slots, id) { slots?.cell(id) }
   val activeTitle = cell?.title ?: fallbackTitle
   val activeSub = if (slots != null) cell?.subtitle else fallbackSubtitle
-  Text(
-    text = activeTitle.resolve(resolveText),
+  DengRichText(
+    text = activeTitle,
     style = MaterialTheme.typography.bodyLarge,
     color = titleColor,
+    resolveText = resolveText,
   )
   activeSub?.let { sub ->
-    Text(
-      text = sub.resolve(resolveText),
+    DengRichText(
+      text = sub,
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
+      resolveText = resolveText,
     )
   }
 }
@@ -630,10 +743,11 @@ private fun DengSlotRowValueText(
   val cell = remember(slots, id) { slots?.cell(id) }
   val activeValue = if (slots != null) cell?.valueText else fallbackValue
   activeValue?.let { valText ->
-    Text(
-      text = valText.resolve(resolveText),
+    DengRichText(
+      text = valText,
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
+      resolveText = resolveText,
     )
   }
 }
@@ -839,25 +953,36 @@ internal fun DengSemanticItemView(
     is DengUiItem.Table -> DengDataTable(item, resolveText, onTrigger)
 
     is DengUiItem.Menu -> {
+      val menuSlot = item.content
       var expanded by remember(item.id) { mutableStateOf(false) }
       Box(modifier = Modifier.fillMaxWidth()) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
-          modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 52.dp)
-            .testTag(item.id)
-            .clickable(enabled = !item.disabled, role = Role.Button) { expanded = true }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        ) {
-          item.icon?.let { ic -> DengIcon(ic, size = 18.dp) }
-          Text(item.title.resolve(resolveText), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-          Icon(
-            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
+        if (menuSlot != null) {
+          Box(
+            modifier = Modifier
+              .testTag(item.id)
+              .clickable(enabled = !item.disabled, role = Role.Button) { expanded = true },
+          ) {
+            DengComposition(menuSlot, emptyList(), resolveText, onTrigger) {}
+          }
+        } else {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+              .fillMaxWidth()
+              .defaultMinSize(minHeight = 52.dp)
+              .testTag(item.id)
+              .clickable(enabled = !item.disabled, role = Role.Button) { expanded = true }
+              .padding(horizontal = 16.dp, vertical = 12.dp),
+          ) {
+            item.icon?.let { ic -> DengIcon(ic, size = 18.dp) }
+            Text(item.title.resolve(resolveText), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Icon(
+              imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
           item.actions.forEach { btn ->

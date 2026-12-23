@@ -27,7 +27,7 @@ const uint16_t *deng_resolve(int32_t effect_id, const uint16_t *result_json);
 const uint16_t *deng_set_env(const uint16_t *env_json);
 const uint16_t *deng_debug(const uint16_t *command_json);
 
-// Additive DGW1 binary wire ABI resolved dynamically so v1.0 6-symbol archives
+// Additive DGW2 binary wire ABI resolved dynamically so v1.0 6-symbol archives
 // still link cleanly and fall back to JSON at runtime.
 typedef const uint8_t *(*deng_snapshot_bin_fn)(void);
 typedef const uint8_t *(*deng_bytes_bin_fn)(const uint8_t *);

@@ -1,0 +1,356 @@
+{
+  "wordmark": {
+    "lower-light": {
+      "file": "wordmark/wordmark-lower-light.svg",
+      "inkBounds": [
+        30.8,
+        3.2,
+        3161.2,
+        1014.9
+      ],
+      "inkHeightEm": 1.012,
+      "inkWidthEm": 3.13,
+      "colors": [
+        "#14263B",
+        "#B8741A"
+      ]
+    },
+    "lower-dark": {
+      "file": "wordmark/wordmark-lower-dark.svg",
+      "inkBounds": [
+        30.8,
+        3.2,
+        3161.2,
+        1014.9
+      ],
+      "inkHeightEm": 1.012,
+      "inkWidthEm": 3.13,
+      "colors": [
+        "#F6EAD5",
+        "#F5C878"
+      ]
+    },
+    "lower-solid": {
+      "file": "wordmark/wordmark-lower-solid.svg",
+      "inkBounds": [
+        30.8,
+        3.2,
+        3161.2,
+        1014.9
+      ],
+      "inkHeightEm": 1.012,
+      "inkWidthEm": 3.13,
+      "colors": [
+        "#14263B",
+        "#14263B"
+      ]
+    },
+    "mixed-light": {
+      "file": "wordmark/wordmark-mixed-light.svg",
+      "inkBounds": [
+        34.2,
+        59.8,
+        3492.4,
+        1014.9
+      ],
+      "inkHeightEm": 0.955,
+      "inkWidthEm": 3.458,
+      "colors": [
+        "#14263B",
+        "#C8421C"
+      ]
+    },
+    "mixed-dark": {
+      "file": "wordmark/wordmark-mixed-dark.svg",
+      "inkBounds": [
+        34.2,
+        59.8,
+        3492.4,
+        1014.9
+      ],
+      "inkHeightEm": 0.955,
+      "inkWidthEm": 3.458,
+      "colors": [
+        "#F6EAD5",
+        "#FF9A63"
+      ]
+    },
+    "mixed-solid": {
+      "file": "wordmark/wordmark-mixed-solid.svg",
+      "inkBounds": [
+        34.2,
+        59.8,
+        3492.4,
+        1014.9
+      ],
+      "inkHeightEm": 0.955,
+      "inkWidthEm": 3.458,
+      "colors": [
+        "#14263B",
+        "#14263B"
+      ]
+    }
+  },
+  "lockup": {
+    "lower-light-horizontal": {
+      "layout": "horizontal",
+      "case": "lower",
+      "theme": "light",
+      "viewBox": [
+        -4.0,
+        -6.21,
+        279.61,
+        76.43
+      ],
+      "mark_height": 64.0,
+      "mark_content_height": 53.370000000000005,
+      "mark_content_width": 45.88,
+      "em": 67.64,
+      "mark_cap_ratio": 1.25,
+      "wordmark_width": 211.73,
+      "width_over_height": 3.658,
+      "file": "lockup/lockup-horizontal-light.svg"
+    },
+    "lower-light-stacked": {
+      "layout": "stacked",
+      "case": "lower",
+      "theme": "light",
+      "viewBox": [
+        -4.0,
+        -4.0,
+        276.8,
+        222.87
+      ],
+      "mark_height": 104.0,
+      "mark_content_height": 53.370000000000005,
+      "mark_content_width": 74.56,
+      "em": 85.87,
+      "mark_cap_ratio": 1.6,
+      "wordmark_width": 268.8,
+      "width_over_height": 1.242,
+      "file": "lockup/lockup-stacked-light.svg"
+    },
+    "lower-dark-horizontal": {
+      "layout": "horizontal",
+      "case": "lower",
+      "theme": "dark",
+      "viewBox": [
+        -4.0,
+        -6.21,
+        279.61,
+        76.43
+      ],
+      "mark_height": 64.0,
+      "mark_content_height": 53.370000000000005,
+      "mark_content_width": 45.88,
+      "em": 67.64,
+      "mark_cap_ratio": 1.25,
+      "wordmark_width": 211.73,
+      "width_over_height": 3.658,
+      "file": "lockup/lockup-horizontal-dark.svg"
+    },
+    "lower-dark-stacked": {
+      "layout": "stacked",
+      "case": "lower",
+      "theme": "dark",
+      "viewBox": [
+        -4.0,
+        -4.0,
+        276.8,
+        222.87
+      ],
+      "mark_height": 104.0,
+      "mark_content_height": 53.370000000000005,
+      "mark_content_width": 74.56,
+      "em": 85.87,
+      "mark_cap_ratio": 1.6,
+      "wordmark_width": 268.8,
+      "width_over_height": 1.242,
+      "file": "lockup/lockup-stacked-dark.svg"
+    },
+    "mixed-light-horizontal": {
+      "layout": "horizontal",
+      "case": "mixed",
+      "theme": "light",
+      "viewBox": [
+        -4.0,
+        -6.92,
+        320.76,
+        77.84
+      ],
+      "mark_height": 64.0,
+      "mark_content_height": 53.370000000000005,
+      "mark_content_width": 45.88,
+      "em": 73.12,
+      "mark_cap_ratio": 1.25,
+      "wordmark_width": 252.87,
+      "width_over_height": 4.121,
+      "file": "lockup/lockup-horizontal-alt-light.svg"
+    },
+    "mixed-light-stacked": {
+      "layout": "stacked",
+      "case": "mixed",
+      "theme": "light",
+      "viewBox": [
+        -4.0,
+        -4.0,
+        329.03,
+        224.66
+      ],
+      "mark_height": 104.0,
+      "mark_content_height": 53.370000000000005,
+      "mark_content_width": 74.56,
+      "em": 92.83,
+      "mark_cap_ratio": 1.6,
+      "wordmark_width": 321.03,
+      "width_over_height": 1.465,
+      "file": "lockup/lockup-stacked-alt-light.svg"
+    },
+    "mixed-dark-horizontal": {
+      "layout": "horizontal",
+      "case": "mixed",
+      "theme": "dark",
+      "viewBox": [
+        -4.0,
+        -6.92,
+        320.76,
+        77.84
+      ],
+      "mark_height": 64.0,
+      "mark_content_height": 53.370000000000005,
+      "mark_content_width": 45.88,
+      "em": 73.12,
+      "mark_cap_ratio": 1.25,
+      "wordmark_width": 252.87,
+      "width_over_height": 4.121,
+      "file": "lockup/lockup-horizontal-alt-dark.svg"
+    },
+    "mixed-dark-stacked": {
+      "layout": "stacked",
+      "case": "mixed",
+      "theme": "dark",
+      "viewBox": [
+        -4.0,
+        -4.0,
+        329.03,
+        224.66
+      ],
+      "mark_height": 104.0,
+      "mark_content_height": 53.370000000000005,
+      "mark_content_width": 74.56,
+      "em": 92.83,
+      "mark_cap_ratio": 1.6,
+      "wordmark_width": 321.03,
+      "width_over_height": 1.465,
+      "file": "lockup/lockup-stacked-alt-dark.svg"
+    }
+  },
+  "marks": {
+    "layerSource": "final",
+    "markInputs": {
+      "light": "/Users/haolin/Documents/dengui/branding/explorations/perspective-v2/final/mark-day.svg",
+      "dark": "/Users/haolin/Documents/dengui/branding/explorations/perspective-v2/final/mark-night.svg"
+    },
+    "markBBox": {
+      "light": [
+        11.22,
+        6.09,
+        49.48,
+        59.46
+      ],
+      "dark": [
+        11.22,
+        6.09,
+        49.48,
+        59.46
+      ]
+    },
+    "markHeightInLockup": 64.0,
+    "markKind": "final",
+    "mode": "oblique",
+    "autoBBox": null,
+    "iconFiles": [
+      "favicon.svg",
+      "app-icon-rounded.svg",
+      "badge.svg",
+      "app-icon.svg",
+      "app-icon-square.svg"
+    ]
+  },
+  "palette": {
+    "paper": "#FAF9F6",
+    "wash": "#FBF7EF",
+    "parchment": "#F3E9D6",
+    "ink": "#14263B",
+    "night": "#0B111A",
+    "night-panel": "#121B28",
+    "cream": "#F6EAD5",
+    "amber": "#F5C878",
+    "honey": "#B8741A",
+    "vermilion": "#C8421C",
+    "ember": "#D74C20",
+    "clay": "#B33A16",
+    "peach": "#FF9A63",
+    "walnut": "#7C441F",
+    "cobalt": "#1F51CC",
+    "green": "#197161"
+  },
+  "type": {
+    "em": 1000.0,
+    "source": "Iowan Old Style Bold (outlined; exploration also used Avenir Next Demi, not in final assets).",
+    "lower": {
+      "tracking": [
+        [
+          "d",
+          -8
+        ],
+        [
+          "e",
+          -16
+        ],
+        [
+          "n",
+          -12
+        ],
+        [
+          "g",
+          -6
+        ],
+        [
+          "u",
+          -17
+        ],
+        [
+          "i",
+          -2
+        ]
+      ],
+      "tittle": "recoloured diamond contour"
+    },
+    "mixed": {
+      "tracking": [
+        [
+          "D",
+          -18
+        ],
+        [
+          "e",
+          -16
+        ],
+        [
+          "n",
+          -14
+        ],
+        [
+          "g",
+          0
+        ]
+      ],
+      "ui": {
+        "scale": 0.84,
+        "gap": 58,
+        "track": 34
+      }
+    }
+  }
+}

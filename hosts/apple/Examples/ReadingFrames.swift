@@ -25,10 +25,10 @@ final class ReadingFrames: NSObject {
     guard let origin else { return }
     let time = (CACurrentMediaTime() - origin) * 1000
     guard let items = screen.sections.first?.items,
-          let reading = items.first(where: { if case .row("reading", _, _, _, _, _, _, _, _, _) = $0 { true } else { false } }),
-          case .row(_, .literal(let label), _, _, _, _, _, _, _, _) = reading,
-          let stat = items.first(where: { if case .row("stats-value-1", _, _, _, _, _, _, _, _, _) = $0 { true } else { false } }),
-          case .row(_, .literal(let count), _, _, _, _, _, _, _, _) = stat,
+          let reading = items.first(where: { if case .row("reading", _, _, _, _, _, _, _, _, _, _) = $0 { true } else { false } }),
+          case .row(_, .literal(let label), _, _, _, _, _, _, _, _, _) = reading,
+          let stat = items.first(where: { if case .row("stats-value-1", _, _, _, _, _, _, _, _, _, _) = $0 { true } else { false } }),
+          case .row(_, .literal(let count), _, _, _, _, _, _, _, _, _) = stat,
           let entries = Double(count), label == "\(Int(entries) * 10) pages" else { return }
     if entries > 0 && views.last?.first != entries { views.append([entries, time]) }
   }

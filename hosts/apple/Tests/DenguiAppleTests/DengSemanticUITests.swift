@@ -85,7 +85,7 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertTrue(locked.disabled)
     XCTAssertEqual(nodes[2].children.first?.caption, .literal("On"))
     XCTAssertEqual(nodes[3].children.count, 2)
-    guard case .row(_, _, _, _, _, _, _, _, let rowAction, _) = section.items[4], rowAction != nil else { return XCTFail("missing action row") }
+    guard case .row(_, _, _, _, _, _, _, _, let rowAction, _, _) = section.items[4], rowAction != nil else { return XCTFail("missing action row") }
     XCTAssertEqual(nodes[4].control?.style, "outlined")
     XCTAssertEqual(nodes[4].children.first?.children.last?.caption, .literal("Ada"))
     let bad = String(decoding: data, as: UTF8.self)
@@ -472,7 +472,7 @@ final class DengSemanticUITests: XCTestCase {
       return try? JSONSerialization.data(withJSONObject: page)
     }
     for i in 0..<16 {
-      guard case .row(let id, _, _, _, _, _, _, _, let action?, _) = cache.row(i, in: source, load: load)
+      guard case .row(let id, _, _, _, _, _, _, _, let action?, _, _) = cache.row(i, in: source, load: load)
       else { return XCTFail("Missing row") }
       XCTAssertEqual(id, "entry-\(3000-i)")
       XCTAssertTrue(action.encodedEventString()?.contains("$dengui_row") == true)
@@ -743,7 +743,7 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertEqual(menu.listIdentity, "menu_more")
 
     let nodeJSON = """
-    {"kind":"wrap","slot":-1,"children":[{"kind":"scroll","slot":-1,"children":[{"kind":"image","slot":0,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":2,"width":0,"height":0,"pad_top":4,"pad_trailing":8,"pad_bottom":4,"pad_leading":8,"radius":12,"elevation":2,"background":null,"border":null,"typography":null,"image":{"src":"https://example.com/cover.jpg","dark":"https://example.com/cover.jpg","fit":"cover","ratio":1.5},"control":null,"caption":null}],"gap":0,"run_gap":0,"align":"stretch","axis":"horizontal","below":0,"weight":1,"width":200,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":0,"elevation":0,"background":null,"border":null,"typography":null,"image":null,"control":null,"caption":null}],"gap":8,"run_gap":12,"align":"center","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":0,"elevation":0,"background":null,"border":null,"typography":null,"image":null,"control":null,"caption":null}
+    {"kind":"wrap","slot":-1,"children":[{"kind":"scroll","slot":-1,"children":[{"kind":"image","slot":0,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":2,"typography":null,"image":{"src":"https://example.com/cover.jpg","dark":"https://example.com/cover.jpg","fit":"cover","ratio":1.5},"control":null,"caption":null,"modifiers":[{"kind":"padding","top":4,"trailing":8,"bottom":4,"leading":8},{"kind":"clip_rounded","radius":12},{"kind":"shadow","elevation":2}]}],"gap":0,"run_gap":0,"align":"stretch","axis":"horizontal","below":0,"weight":1,"typography":null,"image":null,"control":null,"caption":null,"modifiers":[{"kind":"size","width":200}]}],"gap":8,"run_gap":12,"align":"center","axis":"","below":0,"weight":0,"typography":null,"image":null,"control":null,"caption":null}
     """
     let node = try JSONDecoder().decode(DengNode.self, from: Data(nodeJSON.utf8))
     let items: [DengUiItem] = [
@@ -752,7 +752,7 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertTrue(node.valid(for: items))
     XCTAssertEqual(node.run_gap, 12)
     XCTAssertEqual(node.children[0].axis, "horizontal")
-    XCTAssertEqual(node.children[0].children[0].elevation, 2)
+    XCTAssertEqual(node.children[0].children[0].modifiers?.first(where: { $0.kind == "shadow" })?.elevation, 2)
     XCTAssertEqual(node.children[0].children[0].weight, 2)
   }
 
@@ -1032,17 +1032,17 @@ final class DengSemanticUITests: XCTestCase {
 
   func testCompositionDecodesAndValidatesGradientsAndMaterials() throws {
     let validJSON = """
-    {"kind":"column","slot":-1,"children":[{"kind":"text","slot":0,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":0,"elevation":0,"material":"thin","typography":{"size":24,"weight":700,"line_height":1.3,"tracking":0,"color":null,"gradient":{"kind":"radial","angle":0,"cx":30,"cy":40,"stops":[{"position":0,"paint":{"light":16777215,"dark":15793151,"opacity":100}},{"position":100,"paint":{"light":8246268,"dark":3714559,"opacity":100}}]},"heading":2}}],"gap":8,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":12,"pad_trailing":16,"pad_bottom":12,"pad_leading":16,"radius":16,"elevation":2,"background":null,"gradient":{"kind":"linear","angle":135,"cx":50,"cy":50,"stops":[{"position":0,"paint":{"light":1013614,"dark":1265226,"opacity":92}},{"position":100,"paint":{"light":1920728,"dark":1981066,"opacity":88}}]},"material":"regular","border":null,"typography":null,"image":null,"control":null,"caption":null}
+    {"kind":"column","slot":-1,"children":[{"kind":"text","slot":0,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"typography":{"size":24,"weight":700,"line_height":1.3,"tracking":0,"color":null,"gradient":{"kind":"radial","angle":0,"cx":30,"cy":40,"stops":[{"position":0,"paint":{"light":16777215,"dark":15793151,"opacity":100}},{"position":100,"paint":{"light":8246268,"dark":3714559,"opacity":100}}]},"heading":2},"modifiers":[{"kind":"material","material":"thin"}]}],"gap":8,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"typography":null,"image":null,"control":null,"caption":null,"modifiers":[{"kind":"padding","top":12,"trailing":16,"bottom":12,"leading":16},{"kind":"clip_rounded","radius":16},{"kind":"shadow","elevation":2},{"kind":"material","material":"regular"},{"kind":"gradient","gradient":{"kind":"linear","angle":135,"cx":50,"cy":50,"stops":[{"position":0,"paint":{"light":1013614,"dark":1265226,"opacity":92}},{"position":100,"paint":{"light":1920728,"dark":1981066,"opacity":88}}]}}]}
     """
     let node = try JSONDecoder().decode(DengNode.self, from: Data(validJSON.utf8))
     let items: [DengUiItem] = [
       .row(id: "hero", title: .literal("Studio"), subtitle: nil, value: nil, icon: nil, tone: .default),
     ]
     XCTAssertTrue(node.valid(for: items))
-    XCTAssertEqual(node.material, "regular")
-    XCTAssertEqual(node.gradient?.kind, "linear")
-    XCTAssertEqual(node.gradient?.angle, 135)
-    XCTAssertEqual(node.children[0].material, "thin")
+    XCTAssertEqual(node.modifiers?.first(where: { $0.kind == "material" })?.material, "regular")
+    XCTAssertEqual(node.modifiers?.first(where: { $0.kind == "gradient" })?.gradient?.kind, "linear")
+    XCTAssertEqual(node.modifiers?.first(where: { $0.kind == "gradient" })?.gradient?.angle, 135)
+    XCTAssertEqual(node.children[0].modifiers?.first(where: { $0.kind == "material" })?.material, "thin")
     XCTAssertEqual(node.children[0].typography?.gradient?.kind, "radial")
 
     let invalidMaterialJSON = validJSON.replacingOccurrences(of: "\"regular\"", with: "\"frosted\"")
@@ -1050,7 +1050,7 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertFalse(badMaterial.valid(for: items))
 
     let singleStopJSON = """
-    {"kind":"column","slot":-1,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":0,"elevation":0,"gradient":{"kind":"linear","angle":90,"cx":50,"cy":50,"stops":[{"position":0,"paint":{"light":0,"dark":0,"opacity":100}}]}}
+    {"kind":"column","slot":-1,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"modifiers":[{"kind":"gradient","gradient":{"kind":"linear","angle":90,"cx":50,"cy":50,"stops":[{"position":0,"paint":{"light":0,"dark":0,"opacity":100}}]}}]}
     """
     let singleStop = try JSONDecoder().decode(DengNode.self, from: Data(singleStopJSON.utf8))
     XCTAssertFalse(singleStop.valid(for: []))
@@ -1058,7 +1058,7 @@ final class DengSemanticUITests: XCTestCase {
 
   func testCustomSlotAndToastDecodeValidateAndSurviveValuesPatch() throws {
     let customJSON = """
-    {"kind":"custom","slot":0,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":12,"elevation":0,"custom":{"id":"waveform","slice":"telemetry","ratio":1.8}}
+    {"kind":"custom","slot":0,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"custom":{"id":"waveform","slice":"telemetry","ratio":1.8},"modifiers":[{"kind":"clip_rounded","radius":12}]}
     """
     let customNode = try JSONDecoder().decode(DengNode.self, from: Data(customJSON.utf8))
     let items: [DengUiItem] = [
@@ -1433,5 +1433,202 @@ final class DengSemanticUITests: XCTestCase {
       {"kind":"table","id":"t","title":{"kind":"literal","text":"T"},"columns":[{"id":"c1","title":{"kind":"literal","text":"C1"}}],"rows":[],"sort":{"column":"c1","direction":"asc"}}
       """.utf8))
     )
+  }
+
+  func testPhaseC1ModifiersValidationAndPassiveGating() throws {
+    let validActive = """
+    {
+      "kind": "column",
+      "slot": -1,
+      "gap": 8,
+      "run_gap": 0,
+      "align": "stretch",
+      "axis": "",
+      "below": 0,
+      "weight": 0,
+      "children": [],
+      "modifiers": [
+        {
+          "kind": "context_menu",
+          "actions": [
+            {
+              "id": "ctx_pin",
+              "label": {"kind": "literal", "text": "Pin"},
+              "role": "secondary",
+              "disabled": false,
+              "action": {"event_json": {"event": "Pin"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
+            }
+          ]
+        },
+        {
+          "kind": "swipe_actions",
+          "leading_actions": [
+            {
+              "id": "sw_star",
+              "label": {"kind": "literal", "text": "Star"},
+              "role": "primary",
+              "disabled": false,
+              "action": {"event_json": {"event": "Star"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
+            }
+          ],
+          "trailing_actions": [
+            {
+              "id": "sw_del",
+              "label": {"kind": "literal", "text": "Delete"},
+              "role": "destructive",
+              "disabled": false,
+              "action": {"event_json": {"event": "Delete"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
+            }
+          ]
+        },
+        {"kind": "animate", "ms": 220, "curve": "ease_out"},
+        {"kind": "transition", "fade": true, "x": 0, "y": 12, "factor": 0.96, "ms": 0, "curve": "spring", "stiffness": 300.0, "damping": 24.0},
+        {"kind": "matched_id", "id": "hero_card", "group": "feed"}
+      ]
+    }
+    """
+    let activeNode = try JSONDecoder().decode(DengNode.self, from: Data(validActive.utf8))
+    XCTAssertTrue(activeNode.valid(for: []))
+    XCTAssertFalse(activeNode.validPassive)
+
+    let validPassive = """
+    {
+      "kind": "column",
+      "slot": -1,
+      "gap": 4,
+      "run_gap": 0,
+      "align": "stretch",
+      "axis": "",
+      "below": 0,
+      "weight": 0,
+      "children": [],
+      "modifiers": [
+        {"kind": "animate", "ms": 0, "curve": "spring", "stiffness": 280.0, "damping": 22.0},
+        {"kind": "transition", "fade": true, "x": 0, "y": 8, "factor": 1.0, "ms": 180, "curve": "ease_in_out"},
+        {"kind": "matched_id", "id": "avatar", "group": "profile"}
+      ]
+    }
+    """
+    let passiveNode = try JSONDecoder().decode(DengNode.self, from: Data(validPassive.utf8))
+    XCTAssertTrue(passiveNode.validPassive)
+  }
+
+  func testPhaseC2OverlaysPlacementAndDragDrop() throws {
+    let raw = """
+    {
+      "id": "board",
+      "title": {"kind": "literal", "text": "Board"},
+      "title_mode": "large",
+      "sections": [],
+      "sheets": [
+        {
+          "id": "editor",
+          "title": {"kind": "literal", "text": "Editor"},
+          "sections": []
+        }
+      ],
+      "presentation": {
+        "id": "editor",
+        "on_dismiss": {"event": "CloseEditor"},
+        "placement": "fullscreen"
+      },
+      "nav_stack": {
+        "entries": [
+          {
+            "id": "root",
+            "title": {"kind": "literal", "text": "Projects"},
+            "sections": []
+          },
+          {
+            "id": "detail",
+            "title": {"kind": "literal", "text": "Sprint 4"},
+            "sections": []
+          }
+        ],
+        "on_pop": {
+          "event_json": {"event": "Pop"},
+          "open_sheet": null,
+          "dismiss_sheet": false,
+          "confirm": null
+        }
+      },
+      "popover": {
+        "id": "filter_pop",
+        "anchor_id": "filter_btn",
+        "edge": "bottom",
+        "sections": [],
+        "on_dismiss": {
+          "event_json": {"event": "DismissFilter"},
+          "open_sheet": null,
+          "dismiss_sheet": false,
+          "confirm": null
+        }
+      }
+    }
+    """
+    let screen = try JSONDecoder().decode(DengUiScreen.self, from: Data(raw.utf8))
+    let roundTripped = try JSONDecoder().decode(DengUiScreen.self, from: JSONEncoder().encode(screen))
+    XCTAssertEqual(screen, roundTripped)
+    XCTAssertEqual(screen.presentation?.placement, "fullscreen")
+    XCTAssertEqual(screen.navStack?.entries.map(\.id), ["root", "detail"])
+    XCTAssertEqual(screen.navStack?.onPop.eventJson, .object(["event": .string("Pop")]))
+    XCTAssertEqual(screen.popover?.id, "filter_pop")
+    XCTAssertEqual(screen.popover?.anchorId, "filter_btn")
+    XCTAssertEqual(screen.popover?.edge, "bottom")
+
+    let patched = screen.applyingValuesPatch(["$title": .string("Board *")])
+    XCTAssertEqual(patched.title, .literal("Board *"))
+    XCTAssertEqual(patched.navStack, screen.navStack)
+    XCTAssertEqual(patched.popover, screen.popover)
+    XCTAssertEqual(patched.presentation?.placement, "fullscreen")
+
+    let dndJSON = """
+    {
+      "kind": "row",
+      "slot": -1,
+      "gap": 8,
+      "run_gap": 0,
+      "align": "stretch",
+      "axis": "",
+      "below": 0,
+      "weight": 0,
+      "children": [
+        {
+          "kind": "column",
+          "slot": -1,
+          "gap": 4,
+          "run_gap": 0,
+          "align": "stretch",
+          "axis": "",
+          "below": 0,
+          "weight": 0,
+          "children": [],
+          "modifiers": [
+            {"kind": "draggable", "id": "card_1", "drag_type": "task", "payload": "t-101"}
+          ]
+        },
+        {
+          "kind": "column",
+          "slot": -1,
+          "gap": 4,
+          "run_gap": 0,
+          "align": "stretch",
+          "axis": "",
+          "below": 0,
+          "weight": 0,
+          "children": [],
+          "modifiers": [
+            {"kind": "drop_target", "id": "col_done", "accepts": ["task"]}
+          ]
+        }
+      ]
+    }
+    """
+    let dndNode = try JSONDecoder().decode(DengNode.self, from: Data(dndJSON.utf8))
+    XCTAssertTrue(dndNode.valid(for: []))
+    XCTAssertFalse(dndNode.validPassive)
+    XCTAssertEqual(dndNode.children[0].modifiers?.first?.drag_type, "task")
+    XCTAssertEqual(dndNode.children[0].modifiers?.first?.payload, "t-101")
+    XCTAssertEqual(dndNode.children[1].modifiers?.first?.accepts, ["task"])
   }
 }

@@ -18,6 +18,8 @@ pub fn asset_icon(String) -> UiIcon
 
 pub fn audit_safety(UiScreen) -> Array[String]
 
+pub fn button_slot(String, UiText, UiAction, UiNode, icon? : UiIcon?, role? : UiButtonRole, disabled? : Bool, style? : UiControlStyle) -> UiNode
+
 pub fn button_style(preset? : UiControlStyle, material? : UiButtonMaterial, radius? : Int32, min_height? : Int32, foreground? : UiPaint, background? : UiPaint) -> UiButtonStyle
 
 pub fn[T : @json.ToJson] chart(String, UiText, UiText, Array[T], kind? : UiChartKind, height? : Int32, range? : (Int32, Int32), style? : UiStyle, color? : UiPaint, x? : (T) -> Double, series? : Array[Series[T]], x_range? : (Double, Double), y_range? : (Double, Double), right_range? : (Double, Double), layers? : Array[UiChartLayer], zoom? : Bool, pan? : Bool, zoom_y? : Bool, max_zoom? : Double, axes? : Bool, intervals? : Int32, grid? : Bool, legend? : UiChartLegend, tooltip? : Bool, on_select? : (T) -> UiAction, labels? : Bool, x_format? : (Double) -> String, y_format? : (Double) -> String, right_format? : (Double) -> String) -> Result[UiItem, String]
@@ -70,7 +72,9 @@ pub fn item(UiItem) -> UiNode
 
 pub fn linear_gradient(Array[UiGradientStop], angle? : Int32) -> UiGradient
 
-pub fn menu(String, UiText, Array[UiButton], icon? : UiIcon, disabled? : Bool) -> UiItem
+pub fn menu(String, UiText, Array[UiButton], icon? : UiIcon, disabled? : Bool, content? : UiNode) -> UiItem
+
+pub fn menu_slot(String, UiText, Array[UiButton], UiNode, icon? : UiIcon, disabled? : Bool, style? : UiControlStyle) -> UiNode
 
 pub fn metric_strip(String, Array[UiMetric]) -> UiNode
 
@@ -98,6 +102,8 @@ pub fn[T] responsive(@core.Environment, compact~ : T, medium~ : T, expanded~ : T
 
 pub fn row(Array[UiNode], gap? : Int32, align? : UiAlign, collapse_below? : Int32) -> UiNode
 
+pub fn row_slot(String, UiText, UiNode, subtitle? : UiText, value? : UiText, icon? : UiIcon, tone? : UiTone, accessory? : UiAccessory, disabled? : Bool, action? : UiAction, actions? : Array[UiButton], style? : UiControlStyle) -> UiNode
+
 pub fn row_window(Int32, row_height~ : Int32, viewport~ : Int32, scroll~ : Double, overscan? : Int32, extent_limit? : Int32) -> RowWindow
 
 pub fn scroll(UiNode, axis? : UiScrollAxis) -> UiNode
@@ -122,7 +128,7 @@ pub fn svg_icon(String) -> UiIcon
 
 pub fn table_column(String, UiText, align? : UiColumnAlign, sortable? : Bool, width? : Int32) -> UiTableColumn
 
-pub fn table_row(String, Array[UiText], action? : UiAction) -> UiTableRow
+pub fn table_row(String, Array[UiText], action? : UiAction, cell_contents? : Map[Int32, UiNode]) -> UiTableRow
 
 pub fn table_sort(String, UiSortDirection) -> UiTableSort
 
@@ -134,7 +140,7 @@ pub fn text_field(String, UiText, String, placeholder? : UiText, disabled? : Boo
 
 pub fn theme() -> UiTheme
 
-pub fn ui_button(String, UiText, UiAction, icon? : UiIcon?, role? : UiButtonRole, disabled? : Bool) -> UiButton
+pub fn ui_button(String, UiText, UiAction, icon? : UiIcon?, role? : UiButtonRole, disabled? : Bool, content? : UiNode) -> UiButton
 
 pub fn ui_dispatch(@json.Json, confirm? : UiConfirm?, dismiss_sheet? : Bool) -> UiAction
 
@@ -144,19 +150,39 @@ pub fn ui_focus(String, Int32) -> UiFocus
 
 pub fn ui_gesture_binding(UiGestureProperty, source? : UiGesture, factor? : Double, min? : Double, max? : Double, rubber_band? : Double) -> UiGestureBinding
 
+pub fn ui_grid_adaptive(Int32, spacing? : Int32) -> UiGridLayout
+
+pub fn ui_grid_fixed(Int32, spacing? : Int32) -> UiGridLayout
+
+pub fn ui_lazy_grid(String, Array[UiItem], columns? : Int32, min_width? : Int32, spacing? : Int32, header? : UiText?, footer? : UiText?, sticky_header? : Bool) -> UiSection
+
+pub fn ui_nav_entry(String, UiText, Array[UiSection]) -> UiNavEntry
+
+pub fn ui_nav_stack(Array[UiNavEntry], on_pop~ : UiAction) -> UiNavStack
+
 pub fn ui_open_sheet(String) -> UiAction
 
-pub fn ui_page(String, UiText, Array[UiGroup], style? : UiStyle, labels? : UiLabels, title_mode? : UiTitleMode, sheets? : Array[UiSheet], navigation? : UiNavigation, toolbar? : UiFloatingToolbar, route? : @navigation.Projection, allows_exit? : Bool, motion_theme? : @motion.MotionTheme, rows? : String, selected_row? : String, sheet_rows? : Map[String, String], on_refresh? : UiAction, refreshing? : Bool, toast? : UiToast, search? : UiSearch, focus? : UiFocus, shortcuts? : Array[UiShortcut]) -> UiLayout
+pub fn ui_page(String, UiText, Array[UiGroup], style? : UiStyle, labels? : UiLabels, title_mode? : UiTitleMode, sheets? : Array[UiSheet], navigation? : UiNavigation, toolbar? : UiFloatingToolbar, route? : @navigation.Projection, allows_exit? : Bool, motion_theme? : @motion.MotionTheme, rows? : String, selected_row? : String, sheet_rows? : Map[String, String], on_refresh? : UiAction, refreshing? : Bool, toast? : UiToast, search? : UiSearch, focus? : UiFocus, scroll_to? : UiScrollTarget, shortcuts? : Array[UiShortcut]) -> UiLayout
 
-pub fn ui_row(String, UiText, subtitle? : UiText, value? : UiText, icon? : UiIcon, tone? : UiTone, accessory? : UiAccessory, disabled? : Bool, action? : UiAction, actions? : Array[UiButton]) -> UiItem
+pub fn ui_popover(String, String, Array[UiSection], on_dismiss~ : UiAction, edge? : UiPopoverEdge) -> UiPopover
+
+pub fn ui_rich(Array[UiTextSpan], line_limit? : Int32, selectable? : Bool) -> UiText
+
+pub fn ui_row(String, UiText, subtitle? : UiText, value? : UiText, icon? : UiIcon, tone? : UiTone, accessory? : UiAccessory, disabled? : Bool, action? : UiAction, actions? : Array[UiButton], content? : UiNode) -> UiItem
 
 pub fn ui_screen(String, UiText, Array[UiSection], title_mode? : UiTitleMode, sheets? : Array[UiSheet]) -> UiScreen
 
+pub fn ui_scroll_to(String, Int32, anchor? : UiScrollAnchor, animated? : Bool) -> UiScrollTarget
+
 pub fn ui_search(String, String, placeholder? : UiText, disabled? : Bool, on_submit? : UiAction) -> UiSearch
 
-pub fn ui_section(String, Array[UiItem], header? : UiText?, footer? : UiText?, sticky_header? : Bool, reorderable? : Bool) -> UiSection
+pub fn ui_section(String, Array[UiItem], header? : UiText?, footer? : UiText?, sticky_header? : Bool, reorderable? : Bool, grid? : UiGridLayout) -> UiSection
 
 pub fn ui_shortcut(String, String, UiAction, modifiers? : Array[UiKeyModifier], label? : UiText, allow_in_input? : Bool) -> UiShortcut
+
+pub fn ui_slot(UiNode) -> UiSlot?
+
+pub fn ui_span(String, bold? : Bool, italic? : Bool, code? : Bool, strikethrough? : Bool, underline? : Bool, tone? : UiTone, link? : String) -> UiTextSpan
 
 pub fn ui_spring_snap(threshold? : Double, velocity_threshold? : Double, stiffness? : Double, damping? : Double, commit_target? : Double) -> UiSpringSnap
 
@@ -230,6 +256,15 @@ pub(all) enum UiAlign {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum UiAnimCurve {
+  Linear
+  EaseIn
+  EaseOut
+  EaseInOut
+  Spring(stiffness~ : Double, damping~ : Double)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct UiBanner {
   id : String
   text : UiText
@@ -249,9 +284,11 @@ pub(all) struct UiButton {
   role : UiButtonRole
   disabled : Bool
   action : UiAction
+  content : UiSlot?
 }
 pub fn UiButton::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiButton::to_json_value(Self) -> @json.Json
+pub fn UiButton::with_content(Self, UiNode) -> Self
 
 pub(all) enum UiButtonMaterial {
   Solid
@@ -355,6 +392,7 @@ pub(all) enum UiControlKind {
   Picker
   Row
   Destination
+  Menu
 }
 
 pub struct UiControlLabel {
@@ -491,6 +529,15 @@ pub struct UiGraphic {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) struct UiGridLayout {
+  columns : Int32?
+  min_width : Int32?
+  spacing : Int32
+}
+pub fn UiGridLayout::from_json_value(@json.Json) -> Result[Self, String]
+pub fn UiGridLayout::to_json_value(Self) -> @json.Json
+
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub struct UiGridMetrics {
   sections : Array[String]
@@ -549,18 +596,19 @@ pub(all) enum UiInput {
   Date(String)
   Reorder(Array[String])
   Sort(String, UiSortDirection)
+  Drop(payload~ : String, drag_type~ : String, source_id~ : String?)
 }
 
 #derive(Eq, @debug.Debug)
 pub(all) enum UiItem {
-  Row(id~ : String, title~ : UiText, subtitle~ : UiText?, value~ : UiText?, icon~ : UiIcon?, tone~ : UiTone, accessory~ : UiAccessory, disabled~ : Bool, action~ : UiAction?, actions~ : Array[UiButton])
+  Row(id~ : String, title~ : UiText, subtitle~ : UiText?, value~ : UiText?, icon~ : UiIcon?, tone~ : UiTone, accessory~ : UiAccessory, disabled~ : Bool, action~ : UiAction?, actions~ : Array[UiButton], content~ : UiSlot?)
   TextField(id~ : String, title~ : UiText, value~ : String, placeholder~ : UiText?, disabled~ : Bool, secure~ : Bool, keyboard~ : UiKeyboard, submit_label~ : UiSubmitLabel, on_submit~ : UiAction?, error~ : UiText?)
   TextArea(id~ : String, title~ : UiText, value~ : String, placeholder~ : UiText?, disabled~ : Bool, min_lines~ : Int32, max_lines~ : Int32, error~ : UiText?)
   Toggle(id~ : String, title~ : UiText, subtitle~ : UiText?, checked~ : Bool, action~ : UiAction)
   Picker(id~ : String, title~ : UiText, style~ : UiPickerStyle, selected~ : String, options~ : Array[UiOption])
   Slider(id~ : String, title~ : UiText, value~ : Double, min~ : Double, max~ : Double, step~ : Double, label~ : UiText?, disabled~ : Bool)
   DatePicker(id~ : String, title~ : UiText, value~ : String, mode~ : UiDateMode, min~ : String?, max~ : String?, disabled~ : Bool)
-  Menu(id~ : String, title~ : UiText, icon~ : UiIcon?, disabled~ : Bool, actions~ : Array[UiButton])
+  Menu(id~ : String, title~ : UiText, icon~ : UiIcon?, disabled~ : Bool, actions~ : Array[UiButton], content~ : UiSlot?)
   SearchPicker(id~ : String, title~ : UiText, selected~ : String?, options~ : Array[UiChoice], placeholder~ : UiText?, clearable~ : Bool, disabled~ : Bool)
   Table(id~ : String, title~ : UiText, columns~ : Array[UiTableColumn], rows~ : Array[UiTableRow], sort~ : UiTableSort?, striped~ : Bool)
   Banner(UiBanner)
@@ -612,8 +660,11 @@ pub fn UiLayout::diff_dgw2_patch(Self, Self, @core.Dgw2StringTable) -> Bytes?
 pub fn UiLayout::diff_values_patch(Self, Self) -> (@json.Json, String)?
 pub fn UiLayout::encode_dgw2_screen(Self, @core.Dgw2StringTable) -> Bytes
 pub fn UiLayout::measure(Self, @core.Environment) -> Result[UiLayoutMetrics, String]
+pub fn UiLayout::nav_stack(Self, UiNavStack) -> Self
 pub fn[Event : @json.ToJson] UiLayout::present_detail(Self, UiSheet, env~ : @core.Environment, on_dismiss~ : Event, rows? : String, min_column? : Int32) -> Self
-pub fn[Event : @json.ToJson] UiLayout::present_sheet(Self, UiSheet, on_dismiss~ : Event, rows? : String) -> Self
+pub fn[Event : @json.ToJson] UiLayout::present_fullscreen(Self, UiSheet, on_dismiss~ : Event, rows? : String) -> Self
+pub fn UiLayout::present_popover(Self, UiPopover) -> Self
+pub fn[Event : @json.ToJson] UiLayout::present_sheet(Self, UiSheet, on_dismiss~ : Event, rows? : String, placement? : UiSheetPlacement) -> Self
 pub fn UiLayout::to_json_string(Self) -> String
 pub fn UiLayout::to_json_value(Self) -> @json.Json
 pub fn UiLayout::with_theme(Self, UiTheme) -> Self
@@ -644,6 +695,34 @@ pub(all) struct UiMetric {
   value : UiText
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) enum UiModifier {
+  Padding(top~ : Int32, trailing~ : Int32, bottom~ : Int32, leading~ : Int32)
+  Background(UiPaint)
+  Gradient(UiGradient)
+  Material(UiMaterial)
+  Border(paint~ : UiPaint, width~ : Int32, radius~ : Int32)
+  ClipRounded(Int32)
+  ClipCircle
+  Shadow(Int32)
+  Size(width~ : Int32?, height~ : Int32?)
+  MinSize(width~ : Int32?, height~ : Int32?)
+  MaxSize(width~ : Int32?, height~ : Int32?)
+  AspectRatio(Double)
+  Opacity(Double)
+  Offset(x~ : Int32, y~ : Int32)
+  Scale(Double)
+  Rotation(Double)
+  OnTap(id~ : String, action~ : UiAction)
+  ContextMenu(Array[UiButton])
+  SwipeActions(leading~ : Array[UiButton], trailing~ : Array[UiButton])
+  Animate(ms~ : Int32, curve~ : UiAnimCurve)
+  Transition(fade~ : Bool, slide_x~ : Int32, slide_y~ : Int32, scale~ : Double, ms~ : Int32, curve~ : UiAnimCurve)
+  MatchedId(id~ : String, group~ : String)
+  Draggable(id~ : String, drag_type~ : String, payload~ : String)
+  DropTarget(id~ : String, accepts~ : Array[String], on_drop~ : UiAction?)
+}
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub struct UiMotion {
   ms : Int32
@@ -662,6 +741,23 @@ pub struct UiMotionFrame {
   offset_y : Double
   scale : Double
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UiNavEntry {
+  id : String
+  title : UiText
+  sections : Array[UiSection]
+}
+pub fn UiNavEntry::from_json_value(@json.Json) -> Result[Self, String]
+pub fn UiNavEntry::to_json_value(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UiNavStack {
+  entries : Array[UiNavEntry]
+  on_pop : UiAction
+}
+pub fn UiNavStack::from_json_value(@json.Json) -> Result[Self, String]
+pub fn UiNavStack::to_json_value(Self) -> @json.Json
 
 pub struct UiNavigation {
   // private fields
@@ -683,20 +779,41 @@ pub(all) enum UiNavigationStyle {
 pub struct UiNode {
   // private fields
 }
+pub fn UiNode::animate(Self, ms? : Int32, curve? : UiAnimCurve) -> Self
+pub fn UiNode::animate_spring(Self, stiffness? : Double, damping? : Double) -> Self
+pub fn UiNode::aspect_ratio(Self, Double) -> Self
 pub fn UiNode::background(Self, UiPaint) -> Self
 pub fn UiNode::background_gradient(Self, UiGradient) -> Self
-pub fn UiNode::border(Self, UiPaint) -> Self
+pub fn UiNode::border(Self, UiPaint, width? : Int32, radius? : Int32) -> Self
 pub fn UiNode::button_style(Self, UiButtonStyle) -> Self
+pub fn UiNode::clip_circle(Self) -> Self
+pub fn UiNode::clip_rounded(Self, Int32) -> Self
 pub fn UiNode::content(Self, (UiControlLabel) -> Self, vertical? : Bool, gap? : Int32) -> Self
+pub fn UiNode::context_menu(Self, Array[UiButton]) -> Self
+pub fn UiNode::draggable(Self, String, String, drag_type? : String) -> Self
+pub fn UiNode::drop_target(Self, String, accepts? : Array[String], on_drop? : UiAction) -> Self
 pub fn UiNode::elevation(Self, Int32) -> Self
 pub fn UiNode::gestures(Self, String, Array[UiGesture], axis? : UiScrollAxis, live? : Bool, preview? : Bool, bindings? : Array[UiGestureBinding], snap? : UiSpringSnap) -> Self
 pub fn UiNode::grow(Self) -> Self
 pub fn UiNode::height(Self, Int32) -> Self
+pub fn UiNode::matched_id(Self, String, group? : String) -> Self
 pub fn UiNode::material(Self, UiMaterial) -> Self
+pub fn UiNode::max_size(Self, width? : Int32, height? : Int32) -> Self
+pub fn UiNode::min_size(Self, width? : Int32, height? : Int32) -> Self
+pub fn UiNode::modify(Self, Array[UiModifier]) -> Self
+pub fn UiNode::offset(Self, x? : Int32, y? : Int32) -> Self
+pub fn UiNode::on_tap(Self, String, UiAction) -> Self
+pub fn UiNode::opacity(Self, Double) -> Self
 pub fn UiNode::padding(Self, x? : Int32, y? : Int32) -> Self
 pub fn UiNode::padding_edges(Self, top? : Int32, trailing? : Int32, bottom? : Int32, leading? : Int32) -> Self
 pub fn UiNode::radius(Self, Int32) -> Self
+pub fn UiNode::rotation(Self, Double) -> Self
+pub fn UiNode::scale(Self, Double) -> Self
+pub fn UiNode::shadow(Self, Int32) -> Self
+pub fn UiNode::size(Self, width? : Int32, height? : Int32) -> Self
 pub fn UiNode::style(Self, UiControlStyle) -> Self
+pub fn UiNode::swipe_actions(Self, leading? : Array[UiButton], trailing? : Array[UiButton]) -> Self
+pub fn UiNode::transition(Self, fade? : Bool, slide_x? : Int32, slide_y? : Int32, scale? : Double, ms? : Int32, curve? : UiAnimCurve) -> Self
 pub fn UiNode::weight(Self, Int32) -> Self
 pub fn UiNode::width(Self, Int32) -> Self
 
@@ -751,12 +868,38 @@ pub fn[T] UiPlatformStyle::on(Self[T], UiPlatform, (T) -> T) -> Self[T]
 pub fn[T] UiPlatformStyle::resolve(Self[T], @core.Environment) -> T
 
 #derive(Eq, @debug.Debug)
+pub(all) struct UiPopover {
+  id : String
+  anchor_id : String
+  edge : UiPopoverEdge
+  sections : Array[UiSection]
+  on_dismiss : UiAction
+}
+pub fn UiPopover::from_json_value(@json.Json) -> Result[Self, String]
+pub fn UiPopover::to_json_value(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UiPopoverEdge {
+  Top
+  Bottom
+  Leading
+  Trailing
+}
+
+#derive(Eq, @debug.Debug)
 pub struct UiProgress {
   id : String
   title : UiText
   completed : Int32?
   total : Int32
   label : UiText
+}
+
+#derive(Eq, @debug.Debug)
+pub struct UiRichText {
+  spans : Array[UiTextSpan]
+  line_limit : Int32?
+  selectable : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -775,10 +918,29 @@ pub fn UiScreen::to_json_string(Self) -> String
 pub fn UiScreen::to_json_value(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug)
+pub(all) enum UiScrollAnchor {
+  Start
+  Center
+  End
+}
+pub fn UiScrollAnchor::from_wire_string(String) -> Result[Self, String]
+pub fn UiScrollAnchor::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) enum UiScrollAxis {
   Horizontal
   Vertical
 }
+
+#derive(Eq, @debug.Debug)
+pub struct UiScrollTarget {
+  id : String
+  anchor : UiScrollAnchor
+  animated : Bool
+  seq : Int32
+}
+pub fn UiScrollTarget::from_json_value(@json.Json) -> Result[Self, String]
+pub fn UiScrollTarget::to_json_value(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug)
 pub struct UiSearch {
@@ -799,6 +961,7 @@ pub struct UiSection {
   items : Array[UiItem]
   sticky_header : Bool
   reorderable : Bool
+  grid : UiGridLayout?
   // private fields
 }
 pub fn UiSection::from_json_value(@json.Json) -> Result[Self, String]
@@ -841,6 +1004,13 @@ pub fn UiSheet::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiSheet::to_json_value(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug)
+pub(all) enum UiSheetPlacement {
+  Modal
+  Bottom
+  Fullscreen
+}
+
+#derive(Eq, @debug.Debug)
 pub struct UiShortcut {
   id : String
   key : String
@@ -851,6 +1021,11 @@ pub struct UiShortcut {
 }
 pub fn UiShortcut::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiShortcut::to_json_value(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub struct UiSlot {
+  // private fields
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum UiSortDirection {
@@ -913,9 +1088,11 @@ pub(all) struct UiTableRow {
   id : String
   cells : Array[UiText]
   action : UiAction?
+  cell_contents : Map[Int32, UiSlot]
 }
 pub fn UiTableRow::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiTableRow::to_json_value(Self) -> @json.Json
+pub fn UiTableRow::with_cell_content(Self, Int32, UiNode) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct UiTableSort {
@@ -929,11 +1106,26 @@ pub fn UiTableSort::to_json_value(Self) -> @json.Json
 pub(all) enum UiText {
   Literal(String)
   Key(String, Map[String, String])
+  Rich(UiRichText)
 }
 pub fn UiText::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiText::key(String, args? : Map[String, String]) -> Self
 pub fn UiText::literal(String) -> Self
 pub fn UiText::to_json_value(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub struct UiTextSpan {
+  text : String
+  bold : Bool
+  italic : Bool
+  code : Bool
+  strikethrough : Bool
+  underline : Bool
+  tone : UiTone?
+  link : String?
+}
+pub fn UiTextSpan::from_json_value(@json.Json) -> Result[Self, String]
+pub fn UiTextSpan::to_json_value(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug)
 pub struct UiTheme {

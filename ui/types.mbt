@@ -1,9 +1,62 @@
 ///|
-/// Semantic text node — either already formatted or a localized `L10n` key with arguments.
+/// Styled inline text segment inside `UiText::Rich`.
+#derive(Eq, Debug)
+pub struct UiTextSpan {
+  text : String
+  bold : Bool
+  italic : Bool
+  code : Bool
+  strikethrough : Bool
+  underline : Bool
+  tone : UiTone?
+  link : String?
+}
+
+///|
+/// Construct an inline rich-text span.
+pub fn ui_span(
+  text : String,
+  bold~ : Bool = false,
+  italic~ : Bool = false,
+  code~ : Bool = false,
+  strikethrough~ : Bool = false,
+  underline~ : Bool = false,
+  tone? : UiTone,
+  link? : String,
+) -> UiTextSpan {
+  { text, bold, italic, code, strikethrough, underline, tone, link }
+}
+
+///|
+/// Multi-span rich text payload with optional line clamping and text selection.
+#derive(Eq, Debug)
+pub struct UiRichText {
+  spans : Array[UiTextSpan]
+  line_limit : Int32?
+  selectable : Bool
+}
+
+///|
+/// Semantic text node — literal, localized `L10n` key with arguments, or rich inline spans.
 #derive(Eq, Debug)
 pub(all) enum UiText {
   Literal(String)
   Key(String, Map[String, String])
+  Rich(UiRichText)
+}
+
+///|
+/// Create rich inline text with optional `line_limit` (>= 1) and `selectable` flag.
+pub fn ui_rich(
+  spans : Array[UiTextSpan],
+  line_limit? : Int32,
+  selectable~ : Bool = false,
+) -> UiText {
+  let clamped_limit = match line_limit {
+    Some(n) if n >= 1 => Some(n)
+    _ => None
+  }
+  Rich({ spans, line_limit: clamped_limit, selectable })
 }
 
 ///|
@@ -197,6 +250,7 @@ pub(all) struct UiButton {
   role : UiButtonRole
   disabled : Bool
   action : UiAction
+  content : UiSlot?
 }
 
 ///|
@@ -208,8 +262,9 @@ pub fn ui_button(
   icon~ : UiIcon? = None,
   role~ : UiButtonRole = UiButtonRole::Secondary,
   disabled~ : Bool = false,
+  content? : UiNode,
 ) -> UiButton {
-  { id, label, icon, role, disabled, action, }
+  { id, label, icon, role, disabled, action, content: opt_slot_from_node(content) }
 }
 
 ///|
@@ -345,6 +400,7 @@ pub(all) struct UiTableRow {
   id : String
   cells : Array[UiText]
   action : UiAction?
+  cell_contents : Map[Int, UiSlot]
 }
 
 ///|
@@ -353,8 +409,17 @@ pub fn table_row(
   id : String,
   cells : Array[UiText],
   action? : UiAction,
+  cell_contents~ : Map[Int, UiNode] = {},
 ) -> UiTableRow {
-  { id, cells: cells.copy(), action, }
+  let slots : Map[Int, UiSlot] = Map([])
+  for col_index, node in cell_contents {
+    if col_index >= 0 {
+      if ui_slot(node) is Some(slot) {
+        slots[col_index] = slot
+      }
+    }
+  }
+  { id, cells: cells.copy(), action, cell_contents: slots }
 }
 
 ///|
@@ -382,6 +447,7 @@ pub(all) enum UiInput {
   Date(String)
   Reorder(Array[String])
   Sort(String, UiSortDirection)
+  Drop(payload~ : String, drag_type~ : String, source_id~ : String?)
 }
 
 ///|
@@ -407,6 +473,7 @@ pub(all) enum UiItem {
     disabled~ : Bool,
     action~ : UiAction?,
     actions~ : Array[UiButton],
+    content~ : UiSlot?,
   )
   TextField(
     id~ : String,
@@ -469,6 +536,7 @@ pub(all) enum UiItem {
     icon~ : UiIcon?,
     disabled~ : Bool,
     actions~ : Array[UiButton],
+    content~ : UiSlot?,
   )
   SearchPicker(
     id~ : String,
@@ -508,6 +576,7 @@ pub fn ui_row(
   disabled~ : Bool = false,
   action? : UiAction,
   actions~ : Array[UiButton] = [],
+  content? : UiNode,
 ) -> UiItem {
   Row(
     id~,
@@ -520,7 +589,36 @@ pub fn ui_row(
     disabled~,
     action~,
     actions~,
+    content=opt_slot_from_node(content),
   )
+}
+
+///|
+/// Grid layout configuration for a lazy 2D section (`LazyVGrid` on Apple,
+/// chunked `LazyColumn` rows on Android, CSS Grid on Web).
+/// Either `columns` (fixed column count 1..12) or `min_width` (adaptive minimum
+/// item width 40..1200) must be set.
+#derive(Eq, Debug)
+pub(all) struct UiGridLayout {
+  columns : Int?
+  min_width : Int?
+  spacing : Int
+}
+
+///|
+/// Fixed-column lazy grid layout (`columns` clamped to `1..12`, `spacing` to `0..64`).
+pub fn ui_grid_fixed(columns : Int, spacing~ : Int = 12) -> UiGridLayout {
+  let cols = if columns < 1 { 1 } else if columns > 12 { 12 } else { columns }
+  let gap = if spacing < 0 { 0 } else if spacing > 64 { 64 } else { spacing }
+  { columns: Some(cols), min_width: None, spacing: gap }
+}
+
+///|
+/// Adaptive-column lazy grid layout (`min_width` clamped to `40..1200`, `spacing` to `0..64`).
+pub fn ui_grid_adaptive(min_width : Int, spacing~ : Int = 12) -> UiGridLayout {
+  let w = if min_width < 40 { 40 } else if min_width > 1200 { 1200 } else { min_width }
+  let gap = if spacing < 0 { 0 } else if spacing > 64 { 64 } else { spacing }
+  { columns: None, min_width: Some(w), spacing: gap }
 }
 
 ///|
@@ -533,6 +631,7 @@ pub struct UiSection {
   items : Array[UiItem]
   sticky_header : Bool
   reorderable : Bool
+  grid : UiGridLayout?
   priv composition : NodeSpec?
   priv button_styles : Map[String, UiButtonStyle]
 }
@@ -548,6 +647,7 @@ pub fn ui_section(
   footer~ : UiText? = None,
   sticky_header~ : Bool = false,
   reorderable~ : Bool = false,
+  grid? : UiGridLayout,
 ) -> UiSection {
   {
     id,
@@ -556,9 +656,30 @@ pub fn ui_section(
     items,
     sticky_header,
     reorderable,
+    grid,
     composition: None,
     button_styles: {},
   }
+}
+
+///|
+/// Construct a 2D lazy grid `UiSection` (fixed `columns` or adaptive `min_width`).
+/// When `min_width` is provided, uses adaptive columns; otherwise uses fixed `columns` (default 2).
+pub fn ui_lazy_grid(
+  id : String,
+  items : Array[UiItem],
+  columns? : Int,
+  min_width? : Int,
+  spacing~ : Int = 12,
+  header~ : UiText? = None,
+  footer~ : UiText? = None,
+  sticky_header~ : Bool = false,
+) -> UiSection {
+  let grid = match min_width {
+    Some(w) => ui_grid_adaptive(w, spacing~)
+    None => ui_grid_fixed(columns.unwrap_or(2), spacing~)
+  }
+  ui_section(id, items, header~, footer~, sticky_header~, grid~)
 }
 
 ///|
@@ -638,6 +759,36 @@ pub struct UiFocus {
 /// Construct a programmatic focus request (`seq >= 1`).
 pub fn ui_focus(id : String, seq : Int32) -> UiFocus {
   { id, seq: if seq < 1 { 1 } else { seq }, }
+}
+
+///|
+/// Target viewport alignment for programmatic scroll requests.
+#derive(Eq, Debug)
+pub(all) enum UiScrollAnchor {
+  Start
+  Center
+  End
+}
+
+///|
+/// Programmatic scroll target identified by item/row `id` and monotonic `seq` token.
+#derive(Eq, Debug)
+pub struct UiScrollTarget {
+  id : String
+  anchor : UiScrollAnchor
+  animated : Bool
+  seq : Int32
+}
+
+///|
+/// Construct a programmatic scroll request (`seq >= 1`).
+pub fn ui_scroll_to(
+  id : String,
+  seq : Int32,
+  anchor~ : UiScrollAnchor = Start,
+  animated~ : Bool = true,
+) -> UiScrollTarget {
+  { id, anchor, animated, seq: if seq < 1 { 1 } else { seq } }
 }
 
 ///|

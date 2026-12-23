@@ -339,6 +339,10 @@ pub fn emit_protocol_kotlin(
     #|      val v = values.get("\$focus")
     #|      if (v === JSONObject.NULL) next.remove("focus") else next.put("focus", v)
     #|    }
+    #|    if (values.has("\$scroll_to")) {
+    #|      val v = values.get("\$scroll_to")
+    #|      if (v === JSONObject.NULL) next.remove("scroll_to") else next.put("scroll_to", v)
+    #|    }
     #|    val listOpsMap = collectListOpsMap(values)
     #|    patchJsonSectionArrayCow(null, next.optJSONArray("sections"), values, listOpsMap)?.let {
     #|      next.put("sections", it)

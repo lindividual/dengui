@@ -840,11 +840,11 @@ class DengSemanticUITest {
     assertEquals(1, row.actions.size)
 
     val node = DengNode.fromJson(JSONObject(
-      """{"kind":"wrap","slot":-1,"children":[{"kind":"scroll","slot":-1,"children":[{"kind":"image","slot":0,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":2,"width":0,"height":0,"pad_top":4,"pad_trailing":8,"pad_bottom":4,"pad_leading":8,"radius":12,"elevation":2,"background":null,"border":null,"typography":null,"image":{"src":"https://example.com/cover.jpg","dark":"https://example.com/cover.jpg","fit":"cover","ratio":1.5},"control":null,"caption":null}],"gap":0,"run_gap":0,"align":"stretch","axis":"horizontal","below":0,"weight":1,"width":200,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":0,"elevation":0,"background":null,"border":null,"typography":null,"image":null,"control":null,"caption":null}],"gap":8,"run_gap":12,"align":"center","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":0,"elevation":0,"background":null,"border":null,"typography":null,"image":null,"control":null,"caption":null}"""
+      """{"kind":"wrap","slot":-1,"children":[{"kind":"scroll","slot":-1,"children":[{"kind":"image","slot":0,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":2,"typography":null,"image":{"src":"https://example.com/cover.jpg","dark":"https://example.com/cover.jpg","fit":"cover","ratio":1.5},"control":null,"caption":null,"modifiers":[{"kind":"padding","top":4,"trailing":8,"bottom":4,"leading":8},{"kind":"clip_rounded","radius":12},{"kind":"shadow","elevation":2}]}],"gap":0,"run_gap":0,"align":"stretch","axis":"horizontal","below":0,"weight":1,"typography":null,"image":null,"control":null,"caption":null,"modifiers":[{"kind":"size","width":200}]}],"gap":8,"run_gap":12,"align":"center","axis":"","below":0,"weight":0,"typography":null,"image":null,"control":null,"caption":null}"""
     ), listOf(DengUiItem.Row("img", DengUiText.Literal("Cover"), null, null, null, DengUiTone.Default)))
     assertEquals(12, node.runGap)
     assertEquals("horizontal", node.children[0].axis)
-    assertEquals(2, node.children[0].children[0].elevation)
+    assertEquals(2, node.children[0].children[0].modifiers.first { it.kind == "shadow" }.elevation)
     assertEquals(2, node.children[0].children[0].weight)
   }
 
@@ -1101,16 +1101,17 @@ class DengSemanticUITest {
 
   @Test fun compositionDecodesGradientsAndMaterialsAndRejectsMalformedSpecs() {
     val validJson = """
-      {"kind":"column","slot":-1,"children":[{"kind":"text","slot":0,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":0,"elevation":0,"material":"thin","typography":{"size":24,"weight":700,"line_height":1.3,"tracking":0,"color":null,"gradient":{"kind":"radial","angle":0,"cx":30,"cy":40,"stops":[{"position":0,"paint":{"light":16777215,"dark":15793151,"opacity":100}},{"position":100,"paint":{"light":8246268,"dark":3714559,"opacity":100}}]},"heading":2}}],"gap":8,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":12,"pad_trailing":16,"pad_bottom":12,"pad_leading":16,"radius":16,"elevation":2,"background":null,"gradient":{"kind":"linear","angle":135,"cx":50,"cy":50,"stops":[{"position":0,"paint":{"light":1013614,"dark":1265226,"opacity":92}},{"position":100,"paint":{"light":1920728,"dark":1981066,"opacity":88}}]},"material":"regular","border":null,"typography":null,"image":null,"control":null,"caption":null}
+      {"kind":"column","slot":-1,"children":[{"kind":"text","slot":0,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"typography":{"size":24,"weight":700,"line_height":1.3,"tracking":0,"color":null,"gradient":{"kind":"radial","angle":0,"cx":30,"cy":40,"stops":[{"position":0,"paint":{"light":16777215,"dark":15793151,"opacity":100}},{"position":100,"paint":{"light":8246268,"dark":3714559,"opacity":100}}]},"heading":2},"modifiers":[{"kind":"material","material":"thin"}]}],"gap":8,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"typography":null,"image":null,"control":null,"caption":null,"modifiers":[{"kind":"padding","top":12,"trailing":16,"bottom":12,"leading":16},{"kind":"clip_rounded","radius":16},{"kind":"shadow","elevation":2},{"kind":"material","material":"regular"},{"kind":"gradient","gradient":{"kind":"linear","angle":135,"cx":50,"cy":50,"stops":[{"position":0,"paint":{"light":1013614,"dark":1265226,"opacity":92}},{"position":100,"paint":{"light":1920728,"dark":1981066,"opacity":88}}]}}]}
     """.trimIndent()
     val items = listOf(DengUiItem.Row("hero", DengUiText.Literal("Studio"), null, null, null, DengUiTone.Default))
     val node = DengNode.fromJson(JSONObject(validJson), items)
-    assertEquals("regular", node.material)
-    assertEquals("linear", node.gradient?.kind)
-    assertEquals(135, node.gradient?.angle)
-    assertEquals("thin", node.children[0].material)
+    val rootGrad = node.modifiers.first { it.kind == "gradient" }.gradient
+    assertEquals("regular", node.modifiers.first { it.kind == "material" }.material)
+    assertEquals("linear", rootGrad?.kind)
+    assertEquals(135, rootGrad?.angle)
+    assertEquals("thin", node.children[0].modifiers.first { it.kind == "material" }.material)
     assertEquals("radial", node.children[0].typography?.gradient?.kind)
-    assertNotNull(node.gradient?.toBrush(false))
+    assertNotNull(rootGrad?.toBrush(false))
     assertNotNull(node.children[0].typography?.gradient?.toBrush(true))
 
     var failedMaterial = false
@@ -1124,7 +1125,7 @@ class DengSemanticUITest {
     var failedStops = false
     try {
       DengNode.fromJson(
-        JSONObject("""{"kind":"column","slot":-1,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":0,"elevation":0,"gradient":{"kind":"linear","angle":90,"cx":50,"cy":50,"stops":[{"position":0,"paint":{"light":0,"dark":0,"opacity":100}}]}}"""),
+        JSONObject("""{"kind":"column","slot":-1,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"modifiers":[{"kind":"gradient","gradient":{"kind":"linear","angle":90,"cx":50,"cy":50,"stops":[{"position":0,"paint":{"light":0,"dark":0,"opacity":100}}]}}]}"""),
         emptyList(),
       )
     } catch (_: IllegalArgumentException) {
@@ -1138,7 +1139,7 @@ class DengSemanticUITest {
       DengUiItem.Row("waveform", DengUiText.Literal("Waveform fallback"), null, null, null, DengUiTone.Default),
     )
     val customNode = DengNode.fromJson(
-      JSONObject("""{"kind":"custom","slot":0,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":12,"elevation":0,"custom":{"id":"waveform","slice":"telemetry","ratio":1.8}}"""),
+      JSONObject("""{"kind":"custom","slot":0,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"custom":{"id":"waveform","slice":"telemetry","ratio":1.8},"modifiers":[{"kind":"clip_rounded","radius":12}]}"""),
       customItems,
     )
     assertEquals("waveform", customNode.custom?.id)
@@ -1148,7 +1149,7 @@ class DengSemanticUITest {
     var rejectedCustom = false
     try {
       DengNode.fromJson(
-        JSONObject("""{"kind":"custom","slot":0,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"width":0,"height":0,"pad_top":0,"pad_trailing":0,"pad_bottom":0,"pad_leading":0,"radius":12,"elevation":0,"custom":{"id":"bad/id","slice":"telemetry","ratio":1.8}}"""),
+        JSONObject("""{"kind":"custom","slot":0,"children":[],"gap":0,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"custom":{"id":"bad/id","slice":"telemetry","ratio":1.8},"modifiers":[{"kind":"clip_rounded","radius":12}]}"""),
         customItems,
       )
     } catch (_: IllegalArgumentException) {
@@ -1483,5 +1484,205 @@ class DengSemanticUITest {
     assertTrue(runCatching {
       DengUiItem.fromJson(JSONObject("""{"kind":"table","id":"t","title":{"kind":"literal","text":"T"},"columns":[{"id":"c1","title":{"kind":"literal","text":"C1"}}],"rows":[],"sort":{"column":"c1","direction":"asc"}}"""))
     }.isFailure)
+  }
+
+  @Test
+  fun phaseC1ModifiersParseAndRejectInteractiveInPassive() {
+    val activeJson = JSONObject("""
+      {
+        "kind": "column",
+        "slot": -1,
+        "gap": 8,
+        "run_gap": 0,
+        "align": "stretch",
+        "axis": "",
+        "below": 0,
+        "weight": 0,
+        "children": [],
+        "modifiers": [
+          {
+            "kind": "context_menu",
+            "actions": [
+              {
+                "id": "ctx_pin",
+                "label": {"kind": "literal", "text": "Pin"},
+                "role": "secondary",
+                "disabled": false,
+                "action": {"event_json": {"event": "Pin"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
+              }
+            ]
+          },
+          {
+            "kind": "swipe_actions",
+            "leading_actions": [
+              {
+                "id": "sw_star",
+                "label": {"kind": "literal", "text": "Star"},
+                "role": "primary",
+                "disabled": false,
+                "action": {"event_json": {"event": "Star"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
+              }
+            ],
+            "trailing_actions": [
+              {
+                "id": "sw_del",
+                "label": {"kind": "literal", "text": "Delete"},
+                "role": "destructive",
+                "disabled": false,
+                "action": {"event_json": {"event": "Delete"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
+              }
+            ]
+          },
+          {"kind": "animate", "ms": 220, "curve": "ease_out"},
+          {"kind": "transition", "fade": true, "x": 0, "y": 12, "factor": 0.96, "ms": 0, "curve": "spring", "stiffness": 300.0, "damping": 24.0},
+          {"kind": "matched_id", "id": "hero_card", "group": "feed"}
+        ]
+      }
+    """.trimIndent())
+    val node = DengNode.fromJson(activeJson, emptyList())
+    assertEquals(5, node.modifiers.size)
+    assertEquals("ctx_pin", node.modifiers[0].actions.first().id)
+    assertEquals("sw_star", node.modifiers[1].leadingActions.first().id)
+    assertEquals("sw_del", node.modifiers[1].trailingActions.first().id)
+    assertEquals("hero_card", node.modifiers[4].id)
+    assertTrue(runCatching { DengNode.fromPassiveJson(activeJson) }.isFailure)
+
+    val passiveJson = JSONObject("""
+      {
+        "kind": "column",
+        "slot": -1,
+        "gap": 4,
+        "run_gap": 0,
+        "align": "stretch",
+        "axis": "",
+        "below": 0,
+        "weight": 0,
+        "children": [],
+        "modifiers": [
+          {"kind": "animate", "ms": 0, "curve": "spring", "stiffness": 280.0, "damping": 22.0},
+          {"kind": "transition", "fade": true, "x": 0, "y": 8, "factor": 1.0, "ms": 180, "curve": "ease_in_out"},
+          {"kind": "matched_id", "id": "avatar", "group": "profile"}
+        ]
+      }
+    """.trimIndent())
+    val passiveNode = DengNode.fromPassiveJson(passiveJson)
+    assertEquals(3, passiveNode.modifiers.size)
+  }
+
+  @Test
+  fun phaseC2OverlaysPlacementAndDragDrop() {
+    val raw = JSONObject("""
+      {
+        "id": "board",
+        "title": {"kind": "literal", "text": "Board"},
+        "title_mode": "large",
+        "sections": [],
+        "sheets": [
+          {
+            "id": "editor",
+            "title": {"kind": "literal", "text": "Editor"},
+            "sections": []
+          }
+        ],
+        "presentation": {
+          "id": "editor",
+          "on_dismiss": {"event": "CloseEditor"},
+          "placement": "fullscreen"
+        },
+        "nav_stack": {
+          "entries": [
+            {
+              "id": "root",
+              "title": {"kind": "literal", "text": "Projects"},
+              "sections": []
+            },
+            {
+              "id": "detail",
+              "title": {"kind": "literal", "text": "Sprint 4"},
+              "sections": []
+            }
+          ],
+          "on_pop": {
+            "event_json": {"event": "Pop"},
+            "open_sheet": null,
+            "dismiss_sheet": false,
+            "confirm": null
+          }
+        },
+        "popover": {
+          "id": "filter_pop",
+          "anchor_id": "filter_btn",
+          "edge": "bottom",
+          "sections": [],
+          "on_dismiss": {
+            "event_json": {"event": "DismissFilter"},
+            "open_sheet": null,
+            "dismiss_sheet": false,
+            "confirm": null
+          }
+        }
+      }
+    """.trimIndent())
+    val screen = DengUiScreen.fromJson(raw)
+    assertEquals("fullscreen", screen.presentation?.placement)
+    assertEquals(listOf("root", "detail"), screen.navStack?.entries?.map { it.id })
+    assertEquals("Pop", screen.navStack?.onPop?.eventJson?.getString("event"))
+    assertEquals("filter_pop", screen.popover?.id)
+    assertEquals("filter_btn", screen.popover?.anchorId)
+    assertEquals("bottom", screen.popover?.edge)
+
+    val patched = screen.applyValuesPatch(JSONObject("""{"${'$'}title":"Board *"}"""))
+    assertEquals(DengUiText.Literal("Board *"), patched.title)
+    assertEquals(screen.navStack, patched.navStack)
+    assertEquals(screen.popover, patched.popover)
+    assertEquals("fullscreen", patched.presentation?.placement)
+
+    val dndJson = JSONObject("""
+      {
+        "kind": "row",
+        "slot": -1,
+        "gap": 8,
+        "run_gap": 0,
+        "align": "stretch",
+        "axis": "",
+        "below": 0,
+        "weight": 0,
+        "children": [
+          {
+            "kind": "column",
+            "slot": -1,
+            "gap": 4,
+            "run_gap": 0,
+            "align": "stretch",
+            "axis": "",
+            "below": 0,
+            "weight": 0,
+            "children": [],
+            "modifiers": [
+              {"kind": "draggable", "id": "card_1", "drag_type": "task", "payload": "t-101"}
+            ]
+          },
+          {
+            "kind": "column",
+            "slot": -1,
+            "gap": 4,
+            "run_gap": 0,
+            "align": "stretch",
+            "axis": "",
+            "below": 0,
+            "weight": 0,
+            "children": [],
+            "modifiers": [
+              {"kind": "drop_target", "id": "col_done", "accepts": ["task"]}
+            ]
+          }
+        ]
+      }
+    """.trimIndent())
+    val dndNode = DengNode.fromJson(dndJson, emptyList())
+    assertEquals("task", dndNode.children[0].modifiers.first().dragType)
+    assertEquals("t-101", dndNode.children[0].modifiers.first().payload)
+    assertEquals(listOf("task"), dndNode.children[1].modifiers.first().accepts)
+    assertTrue(runCatching { DengNode.fromPassiveJson(dndJson) }.isFailure)
   }
 }

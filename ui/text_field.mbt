@@ -100,8 +100,16 @@ pub fn menu(
   actions : Array[UiButton],
   icon? : UiIcon,
   disabled~ : Bool = false,
+  content? : UiNode,
 ) -> UiItem {
-  Menu(id~, title~, icon~, disabled~, actions~)
+  Menu(
+    id~,
+    title~,
+    icon~,
+    disabled~,
+    actions~,
+    content=opt_slot_from_node(content),
+  )
 }
 
 ///|
@@ -327,6 +335,20 @@ pub fn[Event : FromJson] decode_input_event(
         return Err("invalid sort event")
       }
       on_input(id, Sort(col, direction))
+    }
+    ("drop", Object(d)) => {
+      guard d.get("payload") is Some(String(payload)) &&
+        d.get("drag_type") is Some(String(drag_type)) &&
+        !drag_type.trim().is_empty() &&
+        single_line(drag_type) else {
+        return Err("invalid drop event")
+      }
+      let source_id : String? = match d.get("source_id") {
+        None | Some(Null) => None
+        Some(String(s)) if !s.trim().is_empty() => Some(s)
+        _ => return Err("invalid drop source_id")
+      }
+      on_input(id, Drop(payload~, drag_type~, source_id~))
     }
     _ => Err("invalid input event")
   }

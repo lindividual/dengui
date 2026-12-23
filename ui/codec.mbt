@@ -120,6 +120,88 @@ fn opt_icon(
 }
 
 ///|
+fn is_safe_rich_link(url : String) -> Bool {
+  url.has_prefix("https://") ||
+  url.has_prefix("http://") ||
+  url.has_prefix("mailto:")
+}
+
+///|
+pub fn UiTextSpan::to_json_value(self : UiTextSpan) -> Json {
+  let obj : Map[String, Json] = {
+    "text": Json::string(self.text),
+    "bold": Json::boolean(self.bold),
+    "italic": Json::boolean(self.italic),
+    "code": Json::boolean(self.code),
+    "strikethrough": Json::boolean(self.strikethrough),
+    "underline": Json::boolean(self.underline),
+  }
+  if self.tone is Some(t) {
+    obj["tone"] = Json::string(t.to_wire())
+  }
+  if self.link is Some(url) {
+    obj["link"] = Json::string(url)
+  }
+  Json::object(obj)
+}
+
+///|
+pub fn UiTextSpan::from_json_value(json : Json) -> Result[UiTextSpan, String] {
+  let obj = match req_obj(json, "UiTextSpan") {
+    Ok(m) => m
+    Err(e) => return Err(e)
+  }
+  let text = match req_str(obj, "text", "UiTextSpan") {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  let opt_flag = fn(key : String) -> Result[Bool, String] {
+    match obj.get(key) {
+      None | Some(Null) => Ok(false)
+      Some(True) => Ok(true)
+      Some(False) => Ok(false)
+      Some(_) => Err("expected bool for UiTextSpan." + key)
+    }
+  }
+  let bold = match opt_flag("bold") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let italic = match opt_flag("italic") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let code = match opt_flag("code") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let strikethrough = match opt_flag("strikethrough") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let underline = match opt_flag("underline") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let tone = match obj.get("tone") {
+    None | Some(Null) => None
+    Some(String(s)) => UiTone::from_wire(s)
+    Some(_) => return Err("expected string for UiTextSpan.tone")
+  }
+  let link = match opt_str(obj, "link", "UiTextSpan") {
+    Ok(Some(url)) => {
+      guard is_safe_rich_link(url) else {
+        return Err("invalid UiTextSpan.link scheme")
+      }
+      Some(url)
+    }
+    Ok(None) => None
+    Err(e) => return Err(e)
+  }
+  Ok({ text, bold, italic, code, strikethrough, underline, tone, link })
+}
+
+///|
 pub fn UiText::to_json_value(self : UiText) -> Json {
   match self {
     Literal(text) =>
@@ -137,6 +219,19 @@ pub fn UiText::to_json_value(self : UiText) -> Json {
         "key": Json::string(key),
         "args": Json::object(args_obj),
       })
+    }
+    Rich(rich) => {
+      let obj : Map[String, Json] = {
+        "kind": Json::string("rich"),
+        "spans": Json::array(rich.spans.map(sp => sp.to_json_value())),
+      }
+      if rich.line_limit is Some(lim) {
+        obj["line_limit"] = Json::number(lim.to_double())
+      }
+      if rich.selectable {
+        obj["selectable"] = Json::boolean(true)
+      }
+      Json::object(obj)
     }
   }
 }
@@ -175,6 +270,33 @@ pub fn UiText::from_json_value(json : Json) -> Result[UiText, String] {
         Some(_) => return Err("expected object for UiText.args")
       }
       Ok(Key(key, args))
+    }
+    "rich" => {
+      let spans : Array[UiTextSpan] = []
+      match obj.get("spans") {
+        Some(Array(arr)) =>
+          for item in arr {
+            match UiTextSpan::from_json_value(item) {
+              Ok(sp) => spans.push(sp)
+              Err(e) => return Err("UiText.spans: " + e)
+            }
+          }
+        _ => return Err("missing or invalid UiText.spans")
+      }
+      let line_limit : Int32? = match obj.get("line_limit") {
+        None | Some(Null) => None
+        Some(Number(n, ..)) if n >= 1.0 &&
+          n <= 2147483647.0 &&
+          n.to_int().to_double() == n => Some(n.to_int())
+        Some(_) => return Err("invalid UiText.line_limit")
+      }
+      let selectable = match obj.get("selectable") {
+        None | Some(Null) => false
+        Some(True) => true
+        Some(False) => false
+        Some(_) => return Err("invalid UiText.selectable")
+      }
+      Ok(Rich({ spans, line_limit, selectable }))
     }
     _ => Err("unknown UiText.kind: " + kind)
   }
@@ -721,6 +843,17 @@ pub fn UiTableColumn::from_json_value(
 }
 
 ///|
+fn parse_non_neg_int_key(s : String) -> Int? {
+  guard !s.is_empty() && s.length() <= 6 else { return None }
+  let mut acc = 0
+  for ch in s {
+    guard ch >= '0' && ch <= '9' else { return None }
+    acc = acc * 10 + (ch.to_int() - '0'.to_int())
+  }
+  Some(acc)
+}
+
+///|
 pub fn UiTableRow::to_json_value(self : UiTableRow) -> Json {
   let obj : Map[String, Json] = {
     "id": Json::string(self.id),
@@ -728,6 +861,13 @@ pub fn UiTableRow::to_json_value(self : UiTableRow) -> Json {
   }
   if self.action is Some(a) {
     obj["action"] = a.to_json_value()
+  }
+  if !self.cell_contents.is_empty() {
+    let cc : Map[String, Json] = Map([])
+    for col_index, slot in self.cell_contents {
+      cc[col_index.to_string()] = slot.to_json_value()
+    }
+    obj["cell_contents"] = Json::object(cc)
   }
   Json::object(obj)
 }
@@ -762,7 +902,26 @@ pub fn UiTableRow::from_json_value(json : Json) -> Result[UiTableRow, String] {
         Err(e) => return Err("UiTableRow.action: " + e)
       }
   }
-  Ok({ id, cells, action, })
+  let cell_contents : Map[Int, UiSlot] = Map([])
+  match obj.get("cell_contents") {
+    None | Some(Null) => ()
+    Some(Object(map)) => {
+      guard map.length() <= 64 else {
+        return Err("UiTableRow.cell_contents: too many cell slots")
+      }
+      for k, raw in map {
+        guard parse_non_neg_int_key(k) is Some(col_idx) else {
+          return Err("UiTableRow.cell_contents: invalid column key " + k)
+        }
+        match UiSlot::from_json_value(raw) {
+          Ok(slot) => cell_contents[col_idx] = slot
+          Err(e) => return Err("UiTableRow.cell_contents[" + k + "]: " + e)
+        }
+      }
+    }
+    _ => return Err("expected object for UiTableRow.cell_contents")
+  }
+  Ok({ id, cells, action, cell_contents })
 }
 
 ///|
@@ -889,14 +1048,18 @@ pub fn UiAction::from_json_value(json : Json) -> Result[UiAction, String] {
 
 ///|
 pub fn UiButton::to_json_value(self : UiButton) -> Json {
-  Json::object({
+  let obj : Map[String, Json] = {
     "id": Json::string(self.id),
     "label": self.label.to_json_value(),
     "icon": opt_icon_to_json(self.icon),
     "role": self.role.to_json_value(),
     "disabled": Json::boolean(self.disabled),
     "action": self.action.to_json_value(),
-  })
+  }
+  if self.content is Some(slot) {
+    obj["content"] = slot.to_json_value()
+  }
+  Json::object(obj)
 }
 
 ///|
@@ -941,7 +1104,15 @@ pub fn UiButton::from_json_value(json : Json) -> Result[UiButton, String] {
       }
     None => return Err("missing UiButton.action")
   }
-  Ok({ id, label, icon, role, disabled, action, })
+  let content = match obj.get("content") {
+    None | Some(Null) => None
+    Some(raw) =>
+      match UiSlot::from_json_value(raw) {
+        Ok(slot) => Some(slot)
+        Err(e) => return Err("UiButton.content: " + e)
+      }
+  }
+  Ok({ id, label, icon, role, disabled, action, content })
 }
 
 ///|

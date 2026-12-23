@@ -315,6 +315,10 @@ pub fn emit_protocol_swift(schema : ProtocolSchema) -> String {
     #|      if focus == .null { screen.removeValue(forKey: "focus") }
     #|      else { screen["focus"] = focus }
     #|    }
+    #|    if let scrollTo = values["$scroll_to"] {
+    #|      if scrollTo == .null { screen.removeValue(forKey: "scroll_to") }
+    #|      else { screen["scroll_to"] = scrollTo }
+    #|    }
     #|    let listEntries: [JSONValue]? = {
     #|      if case .array(let arr)? = values["$lists"] { return arr }
     #|      return nil
@@ -422,8 +426,6 @@ fn emit_dto_swift(dto : ProtocolDtoDef, enums : Array[ProtocolEnumDef]) -> Strin
     let ty = swift_dto_type(f.field_type, f.swift_optional)
     let mut decl = "  let \{f.name}: \{ty}"
     if f.swift_optional {
-      decl = "  var \{f.name}: \{ty} = nil"
-    } else if dto.name == "DengUiTableRow" && f.name == "action" {
       decl = "  var \{f.name}: \{ty} = nil"
     }
     out = out + decl + "\n"

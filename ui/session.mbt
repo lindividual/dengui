@@ -35,6 +35,8 @@ priv enum InputSpec {
   ChoiceInput(selected~ : String?, values~ : Array[String], clearable~ : Bool)
   ReorderInput(ids~ : Array[String])
   SortInput(columns~ : Array[String])
+  DragSourceInput(drag_type~ : String, payload~ : String)
+  DropTargetInput(accepts~ : Array[String], on_drop~ : UiAction?)
 }
 
 ///|
@@ -155,6 +157,12 @@ fn UiSession::index(self : UiSession) -> Unit {
         }
       None => self.sheet = None
     }
+  } else if self.layout is Some(page) {
+    if page.popover is Some(pop) {
+      sections = pop.sections
+    } else if page.nav_stack is Some(ns) && !ns.entries.is_empty() {
+      sections = ns.entries[ns.entries.length() - 1].sections
+    }
   }
   let navigation = self.active_navigation()
   for section_index, section in sections {
@@ -182,6 +190,9 @@ fn UiSession::index(self : UiSession) -> Unit {
           binding: Input(ReorderInput(ids~)),
         })
       }
+    }
+    if section.composition is Some(tree) {
+      self.add_composition_modifier_targets(tree)
     }
     for item in section.items {
       match item {
@@ -298,7 +309,7 @@ fn UiSession::index(self : UiSession) -> Unit {
             selected: None,
             binding: Input(DateInput(value~, mode~, min~, max~)),
           })
-        Menu(id=_, title=_, icon=_, disabled~, actions~) =>
+        Menu(id=_, title=_, icon=_, disabled~, actions~, ..) =>
           for b in actions {
             self.put_target(b.id, None, {
               role: "menu_item",
@@ -597,6 +608,24 @@ fn UiSession::state(self : UiSession) -> Map[String, Json] {
       result["page_row_source"] = Json(key)
     }
   }
+  if self.pending is None && self.layout is Some(page) {
+    if page.presentation is Some(p) && self.sheet == Some(p.id) &&
+      p.placement != Modal {
+      result["sheet_placement"] = Json::string(p.placement.to_wire())
+    }
+    if self.sheet is None {
+      if page.popover is Some(pop) {
+        result["popover"] = Json::string(pop.id)
+        result["popover_anchor"] = Json::string(pop.anchor_id)
+      }
+      if page.nav_stack is Some(ns) && !ns.entries.is_empty() {
+        result["nav_depth"] = Json(ns.entries.length())
+        result["nav_top"] = Json::string(
+          ns.entries[ns.entries.length() - 1].id,
+        )
+      }
+    }
+  }
   result
 }
 
@@ -697,6 +726,69 @@ fn UiSession::transition(
         }),
       )
     }
+    "dismiss_popover" => {
+      guard self.sheet is None && self.layout is Some({ popover: Some(pop), .. }) else {
+        return Err("no popover presented")
+      }
+      if pop.on_dismiss.confirm is Some(_) {
+        self.pending = Some({ action: pop.on_dismiss, row: None })
+        Ok(None)
+      } else {
+        Ok(self.execute(pop.on_dismiss))
+      }
+    }
+    "pop" => {
+      guard self.sheet is None &&
+        self.layout is Some({ popover: None, nav_stack: Some(ns), .. }) &&
+        !ns.entries.is_empty() else {
+        return Err("navigation stack is empty")
+      }
+      if ns.on_pop.confirm is Some(_) {
+        self.pending = Some({ action: ns.on_pop, row: None })
+        Ok(None)
+      } else {
+        Ok(self.execute(ns.on_pop))
+      }
+    }
+    "drop" => {
+      guard obj.get("source_id") is Some(String(source_id)) &&
+        obj.get("target_id") is Some(String(target_id)) else {
+        return Err("drop requires source_id and target_id")
+      }
+      guard self.get_target(source_id, None)
+        is Some({ binding: Input(DragSourceInput(drag_type~, payload~)), .. }) else {
+        return Err("unknown draggable source: " + source_id)
+      }
+      guard self.get_target(target_id, None)
+        is Some({ binding: Input(DropTargetInput(accepts~, on_drop~)), .. }) else {
+        return Err("unknown drop target: " + target_id)
+      }
+      guard accepts.contains(drag_type) else {
+        return Err("drop target " + target_id + " does not accept " + drag_type)
+      }
+      if on_drop is Some(act) {
+        if act.confirm is Some(_) {
+          self.pending = Some({ action: act, row: None })
+          Ok(None)
+        } else {
+          Ok(self.execute(act))
+        }
+      } else {
+        Ok(
+          Some(
+            input_envelope(
+              target_id,
+              "drop",
+              Json::object({
+                "source_id": Json::string(source_id),
+                "drag_type": Json::string(drag_type),
+                "payload": Json::string(payload),
+              }),
+            ),
+          ),
+        )
+      }
+    }
     "activate" | "edit" => {
       let (id, _, target) = match self.lookup(obj, cmd) {
         Ok(value) => value
@@ -788,6 +880,31 @@ fn UiSession::transition(
               return Err("invalid sort payload for " + id)
             }
             return Ok(Some(input_envelope(id, "sort", Json::object(s))))
+          }
+          DragSourceInput(..) =>
+            return Err("use drop command to drag source: " + id)
+          DropTargetInput(accepts~, on_drop~) => {
+            guard obj.get("value") is Some(Object(d)) &&
+              d.get("payload") is Some(String(payload)) &&
+              d.get("drag_type") is Some(String(drag_type)) &&
+              accepts.contains(drag_type) else {
+              return Err("invalid or unaccepted drop payload for " + id)
+            }
+            if on_drop is Some(act) {
+              if act.confirm is Some(_) {
+                self.pending = Some({ action: act, row: None })
+                return Ok(None)
+              }
+              return Ok(self.execute(act))
+            }
+            let drop_obj : Map[String, Json] = {
+              "payload": Json::string(payload),
+              "drag_type": Json::string(drag_type),
+            }
+            if d.get("source_id") is Some(String(src)) && !src.trim().is_empty() {
+              drop_obj["source_id"] = Json::string(src)
+            }
+            return Ok(Some(input_envelope(id, "drop", Json::object(drop_obj))))
           }
         }
       }
@@ -953,6 +1070,15 @@ pub fn UiSession::command(
                     out["value"] = Json::array(
                       columns.map(s => Json::string(s)),
                     )
+                  DragSourceInput(drag_type~, payload~) =>
+                    out["value"] = Json::object({
+                      "drag_type": Json::string(drag_type),
+                      "payload": Json::string(payload),
+                    })
+                  DropTargetInput(accepts~, ..) =>
+                    out["value"] = Json::array(
+                      accepts.map(s => Json::string(s)),
+                    )
                 }
               }
               return Json::object(out)
@@ -978,5 +1104,93 @@ pub fn UiSession::command(
       }
       Json::object(out)
     }
+  }
+}
+
+///|
+fn UiSession::add_composition_modifier_targets(
+  self : UiSession,
+  node : NodeSpec,
+) -> Unit {
+  if node.modifiers is Some(mods) {
+    for m in mods {
+      match m.kind {
+        "on_tap" =>
+          if (m.id, m.action) is (Some(id), Some(act_json)) {
+            if UiAction::from_json_value(act_json) is Ok(act) {
+              self.put_target(id, None, {
+                role: "tap",
+                label: Literal(id),
+                disabled: false,
+                selected: None,
+                binding: Trigger(act),
+              })
+            }
+          }
+        "context_menu" =>
+          if m.actions is Some(arr) {
+            for raw in arr {
+              if UiButton::from_json_value(raw) is Ok(btn) {
+                self.put_target(btn.id, None, {
+                  role: "context_menu_item",
+                  label: btn.label,
+                  disabled: btn.disabled,
+                  selected: None,
+                  binding: Trigger(btn.action),
+                })
+              }
+            }
+          }
+        "swipe_actions" => {
+          for side in [m.leading_actions, m.trailing_actions] {
+            if side is Some(arr) {
+              for raw in arr {
+                if UiButton::from_json_value(raw) is Ok(btn) {
+                  self.put_target(btn.id, None, {
+                    role: "swipe_action",
+                    label: btn.label,
+                    disabled: btn.disabled,
+                    selected: None,
+                    binding: Trigger(btn.action),
+                  })
+                }
+              }
+            }
+          }
+        }
+        "draggable" =>
+          if (m.id, m.drag_type, m.payload) is (Some(id), Some(drag_type), Some(payload)) {
+            self.put_target(id, None, {
+              role: "draggable",
+              label: Literal(id),
+              disabled: false,
+              selected: None,
+              binding: Input(DragSourceInput(drag_type~, payload~)),
+            })
+          }
+        "drop_target" =>
+          if (m.id, m.accepts) is (Some(id), Some(accepts)) {
+            let on_drop : UiAction? = match m.action {
+              Some(raw_act) =>
+                match UiAction::from_json_value(raw_act) {
+                  Ok(act) => Some(act)
+                  Err(_) => None
+                }
+              None => None
+            }
+            self.put_target(id, None, {
+              role: "drop_target",
+              label: Literal(id),
+              disabled: false,
+              selected: None,
+              binding: Input(DropTargetInput(accepts~, on_drop~)),
+            })
+          }
+        _ => ()
+      }
+    }
+  }
+  for child in node.children {
+    self.add_composition_modifier_targets(child)
   }
 }

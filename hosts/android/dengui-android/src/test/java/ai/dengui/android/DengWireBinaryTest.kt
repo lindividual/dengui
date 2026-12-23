@@ -1,6 +1,7 @@
 package ai.dengui.android
 
 import android.content.ContextWrapper
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Base64
 import org.json.JSONObject
@@ -11,80 +12,69 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DengWireBinaryTest {
-  private fun loadFixture(): JSONObject =
-    JSONObject(File("../../../testing/conformance/wire_binary_v1.json").readText())
-
   private fun b64(s: String): ByteArray = Base64.getDecoder().decode(s)
 
-  @Test fun goldenBinaryFramesAndDengCoreIntegration() {
-    val fixture = loadFixture()
-    val frames = fixture.getJSONObject("frames")
-    val exp = fixture.getJSONObject("expected")
-
-    val snapBytes = b64(frames.getString("snapshot"))
-    val patchBytes = b64(frames.getString("patch"))
-    val errBytes = b64(frames.getString("error"))
-    val pageBytes = b64(frames.getString("row_page"))
-    val pageErrBytes = b64(frames.getString("row_page_error"))
-
-    val snap = DengBinaryWire.decodeStep(snapBytes)
-    assertTrue(snap.ok)
-    assertEquals(exp.getInt("snapshot_rev"), snap.rev)
-    assertTrue(snap.changed)
-    assertEquals(2, snap.slices.size)
-
-    val err = DengBinaryWire.decodeStep(errBytes)
-    assertFalse(err.ok)
-    assertEquals(exp.getString("error_message"), err.error)
-
-    val core = DengCore(
-      initial = JSONObject().put("step", -1),
-      decodeViewModel = { it },
-      effectRuntime = EffectRuntime(ContextWrapper(null)),
-    )
-    core.applyBinaryStep(snapBytes)
-    assertEquals(exp.getInt("snapshot_rev"), core.rev.value)
-    assertEquals(exp.getInt("snapshot_step"), core.viewModel.value.getInt("step"))
-    val snapMain = core.slices.value["main"] as JSONObject
-    assertEquals(exp.getString("snapshot_title"), snapMain.getJSONObject("title").getString("text"))
-
-    val patch = DengBinaryWire.decodeStep(patchBytes)
-    assertTrue(patch.ok)
-    assertEquals(exp.getInt("patch_pending_effects"), patch.pendingEffects)
-    assertEquals(1, patch.effects.size)
-
-    core.applyBinaryStep(patchBytes, scheduleEffects = false)
-    assertEquals(exp.getInt("patch_rev"), core.rev.value)
-    assertEquals(exp.getInt("patch_step"), core.viewModel.value.getInt("step"))
-    assertEquals(exp.getInt("patch_pending_effects"), core.pendingEffects.value)
-    val patchedMain = core.slices.value["main"] as JSONObject
-    assertEquals(exp.getString("patch_title"), patchedMain.getJSONObject("title").getString("text"))
-    val slider = patchedMain.getJSONArray("sections").getJSONObject(0).getJSONArray("items").getJSONObject(0)
-    assertEquals(exp.getDouble("patch_volume"), slider.getDouble("value"), 0.0)
-    assertEquals(exp.getString("patch_volume_label"), slider.getJSONObject("label").getString("text"))
-
-    val page = core.decodeBinaryRowPage(pageBytes)
-    assertTrue(page.getBoolean("ok"))
-    assertEquals(exp.getInt("row_page_rev"), page.getInt("rev"))
-    assertEquals(exp.getInt("row_page_generation"), page.getInt("generation"))
-    assertEquals(exp.getInt("row_page_offset"), page.getInt("offset"))
-    assertEquals(exp.getInt("row_page_total"), page.getInt("total"))
-    assertEquals(exp.getInt("row_page_next_offset"), page.getInt("next_offset"))
-    assertEquals(2, page.getJSONArray("items").length())
-
-    val pageErr = core.decodeBinaryRowPage(pageErrBytes)
-    assertFalse(pageErr.getBoolean("ok"))
-    assertEquals(exp.getString("row_page_error_message"), pageErr.getString("error"))
-    core.close()
+  private fun makeDgw2RowPage(
+    rev: Int,
+    generation: Int,
+    offset: Int,
+    total: Int,
+    nextOffset: Int,
+    items: List<String>,
+  ): ByteArray {
+    val out = ByteArrayOutputStream()
+    fun writeLe32(v: Int) {
+      out.write(v and 0xFF)
+      out.write((v ushr 8) and 0xFF)
+      out.write((v ushr 16) and 0xFF)
+      out.write((v ushr 24) and 0xFF)
+    }
+    out.write(byteArrayOf(0x44, 0x47, 0x57, 0x32, 2, 2, if (nextOffset >= 0) 3 else 2, 0))
+    out.write(0x10)
+    writeLe32(20)
+    writeLe32(rev)
+    writeLe32(generation)
+    writeLe32(offset)
+    writeLe32(total)
+    writeLe32(nextOffset)
+    for (item in items) {
+      val bytes = item.toByteArray(Charsets.UTF_8)
+      out.write(0x11)
+      writeLe32(bytes.size)
+      out.write(bytes)
+    }
+    return out.toByteArray()
   }
 
-  @Test fun malformedBinaryFramesRejected() {
+  private fun makeDgw2Error(message: String): ByteArray {
+    val out = ByteArrayOutputStream()
+    val bytes = message.toByteArray(Charsets.UTF_8)
+    out.write(byteArrayOf(0x44, 0x47, 0x57, 0x32, 2, 3, 0, 0))
+    out.write(0x1F)
+    out.write(bytes.size and 0xFF)
+    out.write((bytes.size ushr 8) and 0xFF)
+    out.write((bytes.size ushr 16) and 0xFF)
+    out.write((bytes.size ushr 24) and 0xFF)
+    out.write(bytes)
+    return out.toByteArray()
+  }
+
+  @Test fun malformedAndLegacyDgw1FramesRejected() {
     assertThrows(IllegalArgumentException::class.java) { DengBinaryWire.decodeStep(ByteArray(0)) }
     assertThrows(IllegalArgumentException::class.java) {
-      DengBinaryWire.decodeStep("NOPE\u0001\u0001\u0002\u0000".toByteArray(Charsets.ISO_8859_1))
+      DengBinaryWire.decodeStep("NOPE\u0002\u0001\u0002\u0000".toByteArray(Charsets.ISO_8859_1))
     }
     assertThrows(IllegalArgumentException::class.java) {
-      DengBinaryWire.decodeRowPage(byteArrayOf(0x44, 0x47, 0x57, 0x31, 0x02, 0x02, 0x02, 0x00))
+      DengBinaryWire.decodeStep(byteArrayOf(0x44, 0x47, 0x57, 0x31, 0x01, 0x01, 0x02, 0x00))
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      DengBinaryWire.decodeStep(byteArrayOf(0x44, 0x47, 0x57, 0x32, 0x01, 0x01, 0x02, 0x00))
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      DengBinaryWire.decodeRowPage(byteArrayOf(0x44, 0x47, 0x57, 0x31, 0x01, 0x02, 0x02, 0x00))
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      DengBinaryWire.decodeRowPage(byteArrayOf(0x44, 0x47, 0x57, 0x32, 0x01, 0x02, 0x02, 0x00))
     }
   }
 
@@ -98,8 +88,7 @@ class DengWireBinaryTest {
     val listsBytes = b64(frames.getString("patch_lists"))
     val errBytes = b64(frames.getString("error"))
 
-    assertTrue(DengBinaryWire.isDgw2(snapBytes))
-    val errFrame = DengBinaryWire.decodeStepV2(errBytes)
+    val errFrame = DengBinaryWire.decodeStep(errBytes)
     assertFalse(errFrame.ok)
     assertEquals(exp.getString("error_message"), errFrame.error)
 
@@ -152,6 +141,25 @@ class DengWireBinaryTest {
     }
     assertEquals(expectedIds, currentScreen.sections[0].items.mapNotNull { it.itemKey })
     assertEquals(DengUiText.Literal(exp.getString("patch_lists_r1_title")), slots.cell("r-1").title)
+
+    // DGW2 row page & error decoding
+    val page = core.decodeBinaryRowPage(
+      makeDgw2RowPage(
+        rev = 2, generation = 2, offset = 0, total = 3, nextOffset = 2,
+        items = listOf("""{"id":"r-0","n":1}""", """{"id":"r-1","n":2}"""),
+      )
+    )
+    assertTrue(page.getBoolean("ok"))
+    assertEquals(2, page.getInt("rev"))
+    assertEquals(2, page.getInt("generation"))
+    assertEquals(0, page.getInt("offset"))
+    assertEquals(3, page.getInt("total"))
+    assertEquals(2, page.getInt("next_offset"))
+    assertEquals(2, page.getJSONArray("items").length())
+
+    val pageErr = core.decodeBinaryRowPage(makeDgw2Error("stale row generation"))
+    assertFalse(pageErr.getBoolean("ok"))
+    assertEquals("stale row generation", pageErr.getString("error"))
 
     unsub()
     core.close()

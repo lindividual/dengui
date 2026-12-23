@@ -151,6 +151,27 @@ fn UiSession::actions(
         }),
       )
     }
+    if self.sheet is None && self.layout is Some({ popover: Some(_), .. }) &&
+      in_range("dismiss_popover", None) {
+      items.push(
+        action_entry(
+          "dismiss_popover",
+          labels.map(l => UiText::Literal(l.done)),
+          { "cmd": "dismiss_popover", "rev": rev },
+        ),
+      )
+    }
+    if self.sheet is None &&
+      self.layout is Some({ popover: None, nav_stack: Some(ns), .. }) &&
+      !ns.entries.is_empty() &&
+      in_range("pop", None) {
+      items.push(
+        action_entry("pop", Some(UiText::key("app.back")), {
+          "cmd": "pop",
+          "rev": rev,
+        }),
+      )
+    }
     for key, target in self.targets {
       if target.unavailable() is None && in_range(target.role, Some(key.0)) {
         items.push(target.entry(key.0, key.1, rev))

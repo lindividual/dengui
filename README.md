@@ -106,3 +106,6 @@ The [performance report](./docs/gui-bench.md) compares matching workloads
 with NSH on Web, Android and iOS. Device type, renderer and workload matter.
 See [development checks](./docs/development.md) to run the test suites or
 verify generated bindings.
+
+The [DengUI brand guide](./branding/README.md) documents the folding-book-lamp
+D mark, the day/night lockups and the Blender source model.

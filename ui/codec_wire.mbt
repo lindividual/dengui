@@ -51,6 +51,31 @@ fn write_opt_int32(buf : StringBuilder, value : Int32?) -> Unit {
 }
 
 ///|
+fn write_ui_text_span(buf : StringBuilder, span : UiTextSpan) -> Unit {
+  buf.write_string("{\"text\":")
+  write_json_string(buf, span.text)
+  buf.write_string(",\"bold\":")
+  write_bool(buf, span.bold)
+  buf.write_string(",\"italic\":")
+  write_bool(buf, span.italic)
+  buf.write_string(",\"code\":")
+  write_bool(buf, span.code)
+  buf.write_string(",\"strikethrough\":")
+  write_bool(buf, span.strikethrough)
+  buf.write_string(",\"underline\":")
+  write_bool(buf, span.underline)
+  if span.tone is Some(t) {
+    buf.write_string(",\"tone\":")
+    write_json_string(buf, t.to_wire())
+  }
+  if span.link is Some(url) {
+    buf.write_string(",\"link\":")
+    write_json_string(buf, url)
+  }
+  buf.write_char('}')
+}
+
+///|
 fn write_ui_text(buf : StringBuilder, text : UiText) -> Unit {
   match text {
     Literal(s) => {
@@ -73,6 +98,24 @@ fn write_ui_text(buf : StringBuilder, text : UiText) -> Unit {
         write_json_string(buf, v)
       }
       buf.write_string("}}")
+    }
+    Rich(rich) => {
+      buf.write_string("{\"kind\":\"rich\",\"spans\":[")
+      for i, sp in rich.spans {
+        if i > 0 {
+          buf.write_char(',')
+        }
+        write_ui_text_span(buf, sp)
+      }
+      buf.write_char(']')
+      if rich.line_limit is Some(lim) {
+        buf.write_string(",\"line_limit\":")
+        write_int32(buf, lim)
+      }
+      if rich.selectable {
+        buf.write_string(",\"selectable\":true")
+      }
+      buf.write_char('}')
     }
   }
 }
@@ -159,6 +202,10 @@ fn write_ui_button(
   write_bool(buf, button.disabled)
   buf.write_string(",\"action\":")
   write_ui_action(buf, button.action)
+  if button.content is Some(slot) {
+    buf.write_string(",\"content\":")
+    buf.write_string(slot.to_json_value().stringify())
+  }
   if appearance is Some(style) {
     buf.write_string(",\"appearance\":")
     buf.write_string(Json(style.looks.variants).stringify())
@@ -224,6 +271,19 @@ fn write_ui_focus(buf : StringBuilder, focus : UiFocus) -> Unit {
   write_json_string(buf, focus.id)
   buf.write_string(",\"seq\":")
   write_int32(buf, focus.seq)
+  buf.write_char('}')
+}
+
+///|
+fn write_ui_scroll_target(buf : StringBuilder, target : UiScrollTarget) -> Unit {
+  buf.write_string("{\"id\":")
+  write_json_string(buf, target.id)
+  buf.write_string(",\"anchor\":")
+  write_json_string(buf, target.anchor.to_wire_string())
+  buf.write_string(",\"animated\":")
+  buf.write_string(if target.animated { "true" } else { "false" })
+  buf.write_string(",\"seq\":")
+  write_int32(buf, target.seq)
   buf.write_char('}')
 }
 
@@ -325,6 +385,7 @@ fn write_ui_item(
       disabled~,
       action~,
       actions~,
+      content~,
     ) => {
       buf.write_string("{\"kind\":\"row\",\"id\":")
       write_json_string(buf, id)
@@ -346,6 +407,10 @@ fn write_ui_item(
       write_opt_action(buf, action)
       buf.write_string(",\"actions\":")
       write_ui_buttons(buf, actions)
+      if content is Some(slot) {
+        buf.write_string(",\"content\":")
+        buf.write_string(slot.to_json_value().stringify())
+      }
       buf.write_char('}')
     }
     TextField(
@@ -488,7 +553,7 @@ fn write_ui_item(
       write_bool(buf, disabled)
       buf.write_char('}')
     }
-    Menu(id~, title~, icon~, disabled~, actions~) => {
+    Menu(id~, title~, icon~, disabled~, actions~, content~) => {
       buf.write_string("{\"kind\":\"menu\",\"id\":")
       write_json_string(buf, id)
       buf.write_string(",\"title\":")
@@ -499,6 +564,10 @@ fn write_ui_item(
       write_bool(buf, disabled)
       buf.write_string(",\"actions\":")
       write_ui_buttons(buf, actions)
+      if content is Some(slot) {
+        buf.write_string(",\"content\":")
+        buf.write_string(slot.to_json_value().stringify())
+      }
       buf.write_char('}')
     }
     SearchPicker(
@@ -589,6 +658,20 @@ fn write_ui_item(
           buf.write_string(",\"action\":")
           write_ui_action(buf, a)
         }
+        if !r.cell_contents.is_empty() {
+          buf.write_string(",\"cell_contents\":{")
+          let mut first = true
+          for col_index, slot in r.cell_contents {
+            if !first {
+              buf.write_char(',')
+            }
+            first = false
+            write_json_string(buf, col_index.to_string())
+            buf.write_char(':')
+            buf.write_string(slot.to_json_value().stringify())
+          }
+          buf.write_char('}')
+        }
         buf.write_char('}')
       }
       buf.write_char(']')
@@ -645,6 +728,19 @@ fn write_ui_section(buf : StringBuilder, section : UiSection) -> Unit {
   }
   if section.reorderable {
     buf.write_string(",\"reorderable\":true")
+  }
+  if section.grid is Some(g) {
+    buf.write_string(",\"grid\":{\"spacing\":")
+    buf.write_string(g.spacing.to_string())
+    if g.columns is Some(c) {
+      buf.write_string(",\"columns\":")
+      buf.write_string(c.to_string())
+    }
+    if g.min_width is Some(w) {
+      buf.write_string(",\"min_width\":")
+      buf.write_string(w.to_string())
+    }
+    buf.write_char('}')
   }
   if section.composition is Some(tree) {
     buf.write_string(",\"composition\":")
@@ -804,7 +900,19 @@ pub fn UiLayout::to_json_string(self : UiLayout) -> String {
     if p.split {
       buf.write_string(",\"split\":true")
     }
+    if p.placement != Modal {
+      buf.write_string(",\"placement\":")
+      write_json_string(buf, p.placement.to_wire())
+    }
     buf.write_char('}')
+  }
+  if self.nav_stack is Some(ns) && !ns.entries.is_empty() {
+    buf.write_string(",\"nav_stack\":")
+    write_ui_nav_stack(buf, ns)
+  }
+  if self.popover is Some(pop) {
+    buf.write_string(",\"popover\":")
+    write_ui_popover(buf, pop)
   }
   if self.row_source is Some(key) {
     buf.write_string(",\"row_source\":")
@@ -836,6 +944,10 @@ pub fn UiLayout::to_json_string(self : UiLayout) -> String {
   if self.focus is Some(f) {
     buf.write_string(",\"focus\":")
     write_ui_focus(buf, f)
+  }
+  if self.scroll_to is Some(st) {
+    buf.write_string(",\"scroll_to\":")
+    write_ui_scroll_target(buf, st)
   }
   if !self.shortcuts.is_empty() {
     buf.write_string(",\"shortcuts\":")

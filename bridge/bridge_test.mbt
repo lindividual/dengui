@@ -118,7 +118,7 @@ test "bridge unregistered returns error json and registered routes round trips" 
     )
   }
 
-  // Binary DGW1 bridge parity checks
+  // Binary DGW2 bridge parity checks
   let bin_core = @core.Core::with_slices(mini_spec(), {
     "count": @core.Slice::select(fn(m, _) { m.value }, fn(v) {
       Json::number(v.to_double())
@@ -131,13 +131,13 @@ test "bridge unregistered returns error json and registered routes round trips" 
     }),
   })
   @bridge.register_core(bin_core)
-  guard @core.decode_step_binary(@bridge.snapshot_bin()) is Ok(bsnap) else {
+  guard @core.decode_step_dgw2(@bridge.snapshot_bin()) is Ok(bsnap) else {
     fail("expected valid binary snapshot")
   }
   assert_true(bsnap.ok)
   assert_eq(bsnap.rev, 1)
   assert_true(bsnap.changed)
-  guard @core.decode_step_binary(
+  guard @core.decode_step_dgw2(
     @bridge.dispatch_bin(@utf8.encode("{\"type\":\"bump\"}")),
   )
     is Ok(bd1) else {
@@ -146,7 +146,7 @@ test "bridge unregistered returns error json and registered routes round trips" 
   assert_true(bd1.ok)
   assert_eq(bd1.rev, 2)
   assert_true(bd1.changed)
-  guard @core.decode_step_binary(
+  guard @core.decode_step_dgw2(
     @bridge.dispatch_bin(@utf8.encode("{\"type\":\"bad\"}")),
   )
     is Ok(b_err) else {

@@ -142,6 +142,19 @@ enum class DengUiKeyModifier(val wire: String, val binaryOrdinal: Int) {
   }
 }
 
+enum class DengUiScrollAnchor(val wire: String, val binaryOrdinal: Int) {
+  Start("start", 0),
+  Center("center", 1),
+  End("end", 2);
+
+  companion object {
+    fun fromWire(wire: String): DengUiScrollAnchor =
+      entries.firstOrNull { it.wire == wire } ?: throw IllegalArgumentException("Unknown UiScrollAnchor: $wire")
+    fun fromBinaryOrdinal(ordinal: Int): DengUiScrollAnchor =
+      entries.getOrNull(ordinal) ?: throw IllegalArgumentException("Unknown UiScrollAnchor ordinal: $ordinal")
+  }
+}
+
 @Immutable
 data class DengUiConfirm(
   val title: DengUiText,
@@ -202,23 +215,6 @@ data class DengUiTableColumn(
         align = DengUiColumnAlign.fromWire(obj.optString("align", "start")),
         sortable = when (val raw = obj.opt("sortable")) { null -> false; is Boolean -> raw; else -> throw IllegalArgumentException("Invalid sortable") },
         width = if (obj.isNull("width")) null else { val v = obj.get("width"); require(v is Number && v.toDouble() == v.toInt().toDouble()); v.toInt() },
-      )
-    }
-  }
-}
-
-@Immutable
-data class DengUiTableRow(
-  val id: String,
-  val cells: List<DengUiText>,
-  val action: DengUiAction? = null,
-) {
-  companion object {
-    fun fromJson(obj: JSONObject): DengUiTableRow {
-      return DengUiTableRow(
-        id = obj.getString("id"),
-        cells = List(obj.getJSONArray("cells").length()) { idx -> DengUiText.fromJson(obj.getJSONArray("cells").getJSONObject(idx)) },
-        action = if (obj.isNull("action")) null else obj.optJSONObject("action")?.let { DengUiAction.fromJson(it) },
       )
     }
   }
@@ -341,6 +337,29 @@ data class DengUiFocus(
 }
 
 @Immutable
+data class DengUiScrollTarget(
+  val id: String,
+  val anchor: DengUiScrollAnchor = DengUiScrollAnchor.Start,
+  val animated: Boolean = true,
+  val seq: Int,
+) {
+  init {
+    require(id.isNotEmpty() && !id.startsWith("\$") && !id.contains(".\$") && seq >= 1)
+  }
+
+  companion object {
+    fun fromJson(obj: JSONObject): DengUiScrollTarget {
+      return DengUiScrollTarget(
+        id = obj.opt("id") as? String ?: throw IllegalArgumentException("Missing id"),
+        anchor = DengUiScrollAnchor.fromWire(obj.optString("anchor", "start")),
+        animated = when (val raw = obj.opt("animated")) { null -> true; is Boolean -> raw; else -> throw IllegalArgumentException("Invalid animated") },
+        seq = (obj.opt("seq") as? Number)?.let { n -> val d = n.toDouble(); if (d.isFinite() && d == n.toInt().toDouble()) n.toInt() else null } ?: throw IllegalArgumentException("Invalid seq"),
+      )
+    }
+  }
+}
+
+@Immutable
 data class DengUiOption(
   val value: String,
   val label: DengUiText,
@@ -352,6 +371,54 @@ data class DengUiOption(
         value = obj.optString("value", ""),
         label = DengUiText.fromJson(obj.getJSONObject("label")),
         action = DengUiAction.fromJson(obj.getJSONObject("action")),
+      )
+    }
+  }
+}
+
+@Immutable
+data class DengUiTextSpan(
+  val text: String,
+  val bold: Boolean = false,
+  val italic: Boolean = false,
+  val code: Boolean = false,
+  val strikethrough: Boolean = false,
+  val underline: Boolean = false,
+  val tone: DengUiTone? = null,
+  val link: String? = null,
+) {
+  companion object {
+    fun fromJson(obj: JSONObject): DengUiTextSpan {
+      return DengUiTextSpan(
+        text = obj.getString("text"),
+        bold = when (val raw = obj.opt("bold")) { null -> false; is Boolean -> raw; else -> throw IllegalArgumentException("Invalid bold") },
+        italic = when (val raw = obj.opt("italic")) { null -> false; is Boolean -> raw; else -> throw IllegalArgumentException("Invalid italic") },
+        code = when (val raw = obj.opt("code")) { null -> false; is Boolean -> raw; else -> throw IllegalArgumentException("Invalid code") },
+        strikethrough = when (val raw = obj.opt("strikethrough")) { null -> false; is Boolean -> raw; else -> throw IllegalArgumentException("Invalid strikethrough") },
+        underline = when (val raw = obj.opt("underline")) { null -> false; is Boolean -> raw; else -> throw IllegalArgumentException("Invalid underline") },
+        tone = if (obj.isNull("tone") || !obj.has("tone")) null else DengUiTone.fromWire(obj.getString("tone")),
+        link = if (obj.isNull("link")) null else obj.optString("link", "").takeIf { it.isNotEmpty() },
+      )
+    }
+  }
+}
+
+@Immutable
+data class DengUiGridLayout(
+  val columns: Int? = null,
+  val minWidth: Int? = null,
+  val spacing: Int = 12,
+) {
+  init {
+    require(spacing in 0..64)
+  }
+
+  companion object {
+    fun fromJson(obj: JSONObject): DengUiGridLayout {
+      return DengUiGridLayout(
+        columns = if (obj.isNull("columns")) null else { val v = obj.get("columns"); require(v is Number && v.toDouble() == v.toInt().toDouble()); v.toInt() },
+        minWidth = if (obj.isNull("min_width")) null else { val v = obj.get("min_width"); require(v is Number && v.toDouble() == v.toInt().toDouble()); v.toInt() },
+        spacing = (obj.opt("spacing") as? Number)?.let { n -> val d = n.toDouble(); if (d.isFinite() && d == n.toInt().toDouble()) n.toInt() else null } ?: throw IllegalArgumentException("Invalid spacing"),
       )
     }
   }
@@ -624,6 +691,10 @@ internal object DengSemanticProtocol {
     if (values.has("\$focus")) {
       val v = values.get("\$focus")
       if (v === JSONObject.NULL) next.remove("focus") else next.put("focus", v)
+    }
+    if (values.has("\$scroll_to")) {
+      val v = values.get("\$scroll_to")
+      if (v === JSONObject.NULL) next.remove("scroll_to") else next.put("scroll_to", v)
     }
     val listOpsMap = collectListOpsMap(values)
     patchJsonSectionArrayCow(null, next.optJSONArray("sections"), values, listOpsMap)?.let {

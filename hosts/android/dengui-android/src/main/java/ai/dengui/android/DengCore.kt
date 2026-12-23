@@ -543,73 +543,6 @@ class DengCore<VM>(
     applyStep(step)
   }
 
-  /**
-   * Apply a compact `DGW1` UTF-8/TLV binary `StepReply` (or `ErrorReply`) frame
-   * without parsing an outer JSON envelope.
-   */
-  internal fun applyBinaryStep(frame: ByteArray, scheduleEffects: Boolean = true) {
-    if (DengBinaryWire.isDgw2(frame)) {
-      applyDgw2Step(frame, scheduleEffects)
-      return
-    }
-    val decoded = try {
-      DengBinaryWire.decodeStep(frame)
-    } catch (t: Throwable) {
-      recordDecodeError("binary_step", "DGW1(${frame.size} bytes)", t)
-      return
-    }
-    if (!decoded.ok) {
-      recordDecodeError("binary_step", decoded.error ?: "unknown binary error", IllegalStateException(decoded.error ?: "DGW1 error"))
-      return
-    }
-    val stepSlices = if (decoded.slices.isNotEmpty()) {
-      JSONObject().also { obj ->
-        for (entry in decoded.slices) {
-          val rawText = if (entry.payload.isEmpty()) "null" else String(entry.payload, Charsets.UTF_8)
-          obj.put(entry.key, org.json.JSONTokener(rawText).nextValue())
-        }
-      }
-    } else null
-    val previous = delivering
-    val updated = stepSlices?.let(::mergeSlices)
-    delivering = updated
-    try {
-      _rev.value = decoded.rev
-      _pendingEffects.value = decoded.pendingEffects
-      _activeSubscriptions.value = decoded.activeSubscriptions
-      for (effId in decoded.cancelledEffects) {
-        effectJobs.remove(effId)?.cancel()
-      }
-      if (stepSlices != null && updated != null) publishSlices(stepSlices, updated)
-    } finally {
-      delivering = previous
-    }
-    val vmBytes = decoded.viewModel
-    if (vmBytes != null && (decoded.changed || decoded.rev <= 1)) {
-      val vmText = String(vmBytes, Charsets.UTF_8)
-      try {
-        val vmObj = JSONObject(vmText)
-        _viewModel.value = decodeViewModel(vmObj)
-      } catch (t: Throwable) {
-        recordDecodeError("view_model", vmText, t)
-      }
-    }
-    if (decoded.subOps.isNotEmpty()) {
-      val subOpsArr = JSONArray()
-      for (opBytes in decoded.subOps) {
-        subOpsArr.put(JSONObject(String(opBytes, Charsets.UTF_8)))
-      }
-      subscriptionRuntime.apply(subOpsArr) { subId, payload ->
-        resolve(subId, payload)
-      }
-    }
-    if (scheduleEffects) {
-      for (effBytes in decoded.effects) {
-        scheduleEffect(JSONObject(String(effBytes, Charsets.UTF_8)))
-      }
-    }
-  }
-
   private class BinaryScreenObserver(
     val onScreen: (DengUiScreen) -> Unit,
     val onPatch: (DengBinaryValuesPatch) -> Unit,
@@ -634,10 +567,10 @@ class DengCore<VM>(
     }
   }
 
-  /** Zero-JSON fast path for `DGW2` frames (bypasses `JSONTokener` & `JSONObject`). */
-  internal fun applyDgw2Step(frame: ByteArray, scheduleEffects: Boolean = true) {
+  /** Zero-JSON `DGW2` binary step path (bypasses `JSONTokener` & `JSONObject`). */
+  internal fun applyBinaryStep(frame: ByteArray, scheduleEffects: Boolean = true) {
     val decoded = try {
-      DengBinaryWire.decodeStepV2(frame)
+      DengBinaryWire.decodeStep(frame)
     } catch (t: Throwable) {
       recordDecodeError("dgw2_step", "DGW2(${frame.size} bytes)", t)
       return
@@ -696,7 +629,7 @@ class DengCore<VM>(
   }
 
   /**
-   * Decode a compact `DGW1` UTF-8/TLV `RowPageReply` (or `ErrorReply`) frame into
+   * Decode a `DGW2` `RowPageReply` (or `ErrorReply`) frame into
    * the `JSONObject` shape expected by `DengRowCache`.
    */
   internal fun decodeBinaryRowPage(frame: ByteArray): JSONObject =

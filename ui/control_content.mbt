@@ -17,6 +17,7 @@ pub(all) enum UiControlKind {
   Picker
   Row
   Destination
+  Menu
 }
 
 ///|
@@ -89,7 +90,7 @@ fn UiItem::control_labels(
           disabled: false,
         },
       ]
-    Row(id~, title~, subtitle~, value~, disabled~, action=Some(_), ..) =>
+    Row(id~, title~, subtitle~, value~, disabled~, ..) =>
       [
         {
           kind: Row,
@@ -97,6 +98,19 @@ fn UiItem::control_labels(
           title,
           subtitle,
           detail: value,
+          value: None,
+          selected: false,
+          disabled,
+        },
+      ]
+    Menu(id~, title~, disabled~, ..) =>
+      [
+        {
+          kind: Menu,
+          id,
+          title,
+          subtitle: None,
+          detail: None,
           value: None,
           selected: false,
           disabled,
@@ -164,7 +178,7 @@ fn UiNode::resolve_control(
   }
   guard self.spec.kind == "item" &&
     self.leaf is Some(item) &&
-    item is (Button(_) | Toggle(..) | Picker(..) | Row(action=Some(_), ..)) else {
+    item is (Button(_) | Toggle(..) | Picker(..) | Row(..) | Menu(..)) else {
     // Inheritance skips unrelated leaves. Direct misuse remains invalid.
     if self.labels is Some(_) || self.preset is Some(Plain | Outlined | Filled) {
       return { ..self, spec: { ..self.spec, kind: "invalid", }, }
@@ -216,7 +230,7 @@ fn ControlSpec::valid(self : ControlSpec, item : UiItem, count : Int32) -> Bool 
   }
   let size = match item {
     Button(b) if !text_is_empty(b.label) => 1
-    Toggle(title~, ..) | Row(title~, action=Some(_), ..) if !text_is_empty(
+    Toggle(title~, ..) | Row(title~, ..) | Menu(title~, ..) if !text_is_empty(
       title,
     ) => 1
     Picker(title~, options~, ..) if !text_is_empty(title) &&

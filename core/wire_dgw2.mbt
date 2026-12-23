@@ -1,6 +1,6 @@
 ///|
 /// Zero-JSON `DGW2` binary wire format (Little-Endian, frame-level UTF-8 string table).
-/// Keeps `DGW1` (`core/wire_binary.mbt`) and `deng_debug` JSON completely unchanged.
+/// The single production binary wire protocol; `deng_debug` / `dengui inspect` remain JSON.
 pub let dgw2_version : Byte = b'\x02'
 
 ///|
@@ -486,18 +486,10 @@ fn write_dgw2_header(out : Array[Byte], kind : Byte, flags : Int32) -> Unit {
 }
 
 ///|
-pub fn encode_dgw2_error(message : String) -> Bytes {
-  let out : Array[Byte] = []
-  write_dgw2_header(out, dgw2_kind_error, 0)
-  write_tlv_str(out, dgw2_tag_error_utf8, message)
-  Bytes::from_array(out)
-}
-
-///|
 /// Execute a host step and encode the reply as a zero-JSON `DGW2` binary frame
 /// with a deduplicated frame-level UTF-8 string table and binary `UiScreen` /
 /// `$values`+`$lists` patches when available.
-pub fn[Model, Event] Core::host_step_binary_v2(
+pub fn[Model, Event] Core::host_step_binary(
   self : Core[Model, Event],
   request : HostRequest,
 ) -> Bytes {
@@ -510,7 +502,7 @@ pub fn[Model, Event] Core::host_step_binary_v2(
         Ok(step) => step
         Err(message) => {
           self.wire_only = prev_wire_only
-          return encode_dgw2_error(message)
+          return encode_binary_error(message)
         }
       }
     Resolve(id, result) => self.resolve(id, result)

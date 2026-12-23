@@ -1,0 +1,26 @@
+:root {
+  --dg-paper: #FAF9F6;
+  --dg-wash: #FBF7EF;
+  --dg-parchment: #F3E9D6;
+  --dg-ink: #14263B;
+  --dg-night: #0B111A;
+  --dg-night-panel: #121B28;
+  --dg-cream: #F6EAD5;
+  --dg-amber: #F5C878;
+  --dg-honey: #B8741A;
+  --dg-vermilion: #C8421C;
+  --dg-ember: #D74C20;
+  --dg-clay: #B33A16;
+  --dg-peach: #FF9A63;
+  --dg-walnut: #7C441F;
+  --dg-cobalt: #1F51CC;
+  --dg-green: #197161;
+  --dg-font-brand: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --dg-font-ui: Inter, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --dg-wordmark-accent: var(--dg-honey);
+  --dg-lockup-gap: 0.25em;
+}
+[data-dg-theme="dark"] {
+  --dg-wordmark-accent: var(--dg-amber);
+  --dg-ui-accent: var(--dg-peach);
+}

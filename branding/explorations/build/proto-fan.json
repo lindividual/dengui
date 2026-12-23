@@ -1,0 +1,198 @@
+[
+  {
+    "name": "a — 4 cuts, open to edge, 5 blades",
+    "cuts": [
+      [
+        -58,
+        2.5
+      ],
+      [
+        -20,
+        2.5
+      ],
+      [
+        20,
+        2.5
+      ],
+      [
+        58,
+        2.5
+      ]
+    ],
+    "rim": 0,
+    "core": 3.4,
+    "glowFx": true
+  },
+  {
+    "name": "b — 4 cuts, closed (2.2 rim)",
+    "cuts": [
+      [
+        -58,
+        2.5
+      ],
+      [
+        -20,
+        2.5
+      ],
+      [
+        20,
+        2.5
+      ],
+      [
+        58,
+        2.5
+      ]
+    ],
+    "rim": 2.2,
+    "core": 3.4,
+    "glowFx": true
+  },
+  {
+    "name": "c — central open wedge + side slits",
+    "cuts": [
+      [
+        0,
+        6.5
+      ],
+      [
+        -40,
+        2.2
+      ],
+      [
+        40,
+        2.2
+      ],
+      [
+        -68,
+        2
+      ],
+      [
+        68,
+        2
+      ]
+    ],
+    "rim": 0,
+    "core": 3.2,
+    "glowFx": true
+  },
+  {
+    "name": "d — central wedge, closed rim",
+    "cuts": [
+      [
+        0,
+        6.5
+      ],
+      [
+        -40,
+        2.2
+      ],
+      [
+        40,
+        2.2
+      ],
+      [
+        -68,
+        2
+      ],
+      [
+        68,
+        2
+      ]
+    ],
+    "rim": 2.4,
+    "core": 3.2,
+    "glowFx": true
+  },
+  {
+    "name": "e — 3 cuts, open (4 blades)",
+    "cuts": [
+      [
+        -45,
+        3
+      ],
+      [
+        -15,
+        2.5
+      ],
+      [
+        15,
+        2.5
+      ],
+      [
+        45,
+        3
+      ]
+    ],
+    "rim": 0,
+    "core": 3.6,
+    "glowFx": true
+  },
+  {
+    "name": "f — 4 cuts open, no core circle",
+    "cuts": [
+      [
+        -58,
+        2.5
+      ],
+      [
+        -20,
+        2.5
+      ],
+      [
+        20,
+        2.5
+      ],
+      [
+        58,
+        2.5
+      ]
+    ],
+    "rim": 0,
+    "core": 0,
+    "glowFx": true
+  },
+  {
+    "name": "g — 4 cuts closed, flat amber",
+    "cuts": [
+      [
+        -58,
+        2.5
+      ],
+      [
+        -20,
+        2.5
+      ],
+      [
+        20,
+        2.5
+      ],
+      [
+        58,
+        2.5
+      ]
+    ],
+    "rim": 2.2,
+    "core": 3,
+    "glowFx": false
+  },
+  {
+    "name": "h — central wedge open, 3 cuts only",
+    "cuts": [
+      [
+        0,
+        6
+      ],
+      [
+        -52,
+        2.2
+      ],
+      [
+        52,
+        2.2
+      ]
+    ],
+    "rim": 0,
+    "core": 3.2,
+    "glowFx": true
+  }
+]

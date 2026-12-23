@@ -1,7 +1,7 @@
-// Compact DGW1 / zero-JSON DGW2 binary production wire decoder (zero dependencies).
+// Zero-JSON DGW2 binary production wire decoder (zero dependencies).
 import { enumFromOrdinal, builtinIconAt } from './deng-semantic-protocol.generated.js';
 
-const DGW_VERSION = 1;
+const DGW_VERSION = 2;
 const DGW_KIND_STEP = 1;
 const DGW_KIND_ROW_PAGE = 2;
 const DGW_KIND_ERROR = 3;
@@ -13,11 +13,7 @@ const TAG_REV = 0x01;
 const TAG_PENDING_EFFECTS = 0x02;
 const TAG_ACTIVE_SUBS = 0x03;
 const TAG_CHANGED_SLICE = 0x04;
-const TAG_SLICE_ENTRY = 0x05;
-const TAG_EFFECT_JSON = 0x06;
-const TAG_SUB_OP_JSON = 0x07;
 const TAG_CANCELLED_EFFECT = 0x08;
-const TAG_VIEW_MODEL_JSON = 0x09;
 
 const TAG_ROW_META = 0x10;
 const TAG_ROW_ITEM_JSON = 0x11;
@@ -40,12 +36,12 @@ function toView(bytes) {
 }
 
 function readHeader(u8, dv) {
-  if (u8.byteLength < 8) throw new Error('DGW1 frame too short');
-  if (u8[0] !== 0x44 || u8[1] !== 0x47 || u8[2] !== 0x57 || u8[3] !== 0x31) {
-    throw new Error('invalid DGW1 magic');
+  if (u8.byteLength < 8) throw new Error('DGW2 frame too short');
+  if (u8[0] !== 0x44 || u8[1] !== 0x47 || u8[2] !== 0x57 || u8[3] !== 0x32) {
+    throw new Error('invalid DGW2 magic');
   }
   if (u8[4] !== DGW_VERSION) {
-    throw new Error(`unsupported DGW1 version: ${u8[4]}`);
+    throw new Error(`unsupported DGW2 version: ${u8[4]}`);
   }
   return { kind: u8[5], flags: dv.getUint16(6, true) };
 }
@@ -54,11 +50,11 @@ function readErrorMessage(u8, dv) {
   let message = '';
   let pos = 8;
   while (pos < u8.byteLength) {
-    if (pos + 5 > u8.byteLength) throw new Error('truncated DGW1 TLV header');
+    if (pos + 5 > u8.byteLength) throw new Error('truncated DGW2 TLV header');
     const tag = u8[pos];
     const len = dv.getInt32(pos + 1, true);
     const start = pos + 5;
-    if (len < 0 || start + len > u8.byteLength) throw new Error('truncated DGW1 TLV payload');
+    if (len < 0 || start + len > u8.byteLength) throw new Error('truncated DGW2 TLV payload');
     if (tag === TAG_ERROR_UTF8) {
       message = utf8Decoder.decode(u8.subarray(start, start + len));
     }
@@ -69,109 +65,8 @@ function readErrorMessage(u8, dv) {
 
 export function decodeBinaryStep(bytes) {
   const { u8, dv } = toView(bytes);
-  if (u8.byteLength >= 8 && u8[0] === 0x44 && u8[1] === 0x47 && u8[2] === 0x57 && u8[3] === 0x32) {
-    return decodeDgw2Step(u8, dv);
-  }
   const { kind, flags } = readHeader(u8, dv);
-  if (kind === DGW_KIND_ERROR) {
-    return {
-      ok: false,
-      error: readErrorMessage(u8, dv),
-      rev: 0,
-      changed: false,
-      pending_effects: 0,
-      active_subscriptions: 0,
-      changed_slices: [],
-      slices: {},
-      effects: [],
-      sub_ops: [],
-      cancelled_effects: [],
-    };
-  }
-  if (kind !== DGW_KIND_STEP) {
-    throw new Error(`expected DGW1 StepReply or ErrorReply, got ${kind}`);
-  }
-  const ok = (flags & DGW_FLAG_OK) !== 0;
-  const changed = (flags & DGW_FLAG_CHANGED) !== 0;
-  let rev = 0;
-  let pending_effects = 0;
-  let active_subscriptions = 0;
-  const changed_slices = [];
-  const slices = {};
-  const effects = [];
-  const sub_ops = [];
-  const cancelled_effects = [];
-  let hasViewModel = false;
-  let view_model;
-
-  let pos = 8;
-  while (pos < u8.byteLength) {
-    if (pos + 5 > u8.byteLength) throw new Error('truncated DGW1 TLV header');
-    const tag = u8[pos];
-    const len = dv.getInt32(pos + 1, true);
-    const start = pos + 5;
-    if (len < 0 || start + len > u8.byteLength) throw new Error('truncated DGW1 TLV payload');
-    switch (tag) {
-      case TAG_REV:
-        if (len !== 4) throw new Error(`invalid TAG_REV length: ${len}`);
-        rev = dv.getInt32(start, true);
-        break;
-      case TAG_PENDING_EFFECTS:
-        if (len !== 4) throw new Error(`invalid TAG_PENDING_EFFECTS length: ${len}`);
-        pending_effects = dv.getInt32(start, true);
-        break;
-      case TAG_ACTIVE_SUBS:
-        if (len !== 4) throw new Error(`invalid TAG_ACTIVE_SUBS length: ${len}`);
-        active_subscriptions = dv.getInt32(start, true);
-        break;
-      case TAG_CHANGED_SLICE:
-        changed_slices.push(utf8Decoder.decode(u8.subarray(start, start + len)));
-        break;
-      case TAG_SLICE_ENTRY: {
-        if (len < 2) throw new Error(`invalid TAG_SLICE_ENTRY length: ${len}`);
-        const keyLen = dv.getUint16(start, true);
-        if (2 + keyLen > len) throw new Error('TAG_SLICE_ENTRY key exceeds payload');
-        const key = utf8Decoder.decode(u8.subarray(start + 2, start + 2 + keyLen));
-        const valBytes = u8.subarray(start + 2 + keyLen, start + len);
-        slices[key] = valBytes.byteLength === 0
-          ? null
-          : JSON.parse(utf8Decoder.decode(valBytes));
-        break;
-      }
-      case TAG_EFFECT_JSON:
-        effects.push(JSON.parse(utf8Decoder.decode(u8.subarray(start, start + len))));
-        break;
-      case TAG_SUB_OP_JSON:
-        sub_ops.push(JSON.parse(utf8Decoder.decode(u8.subarray(start, start + len))));
-        break;
-      case TAG_CANCELLED_EFFECT:
-        if (len !== 4) throw new Error(`invalid TAG_CANCELLED_EFFECT length: ${len}`);
-        cancelled_effects.push(dv.getInt32(start, true));
-        break;
-      case TAG_VIEW_MODEL_JSON:
-        hasViewModel = true;
-        view_model = JSON.parse(utf8Decoder.decode(u8.subarray(start, start + len)));
-        break;
-      default:
-        break;
-    }
-    pos = start + len;
-  }
-
-  const out = {
-    ok,
-    rev,
-    changed,
-    pending_effects,
-    active_subscriptions,
-    changed_slices,
-    slices,
-    effects,
-    sub_ops,
-    cancelled_effects,
-  };
-  if (hasViewModel) out.view_model = view_model;
-  return out;
+  return decodeDgw2Step(u8, dv, kind, flags);
 }
 
 export function decodeBinaryRowPage(bytes) {
@@ -190,7 +85,7 @@ export function decodeBinaryRowPage(bytes) {
     };
   }
   if (kind !== DGW_KIND_ROW_PAGE) {
-    throw new Error(`expected DGW1 RowPageReply or ErrorReply, got ${kind}`);
+    throw new Error(`expected DGW2 RowPageReply or ErrorReply, got ${kind}`);
   }
   const ok = (flags & DGW_FLAG_OK) !== 0;
   let rev = 0;
@@ -202,11 +97,11 @@ export function decodeBinaryRowPage(bytes) {
 
   let pos = 8;
   while (pos < u8.byteLength) {
-    if (pos + 5 > u8.byteLength) throw new Error('truncated DGW1 TLV header');
+    if (pos + 5 > u8.byteLength) throw new Error('truncated DGW2 TLV header');
     const tag = u8[pos];
     const len = dv.getInt32(pos + 1, true);
     const start = pos + 5;
-    if (len < 0 || start + len > u8.byteLength) throw new Error('truncated DGW1 TLV payload');
+    if (len < 0 || start + len > u8.byteLength) throw new Error('truncated DGW2 TLV payload');
     if (tag === TAG_ROW_META) {
       if (len !== 20) throw new Error(`invalid TAG_ROW_META length: ${len}`);
       rev = dv.getInt32(start, true);
@@ -313,7 +208,36 @@ function createDgw2Reader(u8, dv, start, end, strings) {
     }
   }
   function readText() {
-    if (readU8() === 0) return { kind: 'literal', text: readStrRef() };
+    const tag = readU8();
+    if (tag === 0) return { kind: 'literal', text: readStrRef() };
+    if (tag === 2) {
+      const flags = readU8();
+      const line_limit = (flags & 1) !== 0 ? readI32LE() : null;
+      const selectable = (flags & 2) !== 0;
+      const count = readUVarint();
+      const spans = new Array(count);
+      for (let i = 0; i < count; i += 1) {
+        const sflags = readU8();
+        const text = readStrRef();
+        const tone = (sflags & 32) !== 0 ? enumFromOrdinal('DengUiTone', readU8()) : null;
+        const link = (sflags & 64) !== 0 ? readStrRef() : null;
+        const sp = {
+          text,
+          bold: (sflags & 1) !== 0,
+          italic: (sflags & 2) !== 0,
+          code: (sflags & 4) !== 0,
+          strikethrough: (sflags & 8) !== 0,
+          underline: (sflags & 16) !== 0,
+        };
+        if (tone != null) sp.tone = tone;
+        if (link != null) sp.link = link;
+        spans[i] = sp;
+      }
+      const out = { kind: 'rich', spans };
+      if (line_limit != null) out.line_limit = line_limit;
+      if (selectable) out.selectable = true;
+      return out;
+    }
     const key = readStrRef();
     const count = readUVarint();
     const args = {};
@@ -356,6 +280,7 @@ function createDgw2Reader(u8, dv, start, end, strings) {
     const icon = (flags & 1) !== 0 ? readIcon() : null;
     const btn = { id, label, icon, role, disabled: (flags & 2) !== 0, action };
     if ((flags & 4) !== 0) btn.appearance = readBval();
+    if ((flags & 8) !== 0) btn.content = readBval();
     return btn;
   }
   function readToast() {
@@ -370,6 +295,13 @@ function createDgw2Reader(u8, dv, start, end, strings) {
   }
   function readFocus() {
     return { id: readStrRef(), seq: readI32LE() };
+  }
+  function readScrollTarget() {
+    const id = readStrRef();
+    const anchor = enumFromOrdinal('DengUiScrollAnchor', readU8()) ?? 'start';
+    const animated = readU8() !== 0;
+    const seq = readI32LE();
+    return { id, anchor, animated, seq };
   }
   function readBanner() {
     const flags = readU8();
@@ -408,7 +340,9 @@ function createDgw2Reader(u8, dv, start, end, strings) {
           for (let i = 0; i < count; i += 1) actions.push(readButton());
         }
         const accessory = (flags & 64) !== 0 ? readBval() : { kind: 'none' };
-        return { kind: 'row', id, title, subtitle, value, icon, tone, accessory, disabled, action, actions };
+        const row = { kind: 'row', id, title, subtitle, value, icon, tone, accessory, disabled, action, actions };
+        if ((flags & 128) !== 0) row.content = readBval();
+        return row;
       }
       case 1: {
         const flags = readU8();
@@ -496,12 +430,23 @@ function createDgw2Reader(u8, dv, start, end, strings) {
     const header = (flags & 1) !== 0 ? readText() : null;
     const footer = (flags & 2) !== 0 ? readText() : null;
     const composition = (flags & 16) !== 0 ? readBval() : undefined;
+    let grid;
+    if ((flags & 32) !== 0) {
+      const gflags = readU8();
+      const columns = (gflags & 1) !== 0 ? readI32LE() : null;
+      const min_width = (gflags & 2) !== 0 ? readI32LE() : null;
+      const spacing = readI32LE();
+      grid = { spacing };
+      if (columns !== null) grid.columns = columns;
+      if (min_width !== null) grid.min_width = min_width;
+    }
     const count = readUVarint();
     const items = new Array(count);
     for (let i = 0; i < count; i += 1) items[i] = readItem();
     const sec = { id, header, footer, items };
     if ((flags & 4) !== 0) sec.sticky_header = true;
     if ((flags & 8) !== 0) sec.reorderable = true;
+    if (grid !== undefined) sec.grid = grid;
     if (composition !== undefined) sec.composition = composition;
     return sec;
   }
@@ -547,6 +492,7 @@ function createDgw2Reader(u8, dv, start, end, strings) {
       const extras = readBval();
       if (extras && typeof extras === 'object') Object.assign(screen, extras);
     }
+    if ((flags & 256) !== 0) screen.scroll_to = readScrollTarget();
     return screen;
   }
   function readPatch() {
@@ -560,6 +506,7 @@ function createDgw2Reader(u8, dv, start, end, strings) {
         case 0x02: values.$selected_row = readU8() !== 0 ? readStrRef() : null; break;
         case 0x03: values.$toast = readU8() !== 0 ? readToast() : null; break;
         case 0x04: values.$focus = readU8() !== 0 ? readFocus() : null; break;
+        case 0x10: values.$scroll_to = readU8() !== 0 ? readScrollTarget() : null; break;
         case 0x05: { const id = readStrRef(); values[id] = readText(); break; }
         case 0x06: { const id = readStrRef(); values[`${id}.$subtitle`] = readU8() !== 0 ? readText() : null; break; }
         case 0x07: { const id = readStrRef(); values[`${id}.$value`] = readU8() !== 0 ? readText() : null; break; }
@@ -603,10 +550,7 @@ function createDgw2Reader(u8, dv, start, end, strings) {
   return { readStringTable, readStrRef, readBval, readScreen, readPatch };
 }
 
-function decodeDgw2Step(u8, dv) {
-  if (u8[4] !== 2) throw new Error(`unsupported DGW2 version: ${u8[4]}`);
-  const kind = u8[5];
-  const flags = dv.getUint16(6, true);
+function decodeDgw2Step(u8, dv, kind, flags) {
   if (kind === DGW_KIND_ERROR) {
     return {
       ok: false,

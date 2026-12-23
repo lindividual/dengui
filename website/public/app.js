@@ -20,6 +20,22 @@ function icon(name) {
   return svg;
 }
 
+// The header/footer show the outlined horizontal lockup instead of a
+// system-font wordmark. Swap the artwork with the site's light/dark scheme.
+function brandScheme() {
+  const explicit = document.documentElement.dataset.theme;
+  return explicit === 'dark' || explicit === 'light'
+    ? explicit
+    : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+}
+const brandLockup = scheme => scheme === 'dark' ? 'dengui-lockup-dark.svg' : 'dengui-lockup-light.svg';
+function syncBrand(scheme = brandScheme()) {
+  for (const img of document.querySelectorAll('img.brand-lockup')) {
+    const src = brandLockup(scheme);
+    if (img.getAttribute('src') !== src) img.src = src;
+  }
+}
+
 // Rendering adapters for native web content. The page tree, labels,
 // actions, destinations and adaptive groups all come from the MoonBit view.
 function renderRow(item,text) {
@@ -29,9 +45,10 @@ function renderRow(item,text) {
     a.href = text(item.value);
     if (id === 'logo' || id === 'back') {
       const img = element('img');
-      img.src = 'logo.svg';
-      img.alt = '';
-      a.prepend(img);
+      img.src = brandLockup(brandScheme());
+      img.alt = title;
+      img.className = 'brand-lockup';
+      a.replaceChildren(img);
     }
     const glyph = {github:'github',quick:'book',try:'play'}[id];
     if (glyph) a.prepend(icon(glyph));
@@ -185,6 +202,7 @@ function run(current) {
 }
 core.subscribeSlice('appearance',state => {
   html.dataset.theme = state.scheme;
+  syncBrand(state.scheme);
   renderer?.setColorScheme(state.scheme);
   try {
     if (state.preference === 'auto') localStorage.removeItem('dengui.theme');

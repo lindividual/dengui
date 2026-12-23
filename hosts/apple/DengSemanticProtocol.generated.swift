@@ -252,6 +252,29 @@ enum DengUiKeyModifier: String, Codable, Equatable, Hashable, Sendable {
   }
 }
 
+enum DengUiScrollAnchor: String, Codable, Equatable, Sendable {
+  case start
+  case center
+  case end
+
+  var binaryOrdinal: UInt8 {
+    switch self {
+    case .start: return 0
+    case .center: return 1
+    case .end: return 2
+    }
+  }
+
+  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
+    switch ordinal {
+    case 0: return .start
+    case 1: return .center
+    case 2: return .end
+    default: return nil
+    }
+  }
+}
+
 struct DengUiConfirm: Codable, Equatable, Sendable {
   let title: DengUiText
   let body: DengUiText?
@@ -292,12 +315,6 @@ struct DengUiTableColumn: Codable, Equatable, Sendable {
   var align: DengUiColumnAlign? = nil
   var sortable: Bool? = nil
   let width: Int?
-}
-
-struct DengUiTableRow: Codable, Equatable, Sendable {
-  let id: String
-  let cells: [DengUiText]
-  var action: DengUiAction? = nil
 }
 
 struct DengUiTableSort: Codable, Equatable, Sendable {
@@ -437,10 +454,99 @@ struct DengUiFocus: Codable, Equatable, Sendable {
   }
 }
 
+struct DengUiScrollTarget: Codable, Equatable, Sendable {
+  let id: String
+  let anchor: DengUiScrollAnchor
+  let animated: Bool
+  let seq: Int
+
+  private enum CodingKeys: String, CodingKey {
+    case id
+    case anchor
+    case animated
+    case seq
+  }
+
+  init(id: String, anchor: DengUiScrollAnchor = .start, animated: Bool = true, seq: Int) {
+    self.id = id
+    self.anchor = anchor
+    self.animated = animated
+    self.seq = seq
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    let id = try c.decode(String.self, forKey: .id)
+    let anchor = try c.decodeIfPresent(DengUiScrollAnchor.self, forKey: .anchor) ?? .start
+    let animated = try c.decodeIfPresent(Bool.self, forKey: .animated) ?? true
+    let seq = try c.decode(Int.self, forKey: .seq)
+    guard !id.isEmpty, !id.hasPrefix("$"), !id.contains(".$"), seq >= 1 else {
+      throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "Invalid DengUiScrollTarget")
+    }
+    self.id = id
+    self.anchor = anchor
+    self.animated = animated
+    self.seq = seq
+  }
+}
+
 struct DengUiOption: Codable, Equatable, Sendable {
   let value: String
   let label: DengUiText
   let action: DengUiAction
+}
+
+struct DengUiTextSpan: Codable, Equatable, Hashable, Sendable {
+  let text: String
+  let bold: Bool
+  let italic: Bool
+  let code: Bool
+  let strikethrough: Bool
+  let underline: Bool
+  let tone: DengUiTone?
+  let link: String?
+
+  init(text: String, bold: Bool = false, italic: Bool = false, code: Bool = false, strikethrough: Bool = false, underline: Bool = false, tone: DengUiTone? = nil, link: String? = nil) {
+    self.text = text
+    self.bold = bold
+    self.italic = italic
+    self.code = code
+    self.strikethrough = strikethrough
+    self.underline = underline
+    self.tone = tone
+    self.link = link
+  }
+}
+
+struct DengUiGridLayout: Codable, Equatable, Hashable, Sendable {
+  let columns: Int?
+  let minWidth: Int?
+  let spacing: Int
+
+  private enum CodingKeys: String, CodingKey {
+    case columns
+    case minWidth = "min_width"
+    case spacing
+  }
+
+  init(columns: Int? = nil, minWidth: Int? = nil, spacing: Int = 12) {
+    self.columns = columns
+    self.minWidth = minWidth
+    self.spacing = spacing
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    let columns = try c.decodeIfPresent(Int.self, forKey: .columns)
+    let minWidth = try c.decodeIfPresent(Int.self, forKey: .minWidth)
+    let spacing = try c.decodeIfPresent(Int.self, forKey: .spacing) ?? 12
+    guard (0...64).contains(spacing) else {
+      throw DecodingError.dataCorruptedError(forKey: .columns, in: c, debugDescription: "Invalid DengUiGridLayout")
+    }
+    self.columns = columns
+    self.minWidth = minWidth
+    self.spacing = spacing
+  }
 }
 
 enum DengSemanticProtocol {
@@ -652,6 +758,10 @@ enum DengSemanticProtocol {
     if let focus = values["$focus"] {
       if focus == .null { screen.removeValue(forKey: "focus") }
       else { screen["focus"] = focus }
+    }
+    if let scrollTo = values["$scroll_to"] {
+      if scrollTo == .null { screen.removeValue(forKey: "scroll_to") }
+      else { screen["scroll_to"] = scrollTo }
     }
     let listEntries: [JSONValue]? = {
       if case .array(let arr)? = values["$lists"] { return arr }

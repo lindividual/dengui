@@ -39,30 +39,6 @@ final class DecodeBenchTests: XCTestCase {
     """
   }
 
-  private func makeBinaryStepFrame(rev: Int32, sliceKey: String, sliceJSON: String) -> Data {
-    var out = Data([0x44, 0x47, 0x57, 0x31, 1, 1, 3, 0]) // DGW1 v1 StepReply OK|CHANGED
-    func appendLE(_ v: Int32) {
-      var le = v.littleEndian
-      withUnsafeBytes(of: &le) { out.append(contentsOf: $0) }
-    }
-    func appendU16LE(_ v: UInt16) {
-      var le = v.littleEndian
-      withUnsafeBytes(of: &le) { out.append(contentsOf: $0) }
-    }
-    // TAG_REV = 0x01
-    out.append(0x01)
-    appendLE(4)
-    appendLE(rev)
-    // TAG_SLICE_ENTRY = 0x05
-    let keyBytes = Data(sliceKey.utf8)
-    let valBytes = Data(sliceJSON.utf8)
-    out.append(0x05)
-    appendLE(Int32(2 + keyBytes.count + valBytes.count))
-    appendU16LE(UInt16(keyBytes.count))
-    out.append(keyBytes)
-    out.append(valBytes)
-    return out
-  }
 
   private func makeDgw2ScreenFrame(rev: Int32, itemCount: Int) -> Data {
     var strings: [String] = []
@@ -241,17 +217,6 @@ final class DecodeBenchTests: XCTestCase {
     let jsonPatchAvgMs = ((CFAbsoluteTimeGetCurrent() - jsonPatchStart) * 1000.0) / Double(patchIters)
     XCTAssertEqual(box.slots.cell(for: "volume").numberValue, 100.0)
 
-    // Measure DGW1 binary $values leaf patch on 500-item screen
-    let binPatchStart = CFAbsoluteTimeGetCurrent()
-    for i in 0..<patchIters {
-      let v = Double((i % 100) + 1)
-      let patchSlice = "{\"$values\":{\"volume\":\(v),\"volume.$label\":\"\(Int(v))%\"}}"
-      let frame = makeBinaryStepFrame(rev: Int32(300 + i), sliceKey: "main", sliceJSON: patchSlice)
-      core.applyBinaryStep(frame)
-    }
-    let binPatchAvgMs = ((CFAbsoluteTimeGetCurrent() - binPatchStart) * 1000.0) / Double(patchIters)
-    XCTAssertEqual(box.slots.cell(for: "volume").numberValue, 100.0)
-
     // Measure DGW2 zero-JSON $values leaf patch on 500-item screen
     let dgw2PatchFrames = (0..<patchIters).map { i in
       let v = Double((i % 100) + 1)
@@ -266,8 +231,8 @@ final class DecodeBenchTests: XCTestCase {
 
     print(
       String(
-        format: "[bench:apple] full_500_json_ms=%.3f full_500_dgw2_ms=%.3f values_patch_json_ms=%.3f values_patch_dgw1_ms=%.3f values_patch_dgw2_ms=%.3f",
-        fullAvgMs, dgw2FullAvgMs, jsonPatchAvgMs, binPatchAvgMs, dgw2PatchAvgMs
+        format: "[bench:apple] full_500_json_ms=%.3f full_500_dgw2_ms=%.3f values_patch_json_ms=%.3f values_patch_dgw2_ms=%.3f",
+        fullAvgMs, dgw2FullAvgMs, jsonPatchAvgMs, dgw2PatchAvgMs
       )
     )
   }

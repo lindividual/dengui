@@ -2,7 +2,7 @@
 fn compact_text_json(text : UiText) -> Json {
   match text {
     Literal(s) => Json::string(s)
-    Key(_, _) => text.to_json_value()
+    Key(_, _) | Rich(_) => text.to_json_value()
   }
 }
 
@@ -18,7 +18,7 @@ fn compact_opt_text_json(text : UiText?) -> Json {
 fn write_compact_text(buf : StringBuilder, text : UiText) -> Unit {
   match text {
     Literal(s) => write_json_string(buf, s)
-    Key(_, _) => write_ui_text(buf, text)
+    Key(_, _) | Rich(_) => write_ui_text(buf, text)
   }
 }
 
@@ -205,6 +205,8 @@ fn collect_values_diff(
     prev.allows_exit != next.allows_exit ||
     prev.motion_theme != next.motion_theme ||
     prev.presentation != next.presentation ||
+    prev.nav_stack != next.nav_stack ||
+    prev.popover != next.popover ||
     prev.row_source != next.row_source ||
     prev.sheet_rows != next.sheet_rows ||
     prev.refresh != next.refresh ||
@@ -271,6 +273,17 @@ fn collect_values_diff(
     }
     push_entry("$focus", j, w)
   }
+  if prev.scroll_to != next.scroll_to {
+    let (j, w) = match next.scroll_to {
+      Some(st) => {
+        let buf = StringBuilder(capacity=64)
+        write_ui_scroll_target(buf, st)
+        (st.to_json_value(), buf.to_string())
+      }
+      None => (Json::null(), "null")
+    }
+    push_entry("$scroll_to", j, w)
+  }
   fn diff_single_item(p_item : UiItem, n_item : UiItem) -> Bool {
       match (p_item, n_item) {
         (
@@ -285,6 +298,7 @@ fn collect_values_diff(
             disabled=p_dis,
             action=p_act,
             actions=p_acts,
+            content=p_cnt,
           ),
           Row(
             id=n_id,
@@ -297,6 +311,7 @@ fn collect_values_diff(
             disabled=n_dis,
             action=n_act,
             actions=n_acts,
+            content=n_cnt,
           ),
         ) => {
           if p_id != n_id ||
@@ -306,7 +321,8 @@ fn collect_values_diff(
             p_acc != n_acc ||
             p_dis != n_dis ||
             p_act != n_act ||
-            p_acts != n_acts {
+            p_acts != n_acts ||
+            p_cnt != n_cnt {
             return false
           }
           if p_title != n_title {
@@ -817,6 +833,7 @@ fn collect_values_diff(
         p_sec.footer != n_sec.footer ||
         p_sec.sticky_header != n_sec.sticky_header ||
         p_sec.reorderable != n_sec.reorderable ||
+        p_sec.grid != n_sec.grid ||
         p_sec.button_styles != n_sec.button_styles ||
         p_sec.composition != n_sec.composition {
         return false
@@ -946,6 +963,7 @@ pub fn UiScreen::apply_values_patch(
           disabled~,
           action~,
           actions~,
+          content~,
         ) => {
           let next_title = match remaining.get(id) {
             Some(raw) => {
@@ -990,6 +1008,7 @@ pub fn UiScreen::apply_values_patch(
             disabled~,
             action~,
             actions~,
+            content~,
           )
         }
         Slider(id~, title~, value~, min~, max~, step~, label~, disabled~) => {
@@ -1458,8 +1477,22 @@ pub fn UiLayout::apply_values_patch(
       }
     }
   }
+  let scroll_to = match remaining.get("$scroll_to") {
+    None => self.scroll_to
+    Some(Null) => {
+      remaining.remove("$scroll_to")
+      None
+    }
+    Some(raw) => {
+      remaining.remove("$scroll_to")
+      match UiScrollTarget::from_json_value(raw) {
+        Ok(st) => Some(st)
+        Err(msg) => return Err("invalid $scroll_to patch: " + msg)
+      }
+    }
+  }
   match self.screen.apply_values_patch(remaining) {
-    Ok(screen) => Ok({ ..self, screen, selected_row, toast, focus })
+    Ok(screen) => Ok({ ..self, screen, selected_row, toast, focus, scroll_to })
     Err(msg) => Err(msg)
   }
 }

@@ -18,10 +18,11 @@ internal data class DengRowLabel(
   val tone: DengUiTone,
   val accessory: DengUiAccessory,
   val disabled: Boolean,
+  val content: DengNode? = null,
 )
 
 internal fun DengUiItem.Row.label() =
-  DengRowLabel(id, title, subtitle, value, icon, tone, accessory, disabled)
+  DengRowLabel(id, title, subtitle, value, icon, tone, accessory, disabled, content)
 
 private class RowClick : () -> Unit {
   var target: (() -> Unit)? = null

@@ -83,6 +83,33 @@ fn write_dgw2_text(
         w.write_str_ref(st, v)
       }
     }
+    Rich(rich) => {
+      w.write_u8(b'\x02')
+      let flags = (if rich.line_limit is Some(_) { 1 } else { 0 }) |
+        (if rich.selectable { 2 } else { 0 })
+      w.write_u8(flags.to_byte())
+      if rich.line_limit is Some(lim) {
+        w.write_i32_le(lim)
+      }
+      w.write_uvarint(rich.spans.length())
+      for sp in rich.spans {
+        let sflags = (if sp.bold { 1 } else { 0 }) |
+          (if sp.italic { 2 } else { 0 }) |
+          (if sp.code { 4 } else { 0 }) |
+          (if sp.strikethrough { 8 } else { 0 }) |
+          (if sp.underline { 16 } else { 0 }) |
+          (if sp.tone is Some(_) { 32 } else { 0 }) |
+          (if sp.link is Some(_) { 64 } else { 0 })
+        w.write_u8(sflags.to_byte())
+        w.write_str_ref(st, sp.text)
+        if sp.tone is Some(t) {
+          w.write_u8(tone_ord(t))
+        }
+        if sp.link is Some(url) {
+          w.write_str_ref(st, url)
+        }
+      }
+    }
   }
 }
 
@@ -185,7 +212,8 @@ fn write_dgw2_button(
 ) -> Unit {
   let flags = (if b.icon is Some(_) { 1 } else { 0 }) |
     (if b.disabled { 2 } else { 0 }) |
-    (if appearance is Some(_) { 4 } else { 0 })
+    (if appearance is Some(_) { 4 } else { 0 }) |
+    (if b.content is Some(_) { 8 } else { 0 })
   w.write_u8(flags.to_byte())
   w.write_str_ref(st, b.id)
   write_dgw2_text(w, st, b.label)
@@ -196,6 +224,9 @@ fn write_dgw2_button(
   }
   if appearance is Some(style) {
     w.write_bval(st, Json(style.looks.variants))
+  }
+  if b.content is Some(slot) {
+    w.write_bval(st, slot.to_json_value())
   }
 }
 
@@ -228,6 +259,27 @@ fn write_dgw2_focus(
 ) -> Unit {
   w.write_str_ref(st, f.id)
   w.write_i32_le(f.seq)
+}
+
+///|
+fn scroll_anchor_ord(a : UiScrollAnchor) -> Byte {
+  match a {
+    Start => b'\x00'
+    Center => b'\x01'
+    End => b'\x02'
+  }
+}
+
+///|
+fn write_dgw2_scroll_target(
+  w : @core.Dgw2Writer,
+  st : @core.Dgw2StringTable,
+  target : UiScrollTarget,
+) -> Unit {
+  w.write_str_ref(st, target.id)
+  w.write_u8(scroll_anchor_ord(target.anchor))
+  w.write_u8(if target.animated { b'\x01' } else { b'\x00' })
+  w.write_i32_le(target.seq)
 }
 
 ///|
@@ -292,6 +344,7 @@ fn write_dgw2_item(
       disabled~,
       action~,
       actions~,
+      content~,
     ) => {
       w.write_u8(b'\x00')
       let has_acc = accessory != Empty
@@ -301,7 +354,8 @@ fn write_dgw2_item(
         (if disabled { 8 } else { 0 }) |
         (if action is Some(_) { 16 } else { 0 }) |
         (if !actions.is_empty() { 32 } else { 0 }) |
-        (if has_acc { 64 } else { 0 })
+        (if has_acc { 64 } else { 0 }) |
+        (if content is Some(_) { 128 } else { 0 })
       w.write_u8(flags.to_byte())
       w.write_str_ref(st, id)
       write_dgw2_text(w, st, title)
@@ -326,6 +380,9 @@ fn write_dgw2_item(
       }
       if has_acc {
         w.write_bval(st, accessory.to_json_value())
+      }
+      if content is Some(slot) {
+        w.write_bval(st, slot.to_json_value())
       }
     }
     Slider(id~, title~, value~, min~, max~, step~, label~, disabled~) => {
@@ -505,7 +562,8 @@ fn write_dgw2_section(
     (if sec.footer is Some(_) { 2 } else { 0 }) |
     (if sec.sticky_header { 4 } else { 0 }) |
     (if sec.reorderable { 8 } else { 0 }) |
-    (if sec.composition is Some(_) { 16 } else { 0 })
+    (if sec.composition is Some(_) { 16 } else { 0 }) |
+    (if sec.grid is Some(_) { 32 } else { 0 })
   w.write_u8(flags.to_byte())
   if sec.header is Some(h) {
     write_dgw2_text(w, st, h)
@@ -515,6 +573,18 @@ fn write_dgw2_section(
   }
   if sec.composition is Some(comp) {
     w.write_bval(st, Json(comp))
+  }
+  if sec.grid is Some(g) {
+    let gflags = (if g.columns is Some(_) { 1 } else { 0 }) |
+      (if g.min_width is Some(_) { 2 } else { 0 })
+    w.write_u8(gflags.to_byte())
+    if g.columns is Some(c) {
+      w.write_i32_le(c)
+    }
+    if g.min_width is Some(mw) {
+      w.write_i32_le(mw)
+    }
+    w.write_i32_le(g.spacing)
   }
   w.write_uvarint(sec.items.length())
   for item in sec.items {
@@ -537,7 +607,8 @@ pub fn UiLayout::encode_dgw2_screen(
   if full_json is Object(root) {
     for k in [
       "style", "groups", "layout", "navigation", "toolbar", "route", "allows_exit",
-      "motion_theme", "presentation", "sheet_rows", "shortcuts",
+      "motion_theme", "presentation", "sheet_rows", "shortcuts", "nav_stack",
+      "popover",
     ] {
       if root.get(k) is Some(v) && v != Json::null() {
         extras[k] = v
@@ -552,7 +623,8 @@ pub fn UiLayout::encode_dgw2_screen(
     (if self.search is Some(_) { 16 } else { 0 }) |
     (if self.refresh is Some(_) { 32 } else { 0 }) |
     (if self.labels is Some(_) { 64 } else { 0 }) |
-    (if has_extras { 128 } else { 0 })
+    (if has_extras { 128 } else { 0 }) |
+    (if self.scroll_to is Some(_) { 256 } else { 0 })
   w.write_u16_le(flags)
   w.write_uvarint(self.screen.sections.length())
   for sec in self.screen.sections {
@@ -604,6 +676,9 @@ pub fn UiLayout::encode_dgw2_screen(
   }
   if has_extras {
     w.write_bval(st, Json::object(extras))
+  }
+  if self.scroll_to is Some(target) {
+    write_dgw2_scroll_target(w, st, target)
   }
   w.to_bytes()
 }
@@ -679,6 +754,19 @@ pub fn UiLayout::diff_dgw2_patch(
           guard UiFocus::from_json_value(val) is Ok(f) else { return None }
           body.write_u8(b'\x01')
           write_dgw2_focus(body, st, f)
+        }
+      }
+      op_count += 1
+    } else if key == "$scroll_to" {
+      body.write_u8(b'\x10')
+      match val {
+        Null => body.write_u8(b'\x00')
+        _ => {
+          guard UiScrollTarget::from_json_value(val) is Ok(target) else {
+            return None
+          }
+          body.write_u8(b'\x01')
+          write_dgw2_scroll_target(body, st, target)
         }
       }
       op_count += 1

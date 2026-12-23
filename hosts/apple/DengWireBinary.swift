@@ -10,26 +10,6 @@ enum DengBinaryWireError: Error, Equatable, Sendable {
   case invalidUTF8
 }
 
-struct DengBinarySliceEntry: Sendable, Equatable {
-  let key: String
-  let payload: Data
-}
-
-struct DengBinaryStepFrame: Sendable, Equatable {
-  let ok: Bool
-  let error: String?
-  let rev: Int32
-  let changed: Bool
-  let pendingEffects: Int32
-  let activeSubscriptions: Int32
-  let changedSlices: [String]
-  let slices: [DengBinarySliceEntry]
-  let effects: [Data]
-  let subOps: [Data]
-  let cancelledEffects: [Int32]
-  let viewModel: Data?
-}
-
 struct DengBinaryRowPage: Sendable, Equatable {
   let ok: Bool
   let error: String?
@@ -42,7 +22,7 @@ struct DengBinaryRowPage: Sendable, Equatable {
 }
 
 enum DengBinaryWire {
-  private static let version: UInt8 = 1
+  private static let version: UInt8 = 2
   private static let kindStep: UInt8 = 1
   private static let kindRowPage: UInt8 = 2
   private static let kindError: UInt8 = 3
@@ -54,11 +34,7 @@ enum DengBinaryWire {
   private static let tagPendingEffects: UInt8 = 0x02
   private static let tagActiveSubs: UInt8 = 0x03
   private static let tagChangedSlice: UInt8 = 0x04
-  private static let tagSliceEntry: UInt8 = 0x05
-  private static let tagEffectJSON: UInt8 = 0x06
-  private static let tagSubOpJSON: UInt8 = 0x07
   private static let tagCancelledEffect: UInt8 = 0x08
-  private static let tagViewModelJSON: UInt8 = 0x09
 
   private static let tagRowMeta: UInt8 = 0x10
   private static let tagRowItemJSON: UInt8 = 0x11
@@ -79,7 +55,7 @@ enum DengBinaryWire {
   private static func decodeHeader(_ data: Data) throws -> (kind: UInt8, flags: UInt16, bytes: [UInt8]) {
     guard data.count >= 8 else { throw DengBinaryWireError.tooShort }
     let bytes = [UInt8](data)
-    guard bytes[0] == 0x44, bytes[1] == 0x47, bytes[2] == 0x57, bytes[3] == 0x31 else {
+    guard bytes[0] == 0x44, bytes[1] == 0x47, bytes[2] == 0x57, bytes[3] == 0x32 else {
       throw DengBinaryWireError.badMagic
     }
     guard bytes[4] == version else {
@@ -106,102 +82,6 @@ enum DengBinaryWire {
       pos = start + len
     }
     return message
-  }
-
-  static func decodeStep(_ data: Data) throws -> DengBinaryStepFrame {
-    let (kind, flags, bytes) = try decodeHeader(data)
-    if kind == kindError {
-      return DengBinaryStepFrame(
-        ok: false,
-        error: try decodeErrorMessage(bytes),
-        rev: 0,
-        changed: false,
-        pendingEffects: 0,
-        activeSubscriptions: 0,
-        changedSlices: [],
-        slices: [],
-        effects: [],
-        subOps: [],
-        cancelledEffects: [],
-        viewModel: nil
-      )
-    }
-    guard kind == kindStep else { throw DengBinaryWireError.unexpectedKind(kind) }
-    let ok = (flags & flagOk) != 0
-    let changed = (flags & flagChanged) != 0
-    var rev: Int32 = 0
-    var pendingEffects: Int32 = 0
-    var activeSubscriptions: Int32 = 0
-    var changedSlices: [String] = []
-    var slices: [DengBinarySliceEntry] = []
-    var effects: [Data] = []
-    var subOps: [Data] = []
-    var cancelledEffects: [Int32] = []
-    var viewModel: Data?
-
-    let base = data.startIndex
-    var pos = 8
-    while pos < bytes.count {
-      guard pos + 5 <= bytes.count else { throw DengBinaryWireError.truncatedTLV }
-      let tag = bytes[pos]
-      let len = Int(readI32LE(bytes, pos + 1))
-      let start = pos + 5
-      guard len >= 0, start + len <= bytes.count else { throw DengBinaryWireError.truncatedTLV }
-      switch tag {
-      case tagRev:
-        guard len == 4 else { throw DengBinaryWireError.invalidLength(tag: tag, length: len) }
-        rev = readI32LE(bytes, start)
-      case tagPendingEffects:
-        guard len == 4 else { throw DengBinaryWireError.invalidLength(tag: tag, length: len) }
-        pendingEffects = readI32LE(bytes, start)
-      case tagActiveSubs:
-        guard len == 4 else { throw DengBinaryWireError.invalidLength(tag: tag, length: len) }
-        activeSubscriptions = readI32LE(bytes, start)
-      case tagChangedSlice:
-        guard let name = String(bytes: bytes[start..<(start + len)], encoding: .utf8) else {
-          throw DengBinaryWireError.invalidUTF8
-        }
-        changedSlices.append(name)
-      case tagSliceEntry:
-        guard len >= 2 else { throw DengBinaryWireError.invalidLength(tag: tag, length: len) }
-        let keyLen = Int(readU16LE(bytes, start))
-        guard 2 + keyLen <= len else { throw DengBinaryWireError.invalidLength(tag: tag, length: len) }
-        let keyStart = start + 2
-        guard let key = String(bytes: bytes[keyStart..<(keyStart + keyLen)], encoding: .utf8) else {
-          throw DengBinaryWireError.invalidUTF8
-        }
-        let valStart = keyStart + keyLen
-        let valEnd = start + len
-        slices.append(DengBinarySliceEntry(key: key, payload: data[(base + valStart)..<(base + valEnd)]))
-      case tagEffectJSON:
-        effects.append(data[(base + start)..<(base + start + len)])
-      case tagSubOpJSON:
-        subOps.append(data[(base + start)..<(base + start + len)])
-      case tagCancelledEffect:
-        guard len == 4 else { throw DengBinaryWireError.invalidLength(tag: tag, length: len) }
-        cancelledEffects.append(readI32LE(bytes, start))
-      case tagViewModelJSON:
-        viewModel = data[(base + start)..<(base + start + len)]
-      default:
-        break
-      }
-      pos = start + len
-    }
-
-    return DengBinaryStepFrame(
-      ok: ok,
-      error: nil,
-      rev: rev,
-      changed: changed,
-      pendingEffects: pendingEffects,
-      activeSubscriptions: activeSubscriptions,
-      changedSlices: changedSlices,
-      slices: slices,
-      effects: effects,
-      subOps: subOps,
-      cancelledEffects: cancelledEffects,
-      viewModel: viewModel
-    )
   }
 
   static func decodeRowPage(_ data: Data) throws -> DengBinaryRowPage {
@@ -264,23 +144,8 @@ enum DengBinaryWire {
     )
   }
 
-  static func isDgw2(_ data: Data) -> Bool {
-    guard data.count >= 5 else { return false }
-    let i = data.startIndex
-    return data[i] == 0x44 && data[i + 1] == 0x47 && data[i + 2] == 0x57 && data[i + 3] == 0x32
-  }
-
-  static func decodeStepV2(_ data: Data) throws -> DengDgw2StepFrame {
-    guard data.count >= 8 else { throw DengBinaryWireError.tooShort }
-    let bytes = [UInt8](data)
-    guard bytes[0] == 0x44, bytes[1] == 0x47, bytes[2] == 0x57, bytes[3] == 0x32 else {
-      throw DengBinaryWireError.badMagic
-    }
-    guard bytes[4] == 2 else {
-      throw DengBinaryWireError.unsupportedVersion(bytes[4])
-    }
-    let kind = bytes[5]
-    let flags = readU16LE(bytes, 6)
+  static func decodeStep(_ data: Data) throws -> DengDgw2StepFrame {
+    let (kind, flags, bytes) = try decodeHeader(data)
     if kind == kindError {
       return DengDgw2StepFrame(
         ok: false,
@@ -406,6 +271,7 @@ enum DengBinaryPatchOp: Sendable, Equatable {
   case selectedRow(String?)
   case toast(DengUiToast?)
   case focus(DengUiFocus?)
+  case scrollTo(DengUiScrollTarget?)
   case slotTitle(id: String, DengUiText)
   case slotSubtitle(id: String, DengUiText?)
   case slotValueText(id: String, DengUiText?)
@@ -568,6 +434,31 @@ struct DengDgw2Reader {
     if tag == 0 {
       return .literal(try readStrRef())
     }
+    if tag == 2 {
+      let flags = try readU8()
+      let lineLimit = (flags & 1) != 0 ? Int(try readI32LE()) : nil
+      let selectable = (flags & 2) != 0
+      let count = try readUVarint()
+      var spans: [DengUiTextSpan] = []
+      spans.reserveCapacity(count)
+      for _ in 0..<count {
+        let sflags = try readU8()
+        let text = try readStrRef()
+        let tone = (sflags & 32) != 0 ? DengUiTone.fromBinaryOrdinal(try readU8()) : nil
+        let link = (sflags & 64) != 0 ? try readStrRef() : nil
+        spans.append(DengUiTextSpan(
+          text: text,
+          bold: (sflags & 1) != 0,
+          italic: (sflags & 2) != 0,
+          code: (sflags & 4) != 0,
+          strikethrough: (sflags & 8) != 0,
+          underline: (sflags & 16) != 0,
+          tone: tone,
+          link: link
+        ))
+      }
+      return .rich(spans: spans, lineLimit: lineLimit, selectable: selectable)
+    }
     let key = try readStrRef()
     let count = try readUVarint()
     var args: [String: String] = [:]
@@ -655,7 +546,12 @@ struct DengDgw2Reader {
       let raw = try readBval()
       appearance = DengUiScreen.decodeValue([String: DengButtonLook].self, from: raw)
     }
-    return DengUiButton(id: id, label: label, icon: icon, role: role, disabled: (flags & 2) != 0, action: action, appearance: appearance)
+    var content: DengNode?
+    if (flags & 8) != 0 {
+      let raw = try readBval()
+      content = DengUiScreen.decodeValue(DengNode.self, from: raw).flatMap { $0.validPassive ? $0 : nil }
+    }
+    return DengUiButton(id: id, label: label, icon: icon, role: role, disabled: (flags & 2) != 0, action: action, appearance: appearance, content: content)
   }
 
   mutating func readToast() throws -> DengUiToast {
@@ -673,6 +569,14 @@ struct DengDgw2Reader {
     let id = try readStrRef()
     let seq = Int(try readI32LE())
     return DengUiFocus(id: id, seq: seq)
+  }
+
+  mutating func readScrollTarget() throws -> DengUiScrollTarget {
+    let id = try readStrRef()
+    let anchor = DengUiScrollAnchor.fromBinaryOrdinal(try readU8()) ?? .start
+    let animated = (try readU8()) != 0
+    let seq = Int(try readI32LE())
+    return DengUiScrollTarget(id: id, anchor: anchor, animated: animated, seq: seq)
   }
 
   mutating func readBanner() throws -> DengUiBanner {
@@ -719,7 +623,12 @@ struct DengDgw2Reader {
         let rawAcc = try readBval()
         accessory = DengUiScreen.decodeValue(DengUiAccessory.self, from: rawAcc) ?? .empty
       }
-      return .row(id: id, title: title, subtitle: subtitle, value: value, icon: icon, tone: tone, accessory: accessory, disabled: disabled, action: action, actions: actions)
+      var content: DengNode?
+      if (flags & 128) != 0 {
+        let rawContent = try readBval()
+        content = DengUiScreen.decodeValue(DengNode.self, from: rawContent).flatMap { $0.validPassive ? $0 : nil }
+      }
+      return .row(id: id, title: title, subtitle: subtitle, value: value, icon: icon, tone: tone, accessory: accessory, disabled: disabled, action: action, actions: actions, content: content)
     case 1: // Slider
       let flags = try readU8()
       let id = try readStrRef()
@@ -810,11 +719,19 @@ struct DengDgw2Reader {
       let rawComp = try readBval()
       composition = DengUiScreen.decodeValue(DengNode.self, from: rawComp)
     }
+    var grid: DengUiGridLayout?
+    if (flags & 32) != 0 {
+      let gflags = try readU8()
+      let cols = (gflags & 1) != 0 ? Int(try readI32LE()) : nil
+      let minW = (gflags & 2) != 0 ? Int(try readI32LE()) : nil
+      let spacing = Int(try readI32LE())
+      grid = DengUiGridLayout(columns: cols, minWidth: minW, spacing: spacing)
+    }
     let itemCount = try readUVarint()
     var items: [DengUiItem] = []
     items.reserveCapacity(itemCount)
     for _ in 0..<itemCount { items.append(try readItem()) }
-    return DengUiSection(id: id, header: header, footer: footer, items: items, stickyHeader: (flags & 4) != 0, reorderable: (flags & 8) != 0, composition: composition)
+    return DengUiSection(id: id, header: header, footer: footer, items: items, stickyHeader: (flags & 4) != 0, reorderable: (flags & 8) != 0, grid: grid, composition: composition)
   }
 
   mutating func readScreen() throws -> DengUiScreen {
@@ -870,6 +787,8 @@ struct DengDgw2Reader {
     var allowsExit: Bool?
     var motionTheme: DengMotionTheme?
     var shortcuts: [DengUiShortcut]?
+    var navStack: DengUiNavStack?
+    var popover: DengUiPopover?
     if (flags & 128) != 0 {
       if case .object(let extras) = try readBval() {
         if let v = extras["style"] { style = DengUiScreen.decodeValue(DengUiStyle.self, from: v) }
@@ -881,14 +800,18 @@ struct DengDgw2Reader {
         if case .bool(let b)? = extras["allows_exit"] { allowsExit = b }
         if let v = extras["motion_theme"] { motionTheme = DengUiScreen.decodeValue(DengMotionTheme.self, from: v) }
         if let v = extras["shortcuts"] { shortcuts = DengUiScreen.decodeValue([DengUiShortcut].self, from: v) }
+        if let v = extras["nav_stack"] { navStack = DengUiScreen.decodeValue(DengUiNavStack.self, from: v) }
+        if let v = extras["popover"] { popover = DengUiScreen.decodeValue(DengUiPopover.self, from: v) }
       }
     }
+    let scrollTo = (flags & 256) != 0 ? try readScrollTarget() : nil
     return DengUiScreen(
       id: id, title: title, titleMode: titleMode, sections: sections, sheets: sheets,
       style: style, layout: layout, sheetRows: sheetRows, rowSource: rowSource, selectedRow: selectedRow,
       presentation: presentation, navigation: navigation, route: route, allowsExit: allowsExit,
       motionTheme: motionTheme, labels: labels, refresh: refresh, toast: toast,
-      search: search, focus: focus, shortcuts: shortcuts ?? []
+      search: search, focus: focus, scrollTo: scrollTo, shortcuts: shortcuts ?? [],
+      navStack: navStack, popover: popover
     )
   }
 
@@ -909,6 +832,9 @@ struct DengDgw2Reader {
       case 0x04:
         let has = (try readU8()) != 0
         ops.append(.focus(has ? try readFocus() : nil))
+      case 0x10:
+        let has = (try readU8()) != 0
+        ops.append(.scrollTo(has ? try readScrollTarget() : nil))
       case 0x05:
         ops.append(.slotTitle(id: try readStrRef(), try readText()))
       case 0x06:

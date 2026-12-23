@@ -4,23 +4,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
-data class DengBinarySliceEntry(val key: String, val payload: ByteArray)
-
-data class DengBinaryStepFrame(
-  val ok: Boolean,
-  val error: String?,
-  val rev: Int,
-  val changed: Boolean,
-  val pendingEffects: Int,
-  val activeSubscriptions: Int,
-  val changedSlices: List<String>,
-  val slices: List<DengBinarySliceEntry>,
-  val effects: List<ByteArray>,
-  val subOps: List<ByteArray>,
-  val cancelledEffects: List<Int>,
-  val viewModel: ByteArray?,
-)
-
 data class DengBinaryRowPage(
   val ok: Boolean,
   val error: String?,
@@ -33,7 +16,7 @@ data class DengBinaryRowPage(
 )
 
 internal object DengBinaryWire {
-  private const val VERSION = 1
+  private const val VERSION = 2
   private const val KIND_STEP = 1
   private const val KIND_ROW_PAGE = 2
   private const val KIND_ERROR = 3
@@ -45,11 +28,7 @@ internal object DengBinaryWire {
   private const val TAG_PENDING_EFFECTS = 0x02
   private const val TAG_ACTIVE_SUBS = 0x03
   private const val TAG_CHANGED_SLICE = 0x04
-  private const val TAG_SLICE_ENTRY = 0x05
-  private const val TAG_EFFECT_JSON = 0x06
-  private const val TAG_SUB_OP_JSON = 0x07
   private const val TAG_CANCELLED_EFFECT = 0x08
-  private const val TAG_VIEW_MODEL_JSON = 0x09
 
   private const val TAG_ROW_META = 0x10
   private const val TAG_ROW_ITEM_JSON = 0x11
@@ -65,15 +44,15 @@ internal object DengBinaryWire {
       ((frame[offset + 3].toInt() and 0xFF) shl 24)
 
   private fun decodeHeader(frame: ByteArray): Pair<Int, Int> {
-    require(frame.size >= 8) { "DGW1 frame too short" }
+    require(frame.size >= 8) { "DGW2 frame too short" }
     require(
       frame[0] == 'D'.code.toByte() &&
         frame[1] == 'G'.code.toByte() &&
         frame[2] == 'W'.code.toByte() &&
-        frame[3] == '1'.code.toByte(),
-    ) { "invalid DGW1 magic" }
+        frame[3] == '2'.code.toByte(),
+    ) { "invalid DGW2 magic" }
     val ver = frame[4].toInt() and 0xFF
-    require(ver == VERSION) { "unsupported DGW1 version: $ver" }
+    require(ver == VERSION) { "unsupported DGW2 version: $ver" }
     return (frame[5].toInt() and 0xFF) to readU16LE(frame, 6)
   }
 
@@ -81,105 +60,17 @@ internal object DengBinaryWire {
     var msg = ""
     var pos = 8
     while (pos < frame.size) {
-      require(pos + 5 <= frame.size) { "truncated DGW1 TLV header" }
+      require(pos + 5 <= frame.size) { "truncated DGW2 TLV header" }
       val tag = frame[pos].toInt() and 0xFF
       val len = readI32LE(frame, pos + 1)
       val start = pos + 5
-      require(len >= 0 && start + len <= frame.size) { "truncated DGW1 TLV payload" }
+      require(len >= 0 && start + len <= frame.size) { "truncated DGW2 TLV payload" }
       if (tag == TAG_ERROR_UTF8) {
         msg = String(frame, start, len, Charsets.UTF_8)
       }
       pos = start + len
     }
     return msg
-  }
-
-  fun decodeStep(frame: ByteArray): DengBinaryStepFrame {
-    val (kind, flags) = decodeHeader(frame)
-    if (kind == KIND_ERROR) {
-      return DengBinaryStepFrame(
-        ok = false,
-        error = decodeErrorMessage(frame),
-        rev = 0,
-        changed = false,
-        pendingEffects = 0,
-        activeSubscriptions = 0,
-        changedSlices = emptyList(),
-        slices = emptyList(),
-        effects = emptyList(),
-        subOps = emptyList(),
-        cancelledEffects = emptyList(),
-        viewModel = null,
-      )
-    }
-    require(kind == KIND_STEP) { "expected DGW1 StepReply or ErrorReply, got $kind" }
-    val ok = (flags and FLAG_OK) != 0
-    val changed = (flags and FLAG_CHANGED) != 0
-    var rev = 0
-    var pendingEffects = 0
-    var activeSubscriptions = 0
-    val changedSlices = ArrayList<String>()
-    val slices = ArrayList<DengBinarySliceEntry>()
-    val effects = ArrayList<ByteArray>()
-    val subOps = ArrayList<ByteArray>()
-    val cancelledEffects = ArrayList<Int>()
-    var viewModel: ByteArray? = null
-
-    var pos = 8
-    while (pos < frame.size) {
-      require(pos + 5 <= frame.size) { "truncated DGW1 TLV header" }
-      val tag = frame[pos].toInt() and 0xFF
-      val len = readI32LE(frame, pos + 1)
-      val start = pos + 5
-      require(len >= 0 && start + len <= frame.size) { "truncated DGW1 TLV payload" }
-      when (tag) {
-        TAG_REV -> {
-          require(len == 4) { "invalid TAG_REV length: $len" }
-          rev = readI32LE(frame, start)
-        }
-        TAG_PENDING_EFFECTS -> {
-          require(len == 4) { "invalid TAG_PENDING_EFFECTS length: $len" }
-          pendingEffects = readI32LE(frame, start)
-        }
-        TAG_ACTIVE_SUBS -> {
-          require(len == 4) { "invalid TAG_ACTIVE_SUBS length: $len" }
-          activeSubscriptions = readI32LE(frame, start)
-        }
-        TAG_CHANGED_SLICE -> changedSlices.add(String(frame, start, len, Charsets.UTF_8))
-        TAG_SLICE_ENTRY -> {
-          require(len >= 2) { "invalid TAG_SLICE_ENTRY length: $len" }
-          val keyLen = readU16LE(frame, start)
-          require(2 + keyLen <= len) { "TAG_SLICE_ENTRY key exceeds payload" }
-          val key = String(frame, start + 2, keyLen, Charsets.UTF_8)
-          val valStart = start + 2 + keyLen
-          val valEnd = start + len
-          slices.add(DengBinarySliceEntry(key, frame.copyOfRange(valStart, valEnd)))
-        }
-        TAG_EFFECT_JSON -> effects.add(frame.copyOfRange(start, start + len))
-        TAG_SUB_OP_JSON -> subOps.add(frame.copyOfRange(start, start + len))
-        TAG_CANCELLED_EFFECT -> {
-          require(len == 4) { "invalid TAG_CANCELLED_EFFECT length: $len" }
-          cancelledEffects.add(readI32LE(frame, start))
-        }
-        TAG_VIEW_MODEL_JSON -> viewModel = frame.copyOfRange(start, start + len)
-      }
-      pos = start + len
-    }
-
-    return DengBinaryStepFrame(
-      ok = ok,
-      error = null,
-      rev = rev,
-      changed = changed,
-      pendingEffects = pendingEffects,
-      activeSubscriptions = activeSubscriptions,
-      changedSlices = changedSlices,
-      slices = slices,
-      effects = effects,
-      subOps = subOps,
-      cancelledEffects = cancelledEffects,
-      viewModel = viewModel,
-    )
   }
 
   fun decodeRowPage(frame: ByteArray): DengBinaryRowPage {
@@ -196,7 +87,7 @@ internal object DengBinaryWire {
         items = emptyList(),
       )
     }
-    require(kind == KIND_ROW_PAGE) { "expected DGW1 RowPageReply or ErrorReply, got $kind" }
+    require(kind == KIND_ROW_PAGE) { "expected DGW2 RowPageReply or ErrorReply, got $kind" }
     val ok = (flags and FLAG_OK) != 0
     var rev = 0
     var generation = 0
@@ -207,11 +98,11 @@ internal object DengBinaryWire {
 
     var pos = 8
     while (pos < frame.size) {
-      require(pos + 5 <= frame.size) { "truncated DGW1 TLV header" }
+      require(pos + 5 <= frame.size) { "truncated DGW2 TLV header" }
       val tag = frame[pos].toInt() and 0xFF
       val len = readI32LE(frame, pos + 1)
       val start = pos + 5
-      require(len >= 0 && start + len <= frame.size) { "truncated DGW1 TLV payload" }
+      require(len >= 0 && start + len <= frame.size) { "truncated DGW2 TLV payload" }
       when (tag) {
         TAG_ROW_META -> {
           require(len == 20) { "invalid TAG_ROW_META length: $len" }
@@ -258,20 +149,8 @@ internal object DengBinaryWire {
       .put("next_offset", page.nextOffset ?: JSONObject.NULL)
   }
 
-  fun isDgw2(frame: ByteArray): Boolean =
-    frame.size >= 5 &&
-      frame[0] == 'D'.code.toByte() &&
-      frame[1] == 'G'.code.toByte() &&
-      frame[2] == 'W'.code.toByte() &&
-      frame[3] == '2'.code.toByte()
-
-  fun decodeStepV2(frame: ByteArray): DengDgw2StepFrame {
-    require(frame.size >= 8) { "DGW2 frame too short" }
-    require(isDgw2(frame)) { "invalid DGW2 magic" }
-    val ver = frame[4].toInt() and 0xFF
-    require(ver == 2) { "unsupported DGW2 version: $ver" }
-    val kind = frame[5].toInt() and 0xFF
-    val flags = readU16LE(frame, 6)
+  fun decodeStep(frame: ByteArray): DengDgw2StepFrame {
+    val (kind, flags) = decodeHeader(frame)
     if (kind == KIND_ERROR) {
       return DengDgw2StepFrame(
         ok = false,
@@ -388,6 +267,7 @@ sealed interface DengBinaryPatchOp {
   data class SelectedRow(val id: String?) : DengBinaryPatchOp
   data class Toast(val toast: DengUiToast?) : DengBinaryPatchOp
   data class Focus(val focus: DengUiFocus?) : DengBinaryPatchOp
+  data class ScrollTo(val target: DengUiScrollTarget?) : DengBinaryPatchOp
   data class SlotTitle(val id: String, val title: DengUiText) : DengBinaryPatchOp
   data class SlotSubtitle(val id: String, val subtitle: DengUiText?) : DengBinaryPatchOp
   data class SlotValueText(val id: String, val value: DengUiText?) : DengBinaryPatchOp
@@ -526,6 +406,29 @@ private class DengDgw2Reader(
 
   fun readText(): DengUiText = when (readU8()) {
     0 -> DengUiText.Literal(readStrRef())
+    2 -> {
+      val flags = readU8()
+      val lineLimit = if ((flags and 1) != 0) readI32LE() else null
+      val selectable = (flags and 2) != 0
+      val count = readUVarint()
+      val spans = List(count) {
+        val sflags = readU8()
+        val text = readStrRef()
+        val tone = if ((sflags and 32) != 0) DengUiTone.fromBinaryOrdinal(readU8()) else null
+        val link = if ((sflags and 64) != 0) readStrRef() else null
+        DengUiTextSpan(
+          text = text,
+          bold = (sflags and 1) != 0,
+          italic = (sflags and 2) != 0,
+          code = (sflags and 4) != 0,
+          strikethrough = (sflags and 8) != 0,
+          underline = (sflags and 16) != 0,
+          tone = tone,
+          link = link,
+        )
+      }
+      DengUiText.Rich(spans, lineLimit, selectable)
+    }
     else -> {
       val key = readStrRef()
       val count = readUVarint()
@@ -572,7 +475,8 @@ private class DengDgw2Reader(
     val action = readAction()
     val icon = if ((flags and 1) != 0) readIcon() else null
     val look = if ((flags and 4) != 0) DengButtonLook.read(readBval() as? JSONObject) else null
-    return DengUiButton(id, label, icon, role, (flags and 2) != 0, action, look)
+    val content = if ((flags and 8) != 0) (readBval() as? JSONObject)?.let { runCatching { DengNode.fromPassiveJson(it) }.getOrNull() } else null
+    return DengUiButton(id, label, icon, role, (flags and 2) != 0, action, look, content)
   }
 
   fun readToast(): DengUiToast {
@@ -587,6 +491,14 @@ private class DengDgw2Reader(
   }
 
   fun readFocus(): DengUiFocus = DengUiFocus(readStrRef(), readI32LE())
+
+  fun readScrollTarget(): DengUiScrollTarget {
+    val id = readStrRef()
+    val anchor = DengUiScrollAnchor.fromBinaryOrdinal(readU8())
+    val animated = readU8() != 0
+    val seq = readI32LE()
+    return DengUiScrollTarget(id, anchor, animated, seq)
+  }
 
   fun readBanner(): DengUiBanner {
     val flags = readU8()
@@ -623,7 +535,8 @@ private class DengDgw2Reader(
       val accessory = if ((flags and 64) != 0) {
         (readBval() as? JSONObject)?.let { DengUiAccessory.fromJson(it) } ?: DengUiAccessory.Empty
       } else DengUiAccessory.Empty
-      DengUiItem.Row(id, title, subtitle, value, icon, tone, accessory, disabled, action, actions)
+      val content = if ((flags and 128) != 0) (readBval() as? JSONObject)?.let { runCatching { DengNode.fromPassiveJson(it) }.getOrNull() } else null
+      DengUiItem.Row(id, title, subtitle, value, icon, tone, accessory, disabled, action, actions, content)
     }
     1 -> {
       val flags = readU8()
@@ -708,9 +621,16 @@ private class DengDgw2Reader(
     val header = if ((flags and 1) != 0) readText() else null
     val footer = if ((flags and 2) != 0) readText() else null
     val compJson = if ((flags and 16) != 0) readBval() as? JSONObject else null
+    val grid = if ((flags and 32) != 0) {
+      val gflags = readU8()
+      val cols = if ((gflags and 1) != 0) readI32LE() else null
+      val minW = if ((gflags and 2) != 0) readI32LE() else null
+      val spacing = readI32LE()
+      DengUiGridLayout(columns = cols, minWidth = minW, spacing = spacing)
+    } else null
     val items = List(readUVarint()) { readItem() }
     val composition = compJson?.let { DengNode.fromJson(it, items) }
-    return DengUiSection(id, header, footer, items, composition, (flags and 4) != 0, (flags and 8) != 0)
+    return DengUiSection(id, header, footer, items, composition, (flags and 4) != 0, (flags and 8) != 0, grid)
   }
 
   fun readScreen(): DengUiScreen {
@@ -752,6 +672,8 @@ private class DengDgw2Reader(
     var motionTheme: DengMotionTheme? = null
     var shortcuts: List<DengUiShortcut> = emptyList()
     var floatingBars: DengUiFloatingBars? = null
+    var navStack: DengUiNavStack? = null
+    var popover: DengUiPopover? = null
     if ((flags and 128) != 0) {
       val extras = readBval() as? JSONObject
       if (extras != null) {
@@ -786,6 +708,8 @@ private class DengDgw2Reader(
         extras.optJSONObject("floating_bars")?.let {
           floatingBars = DengUiFloatingBars(it.opt("navigation") as? String, it.opt("toolbar") as? String)
         }
+        extras.optJSONObject("nav_stack")?.let { navStack = DengUiNavStack.fromJson(it) }
+        extras.optJSONObject("popover")?.let { popover = DengUiPopover.fromJson(it) }
       }
     }
     return DengUiScreen(
@@ -809,8 +733,11 @@ private class DengDgw2Reader(
       toast = toast,
       search = search,
       focus = focus,
+      scrollTo = if ((flags and 256) != 0) readScrollTarget() else null,
       shortcuts = shortcuts,
       floatingBars = floatingBars,
+      navStack = navStack,
+      popover = popover,
     )
   }
 
@@ -823,6 +750,7 @@ private class DengDgw2Reader(
         0x02 -> ops.add(DengBinaryPatchOp.SelectedRow(if (readU8() != 0) readStrRef() else null))
         0x03 -> ops.add(DengBinaryPatchOp.Toast(if (readU8() != 0) readToast() else null))
         0x04 -> ops.add(DengBinaryPatchOp.Focus(if (readU8() != 0) readFocus() else null))
+        0x10 -> ops.add(DengBinaryPatchOp.ScrollTo(if (readU8() != 0) readScrollTarget() else null))
         0x05 -> ops.add(DengBinaryPatchOp.SlotTitle(readStrRef(), readText()))
         0x06 -> {
           val id = readStrRef()

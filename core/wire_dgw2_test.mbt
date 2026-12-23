@@ -1,5 +1,5 @@
 ///|
-test "DGW2 string table, BVAL, and Core::host_step_binary_v2 round-trip" {
+test "DGW2 string table, BVAL, and Core::host_step_binary round-trip" {
   let spec : @core.AppSpec[Int32, String] = @core.AppSpec::new(
     init=fn() { @core.pure(0) },
     update=fn(ev, n) {
@@ -37,7 +37,7 @@ test "DGW2 string table, BVAL, and Core::host_step_binary_v2 round-trip" {
     ),
   })
 
-  let snap = core.host_step_binary_v2(Snapshot)
+  let snap = core.host_step_binary(Snapshot)
   guard @core.decode_step_dgw2(snap) is Ok(f1) else {
     fail("failed to decode DGW2 snapshot")
   }
@@ -53,7 +53,7 @@ test "DGW2 string table, BVAL, and Core::host_step_binary_v2 round-trip" {
     ),
   )
 
-  let fx = core.host_step_binary_v2(Dispatch("{\"event\":\"fx\"}"))
+  let fx = core.host_step_binary(Dispatch("{\"event\":\"fx\"}"))
   guard @core.decode_step_dgw2(fx) is Ok(f2) else {
     fail("failed to decode DGW2 effect step")
   }
@@ -62,7 +62,7 @@ test "DGW2 string table, BVAL, and Core::host_step_binary_v2 round-trip" {
   assert_eq(f2.effects.length(), 1)
   assert_true(f2.effects[0] is { "kind": "storage.get", .. })
 
-  let err = core.host_step_binary_v2(Dispatch("{\"bad\":true}"))
+  let err = core.host_step_binary(Dispatch("{\"bad\":true}"))
   guard @core.decode_step_dgw2(err) is Ok(f3) else {
     fail("failed to decode DGW2 error")
   }

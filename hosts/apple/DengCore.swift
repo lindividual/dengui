@@ -906,137 +906,13 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     }
   }
 
-  /// Apply a compact `DGW1` UTF-8/TLV binary `StepReply` (or `ErrorReply`) frame
-  /// directly without UTF-16 copying or outer JSON envelope decoding.
+  /// Apply a zero-JSON `DGW2` binary `StepReply` (or `ErrorReply`) frame:
+  /// decodes directly into `DengUiScreen` and `DengBinaryValuesPatch` without
+  /// touching `JSONDecoder` or `JSONValue`.
   func applyBinaryStep(_ data: Data) {
-    if DengBinaryWire.isDgw2(data) {
-      applyDgw2Step(data)
-      return
-    }
-    let frame: DengBinaryStepFrame
-    do {
-      frame = try DengBinaryWire.decodeStep(data)
-    } catch {
-      recordDecodeError(context: "binary_step", payloadSnippet: "DGW1(\(data.count) bytes)", error: error)
-      return
-    }
-    guard frame.ok else {
-      let msg = frame.error ?? "unknown binary error"
-      recordDecodeError(
-        context: "binary_step",
-        payloadSnippet: msg,
-        error: NSError(domain: "DengBinaryWire", code: 1, userInfo: [NSLocalizedDescriptionKey: msg])
-      )
-      return
-    }
-    let previous = publishingSlices
-    var rawMap: [String: JSONValue] = [:]
-    var snapshotMap: [String: JSONValue] = [:]
-    var sliceUpdates: [String: [SliceObserver.Publish]] = [:]
-    var screenUpdates: [String: [WeakScreenObserver.Publish?]] = [:]
-
-    for entry in frame.slices {
-      let isNullBytes = entry.payload.isEmpty || entry.payload == Data("null".utf8)
-      let value: JSONValue
-      if isNullBytes {
-        value = .null
-      } else if let decodedVal = try? decoder.decode(JSONValue.self, from: entry.payload) {
-        value = decodedVal
-      } else {
-        continue
-      }
-      rawMap[entry.key] = value
-      if let patch = extractValuesPatch(value), let base = slices[entry.key] {
-        snapshotMap[entry.key] = Self.applyingValuesPatchJSON(patch, to: base)
-      } else {
-        snapshotMap[entry.key] = value
-        if let observers = sliceObservers[entry.key] {
-          sliceUpdates[entry.key] = observers.compactMap { observer in
-            observer.owner == nil ? nil : observer.decodeData(entry.payload, value)
-          }
-        }
-        if value != .null, let scrObservers = screenObservers[entry.key] {
-          screenUpdates[entry.key] = scrObservers.map { observer in
-            guard observer.owner != nil, let dec = observer.decodeData else { return nil }
-            return dec(entry.payload)
-          }
-        }
-      }
-    }
-
-    publishingSlices = snapshotMap.isEmpty ? nil : snapshotMap
-    defer { publishingSlices = previous }
-    rev = frame.rev
-    pendingEffects = frame.pendingEffects
-    activeSubscriptions = frame.activeSubscriptions
-    lastChangedSlices = frame.changedSlices
-    for effectId in frame.cancelledEffects {
-      effectTasks[effectId]?.cancel()
-      effectTasks.removeValue(forKey: effectId)
-    }
-    for (key, value) in rawMap {
-      let patchValues = extractValuesPatch(value)
-      if value == .null {
-        slices.removeValue(forKey: key)
-      } else {
-        slices[key] = snapshotMap[key]
-      }
-      if patchValues != nil, let merged = slices[key] {
-        if let observers = sliceObservers[key] {
-          for entry in observers where entry.owner != nil {
-            entry.applyMerged(merged)
-          }
-        }
-      } else if let updates = sliceUpdates[key] {
-        for publish in updates { publish() }
-      }
-      sliceObservers[key]?.removeAll { $0.owner == nil }
-      if sliceObservers[key]?.isEmpty == true { sliceObservers[key] = nil }
-      if let boxes = screenObservers[key] {
-        let decodedUpdates = screenUpdates[key]
-        for (idx, entry) in boxes.enumerated() where entry.owner != nil {
-          if patchValues == nil, value != .null,
-             let decodedUpdates, idx < decodedUpdates.count,
-             let publish = decodedUpdates[idx] {
-            publish()
-          } else {
-            entry.apply(value)
-          }
-        }
-        screenObservers[key]?.removeAll { $0.owner == nil }
-        if screenObservers[key]?.isEmpty == true { screenObservers[key] = nil }
-      }
-    }
-    if let vmData = frame.viewModel, frame.changed || rev <= 1 {
-      do {
-        viewModel = try decoder.decode(VM.self, from: vmData)
-      } catch {
-        recordDecodeError(context: "binary_view_model", payloadSnippet: String(decoding: vmData, as: UTF8.self), error: error)
-      }
-    }
-    if !frame.subOps.isEmpty {
-      let ops = frame.subOps.compactMap { try? decoder.decode(SubOpModel.self, from: $0) }
-      if !ops.isEmpty {
-        subscriptionRuntime.apply(ops) { [weak self] subId, payload in
-          Task { @MainActor [weak self] in
-            self?.resolve(effectId: subId, result: payload)
-          }
-        }
-      }
-    }
-    for effData in frame.effects {
-      if let effect = try? decoder.decode(EffectRequestModel.self, from: effData) {
-        scheduleEffect(effect)
-      }
-    }
-  }
-
-  /// Zero-JSON fast path for `DGW2` frames: decodes directly into `DengUiScreen`
-  /// and `DengBinaryValuesPatch` without touching `JSONDecoder` or `JSONValue`.
-  func applyDgw2Step(_ data: Data) {
     let frame: DengDgw2StepFrame
     do {
-      frame = try DengBinaryWire.decodeStepV2(data)
+      frame = try DengBinaryWire.decodeStep(data)
     } catch {
       recordDecodeError(context: "dgw2_step", payloadSnippet: "DGW2(\(data.count) bytes)", error: error)
       return
@@ -1125,7 +1001,7 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     }
   }
 
-  /// Decode a compact `DGW1` `RowPageReply` (or `ErrorReply`) frame.
+  /// Decode a `DGW2` `RowPageReply` (or `ErrorReply`) frame.
   func decodeBinaryRowPage(_ data: Data) -> DengBinaryRowPage? {
     try? DengBinaryWire.decodeRowPage(data)
   }

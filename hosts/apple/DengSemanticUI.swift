@@ -38,7 +38,7 @@ struct DengPendingRow {
 
   @MainActor func matches(_ action: DengUiAction) -> Bool {
     guard let rows,
-          case .row(_, _, _, _, _, _, _, false, let current?, _) =
+          case .row(_, _, _, _, _, _, _, false, let current?, _, _) =
             rows.row(index, in: descriptor, fresh: true) else { return false }
     return current == action && rows.isCurrent(descriptor)
   }
@@ -70,7 +70,7 @@ final class DengRowCache {
   // Paged controls may only dispatch the reference for their own slot.
   private func accepts(_ item: DengUiItem, index: Int, generation: Int32) -> Bool {
     switch item {
-    case .row(let id, _, _, _, _, let tone, _, _, let action, _):
+    case .row(let id, _, _, _, _, let tone, _, _, let action, _, _):
       guard !id.isEmpty else { return false }
       guard let action else { return true }
       if let cfg = action.confirm, cfg.title.isBlank || cfg.confirmLabel.isBlank { return false }
@@ -224,7 +224,7 @@ private struct DengDeferredRow: View {
     let activeSelected = (slots?.transient.hasSynced == true) ? slots?.transient.selectedRow : selectedRow
     guard let activeSelected else { return false }
     switch item {
-    case .row(let id, _, _, _, _, _, _, _, _, _):
+    case .row(let id, _, _, _, _, _, _, _, _, _, _):
       return activeSelected == id
     default: return false
     }
@@ -557,37 +557,34 @@ struct DengSemanticListView: View {
         if let body = gate.pending?.confirm?.body { Text(body.resolve(resolveText)) }
       }
       .sheet(item: Binding(
-        get: { split ? nil : presentedSheet },
+        get: { (split || usesFullScreenCover) ? nil : presentedSheet },
         set: { [presented = activeSheetId] next in
-          guard !split, currentPresentation == screen.presentation else { return }
+          guard !split, !usesFullScreenCover, currentPresentation == screen.presentation else { return }
           if let next { activeSheetId = next.id } else { dismissSheet(presented) }
         }
       )) { sheet in
-        let palette = screen.style.map { scheme == .dark ? $0.dark : $0.light }
-        NavigationStack {
-          detailContent(sheet, inline: false)
-          .navigationTitle(sheet.title.resolve(resolveText))
-          #if os(iOS)
-          .navigationBarTitleDisplayMode(.inline)
-          #endif
-          .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-              Button(labels?.done ?? resolveText("app.done", [:])) {
-                dismissSheet(sheet.id)
-              }
-              #if os(macOS)
-              .keyboardShortcut(.cancelAction)
-              #endif
-            }
-          }
+        sheetPresentationContent(sheet)
+      }
+      #if os(iOS)
+      .fullScreenCover(item: Binding(
+        get: { usesFullScreenCover ? presentedSheet : nil },
+        set: { [presented = activeSheetId] next in
+          guard usesFullScreenCover, currentPresentation == screen.presentation else { return }
+          if let next { activeSheetId = next.id } else { dismissSheet(presented) }
         }
-        #if os(macOS)
-        .frame(minWidth: 320, idealWidth: 440, minHeight: 340, idealHeight: 520)
-        #if DENGUI_SEMANTIC_PROBE
-        .background(DengSheetFrame(id: sheet.id).allowsHitTesting(false))
-        #endif
-        #endif
-        .tint(palette.map { Color(rgb: $0.accent) })
+      )) { sheet in
+        sheetPresentationContent(sheet)
+      }
+      #endif
+      .overlay {
+        if !isModalSheet, let nav = screen.navStack, let top = nav.entries.last {
+          navStackOverlay(nav, top: top)
+        }
+      }
+      .overlay {
+        if !isModalSheet, let pop = screen.popover {
+          popoverOverlay(pop)
+        }
       }
       .overlay(alignment: .bottom) {
         if !isModalSheet {
@@ -601,6 +598,125 @@ struct DengSemanticListView: View {
         }
       }
       .background { shortcutLayer }
+  }
+
+  private var usesFullScreenCover: Bool {
+    #if os(iOS)
+    return !split && screen.presentation?.placement == "fullscreen"
+    #else
+    return false
+    #endif
+  }
+
+  @ViewBuilder
+  private func sheetPresentationContent(_ sheet: DengUiSheet) -> some View {
+    let palette = screen.style.map { scheme == .dark ? $0.dark : $0.light }
+    let base = NavigationStack {
+      detailContent(sheet, inline: false)
+      .navigationTitle(sheet.title.resolve(resolveText))
+      #if os(iOS)
+      .navigationBarTitleDisplayMode(.inline)
+      #endif
+      .toolbar {
+        ToolbarItem(placement: .confirmationAction) {
+          Button(labels?.done ?? resolveText("app.done", [:])) {
+            dismissSheet(sheet.id)
+          }
+          #if os(macOS)
+          .keyboardShortcut(.cancelAction)
+          #endif
+        }
+      }
+    }
+    #if os(macOS)
+    .frame(minWidth: 320, idealWidth: 440, minHeight: 340, idealHeight: 520)
+    #if DENGUI_SEMANTIC_PROBE
+    .background(DengSheetFrame(id: sheet.id).allowsHitTesting(false))
+    #endif
+    #endif
+    .tint(palette.map { Color(rgb: $0.accent) })
+    if screen.presentation?.placement == "bottom" {
+      base.presentationDetents([.medium, .large])
+    } else {
+      base
+    }
+  }
+
+  @ViewBuilder
+  private func navStackOverlay(_ nav: DengUiNavStack, top: DengUiNavEntry) -> some View {
+    let palette = screen.style.map { scheme == .dark ? $0.dark : $0.light }
+    let backTitle = nav.entries.count >= 2
+      ? nav.entries[nav.entries.count - 2].title.resolve(resolveText)
+      : screen.title.resolve(resolveText)
+    VStack(spacing: 0) {
+      HStack(spacing: 8) {
+        Button {
+          handleAction(nav.onPop)
+        } label: {
+          HStack(spacing: 4) {
+            Image(systemName: "chevron.backward")
+            Text(verbatim: backTitle.isEmpty ? "Back" : backTitle)
+          }
+        }
+        .buttonStyle(.borderless)
+        .dengControlID("$nav_pop")
+        Spacer()
+        Text(verbatim: top.title.resolve(resolveText))
+          .font(.headline)
+          .lineLimit(1)
+        Spacer()
+      }
+      .padding(.horizontal, 16)
+      .padding(.vertical, 10)
+      .background(palette.map { Color(rgb: $0.surface) } ?? Color.secondary.opacity(0.08))
+      Divider()
+      DengSemanticListView(
+        screen: DengUiScreen(
+          id: top.id, title: top.title, titleMode: .inline,
+          sections: top.sections, sheets: [], style: screen.style
+        ),
+        resolveText: resolveText,
+        dispatchJSON: dispatchJSON,
+        avatarView: avatarView,
+        rowProvider: rowProvider,
+        isModalSheet: true
+      )
+    }
+    .background(palette.map { Color(rgb: $0.page) } ?? Color.clear)
+    .transition(.move(edge: .trailing))
+  }
+
+  @ViewBuilder
+  private func popoverOverlay(_ pop: DengUiPopover) -> some View {
+    let palette = screen.style.map { scheme == .dark ? $0.dark : $0.light }
+    let alignment: Alignment = switch pop.edge {
+    case "top": .top
+    case "leading": .leading
+    case "trailing": .trailing
+    default: .bottom
+    }
+    ZStack(alignment: alignment) {
+      Color.black.opacity(0.18)
+        .ignoresSafeArea()
+        .onTapGesture { handleAction(pop.onDismiss) }
+      DengSemanticListView(
+        screen: DengUiScreen(
+          id: pop.id, title: .literal(""), titleMode: .inline,
+          sections: pop.sections, sheets: [], style: screen.style
+        ),
+        resolveText: resolveText,
+        dispatchJSON: dispatchJSON,
+        avatarView: avatarView,
+        rowProvider: rowProvider,
+        isModalSheet: true
+      )
+      .frame(maxWidth: 340, maxHeight: 380)
+      .background(palette.map { Color(rgb: $0.surface) } ?? Color.primary.opacity(0.05))
+      .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+      .shadow(color: Color.black.opacity(0.22), radius: 16, x: 0, y: 6)
+      .padding(20)
+    }
+    .dengControlID(pop.id, takesTap: false)
   }
 
   private static func shortcutBinding(_ sc: DengUiShortcut) -> (KeyEquivalent, EventModifiers)? {
@@ -803,21 +919,28 @@ struct DengSemanticListView: View {
         .frame(maxWidth: CGFloat(style.max_width), alignment: .leading)
         .frame(maxWidth: .infinity)
       }
-      if !isModalSheet, let route = screen.route, route.valid {
-        applyRefresh(
-          DengRouteScrollView(
-            DengRouteFrame(route, allowsExit: screen.allowsExit == true),
-            background: Color(rgb: palette.page)
-          ) {
-            scrollBody
+      ScrollViewReader { scrollProxy in
+        Group {
+          if !isModalSheet, let route = screen.route, route.valid {
+            applyRefresh(
+              DengRouteScrollView(
+                DengRouteFrame(route, allowsExit: screen.allowsExit == true),
+                background: Color(rgb: palette.page)
+              ) {
+                scrollBody
+              }
+            )
+          } else {
+            applyRefresh(
+              ScrollView {
+                scrollBody
+              }
+            )
           }
-        )
-      } else {
-        applyRefresh(
-          ScrollView {
-            scrollBody
-          }
-        )
+        }
+        .background {
+          DengScrollObserverView(fallback: screen.scrollTo, proxy: scrollProxy)
+        }
       }
     }
   }
@@ -855,6 +978,18 @@ struct DengSemanticListView: View {
         ) { item in
           AnyView(semanticRow(item, palette: palette, motion: motion))
         }
+      } else if let grid = section.grid {
+        LazyVGrid(columns: gridColumns(grid), spacing: CGFloat(grid.spacing)) {
+          ForEach(rows, id: \.key) { key, _, item in
+            semanticRow(item, palette: palette, motion: motion)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .padding(.horizontal, item.drawsRowInsets ? 0 : 12)
+              .padding(.vertical, item.drawsRowInsets ? 0 : 12)
+              .background(Color(rgb: palette.surface))
+              .clipShape(RoundedRectangle(cornerRadius: CGFloat(style.radius), style: .continuous))
+              .id(key)
+          }
+        }
       } else {
         VStack(spacing: 0) {
           ForEach(rows, id: \.key) { _, index, item in
@@ -878,6 +1013,15 @@ struct DengSemanticListView: View {
           .foregroundStyle(Color(rgb: palette.muted)).padding(.horizontal, 6)
       }
     }
+  }
+
+  private func gridColumns(_ grid: DengUiGridLayout) -> [GridItem] {
+    let gap = CGFloat(grid.spacing)
+    if let minW = grid.minWidth {
+      return [GridItem(.adaptive(minimum: CGFloat(max(40, minW))), spacing: gap)]
+    }
+    let count = max(1, min(12, grid.columns ?? 2))
+    return Array(repeating: GridItem(.flexible(), spacing: gap), count: count)
   }
 
   @ViewBuilder
@@ -913,55 +1057,68 @@ struct DengSemanticListView: View {
 
   private var listBody: some View {
     let pinHeaders = screen.sections.contains(where: { $0.isStickyHeader })
-    return applyRefresh(
-      List {
-        if !isModalSheet, let search = screen.search {
-          Section {
-            DengSearchBar(
-              search: search,
-              palette: nil,
-              resolveText: resolveText,
-              onEdit: { next in if let act = search.edit(next) { handleAction(act) } },
-              onSubmit: { handleAction($0) }
-            )
-          }
-        }
-        ForEach(screen.sections) { section in
-          Section {
-            if pinHeaders, !section.isStickyHeader, let hdr = section.header {
-              Text(hdr.resolve(resolveText)).font(.subheadline.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-            }
-            if let tree = section.checkedComposition {
-              DengNodeView(node: tree, items: section.items, resolve: resolveText, activate: handleAction) { item in
-                AnyView(semanticRow(item, palette: nil, motion: nil))
-              }
-            } else if section.isReorderable {
-              DengReorderableSectionList(section: section, palette: nil, radius: 0, onReorder: handleAction) { item in
-                AnyView(semanticRow(item, palette: nil, motion: nil))
-              }
-            } else {
-              ForEach(Array(section.items.enumerated()), id: \.offset) { _, item in
-                semanticRow(item, palette: nil, motion: nil)
-              }
-            }
-          } header: {
-            if !pinHeaders || section.isStickyHeader, let hdr = section.header {
-              Text(hdr.resolve(resolveText))
-            }
-          } footer: {
-            if let ftr = section.footer {
-              Text(ftr.resolve(resolveText))
+    return ScrollViewReader { scrollProxy in
+      applyRefresh(
+        List {
+          if !isModalSheet, let search = screen.search {
+            Section {
+              DengSearchBar(
+                search: search,
+                palette: nil,
+                resolveText: resolveText,
+                onEdit: { next in if let act = search.edit(next) { handleAction(act) } },
+                onSubmit: { handleAction($0) }
+              )
             }
           }
-        }
-        if let source = listRows ?? pageRows {
-          Section {
-            pagedRows(source, palette: nil)
+          ForEach(screen.sections) { section in
+            Section {
+              if pinHeaders, !section.isStickyHeader, let hdr = section.header {
+                Text(hdr.resolve(resolveText)).font(.subheadline.weight(.semibold))
+                  .accessibilityAddTraits(.isHeader)
+              }
+              if let tree = section.checkedComposition {
+                DengNodeView(node: tree, items: section.items, resolve: resolveText, activate: handleAction) { item in
+                  AnyView(semanticRow(item, palette: nil, motion: nil))
+                }
+              } else if section.isReorderable {
+                DengReorderableSectionList(section: section, palette: nil, radius: 0, onReorder: handleAction) { item in
+                  AnyView(semanticRow(item, palette: nil, motion: nil))
+                }
+              } else if let grid = section.grid {
+                LazyVGrid(columns: gridColumns(grid), spacing: CGFloat(grid.spacing)) {
+                  ForEach(section.rows, id: \.key) { key, _, item in
+                    semanticRow(item, palette: nil, motion: nil)
+                      .frame(maxWidth: .infinity, alignment: .leading)
+                      .id(key)
+                  }
+                }
+              } else {
+                ForEach(section.rows, id: \.key) { _, _, item in
+                  semanticRow(item, palette: nil, motion: nil)
+                }
+              }
+            } header: {
+              if !pinHeaders || section.isStickyHeader, let hdr = section.header {
+                Text(hdr.resolve(resolveText))
+              }
+            } footer: {
+              if let ftr = section.footer {
+                Text(ftr.resolve(resolveText))
+              }
+            }
+          }
+          if let source = listRows ?? pageRows {
+            Section {
+              pagedRows(source, palette: nil)
+            }
           }
         }
+      )
+      .background {
+        DengScrollObserverView(fallback: screen.scrollTo, proxy: scrollProxy)
       }
-    )
+    }
   }
 
   private func handleAction(_ action: DengUiAction) {
@@ -1029,6 +1186,44 @@ private struct DengFocusObserverView: View {
       .accessibilityHidden(true)
       .onChange(of: activeFocus, initial: true) { _, next in
         focusRelay.request(next)
+      }
+  }
+}
+
+private struct DengScrollObserverView: View {
+  let fallback: DengUiScrollTarget?
+  let proxy: ScrollViewProxy
+  @Environment(\.dengSlots) private var slots
+  @State private var lastConsumed: DengUiScrollTarget? = nil
+
+  private var activeScrollTo: DengUiScrollTarget? {
+    (slots?.transient.hasSynced == true) ? slots?.transient.scrollTo : fallback
+  }
+
+  private func performScroll(_ target: DengUiScrollTarget?) {
+    guard let target, target != lastConsumed else { return }
+    lastConsumed = target
+    let anchor: UnitPoint = switch target.anchor {
+    case .start: .top
+    case .center: .center
+    case .end: .bottom
+    }
+    if target.animated {
+      withAnimation {
+        proxy.scrollTo(target.id, anchor: anchor)
+      }
+    } else {
+      proxy.scrollTo(target.id, anchor: anchor)
+    }
+  }
+
+  var body: some View {
+    Color.clear
+      .frame(width: 0, height: 0)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+      .onChange(of: activeScrollTo, initial: true) { _, next in
+        performScroll(next)
       }
   }
 }

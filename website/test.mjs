@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 const server = createServer(async (req,res) => {
   try {
     const file = req.url === '/' ? '/index.html' : req.url;
-    assert.match(file,/^\/[a-zA-Z0-9_-]+\.\w+$/);
+    assert.match(file,/^\/[a-zA-Z0-9_.-]+\.\w+$/);
     const bytes = await readFile('dist'+file);
-    const mime = {html:'text/html',js:'text/javascript',css:'text/css',wasm:'application/wasm',svg:'image/svg+xml',png:'image/png'};
+    const mime = {html:'text/html',js:'text/javascript',mjs:'text/javascript',css:'text/css',wasm:'application/wasm',svg:'image/svg+xml',png:'image/png'};
     res.setHeader('Content-Type',mime[file.split('.').pop()] || 'application/octet-stream');
     res.end(bytes);
   } catch { res.writeHead(404).end(); }

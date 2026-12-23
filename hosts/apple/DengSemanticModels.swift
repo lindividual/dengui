@@ -81,16 +81,30 @@ struct DengControlFrame: NSViewRepresentable {
 enum DengUiText: Codable, Hashable, Sendable {
   case literal(String)
   case key(String, [String: String])
+  case rich(spans: [DengUiTextSpan], lineLimit: Int?, selectable: Bool)
 
   var isBlank: Bool {
     switch self {
     case .literal(let value), .key(let value, _):
       return value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    case .rich(let spans, _, _):
+      return spans.allSatisfy { $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
   }
 
+  var richLineLimit: Int? {
+    if case .rich(_, let lim, _) = self { return lim }
+    return nil
+  }
+
+  var richSelectable: Bool {
+    if case .rich(_, _, let sel) = self { return sel }
+    return false
+  }
+
   private enum CodingKeys: String, CodingKey {
-    case kind, text, key, args
+    case kind, text, key, args, spans, selectable
+    case lineLimit = "line_limit"
   }
 
   init(from decoder: Decoder) throws {
@@ -103,6 +117,11 @@ enum DengUiText: Codable, Hashable, Sendable {
       let key = try c.decode(String.self, forKey: .key)
       let args = try c.decodeIfPresent([String: String].self, forKey: .args) ?? [:]
       self = .key(key, args)
+    case "rich":
+      let spans = try c.decode([DengUiTextSpan].self, forKey: .spans)
+      let lineLimit = try c.decodeIfPresent(Int.self, forKey: .lineLimit)
+      let selectable = try c.decodeIfPresent(Bool.self, forKey: .selectable) ?? false
+      self = .rich(spans: spans, lineLimit: lineLimit, selectable: selectable)
     default:
       throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "Unknown UiText.kind \(kind)")
     }
@@ -118,6 +137,11 @@ enum DengUiText: Codable, Hashable, Sendable {
       try c.encode("key", forKey: .kind)
       try c.encode(key, forKey: .key)
       try c.encode(args, forKey: .args)
+    case .rich(let spans, let lineLimit, let selectable):
+      try c.encode("rich", forKey: .kind)
+      try c.encode(spans, forKey: .spans)
+      if let lineLimit { try c.encode(lineLimit, forKey: .lineLimit) }
+      if selectable { try c.encode(true, forKey: .selectable) }
     }
   }
 
@@ -125,6 +149,36 @@ enum DengUiText: Codable, Hashable, Sendable {
     switch self {
     case .literal(let s): return s
     case .key(let k, let args): return resolver(k, args)
+    case .rich(let spans, _, _): return spans.map(\.text).joined()
+    }
+  }
+
+  func attributedString(palette: DengUiPalette?, resolveText: (String, [String: String]) -> String) -> AttributedString {
+    switch self {
+    case .literal(let s):
+      return AttributedString(s)
+    case .key(let k, let args):
+      return AttributedString(resolveText(k, args))
+    case .rich(let spans, _, _):
+      var out = AttributedString()
+      for sp in spans {
+        var piece = AttributedString(sp.text)
+        var traits: InlinePresentationIntent = []
+        if sp.bold { traits.insert(.stronglyEmphasized) }
+        if sp.italic { traits.insert(.emphasized) }
+        if sp.code { traits.insert(.code) }
+        if sp.strikethrough { traits.insert(.strikethrough) }
+        if !traits.isEmpty { piece.inlinePresentationIntent = traits }
+        if sp.underline { piece.underlineStyle = .single }
+        if let tone = sp.tone { piece.foregroundColor = tone.color(in: palette) }
+        if let rawLink = sp.link,
+           (rawLink.hasPrefix("https://") || rawLink.hasPrefix("http://") || rawLink.hasPrefix("mailto:")),
+           let url = URL(string: rawLink) {
+          piece.link = url
+        }
+        out.append(piece)
+      }
+      return out
     }
   }
 }
@@ -581,6 +635,11 @@ struct DengUiButton: Codable, Equatable, Sendable {
   let disabled: Bool
   let action: DengUiAction
   var appearance: [String: DengButtonLook]? = nil
+  var content: DengNode? = nil
+
+  var checkedContent: DengNode? {
+    content.flatMap { $0.validPassive ? $0 : nil }
+  }
 
   var look: DengButtonLook? {
     #if os(macOS)
@@ -591,7 +650,58 @@ struct DengUiButton: Codable, Equatable, Sendable {
   }
 }
 
-// DengUiBanner, DengUiTableColumn, DengUiTableRow, DengUiTableSort, DengUiChoice,
+struct DengUiTableRow: Codable, Equatable, Sendable, Identifiable {
+  let id: String
+  let cells: [DengUiText]
+  var action: DengUiAction? = nil
+  var cellContents: [Int: DengNode]? = nil
+
+  private enum CodingKeys: String, CodingKey {
+    case id, cells, action
+    case cellContents = "cell_contents"
+  }
+
+  init(id: String, cells: [DengUiText], action: DengUiAction? = nil, cellContents: [Int: DengNode]? = nil) {
+    self.id = id
+    self.cells = cells
+    self.action = action
+    self.cellContents = cellContents
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    id = try c.decode(String.self, forKey: .id)
+    cells = try c.decode([DengUiText].self, forKey: .cells)
+    action = try c.decodeIfPresent(DengUiAction.self, forKey: .action)
+    if let raw = try c.decodeIfPresent([String: DengNode].self, forKey: .cellContents) {
+      var out: [Int: DengNode] = [:]
+      for (k, v) in raw {
+        if let idx = Int(k), idx >= 0, v.validPassive {
+          out[idx] = v
+        }
+      }
+      cellContents = out.isEmpty ? nil : out
+    } else {
+      cellContents = nil
+    }
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var c = encoder.container(keyedBy: CodingKeys.self)
+    try c.encode(id, forKey: .id)
+    try c.encode(cells, forKey: .cells)
+    try c.encodeIfPresent(action, forKey: .action)
+    if let cellContents, !cellContents.isEmpty {
+      var raw: [String: DengNode] = [:]
+      for (k, v) in cellContents {
+        raw[String(k)] = v
+      }
+      try c.encode(raw, forKey: .cellContents)
+    }
+  }
+}
+
+// DengUiBanner, DengUiTableColumn, DengUiTableSort, DengUiChoice,
 // DengUiRefresh, DengUiToast, DengUiSearch, and DengUiFocus are generated in
 // DengSemanticProtocol.generated.swift. Keep only Swift host convenience extensions here.
 extension DengUiTableColumn {
@@ -704,7 +814,8 @@ enum DengUiItem: Codable, Equatable, Sendable {
     accessory: DengUiAccessory = .empty,
     disabled: Bool = false,
     action: DengUiAction? = nil,
-    actions: [DengUiButton] = []
+    actions: [DengUiButton] = [],
+    content: DengNode? = nil
   )
   case textField(id: String, title: DengUiText, value: String, placeholder: DengUiText?, disabled: Bool,
                  minLines: Int = 1, maxLines: Int = 1,
@@ -717,7 +828,7 @@ enum DengUiItem: Codable, Equatable, Sendable {
               label: DengUiText?, disabled: Bool)
   case datePicker(id: String, title: DengUiText, value: String, mode: DengUiDateMode,
                   min: String?, max: String?, disabled: Bool)
-  case menu(id: String, title: DengUiText, icon: DengUiIcon?, disabled: Bool, actions: [DengUiButton])
+  case menu(id: String, title: DengUiText, icon: DengUiIcon?, disabled: Bool, actions: [DengUiButton], content: DengNode? = nil)
   case searchPicker(id: String, title: DengUiText, selected: String?, options: [DengUiChoice],
                     placeholder: DengUiText?, clearable: Bool, disabled: Bool)
   case table(id: String, title: DengUiText, columns: [DengUiTableColumn], rows: [DengUiTableRow],
@@ -730,13 +841,13 @@ enum DengUiItem: Codable, Equatable, Sendable {
 
   var itemKey: String? {
     switch self {
-    case .row(let id, _, _, _, _, _, _, _, _, _),
+    case .row(let id, _, _, _, _, _, _, _, _, _, _),
          .textField(let id, _, _, _, _, _, _, _, _, _, _, _),
          .toggle(let id, _, _, _, _),
          .picker(let id, _, _, _, _),
          .slider(let id, _, _, _, _, _, _, _),
          .datePicker(let id, _, _, _, _, _, _),
-         .menu(let id, _, _, _, _),
+         .menu(let id, _, _, _, _, _),
          .searchPicker(let id, _, _, _, _, _, _),
          .table(let id, _, _, _, _, _),
          .progress(let id, _, _, _, _):
@@ -790,13 +901,13 @@ enum DengUiItem: Codable, Equatable, Sendable {
 
   var itemID: String? {
     switch self {
-    case .row(let id, _, _, _, _, _, _, _, _, _),
+    case .row(let id, _, _, _, _, _, _, _, _, _, _),
          .textField(let id, _, _, _, _, _, _, _, _, _, _, _),
          .toggle(let id, _, _, _, _),
          .picker(let id, _, _, _, _),
          .slider(let id, _, _, _, _, _, _, _),
          .datePicker(let id, _, _, _, _, _, _),
-         .menu(let id, _, _, _, _),
+         .menu(let id, _, _, _, _, _),
          .searchPicker(let id, _, _, _, _, _, _),
          .table(let id, _, _, _, _, _),
          .progress(let id, _, _, _, _):
@@ -829,7 +940,7 @@ enum DengUiItem: Codable, Equatable, Sendable {
     case placeholder
     case minLines = "min_lines", maxLines = "max_lines"
     case completed, total, label, graphic
-    case kind, id, title, subtitle, value, icon, tone, accessory, disabled, action, actions
+    case kind, id, title, subtitle, value, icon, tone, accessory, disabled, action, actions, content
     case checked, style, selected, options, banner, button
     case min, max, step, mode
     case secure, keyboard, submitLabel = "submit_label", onSubmit = "on_submit", error, clearable
@@ -838,14 +949,14 @@ enum DengUiItem: Codable, Equatable, Sendable {
 
   var listIdentity: String {
     switch self {
-    case .row(let id, _, _, _, _, _, _, _, _, _): return "row_\(id)"
+    case .row(let id, _, _, _, _, _, _, _, _, _, _): return "row_\(id)"
     case .textField(let id, _, _, _, _, _, let maxLines, _, _, _, _, _):
       return maxLines > 1 ? "text_area_\(id)" : "text_field_\(id)"
     case .toggle(let id, _, _, _, _): return "toggle_\(id)"
     case .picker(let id, _, _, _, _): return "picker_\(id)"
     case .slider(let id, _, _, _, _, _, _, _): return "slider_\(id)"
     case .datePicker(let id, _, _, _, _, _, _): return "date_picker_\(id)"
-    case .menu(let id, _, _, _, _): return "menu_\(id)"
+    case .menu(let id, _, _, _, _, _): return "menu_\(id)"
     case .searchPicker(let id, _, _, _, _, _, _): return "search_picker_\(id)"
     case .table(let id, _, _, _, _, _): return "table_\(id)"
     case .banner(let b): return "banner_\(b.id)"
@@ -861,6 +972,7 @@ enum DengUiItem: Codable, Equatable, Sendable {
     let kind = try c.decode(String.self, forKey: .kind)
     switch kind {
     case "row":
+      let rawContent = try c.decodeIfPresent(DengNode.self, forKey: .content)
       self = .row(
         id: try c.decode(String.self, forKey: .id),
         title: try c.decode(DengUiText.self, forKey: .title),
@@ -871,7 +983,8 @@ enum DengUiItem: Codable, Equatable, Sendable {
         accessory: try c.decodeIfPresent(DengUiAccessory.self, forKey: .accessory) ?? .empty,
         disabled: try c.decodeIfPresent(Bool.self, forKey: .disabled) ?? false,
         action: try c.decodeIfPresent(DengUiAction.self, forKey: .action),
-        actions: try c.decodeIfPresent([DengUiButton].self, forKey: .actions) ?? []
+        actions: try c.decodeIfPresent([DengUiButton].self, forKey: .actions) ?? [],
+        content: rawContent.flatMap { $0.validPassive ? $0 : nil }
       )
     case "text_field", "text_area":
       let multiline = kind == "text_area"
@@ -959,12 +1072,14 @@ enum DengUiItem: Codable, Equatable, Sendable {
       guard !id.isEmpty else {
         throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "Empty menu id")
       }
+      let rawContent = try c.decodeIfPresent(DengNode.self, forKey: .content)
       self = .menu(
         id: id,
         title: try c.decode(DengUiText.self, forKey: .title),
         icon: try c.decodeIfPresent(DengUiIcon.self, forKey: .icon),
         disabled: try c.decodeIfPresent(Bool.self, forKey: .disabled) ?? false,
-        actions: try c.decode([DengUiButton].self, forKey: .actions)
+        actions: try c.decode([DengUiButton].self, forKey: .actions),
+        content: rawContent.flatMap { $0.validPassive ? $0 : nil }
       )
     case "search_picker":
       let id = try c.decode(String.self, forKey: .id)
@@ -1057,7 +1172,7 @@ enum DengUiItem: Codable, Equatable, Sendable {
   func encode(to encoder: Encoder) throws {
     var c = encoder.container(keyedBy: CodingKeys.self)
     switch self {
-    case .row(let id, let title, let subtitle, let value, let icon, let tone, let accessory, let disabled, let action, let actions):
+    case .row(let id, let title, let subtitle, let value, let icon, let tone, let accessory, let disabled, let action, let actions, let content):
       try c.encode("row", forKey: .kind)
       try c.encode(id, forKey: .id)
       try c.encode(title, forKey: .title)
@@ -1069,6 +1184,7 @@ enum DengUiItem: Codable, Equatable, Sendable {
       try c.encode(disabled, forKey: .disabled)
       try c.encodeIfPresent(action, forKey: .action)
       try c.encode(actions, forKey: .actions)
+      try c.encodeIfPresent(content, forKey: .content)
     case .textField(let id, let title, let value, let placeholder, let disabled, let minLines, let maxLines,
                     let secure, let keyboard, let submitLabel, let onSubmit, let error):
       try c.encode(maxLines > 1 ? "text_area" : "text_field", forKey: .kind)
@@ -1121,13 +1237,14 @@ enum DengUiItem: Codable, Equatable, Sendable {
       try c.encodeIfPresent(min, forKey: .min)
       try c.encodeIfPresent(max, forKey: .max)
       try c.encode(disabled, forKey: .disabled)
-    case .menu(let id, let title, let icon, let disabled, let actions):
+    case .menu(let id, let title, let icon, let disabled, let actions, let content):
       try c.encode("menu", forKey: .kind)
       try c.encode(id, forKey: .id)
       try c.encode(title, forKey: .title)
       try c.encodeIfPresent(icon, forKey: .icon)
       try c.encode(disabled, forKey: .disabled)
       try c.encode(actions, forKey: .actions)
+      try c.encodeIfPresent(content, forKey: .content)
     case .searchPicker(let id, let title, let selected, let options, let placeholder, let clearable, let disabled):
       try c.encode("search_picker", forKey: .kind)
       try c.encode(id, forKey: .id)
@@ -1212,11 +1329,8 @@ struct DengNode: Codable, Equatable, Sendable {
   }
 
   let kind, align, axis: String
-  let slot, gap, run_gap, below, width, height, pad_top, pad_trailing, pad_bottom, pad_leading, radius, weight, elevation: Int
+  let slot, gap, run_gap, below, weight: Int
   let children: [DengNode]
-  let background, border: Paint?
-  let gradient: Gradient?
-  let material: String?
   let typography: Typography?
   let image: Asset?
   struct Control: Codable, Equatable, Sendable {
@@ -1247,10 +1361,127 @@ struct DengNode: Codable, Equatable, Sendable {
     let refreshing: Bool
     let action: DengUiAction
   }
+  struct Modifier: Codable, Equatable, Sendable {
+    let kind: String
+    let top, trailing, bottom, leading: Int?
+    let paint: Paint?
+    let gradient: Gradient?
+    let material: String?
+    let width, height, radius, elevation: Int?
+    let ratio, alpha, factor, degrees: CGFloat?
+    let x, y: Int?
+    let id: String?
+    let action: DengUiAction?
+    let actions: [DengUiButton]?
+    let leading_actions: [DengUiButton]?
+    let trailing_actions: [DengUiButton]?
+    let ms: Int?
+    let curve: String?
+    let stiffness, damping: Double?
+    let fade: Bool?
+    let group: String?
+    let drag_type, payload: String?
+    let accepts: [String]?
+
+    private static func validAnimCurve(curve: String?, ms: Int?, stiffness: Double?, damping: Double?) -> Bool {
+      switch curve {
+      case "linear", "ease_in", "ease_out", "ease_in_out":
+        return ms.map { (0...5000).contains($0) } ?? false
+      case "spring":
+        return (ms == nil || (0...5000).contains(ms!)) &&
+          (stiffness.map { $0.isFinite && (10.0...2000.0).contains($0) } ?? false) &&
+          (damping.map { $0.isFinite && (1.0...100.0).contains($0) } ?? false)
+      default:
+        return false
+      }
+    }
+
+    private static func validButtons(_ list: [DengUiButton], maxCount: Int, seen: inout Set<String>) -> Bool {
+      guard list.count <= maxCount else { return false }
+      for btn in list {
+        guard DengGestureSpec.validID(btn.id), seen.insert(btn.id).inserted else { return false }
+      }
+      return true
+    }
+
+    func valid(passive: Bool) -> Bool {
+      switch kind {
+      case "padding":
+        return [top, trailing, bottom, leading].allSatisfy { $0 == nil || (0...512).contains($0!) }
+      case "background":
+        return paint?.valid == true
+      case "gradient":
+        return gradient?.valid == true
+      case "material":
+        return material != nil && ["thin", "regular", "thick"].contains(material!)
+      case "border":
+        return paint?.valid == true &&
+          (width == nil || (1...16).contains(width!)) &&
+          (radius == nil || (0...512).contains(radius!))
+      case "clip_rounded":
+        return radius.map { (0...512).contains($0) } ?? false
+      case "clip_circle":
+        return true
+      case "shadow":
+        return elevation.map { (0...3).contains($0) } ?? false
+      case "size", "min_size", "max_size":
+        return (width != nil || height != nil) &&
+          (width == nil || (0...8192).contains(width!)) &&
+          (height == nil || (0...8192).contains(height!))
+      case "aspect_ratio":
+        return ratio.map { $0.isFinite && (0.05...20).contains($0) } ?? false
+      case "opacity":
+        return alpha.map { $0.isFinite && (0...1).contains($0) } ?? false
+      case "offset":
+        return (x == nil || (-2048...2048).contains(x!)) &&
+          (y == nil || (-2048...2048).contains(y!))
+      case "scale":
+        return factor.map { $0.isFinite && (0.01...10).contains($0) } ?? false
+      case "rotation":
+        return degrees.map { $0.isFinite && (-3600...3600).contains($0) } ?? false
+      case "on_tap":
+        return !passive && id.map(DengGestureSpec.validID) == true && action != nil
+      case "context_menu":
+        guard !passive, let btns = actions, !btns.isEmpty else { return false }
+        var seen = Set<String>()
+        return Self.validButtons(btns, maxCount: 16, seen: &seen)
+      case "swipe_actions":
+        guard !passive else { return false }
+        let leadingList = leading_actions ?? []
+        let trailingList = trailing_actions ?? []
+        guard !leadingList.isEmpty || !trailingList.isEmpty else { return false }
+        var seen = Set<String>()
+        return Self.validButtons(leadingList, maxCount: 4, seen: &seen) &&
+          Self.validButtons(trailingList, maxCount: 4, seen: &seen)
+      case "animate":
+        return Self.validAnimCurve(curve: curve, ms: ms, stiffness: stiffness, damping: damping)
+      case "transition":
+        return Self.validAnimCurve(curve: curve, ms: ms, stiffness: stiffness, damping: damping) &&
+          (x == nil || (-512...512).contains(x!)) &&
+          (y == nil || (-512...512).contains(y!)) &&
+          (factor == nil || (factor!.isFinite && (0.1...2.0).contains(factor!)))
+      case "matched_id":
+        guard let id, DengGestureSpec.validID(id) else { return false }
+        return group == nil || DengGestureSpec.validID(group!)
+      case "draggable":
+        return !passive &&
+          id.map(DengGestureSpec.validID) == true &&
+          drag_type.map(DengGestureSpec.validID) == true &&
+          (payload.map { !$0.isEmpty && $0.utf8.count <= 4096 } ?? false)
+      case "drop_target":
+        return !passive &&
+          id.map(DengGestureSpec.validID) == true &&
+          (accepts.map { !$0.isEmpty && $0.count <= 16 && $0.allSatisfy(DengGestureSpec.validID) } ?? false)
+      default:
+        return false
+      }
+    }
+  }
   let pager: Pager?
   let refresh: Refresh?
   let control: Control?
   let caption: DengUiText?
+  let modifiers: [Modifier]?
 
   func valid(for items: [DengUiItem]) -> Bool {
     var next = 0
@@ -1262,12 +1493,12 @@ struct DengNode: Codable, Equatable, Sendable {
       guard (node.kind == "pager") == (node.pager != nil),
             (node.kind == "refresh") == (node.refresh != nil) else { return false }
       if let p = node.pager {
-        guard !passive, node.height > 0, node.axis.isEmpty, DengGestureSpec.validID(p.id),
+        guard !passive, node.hasExplicitHeight, node.axis.isEmpty, DengGestureSpec.validID(p.id),
               node.children.indices.contains(p.selected), p.actions.count == node.children.count,
               p.actions.allSatisfy({ $0.isContainerEvent }) else { return false }
       }
       if let r = node.refresh {
-        guard !passive, node.height > 0, node.axis.isEmpty, DengGestureSpec.validID(r.id),
+        guard !passive, node.hasExplicitHeight, node.axis.isEmpty, DengGestureSpec.validID(r.id),
               node.children.count == 1, r.action.isContainerEvent else { return false }
       }
       count += 1
@@ -1276,14 +1507,9 @@ struct DengNode: Codable, Equatable, Sendable {
             (node.caption != nil) == (passive && (node.kind == "text" || node.kind == "image")),
             ["start", "center", "end", "stretch"].contains(node.align),
             (0...12).contains(node.weight),
-            (0...3).contains(node.elevation),
-            [node.width, node.height, node.below].allSatisfy({ (0...8192).contains($0) }),
-            [node.gap, node.run_gap, node.pad_top, node.pad_trailing, node.pad_bottom, node.pad_leading, node.radius]
-              .allSatisfy({ (0...512).contains($0) }),
-            node.background?.valid != false,
-            node.gradient?.valid != false,
-            node.material == nil || ["thin", "regular", "thick"].contains(node.material!),
-            node.border?.valid != false,
+            (0...8192).contains(node.below),
+            [node.gap, node.run_gap].allSatisfy({ (0...512).contains($0) }),
+            node.modifiers == nil || (node.modifiers!.count <= 32 && node.modifiers!.allSatisfy { $0.valid(passive: passive) }),
             (node.kind == "text") == (node.typography != nil),
             (node.kind == "image") == (node.image != nil), node.image?.valid != false,
             (node.kind == "custom") == (node.custom != nil), node.custom?.valid != false
@@ -1320,8 +1546,7 @@ struct DengNode: Codable, Equatable, Sendable {
         guard ["automatic", "plain", "outlined", "filled"].contains(control.style) else { return false }
         let expected: Int
         switch items[node.slot] {
-        case .button, .toggle: expected = 1
-        case .row(_, _, _, _, _, _, _, _, let action, _) where action != nil: expected = 1
+        case .button, .toggle, .row, .menu: expected = 1
         case .picker(_, _, _, _, let options) where options.count >= 2: expected = options.count
         default: return false
         }
@@ -1332,6 +1557,49 @@ struct DengNode: Codable, Equatable, Sendable {
       }
     }
     return visit(self, depth: 1) && next == items.count
+  }
+
+  var hasExplicitHeight: Bool {
+    modifiers?.contains(where: { $0.kind == "size" && ($0.height ?? 0) > 0 }) ?? false
+  }
+
+  var hasExplicitWidth: Bool {
+    modifiers?.contains(where: { $0.kind == "size" && ($0.width ?? 0) > 0 }) ?? false
+  }
+
+  var validPassive: Bool {
+    valid(for: [], passiveRoot: true)
+  }
+
+  private func valid(for items: [DengUiItem], passiveRoot: Bool) -> Bool {
+    if !passiveRoot { return valid(for: items) }
+    var count = 0
+    func visit(_ node: DengNode, depth: Int) -> Bool {
+      count += 1
+      guard count <= 256, depth <= 24,
+            node.gesture == nil, node.pager == nil, node.refresh == nil,
+            node.control == nil, node.custom == nil, node.slot == -1,
+            (node.caption != nil) == (node.kind == "text" || node.kind == "image"),
+            ["start", "center", "end", "stretch"].contains(node.align),
+            (0...12).contains(node.weight),
+            (0...8192).contains(node.below),
+            [node.gap, node.run_gap].allSatisfy({ (0...512).contains($0) }),
+            node.modifiers == nil || (node.modifiers!.count <= 32 && node.modifiers!.allSatisfy { $0.valid(passive: true) }),
+            (node.kind == "text") == (node.typography != nil),
+            (node.kind == "image") == (node.image != nil), node.image?.valid != false
+      else { return false }
+      switch node.kind {
+      case "row", "column", "overlay", "wrap":
+        return node.children.allSatisfy { visit($0, depth: depth + 1) }
+      case "scroll":
+        return ["horizontal", "vertical"].contains(node.axis) && node.children.count == 1 && visit(node.children[0], depth: depth + 1)
+      case "spacer", "text", "image":
+        return node.children.isEmpty
+      default:
+        return false
+      }
+    }
+    return visit(self, depth: 1)
   }
 }
 
@@ -1361,7 +1629,7 @@ private struct DengNodeLayout: Layout {
         availableMain = max(0, availableMain - cells[i].width)
       } else {
         availableMain = max(0, availableMain - cells[i].height)
-        if align == "stretch", child.width == 0, let width { cells[i].width = width }
+        if align == "stretch", !child.hasExplicitWidth, let width { cells[i].width = width }
       }
     }
     if totalWeight > 0 && canFlex {
@@ -1373,7 +1641,7 @@ private struct DengNodeLayout: Layout {
         } else {
           cells[i] = views[i].sizeThatFits(.init(width: width, height: share))
           cells[i].height = share
-          if align == "stretch", node.children[i].width == 0, let width { cells[i].width = width }
+          if align == "stretch", !node.children[i].hasExplicitWidth, let width { cells[i].width = width }
         }
       }
     }
@@ -1486,6 +1754,7 @@ struct DengNodeView: View {
   @Environment(\.colorScheme) private var scheme
   @Environment(\.dengCustomSlot) private var customSlotBox
   @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+  @Namespace private var matchedNamespace
 
   init(node: DengNode, items: [DengUiItem],
        resolve: @escaping (String, [String: String]) -> String,
@@ -1506,7 +1775,7 @@ struct DengNodeView: View {
 
   private var label: String {
     if let caption = node.caption { return caption.resolve(resolve) }
-    guard items.indices.contains(node.slot), case .row(_, let text, _, _, _, _, _, _, _, _) = items[node.slot]
+    guard items.indices.contains(node.slot), case .row(_, let text, _, _, _, _, _, _, _, _, _) = items[node.slot]
     else { return "" }
     return text.resolve(resolve)
   }
@@ -1570,11 +1839,31 @@ struct DengNodeView: View {
         styledAction(control, id: button.id, label: button.label, action: button.action,
                      disabled: button.disabled, destructive: button.role == .destructive)
       }
-    case .row(let id, let title, _, _, _, let tone, _, let disabled, let action, _):
+    case .row(let id, let title, _, _, _, let tone, _, let disabled, let action, _, _):
       if let action {
         styledAction(control, id: id, label: title, action: action, disabled: disabled,
                      destructive: tone == .destructive)
+      } else {
+        controlLabel(control, index: 0, title: title.resolve(resolve), selected: false)
+          .accessibilityLabel(Text(verbatim: title.resolve(resolve)))
+          .dengControlID(id, disabled: disabled, takesTap: false)
       }
+    case .menu(let id, let title, _, let disabled, let actions, _):
+      Menu {
+        ForEach(actions, id: \.id) { btn in
+          Button(role: btn.role == .destructive ? .destructive : nil) {
+            activate(btn.action)
+          } label: {
+            Text(btn.label.resolve(resolve))
+          }
+          .disabled(btn.disabled)
+        }
+      } label: {
+        controlLabel(control, index: 0, title: title.resolve(resolve), selected: false)
+      }
+      .disabled(disabled)
+      .accessibilityLabel(Text(verbatim: title.resolve(resolve)))
+      .dengControlID(id, disabled: disabled)
     case .toggle(let id, let name, _, let checked, let action):
       let title = name.resolve(resolve)
       Button { activate(action) } label: {
@@ -1636,7 +1925,7 @@ struct DengNodeView: View {
   @ViewBuilder private var content: some View {
     if let t = node.typography, !node.children.indices.contains(0), node.kind == "text", node.caption == nil,
        items.indices.contains(node.slot),
-       case .row(let slotId, _, _, _, _, _, _, _, _, _) = items[node.slot] {
+       case .row(let slotId, _, _, _, _, _, _, _, _, _, _) = items[node.slot] {
       DengNodeTextLeaf(
         slotId: slotId,
         fallback: node.caption ?? items[node.slot].rowTitleFallback,
@@ -1738,47 +2027,241 @@ struct DengNodeView: View {
     }
   }
 
+  private func applyModifiers<V: View>(to base: V, modifiers: [DengNode.Modifier]) -> AnyView {
+    // Compose applies modifiers outer-to-inner; SwiftUI wraps inner-to-outer,
+    // so iterate in reverse to preserve identical outer-to-inner visual order.
+    var current = AnyView(base)
+    for m in modifiers.reversed() {
+      switch m.kind {
+      case "padding":
+        current = AnyView(current.padding(EdgeInsets(
+          top: CGFloat(m.top ?? 0),
+          leading: CGFloat(m.leading ?? 0),
+          bottom: CGFloat(m.bottom ?? 0),
+          trailing: CGFloat(m.trailing ?? 0)
+        )))
+      case "background":
+        current = AnyView(current.background(paint(m.paint)))
+      case "gradient":
+        if let g = m.gradient {
+          current = AnyView(current.background(Rectangle().fill(gradientStyle(g))))
+        }
+      case "material":
+        switch m.material {
+        case "thin": current = AnyView(current.background(Rectangle().fill(.thinMaterial)))
+        case "regular": current = AnyView(current.background(Rectangle().fill(.regularMaterial)))
+        case "thick": current = AnyView(current.background(Rectangle().fill(.thickMaterial)))
+        default: break
+        }
+      case "border":
+        let shape = RoundedRectangle(cornerRadius: CGFloat(m.radius ?? 0))
+        current = AnyView(current.overlay(
+          shape.strokeBorder(paint(m.paint), lineWidth: CGFloat(m.width ?? 1)).allowsHitTesting(false)
+        ))
+      case "clip_rounded":
+        current = AnyView(current.clipShape(RoundedRectangle(cornerRadius: CGFloat(m.radius ?? 0))))
+      case "clip_circle":
+        current = AnyView(current.clipShape(Circle()))
+      case "shadow":
+        let e = m.elevation ?? 0
+        current = AnyView(current.shadow(
+          color: e > 0
+            ? Color.black.opacity((scheme == .dark ? 0.24 : 0.06) + Double(e) * (scheme == .dark ? 0.08 : 0.04))
+            : .clear,
+          radius: CGFloat(e * 4), x: 0, y: CGFloat(e * 2)
+        ))
+      case "size":
+        current = AnyView(current.frame(
+          width: m.width.map { CGFloat($0) },
+          height: m.height.map { CGFloat($0) }
+        ))
+      case "min_size":
+        current = AnyView(current.frame(
+          minWidth: m.width.map { CGFloat($0) },
+          minHeight: m.height.map { CGFloat($0) }
+        ))
+      case "max_size":
+        current = AnyView(current.frame(
+          maxWidth: m.width.map { CGFloat($0) },
+          maxHeight: m.height.map { CGFloat($0) }
+        ))
+      case "aspect_ratio":
+        if let r = m.ratio {
+          current = AnyView(current.aspectRatio(r, contentMode: .fit))
+        }
+      case "opacity":
+        if let a = m.alpha {
+          current = AnyView(current.opacity(Double(a)))
+        }
+      case "offset":
+        current = AnyView(current.offset(x: CGFloat(m.x ?? 0), y: CGFloat(m.y ?? 0)))
+      case "scale":
+        if let f = m.factor {
+          current = AnyView(current.scaleEffect(f))
+        }
+      case "rotation":
+        if let d = m.degrees {
+          current = AnyView(current.rotationEffect(.degrees(Double(d))))
+        }
+      case "on_tap":
+        if let id = m.id, let act = m.action {
+          current = AnyView(
+            current
+              .contentShape(Rectangle())
+              .onTapGesture { activate(act) }
+              .accessibilityAddTraits(.isButton)
+              .dengControlID(id)
+          )
+        }
+      case "context_menu":
+        if let btns = m.actions, !btns.isEmpty {
+          current = AnyView(current.contextMenu {
+            ForEach(btns, id: \.id) { btn in
+              Button(role: btn.role == .destructive ? .destructive : nil) {
+                activate(btn.action)
+              } label: {
+                if let icon = btn.icon {
+                  Label {
+                    Text(btn.label.resolve(resolve))
+                  } icon: {
+                    DengIconView(icon: icon)
+                  }
+                } else {
+                  Text(btn.label.resolve(resolve))
+                }
+              }
+              .disabled(btn.disabled)
+            }
+          })
+        }
+      case "swipe_actions":
+        if let leadingBtns = m.leading_actions, !leadingBtns.isEmpty {
+          current = AnyView(current.swipeActions(edge: .leading, allowsFullSwipe: false) {
+            ForEach(leadingBtns, id: \.id) { btn in
+              Button(role: btn.role == .destructive ? .destructive : nil) {
+                activate(btn.action)
+              } label: {
+                Text(btn.label.resolve(resolve))
+              }
+              .disabled(btn.disabled)
+            }
+          })
+        }
+        if let trailingBtns = m.trailing_actions, !trailingBtns.isEmpty {
+          current = AnyView(current.swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            ForEach(trailingBtns, id: \.id) { btn in
+              Button(role: btn.role == .destructive ? .destructive : nil) {
+                activate(btn.action)
+              } label: {
+                Text(btn.label.resolve(resolve))
+              }
+              .disabled(btn.disabled)
+            }
+          })
+        }
+      case "animate":
+        current = AnyView(current.animation(modifierAnimation(for: m), value: node))
+      case "transition":
+        var t: AnyTransition = (m.fade ?? true) ? .opacity : .identity
+        if (m.x ?? 0) != 0 || (m.y ?? 0) != 0 {
+          t = t.combined(with: .offset(x: CGFloat(m.x ?? 0), y: CGFloat(m.y ?? 0)))
+        }
+        if let f = m.factor, f != 1 {
+          t = t.combined(with: .scale(scale: f))
+        }
+        current = AnyView(current.transition(t.animation(modifierAnimation(for: m))))
+      case "matched_id":
+        if let id = m.id {
+          let key = "\(m.group ?? "default"):\(id)"
+          current = AnyView(current.matchedGeometryEffect(id: key, in: matchedNamespace))
+        }
+      case "draggable":
+        if let id = m.id, let dt = m.drag_type, let payload = m.payload {
+          let encoded = "dengui:\(dt):\(id):\(payload)"
+          current = AnyView(current.draggable(encoded).dengControlID(id))
+        }
+      case "drop_target":
+        if let id = m.id, let accepts = m.accepts, !accepts.isEmpty {
+          let action = m.action
+          current = AnyView(
+            current.dropDestination(for: String.self) { items, _ in
+              guard let raw = items.first else { return false }
+              var dragType = accepts[0]
+              var sourceId: String? = nil
+              var payload = raw
+              if raw.hasPrefix("dengui:") {
+                let rest = String(raw.dropFirst(7))
+                if let c1 = rest.firstIndex(of: ":") {
+                  let dt = String(rest[..<c1])
+                  let after1 = rest[rest.index(after: c1)...]
+                  if let c2 = after1.firstIndex(of: ":") {
+                    dragType = dt
+                    sourceId = String(after1[..<c2])
+                    payload = String(after1[after1.index(after: c2)...])
+                  }
+                }
+              }
+              guard accepts.contains(dragType) else { return false }
+              if let action {
+                activate(action)
+              } else {
+                var valObj: [String: JSONValue] = [
+                  "drag_type": .string(dragType),
+                  "payload": .string(payload),
+                ]
+                if let sourceId, !sourceId.isEmpty {
+                  valObj["source_id"] = .string(sourceId)
+                }
+                activate(DengUiAction(
+                  eventJson: .object([
+                    "$dengui_input": .object([
+                      "id": .string(id),
+                      "kind": .string("drop"),
+                      "value": .object(valObj),
+                    ])
+                  ]),
+                  openSheet: nil,
+                  dismissSheet: false,
+                  confirm: nil
+                ))
+              }
+              return true
+            }
+            .dengControlID(id, takesTap: false)
+          )
+        }
+      default:
+        break
+      }
+    }
+    return current
+  }
+
+  private func modifierAnimation(for m: DengNode.Modifier) -> Animation {
+    let duration = Double(m.ms ?? 220) / 1000.0
+    switch m.curve {
+    case "spring":
+      return .interpolatingSpring(stiffness: m.stiffness ?? 300.0, damping: m.damping ?? 24.0)
+    case "linear":
+      return .linear(duration: duration)
+    case "ease_in":
+      return .easeIn(duration: duration)
+    case "ease_out":
+      return .easeOut(duration: duration)
+    default:
+      return .easeInOut(duration: duration)
+    }
+  }
+
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: CGFloat(node.radius))
-    content
-      .padding(.top, CGFloat(node.pad_top))
-      .padding(.trailing, CGFloat(node.pad_trailing))
-      .padding(.bottom, CGFloat(node.pad_bottom))
-      .padding(.leading, CGFloat(node.pad_leading))
-      .frame(width: node.width == 0 ? nil : CGFloat(node.width),
-             height: node.height == 0 ? nil : CGFloat(node.height))
-      .background {
-        ZStack {
-          switch node.material {
-          case "thin": Rectangle().fill(.thinMaterial)
-          case "regular": Rectangle().fill(.regularMaterial)
-          case "thick": Rectangle().fill(.thickMaterial)
-          default: EmptyView()
-          }
-          if let g = node.gradient {
-            Rectangle().fill(gradientStyle(g))
-          } else if node.background != nil {
-            paint(node.background)
-          }
-        }
-      }
-      .clipShape(shape)
-      .overlay {
-        if let border = node.border {
-          shape.strokeBorder(paint(border), lineWidth: 1).allowsHitTesting(false)
-        } else if scheme == .dark && node.elevation > 0 {
-          shape.strokeBorder(Color.white.opacity(0.06 + Double(node.elevation) * 0.03), lineWidth: 1)
-            .allowsHitTesting(false)
-        }
-      }
-      .shadow(
-        color: node.elevation > 0
-          ? Color.black.opacity((scheme == .dark ? 0.24 : 0.06) + Double(node.elevation) * (scheme == .dark ? 0.08 : 0.04))
-          : .clear,
-        radius: CGFloat(node.elevation * 4), x: 0, y: CGFloat(node.elevation * 2)
-      )
+    let base = content
       .modifier(DengButtonBounds(enabled: node.kind == "item"))
       .modifier(DengGestures(spec: node.gesture, activate: activate))
+    if let mods = node.modifiers, !mods.isEmpty {
+      applyModifiers(to: base, modifiers: mods)
+    } else {
+      base
+    }
   }
 }
 
@@ -1789,10 +2272,11 @@ struct DengUiSection: Codable, Equatable, Sendable, Identifiable {
   let items: [DengUiItem]
   var stickyHeader: Bool? = nil
   var reorderable: Bool? = nil
+  var grid: DengUiGridLayout? = nil
   var composition: DengNode? = nil
 
   enum CodingKeys: String, CodingKey {
-    case id, header, footer, items, composition
+    case id, header, footer, items, grid, composition
     case stickyHeader = "sticky_header"
     case reorderable
   }
@@ -1852,9 +2336,40 @@ struct DengUiPresentation: Codable, Equatable, Sendable {
   let id: String
   let onDismiss: JSONValue
   var split: Bool? = nil
+  var placement: String? = nil
 
   private enum CodingKeys: String, CodingKey {
-    case id, split
+    case id, split, placement
+    case onDismiss = "on_dismiss"
+  }
+}
+
+struct DengUiNavEntry: Codable, Equatable, Sendable, Identifiable {
+  let id: String
+  let title: DengUiText
+  let sections: [DengUiSection]
+}
+
+struct DengUiNavStack: Codable, Equatable, Sendable {
+  let entries: [DengUiNavEntry]
+  let onPop: DengUiAction
+
+  private enum CodingKeys: String, CodingKey {
+    case entries
+    case onPop = "on_pop"
+  }
+}
+
+struct DengUiPopover: Codable, Equatable, Sendable, Identifiable {
+  let id: String
+  let anchorId: String
+  let edge: String
+  let sections: [DengUiSection]
+  let onDismiss: DengUiAction
+
+  private enum CodingKeys: String, CodingKey {
+    case id, edge, sections
+    case anchorId = "anchor_id"
     case onDismiss = "on_dismiss"
   }
 }
@@ -2229,6 +2744,7 @@ final class DengTransientSlots {
   var selectedRow: String?
   var toast: DengUiToast?
   var focus: DengUiFocus?
+  var scrollTo: DengUiScrollTarget?
 
   func setSelectedRow(_ v: String?) {
     if !hasSynced || selectedRow != v {
@@ -2251,10 +2767,18 @@ final class DengTransientSlots {
     }
   }
 
+  func setScrollTo(_ v: DengUiScrollTarget?) {
+    if !hasSynced || scrollTo != v {
+      hasSynced = true
+      scrollTo = v
+    }
+  }
+
   func sync(from screen: DengUiScreen) {
     setSelectedRow(screen.selectedRow)
     setToast(screen.toast)
     setFocus(screen.focus)
+    setScrollTo(screen.scrollTo)
   }
 
   func reset() {
@@ -2262,6 +2786,7 @@ final class DengTransientSlots {
     selectedRow = nil
     toast = nil
     focus = nil
+    scrollTo = nil
   }
 }
 
@@ -2291,7 +2816,7 @@ final class DengSlotStore {
       for section in sections {
         for item in section.items {
           switch item {
-          case .row(let id, let title, let subtitle, let value, _, _, _, _, _, _):
+          case .row(let id, let title, let subtitle, let value, _, _, _, _, _, _, _):
             let c = cell(for: id)
             c.setTitle(title)
             c.setSubtitle(subtitle)
@@ -2356,6 +2881,14 @@ final class DengSlotStore {
         }
         continue
       }
+      if key == "$scroll_to" {
+        if raw == .null {
+          transient.setScrollTo(nil)
+        } else if let decoded = DengUiScreen.decodeValue(DengUiScrollTarget.self, from: raw) {
+          transient.setScrollTo(decoded)
+        }
+        continue
+      }
       if key.hasSuffix(".$subtitle") {
         let id = String(key.dropLast(".$subtitle".count))
         if let opt = DengUiScreen.decodeCompactOptText(raw) { cell(for: id).setSubtitle(opt) }
@@ -2416,6 +2949,7 @@ final class DengSlotStore {
       case .selectedRow(let sr): transient.setSelectedRow(sr)
       case .toast(let t): transient.setToast(t)
       case .focus(let f): transient.setFocus(f)
+      case .scrollTo(let st): transient.setScrollTo(st)
       case .slotTitle(let id, let t): cell(for: id).setTitle(t)
       case .slotSubtitle(let id, let s): cell(for: id).setSubtitle(s)
       case .slotValueText(let id, let v): cell(for: id).setValueText(v)
@@ -2611,7 +3145,7 @@ private struct DengNodeTextLeaf: View {
 
 extension DengUiItem {
   var rowTitleFallback: DengUiText {
-    if case .row(_, let title, _, _, _, _, _, _, _, _) = self { return title }
+    if case .row(_, let title, _, _, _, _, _, _, _, _, _) = self { return title }
     return .literal("")
   }
 }
@@ -2638,11 +3172,16 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
   var toast: DengUiToast? = nil
   var search: DengUiSearch? = nil
   var focus: DengUiFocus? = nil
+  var scrollTo: DengUiScrollTarget? = nil
   var shortcuts: [DengUiShortcut] = []
+  var navStack: DengUiNavStack? = nil
+  var popover: DengUiPopover? = nil
 
   private enum CodingKeys: String, CodingKey {
     case id, title, sections, sheets, style, layout, presentation, navigation, route, labels, refresh, toast
-    case search, focus, shortcuts
+    case search, focus, shortcuts, popover
+    case navStack = "nav_stack"
+    case scrollTo = "scroll_to"
     case floatingBars = "floating_bars"
     case allowsExit = "allows_exit"
     case motionTheme = "motion_theme"
@@ -2673,7 +3212,10 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
     toast: DengUiToast? = nil,
     search: DengUiSearch? = nil,
     focus: DengUiFocus? = nil,
-    shortcuts: [DengUiShortcut] = []
+    scrollTo: DengUiScrollTarget? = nil,
+    shortcuts: [DengUiShortcut] = [],
+    navStack: DengUiNavStack? = nil,
+    popover: DengUiPopover? = nil
   ) {
     self.id = id
     self.title = title
@@ -2695,7 +3237,10 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
     self.toast = toast
     self.search = search
     self.focus = focus
+    self.scrollTo = scrollTo
     self.shortcuts = shortcuts
+    self.navStack = navStack
+    self.popover = popover
   }
 
   init(from decoder: Decoder) throws {
@@ -2721,12 +3266,15 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
     toast = try c.decodeIfPresent(DengUiToast.self, forKey: .toast)
     search = try c.decodeIfPresent(DengUiSearch.self, forKey: .search)
     focus = try c.decodeIfPresent(DengUiFocus.self, forKey: .focus)
+    scrollTo = try c.decodeIfPresent(DengUiScrollTarget.self, forKey: .scrollTo)
     let decodedShortcuts = try c.decodeIfPresent([DengUiShortcut].self, forKey: .shortcuts) ?? []
     guard decodedShortcuts.count <= 32,
           Set(decodedShortcuts.map(\.id)).count == decodedShortcuts.count else {
       throw DecodingError.dataCorruptedError(forKey: .shortcuts, in: c, debugDescription: "Invalid page shortcuts")
     }
     shortcuts = decodedShortcuts
+    navStack = try c.decodeIfPresent(DengUiNavStack.self, forKey: .navStack)
+    popover = try c.decodeIfPresent(DengUiPopover.self, forKey: .popover)
   }
 
   static let empty = DengUiScreen(
@@ -2784,16 +3332,23 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
     } else {
       focus
     }
+    let nextScrollTo: DengUiScrollTarget? = if let rawScrollTo = values["$scroll_to"] {
+      if rawScrollTo == .null { nil }
+      else if let decoded = Self.decodeValue(DengUiScrollTarget.self, from: rawScrollTo) { decoded }
+      else { scrollTo }
+    } else {
+      scrollTo
+    }
     func patchItems(_ items: [DengUiItem]) -> [DengUiItem] {
       items.map { item in
         switch item {
-        case .row(let id, let rowTitle, let subtitle, let value, let icon, let tone, let accessory, let disabled, let action, let actions):
+        case .row(let id, let rowTitle, let subtitle, let value, let icon, let tone, let accessory, let disabled, let action, let actions, let content):
           let patchedTitle = values[id].flatMap { Self.decodeCompactText($0) } ?? rowTitle
           let patchedSubtitle: DengUiText? = values["\(id).$subtitle"].flatMap { Self.decodeCompactOptText($0) } ?? subtitle
           let patchedValue: DengUiText? = values["\(id).$value"].flatMap { Self.decodeCompactOptText($0) } ?? value
           return .row(
             id: id, title: patchedTitle, subtitle: patchedSubtitle, value: patchedValue,
-            icon: icon, tone: tone, accessory: accessory, disabled: disabled, action: action, actions: actions
+            icon: icon, tone: tone, accessory: accessory, disabled: disabled, action: action, actions: actions, content: content
           )
         case .slider(let id, let sliderTitle, let value, let minVal, let maxVal, let step, let label, let disabled):
           let patchedValue: Double = if case .number(let n)? = values[id] { n } else { value }
@@ -2908,7 +3463,7 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
     let nextSections = sections.map { sec -> DengUiSection in
       let baseItems = findListOps(sheetID: nil, sectionID: sec.id).map { applyListOps(sec.items, ops: $0) } ?? sec.items
       return DengUiSection(id: sec.id, header: sec.header, footer: sec.footer, items: patchItems(baseItems),
-                           stickyHeader: sec.stickyHeader, reorderable: sec.reorderable, composition: sec.composition)
+                           stickyHeader: sec.stickyHeader, reorderable: sec.reorderable, grid: sec.grid, composition: sec.composition)
     }
     let nextSheets = sheets.map { sheet in
       DengUiSheet(
@@ -2917,7 +3472,7 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
         sections: sheet.sections.map { sec -> DengUiSection in
           let baseItems = findListOps(sheetID: sheet.id, sectionID: sec.id).map { applyListOps(sec.items, ops: $0) } ?? sec.items
           return DengUiSection(id: sec.id, header: sec.header, footer: sec.footer, items: patchItems(baseItems),
-                               stickyHeader: sec.stickyHeader, reorderable: sec.reorderable, composition: sec.composition)
+                               stickyHeader: sec.stickyHeader, reorderable: sec.reorderable, grid: sec.grid, composition: sec.composition)
         }
       )
     }
@@ -2926,7 +3481,8 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
       style: style, layout: layout, sheetRows: sheetRows, rowSource: rowSource, selectedRow: nextSelectedRow,
       presentation: presentation, navigation: navigation, route: route, allowsExit: allowsExit,
       motionTheme: motionTheme, labels: labels, refresh: refresh, toast: nextToast,
-      search: search, focus: nextFocus, shortcuts: shortcuts
+      search: search, focus: nextFocus, scrollTo: nextScrollTo, shortcuts: shortcuts,
+      navStack: navStack, popover: popover
     )
   }
 
@@ -2935,6 +3491,7 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
     var nextSelectedRow = selectedRow
     var nextToast = toast
     var nextFocus = focus
+    var nextScrollTo = scrollTo
     var listPatches: [DengBinaryListSectionPatch] = []
     var titles: [String: DengUiText] = [:]
     var subtitles: [String: DengUiText?] = [:]
@@ -2953,6 +3510,7 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
       case .selectedRow(let sr): nextSelectedRow = sr
       case .toast(let t): nextToast = t
       case .focus(let f): nextFocus = f
+      case .scrollTo(let st): nextScrollTo = st
       case .slotTitle(let id, let t): titles[id] = t
       case .slotSubtitle(let id, let s): subtitles[id] = s
       case .slotValueText(let id, let v): valueTexts[id] = v
@@ -2995,11 +3553,11 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
       guard hasLeafEdits else { return items }
       return items.map { item in
         switch item {
-        case .row(let id, let rowTitle, let subtitle, let value, let icon, let tone, let accessory, let disabled, let action, let actions):
+        case .row(let id, let rowTitle, let subtitle, let value, let icon, let tone, let accessory, let disabled, let action, let actions, let content):
           let t = titles[id] ?? rowTitle
           let sub = subtitles[id] ?? subtitle
           let val = valueTexts[id] ?? value
-          return .row(id: id, title: t, subtitle: sub, value: val, icon: icon, tone: tone, accessory: accessory, disabled: disabled, action: action, actions: actions)
+          return .row(id: id, title: t, subtitle: sub, value: val, icon: icon, tone: tone, accessory: accessory, disabled: disabled, action: action, actions: actions, content: content)
         case .slider(let id, let stitle, let value, let minV, let maxV, let step, let label, let disabled):
           let n = numbers[id] ?? value
           let lbl = labelsMap[id] ?? label
@@ -3030,14 +3588,14 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
       let lp = listPatches.first { $0.sheetID == nil && $0.sectionID == sec.id }
       let baseItems = lp.map { applyListOps(sec.items, ops: $0.ops) } ?? sec.items
       return DengUiSection(id: sec.id, header: sec.header, footer: sec.footer, items: patchItems(baseItems),
-                           stickyHeader: sec.stickyHeader, reorderable: sec.reorderable, composition: sec.composition)
+                           stickyHeader: sec.stickyHeader, reorderable: sec.reorderable, grid: sec.grid, composition: sec.composition)
     }
     let nextSheets = sheets.map { sheet in
       DengUiSheet(id: sheet.id, title: sheet.title, sections: sheet.sections.map { sec -> DengUiSection in
         let lp = listPatches.first { $0.sheetID == sheet.id && $0.sectionID == sec.id }
         let baseItems = lp.map { applyListOps(sec.items, ops: $0.ops) } ?? sec.items
         return DengUiSection(id: sec.id, header: sec.header, footer: sec.footer, items: patchItems(baseItems),
-                             stickyHeader: sec.stickyHeader, reorderable: sec.reorderable, composition: sec.composition)
+                             stickyHeader: sec.stickyHeader, reorderable: sec.reorderable, grid: sec.grid, composition: sec.composition)
       })
     }
     return DengUiScreen(
@@ -3045,7 +3603,8 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
       style: style, layout: layout, sheetRows: sheetRows, rowSource: rowSource, selectedRow: nextSelectedRow,
       presentation: presentation, navigation: navigation, route: route, allowsExit: allowsExit,
       motionTheme: motionTheme, labels: labels, refresh: refresh, toast: nextToast,
-      search: search, focus: nextFocus, shortcuts: shortcuts
+      search: search, focus: nextFocus, scrollTo: nextScrollTo, shortcuts: shortcuts,
+      navStack: navStack, popover: popover
     )
   }
 

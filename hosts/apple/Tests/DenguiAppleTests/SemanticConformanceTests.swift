@@ -205,14 +205,14 @@ final class SemanticConformanceTests: XCTestCase {
 
     func assertPatched(_ screen: DengUiScreen, context: String) {
       XCTAssertEqual(screen.sections[0].items.compactMap(\.itemKey), expected.main_ids, context)
-      if case .row(let id, let title, _, _, _, _, _, _, _, _) = screen.sections[0].items[2] {
+      if case .row(let id, let title, _, _, _, _, _, _, _, _, _) = screen.sections[0].items[2] {
         XCTAssertEqual(id, "t-1", context)
         XCTAssertEqual(title, .literal(expected.t1_title), context)
       } else {
         XCTFail("\(context): expected t-1 row at index 2")
       }
       XCTAssertEqual(screen.sheets[0].sections[0].items.compactMap(\.itemKey), expected.sheet_ids, context)
-      if case .row(let id, let title, _, _, _, _, _, _, _, _) = screen.sheets[0].sections[0].items[1] {
+      if case .row(let id, let title, _, _, _, _, _, _, _, _, _) = screen.sheets[0].sections[0].items[1] {
         XCTAssertEqual(id, "s-2", context)
         XCTAssertEqual(title, .literal(expected.s2_title), context)
       } else {

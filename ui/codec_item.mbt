@@ -14,8 +14,9 @@ pub fn UiItem::to_json_value(self : UiItem) -> Json {
       disabled~,
       action~,
       actions~,
-    ) =>
-      Json::object({
+      content~,
+    ) => {
+      let obj : Map[String, Json] = {
         "kind": Json::string("row"),
         "id": Json::string(id),
         "title": title.to_json_value(),
@@ -30,7 +31,12 @@ pub fn UiItem::to_json_value(self : UiItem) -> Json {
           None => Json::null()
         },
         "actions": Json::array(actions.map(fn(b) { b.to_json_value() })),
-      })
+      }
+      if content is Some(slot) {
+        obj["content"] = slot.to_json_value()
+      }
+      Json::object(obj)
+    }
     TextField(
       id~,
       title~,
@@ -134,15 +140,20 @@ pub fn UiItem::to_json_value(self : UiItem) -> Json {
         "max": opt_to_json(max),
         "disabled": Json::boolean(disabled),
       })
-    Menu(id~, title~, icon~, disabled~, actions~) =>
-      Json::object({
+    Menu(id~, title~, icon~, disabled~, actions~, content~) => {
+      let obj : Map[String, Json] = {
         "kind": Json::string("menu"),
         "id": Json::string(id),
         "title": title.to_json_value(),
         "icon": opt_icon_to_json(icon),
         "disabled": Json::boolean(disabled),
         "actions": Json::array(actions.map(fn(b) { b.to_json_value() })),
-      })
+      }
+      if content is Some(slot) {
+        obj["content"] = slot.to_json_value()
+      }
+      Json::object(obj)
+    }
     SearchPicker(
       id~,
       title~,
@@ -300,6 +311,14 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
         Ok(list) => list
         Err(e) => return Err(e)
       }
+      let content = match obj.get("content") {
+        None | Some(Null) => None
+        Some(raw) =>
+          match UiSlot::from_json_value(raw) {
+            Ok(slot) => Some(slot)
+            Err(e) => return Err("UiItem.content: " + e)
+          }
+      }
       Ok(
         Row(
           id~,
@@ -312,6 +331,7 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
           disabled~,
           action~,
           actions~,
+          content~,
         ),
       )
     }
@@ -578,7 +598,15 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
         Ok(list) => list
         Err(e) => return Err(e)
       }
-      Ok(Menu(id~, title~, icon~, disabled~, actions~))
+      let content = match obj.get("content") {
+        None | Some(Null) => None
+        Some(raw) =>
+          match UiSlot::from_json_value(raw) {
+            Ok(slot) => Some(slot)
+            Err(e) => return Err("UiItem.content: " + e)
+          }
+      }
+      Ok(Menu(id~, title~, icon~, disabled~, actions~, content~))
     }
     "search_picker" => {
       let id = match req_str(obj, "id", "UiItem") {
@@ -748,10 +776,83 @@ pub fn UiSection::to_json_value(self : UiSection) -> Json {
   if self.reorderable {
     obj["reorderable"] = Json::boolean(true)
   }
+  if self.grid is Some(g) {
+    obj["grid"] = g.to_json_value()
+  }
   if self.composition is Some(tree) {
     obj["composition"] = Json(tree)
   }
   Json::object(obj)
+}
+
+///|
+pub fn UiGridLayout::to_json_value(self : UiGridLayout) -> Json {
+  let obj : Map[String, Json] = {
+    "spacing": Json::number(self.spacing.to_double()),
+  }
+  if self.columns is Some(c) {
+    obj["columns"] = Json::number(c.to_double())
+  }
+  if self.min_width is Some(w) {
+    obj["min_width"] = Json::number(w.to_double())
+  }
+  Json::object(obj)
+}
+
+///|
+pub fn UiGridLayout::from_json_value(
+  json : Json,
+) -> Result[UiGridLayout, String] {
+  let obj = match req_obj(json, "UiGridLayout") {
+    Ok(m) => m
+    Err(e) => return Err(e)
+  }
+  let columns : Int? = match obj.get("columns") {
+    None | Some(Null) => None
+    Some(Number(n, ..)) =>
+      if n.is_nan() || n.is_inf() || n.floor() != n {
+        return Err("expected integer for UiGridLayout.columns")
+      } else {
+        let v = n.to_int()
+        if v < 1 || v > 12 {
+          return Err("UiGridLayout.columns out of range (1..12)")
+        }
+        Some(v)
+      }
+    _ => return Err("expected integer for UiGridLayout.columns")
+  }
+  let min_width : Int? = match obj.get("min_width") {
+    None | Some(Null) => None
+    Some(Number(n, ..)) =>
+      if n.is_nan() || n.is_inf() || n.floor() != n {
+        return Err("expected integer for UiGridLayout.min_width")
+      } else {
+        let v = n.to_int()
+        if v < 40 || v > 1200 {
+          return Err("UiGridLayout.min_width out of range (40..1200)")
+        }
+        Some(v)
+      }
+    _ => return Err("expected integer for UiGridLayout.min_width")
+  }
+  if columns is None && min_width is None {
+    return Err("UiGridLayout requires columns or min_width")
+  }
+  let spacing = match obj.get("spacing") {
+    None | Some(Null) => 12
+    Some(Number(n, ..)) =>
+      if n.is_nan() || n.is_inf() || n.floor() != n {
+        return Err("expected integer for UiGridLayout.spacing")
+      } else {
+        let v = n.to_int()
+        if v < 0 || v > 64 {
+          return Err("UiGridLayout.spacing out of range (0..64)")
+        }
+        v
+      }
+    _ => return Err("expected integer for UiGridLayout.spacing")
+  }
+  Ok({ columns, min_width, spacing })
 }
 
 ///|
@@ -814,6 +915,14 @@ pub fn UiSection::from_json_value(json : Json) -> Result[UiSection, String] {
     Ok(b) => b
     Err(e) => return Err(e)
   }
+  let grid = match obj.get("grid") {
+    None | Some(Null) => None
+    Some(raw) =>
+      match UiGridLayout::from_json_value(raw) {
+        Ok(g) => Some(g)
+        Err(e) => return Err("UiSection.grid: " + e)
+      }
+  }
   Ok({
     id,
     header,
@@ -821,6 +930,7 @@ pub fn UiSection::from_json_value(json : Json) -> Result[UiSection, String] {
     items,
     sticky_header,
     reorderable,
+    grid,
     composition,
     button_styles,
   })
@@ -1093,6 +1203,75 @@ pub fn UiFocus::from_json_value(json : Json) -> Result[UiFocus, String] {
     None => return Err("missing UiFocus.seq")
   }
   Ok({ id, seq, })
+}
+
+///|
+pub fn UiScrollAnchor::to_wire_string(self : UiScrollAnchor) -> String {
+  match self {
+    Start => "start"
+    Center => "center"
+    End => "end"
+  }
+}
+
+///|
+pub fn UiScrollAnchor::from_wire_string(s : String) -> Result[UiScrollAnchor, String] {
+  match s {
+    "start" => Ok(Start)
+    "center" => Ok(Center)
+    "end" => Ok(End)
+    _ => Err("Unknown UiScrollAnchor: \{s}")
+  }
+}
+
+///|
+pub fn UiScrollTarget::to_json_value(self : UiScrollTarget) -> Json {
+  Json::object({
+    "id": Json::string(self.id),
+    "anchor": Json::string(self.anchor.to_wire_string()),
+    "animated": Json::boolean(self.animated),
+    "seq": Json::number(self.seq.to_double()),
+  })
+}
+
+///|
+pub fn UiScrollTarget::from_json_value(json : Json) -> Result[UiScrollTarget, String] {
+  let obj = match req_obj(json, "UiScrollTarget") {
+    Ok(m) => m
+    Err(e) => return Err(e)
+  }
+  let id = match req_str(obj, "id", "UiScrollTarget") {
+    Ok(s) => {
+      guard !s.is_empty() && !s.has_prefix("$") && !s.contains(".$") else {
+        return Err("invalid UiScrollTarget.id")
+      }
+      s
+    }
+    Err(e) => return Err(e)
+  }
+  let anchor = match obj.get("anchor") {
+    None | Some(Null) => UiScrollAnchor::Start
+    Some(String(s)) =>
+      match UiScrollAnchor::from_wire_string(s) {
+        Ok(a) => a
+        Err(e) => return Err(e)
+      }
+    Some(_) => return Err("invalid UiScrollTarget.anchor")
+  }
+  let animated = match obj.get("animated") {
+    None | Some(Null) => true
+    Some(True) => true
+    Some(False) => false
+    Some(_) => return Err("invalid UiScrollTarget.animated")
+  }
+  let seq : Int32 = match obj.get("seq") {
+    Some(Number(n, ..)) if n >= 1.0 &&
+      n <= 2147483647.0 &&
+      n.to_int().to_double() == n => n.to_int()
+    Some(_) => return Err("invalid UiScrollTarget.seq")
+    None => return Err("missing UiScrollTarget.seq")
+  }
+  Ok({ id, anchor, animated, seq })
 }
 
 ///|
