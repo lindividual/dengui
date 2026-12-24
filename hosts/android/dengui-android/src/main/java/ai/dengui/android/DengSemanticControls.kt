@@ -3,7 +3,10 @@ package ai.dengui.android
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.width
@@ -346,6 +349,9 @@ internal fun DengReorderableSection(
   var draggingId by remember(section.id, baseIds) { mutableStateOf<String?>(null) }
   var dragOffsetY by remember(section.id, baseIds) { mutableStateOf(0f) }
   val heights = remember(section.id) { mutableMapOf<String, Int>() }
+  val handleCoords = remember(section.id, baseIds) { mutableMapOf<String, LayoutCoordinates>() }
+  var containerCoords by remember(section.id) { mutableStateOf<LayoutCoordinates?>(null) }
+  val currentSection by rememberUpdatedState(section)
   val currentOnTrigger by rememberUpdatedState(onTrigger)
 
   Surface(
@@ -353,7 +359,59 @@ internal fun DengReorderableSection(
     color = MaterialTheme.colorScheme.surfaceContainerLow,
     modifier = Modifier.fillMaxWidth(),
   ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .onGloballyPositioned { containerCoords = it }
+        // Track drags in fixed section coordinates so reordering rows and translating
+        // the dragged row never corrupt pointer deltas or lose progress across slow frames.
+        .pointerInput(section.id, baseIds) {
+          awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val container = containerCoords
+            if (container == null || !container.isAttached) return@awaitEachGesture
+            val id = handleCoords.entries.firstOrNull { (_, coords) ->
+              coords.isAttached && container.localBoundingBoxOf(coords, clipBounds = false).contains(down.position)
+            }?.key ?: return@awaitEachGesture
+            val startY = down.position.y
+            down.consume()
+            draggingId = id
+            dragOffsetY = 0f
+            var committed = false
+            try {
+              while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) {
+                  val finalOrder = order
+                  val action = if (finalOrder != baseIds) currentSection.reorderAction(finalOrder) else null
+                  draggingId = null
+                  dragOffsetY = 0f
+                  if (action != null) {
+                    // Hold finalOrder until baseIds updates to avoid a snap-back frame before dispatch commits.
+                    committed = true
+                    currentOnTrigger(action)
+                  } else {
+                    order = baseIds
+                  }
+                  break
+                }
+                change.consume()
+                val distance = change.position.y - startY
+                val (preview, offset) = reorderPreview(baseIds, id, distance, heights)
+                if (preview != order) order = preview
+                dragOffsetY = offset
+              }
+            } finally {
+              if (!committed) {
+                draggingId = null
+                dragOffsetY = 0f
+                order = baseIds
+              }
+            }
+          }
+        },
+    ) {
       order.forEachIndexed { idx, id ->
         val item = itemById[id] ?: return@forEachIndexed
         key(id) {
@@ -380,36 +438,8 @@ internal fun DengReorderableSection(
                 .padding(end = 12.dp)
                 .size(44.dp)
                 .testTag("reorder-$id")
-                .pointerInput(section.id, baseIds, id) {
-                  var distance = 0f
-                  detectDragGestures(
-                    onDragStart = {
-                      distance = 0f
-                      draggingId = id
-                      dragOffsetY = 0f
-                    },
-                    onDragCancel = {
-                      draggingId = null
-                      dragOffsetY = 0f
-                      order = baseIds
-                    },
-                    onDragEnd = {
-                      val finalOrder = order
-                      draggingId = null
-                      dragOffsetY = 0f
-                      order = baseIds
-                      if (finalOrder != baseIds) {
-                        section.reorderAction(finalOrder)?.let(currentOnTrigger)
-                      }
-                    },
-                    onDrag = { change, dragAmount ->
-                      change.consume()
-                      distance += dragAmount.y
-                      val (preview, offset) = reorderPreview(baseIds, id, distance, heights)
-                      if (preview != order) order = preview
-                      dragOffsetY = offset
-                    },
-                  )
+                .onGloballyPositioned { coords ->
+                  handleCoords[id] = coords
                 },
             )
           }

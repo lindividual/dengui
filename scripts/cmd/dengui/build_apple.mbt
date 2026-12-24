@@ -130,6 +130,7 @@ async fn AppBuild::apple(
         "HostPlugins.swift",
         "DengCore.swift",
         "DengWireBinary.swift",
+        "DengCapabilities.generated.swift",
         "DengSemanticProtocol.generated.swift",
         "DengSemanticModels.swift",
         "DengSemanticControls.swift",

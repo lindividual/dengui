@@ -771,6 +771,9 @@ class DengCore<VM>(
           binaryScreenListeners[entry.key]?.toList()?.forEach { it.onScreen(entry.screen) }
         }
         is DengDgw2SliceEntry.Patch -> {
+          lastBinaryScreens[entry.key]?.let { prev ->
+            lastBinaryScreens[entry.key] = prev.applyBinaryPatch(entry.patch)
+          }
           binaryScreenListeners[entry.key]?.toList()?.forEach { it.onPatch(entry.patch) }
         }
         is DengDgw2SliceEntry.Value -> {

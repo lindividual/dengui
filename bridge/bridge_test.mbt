@@ -49,10 +49,35 @@ fn mini_spec() -> @core.AppSpec[MiniModel, MiniEvent] {
 
 ///|
 test "bridge unregistered returns error json and registered routes round trips" {
-  // Before registration, calls must return structured error JSON cleanly.
+  // Before registration, calls must return structured error JSON/binary cleanly.
   let pre = @bridge.snapshot()
   assert_true(pre.contains("\"ok\":false"))
+  assert_true(@bridge.dispatch("{}").contains("\"ok\":false"))
+  assert_true(@bridge.resolve(1, "{}").contains("\"ok\":false"))
+  assert_true(@bridge.set_env("{}").contains("\"ok\":false"))
+  assert_true(@bridge.debug("{}").contains("\"ok\":false"))
   assert_true(@bridge.read_rows("rows", 0, 1, 1).contains("\"ok\":false"))
+  guard @core.decode_step_dgw2(@bridge.snapshot_bin()) is Ok(pre_snap_bin) else {
+    fail("expected valid unregistered binary snapshot")
+  }
+  assert_true(!pre_snap_bin.ok)
+  guard @core.decode_step_dgw2(@bridge.dispatch_bin(b"{}")) is Ok(pre_disp_bin) else {
+    fail("expected valid unregistered binary dispatch")
+  }
+  assert_true(!pre_disp_bin.ok)
+  guard @core.decode_step_dgw2(@bridge.resolve_bin(1, b"{}")) is Ok(pre_res_bin) else {
+    fail("expected valid unregistered binary resolve")
+  }
+  assert_true(!pre_res_bin.ok)
+  guard @core.decode_step_dgw2(@bridge.set_env_bin(b"{}")) is Ok(pre_env_bin) else {
+    fail("expected valid unregistered binary set_env")
+  }
+  assert_true(!pre_env_bin.ok)
+  guard @core.decode_row_page_binary(@bridge.read_rows_bin("rows", 0, 1, 1))
+    is Ok(pre_rows_bin) else {
+    fail("expected valid unregistered binary read_rows")
+  }
+  assert_true(!pre_rows_bin.ok)
 
   let _ = @bridge.register(mini_spec())
   let snap = @bridge.snapshot()
@@ -162,4 +187,41 @@ test "bridge unregistered returns error json and registered routes round trips" 
   assert_eq(bpage.total, 5)
   assert_eq(bpage.next_offset, Some(3))
   assert_eq(bpage.items.length(), 2)
+  guard @core.decode_step_dgw2(
+    @bridge.dispatch_bin(@utf8.encode("{\"type\":\"ask\"}")),
+  )
+    is Ok(b_ask) else {
+    fail("expected valid binary ask")
+  }
+  assert_true(b_ask.ok)
+  assert_eq(b_ask.pending_effects, 1)
+  guard @core.decode_step_dgw2(@bridge.resolve_bin(1, @utf8.encode("42")))
+    is Ok(b_res) else {
+    fail("expected valid binary resolve")
+  }
+  assert_true(b_res.ok)
+  assert_eq(b_res.pending_effects, 0)
+  guard @core.decode_step_dgw2(
+    @bridge.set_env_bin(@utf8.encode("{\"viewport_width\":375}")),
+  )
+    is Ok(b_env) else {
+    fail("expected valid binary set_env")
+  }
+  assert_true(b_env.ok)
+  // Invalid UTF-8 inputs must fail closed with binary error frames.
+  guard @core.decode_step_dgw2(@bridge.dispatch_bin(b"\xff\xfe"))
+    is Ok(b_bad_utf8_d) else {
+    fail("expected valid binary error frame for invalid dispatch utf8")
+  }
+  assert_true(!b_bad_utf8_d.ok)
+  guard @core.decode_step_dgw2(@bridge.resolve_bin(1, b"\xff\xfe"))
+    is Ok(b_bad_utf8_r) else {
+    fail("expected valid binary error frame for invalid resolve utf8")
+  }
+  assert_true(!b_bad_utf8_r.ok)
+  guard @core.decode_step_dgw2(@bridge.set_env_bin(b"\xff\xfe"))
+    is Ok(b_bad_utf8_e) else {
+    fail("expected valid binary error frame for invalid set_env utf8")
+  }
+  assert_true(!b_bad_utf8_e.ok)
 }

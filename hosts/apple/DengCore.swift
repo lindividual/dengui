@@ -1120,6 +1120,9 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
           if screenObservers[key]?.isEmpty == true { screenObservers[key] = nil }
         }
       case .patch(let key, let binPatch):
+        if let prev = lastBinaryScreens[key] {
+          lastBinaryScreens[key] = prev.applyingBinaryPatch(binPatch)
+        }
         if let boxes = screenObservers[key] {
           for observer in boxes where observer.owner != nil {
             if let fn = observer.applyBinaryPatch {

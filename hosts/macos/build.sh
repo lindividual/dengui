@@ -63,6 +63,7 @@ swiftc -O $SWIFT_DEBUG_FLAG \
   hosts/apple/HostPlugins.swift \
   hosts/apple/DengCore.swift \
   hosts/apple/DengWireBinary.swift \
+  hosts/apple/DengCapabilities.generated.swift \
   hosts/apple/DengSemanticProtocol.generated.swift \
   hosts/apple/DengSemanticModels.swift \
   hosts/apple/DengSemanticControls.swift \

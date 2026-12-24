@@ -295,8 +295,19 @@ async fn check_lists(serial : String) -> Unit {
   }
   fn check_order(tree : String, names : Array[String]) -> Unit raise {
     for i in 1..<names.length() {
-      guard y(tree, names[i - 1]) < y(tree, names[i]) else {
-        fail("Unexpected visible order, expected " + names.join(", "))
+      let prev_y = y(tree, names[i - 1])
+      let cur_y = y(tree, names[i])
+      guard prev_y < cur_y else {
+        let positions = names
+          .map(name => name + "=" + y(tree, name).to_string())
+          .join(", ")
+        fail(
+          "Unexpected visible order, expected " +
+          names.join(", ") +
+          " (got " +
+          positions +
+          ")",
+        )
       }
     }
   }
