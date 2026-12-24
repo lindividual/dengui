@@ -169,7 +169,7 @@ public struct DengFloatingNavigationBar<Content: View>: View {
         })
         && destinations.contains(where: { $0.id == selection })
       {
-        TabView(selection: Binding(get: { selection }, set: choose)) {
+        TabView(selection: Binding(get: { selection }, set: { choose($0) })) {
           ForEach(destinations) { destination in
             Group {
               if destination.id == selection { content } else { Color.clear }
