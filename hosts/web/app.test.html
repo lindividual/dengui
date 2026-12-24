@@ -71,7 +71,7 @@ try {
     check(pending.size === scheduled && calls.length === 1, 'resize coalescing');
   }
   // The real full-page host remains subscribed alongside the embedded host.
-  check(scheduled === 2, 'expected one callback for each bound viewport');
+  check(scheduled === 2, 'expected one callback for each bound viewport, got ' + scheduled);
   flush();
   check(calls.length === 2 && calls[1].viewport_width === 900 && columns() === 2, 'wide layout');
   window.dispatchEvent(new Event('resize'));

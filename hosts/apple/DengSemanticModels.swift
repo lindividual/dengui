@@ -1364,22 +1364,35 @@ enum DengUiItem: Codable, Equatable, Sendable {
     let kind = try c.decode(String.self, forKey: .kind)
     switch kind {
     case "row":
+      let id = try c.decode(String.self, forKey: .id)
+      let title = try c.decode(DengUiText.self, forKey: .title)
+      let subtitle = try c.decodeIfPresent(DengUiText.self, forKey: .subtitle)
+      let value = try c.decodeIfPresent(DengUiText.self, forKey: .value)
+      let icon = try c.decodeIfPresent(DengUiIcon.self, forKey: .icon)
+      let tone = try c.decodeIfPresent(DengUiTone.self, forKey: .tone) ?? .default
+      let accessory = try c.decodeIfPresent(DengUiAccessory.self, forKey: .accessory) ?? .empty
+      let disabled = try c.decodeIfPresent(Bool.self, forKey: .disabled) ?? false
+      let action = try c.decodeIfPresent(DengUiAction.self, forKey: .action)
+      let actions = try c.decodeIfPresent([DengUiButton].self, forKey: .actions) ?? []
       let rawContent = try c.decodeIfPresent(DengNode.self, forKey: .content)
+      let content: DengNode? = rawContent.flatMap { $0.validPassive ? $0 : nil }
       self = .row(
-        id: try c.decode(String.self, forKey: .id),
-        title: try c.decode(DengUiText.self, forKey: .title),
-        subtitle: try c.decodeIfPresent(DengUiText.self, forKey: .subtitle),
-        value: try c.decodeIfPresent(DengUiText.self, forKey: .value),
-        icon: try c.decodeIfPresent(DengUiIcon.self, forKey: .icon),
-        tone: try c.decodeIfPresent(DengUiTone.self, forKey: .tone) ?? .default,
-        accessory: try c.decodeIfPresent(DengUiAccessory.self, forKey: .accessory) ?? .empty,
-        disabled: try c.decodeIfPresent(Bool.self, forKey: .disabled) ?? false,
-        action: try c.decodeIfPresent(DengUiAction.self, forKey: .action),
-        actions: try c.decodeIfPresent([DengUiButton].self, forKey: .actions) ?? [],
-        content: rawContent.flatMap { $0.validPassive ? $0 : nil }
+        id: id,
+        title: title,
+        subtitle: subtitle,
+        value: value,
+        icon: icon,
+        tone: tone,
+        accessory: accessory,
+        disabled: disabled,
+        action: action,
+        actions: actions,
+        content: content
       )
     case "text_field", "text_area":
       let multiline = kind == "text_area"
+      let id = try c.decode(String.self, forKey: .id)
+      let title = try c.decode(DengUiText.self, forKey: .title)
       let minLines = multiline ? try c.decode(Int.self, forKey: .minLines) : 1
       let maxLines = multiline ? try c.decode(Int.self, forKey: .maxLines) : 1
       let value = try c.decode(String.self, forKey: .value)
@@ -1387,18 +1400,26 @@ enum DengUiItem: Codable, Equatable, Sendable {
           && !value.utf8.contains(13)) else {
         throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "Invalid text area")
       }
+      let placeholder = try c.decodeIfPresent(DengUiText.self, forKey: .placeholder)
+      let disabled = try c.decode(Bool.self, forKey: .disabled)
+      let secure = multiline ? false : (try c.decodeIfPresent(Bool.self, forKey: .secure) ?? false)
+      let keyboard: DengUiKeyboard = multiline ? .default : (try c.decodeIfPresent(DengUiKeyboard.self, forKey: .keyboard) ?? .default)
+      let submitLabel: DengUiSubmitLabel = multiline ? .default : (try c.decodeIfPresent(DengUiSubmitLabel.self, forKey: .submitLabel) ?? .default)
+      let onSubmit: DengUiAction? = multiline ? nil : try c.decodeIfPresent(DengUiAction.self, forKey: .onSubmit)
+      let error = try c.decodeIfPresent(DengUiText.self, forKey: .error)
       self = .textField(
-        id: try c.decode(String.self, forKey: .id),
-        title: try c.decode(DengUiText.self, forKey: .title),
+        id: id,
+        title: title,
         value: value,
-        placeholder: try c.decodeIfPresent(DengUiText.self, forKey: .placeholder),
-        disabled: try c.decode(Bool.self, forKey: .disabled),
-        minLines: minLines, maxLines: maxLines,
-        secure: multiline ? false : (try c.decodeIfPresent(Bool.self, forKey: .secure) ?? false),
-        keyboard: multiline ? .default : (try c.decodeIfPresent(DengUiKeyboard.self, forKey: .keyboard) ?? .default),
-        submitLabel: multiline ? .default : (try c.decodeIfPresent(DengUiSubmitLabel.self, forKey: .submitLabel) ?? .default),
-        onSubmit: multiline ? nil : try c.decodeIfPresent(DengUiAction.self, forKey: .onSubmit),
-        error: try c.decodeIfPresent(DengUiText.self, forKey: .error)
+        placeholder: placeholder,
+        disabled: disabled,
+        minLines: minLines,
+        maxLines: maxLines,
+        secure: secure,
+        keyboard: keyboard,
+        submitLabel: submitLabel,
+        onSubmit: onSubmit,
+        error: error
       )
     case "toggle":
       self = .toggle(
@@ -1465,13 +1486,18 @@ enum DengUiItem: Codable, Equatable, Sendable {
         throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "Empty menu id")
       }
       let rawContent = try c.decodeIfPresent(DengNode.self, forKey: .content)
+      let title = try c.decode(DengUiText.self, forKey: .title)
+      let icon = try c.decodeIfPresent(DengUiIcon.self, forKey: .icon)
+      let disabled = try c.decodeIfPresent(Bool.self, forKey: .disabled) ?? false
+      let actions = try c.decode([DengUiButton].self, forKey: .actions)
+      let content: DengNode? = rawContent.flatMap { $0.validPassive ? $0 : nil }
       self = .menu(
         id: id,
-        title: try c.decode(DengUiText.self, forKey: .title),
-        icon: try c.decodeIfPresent(DengUiIcon.self, forKey: .icon),
-        disabled: try c.decodeIfPresent(Bool.self, forKey: .disabled) ?? false,
-        actions: try c.decode([DengUiButton].self, forKey: .actions),
-        content: rawContent.flatMap { $0.validPassive ? $0 : nil }
+        title: title,
+        icon: icon,
+        disabled: disabled,
+        actions: actions,
+        content: content
       )
     case "search_picker":
       let id = try c.decode(String.self, forKey: .id)
@@ -1490,14 +1516,18 @@ enum DengUiItem: Codable, Equatable, Sendable {
       if let selected, !seen.contains(selected) {
         throw DecodingError.dataCorruptedError(forKey: .selected, in: c, debugDescription: "Unknown search_picker selection")
       }
+      let title = try c.decode(DengUiText.self, forKey: .title)
+      let placeholder = try c.decodeIfPresent(DengUiText.self, forKey: .placeholder)
+      let clearable = try c.decodeIfPresent(Bool.self, forKey: .clearable) ?? false
+      let disabled = try c.decodeIfPresent(Bool.self, forKey: .disabled) ?? false
       self = .searchPicker(
         id: id,
-        title: try c.decode(DengUiText.self, forKey: .title),
+        title: title,
         selected: selected,
         options: options,
-        placeholder: try c.decodeIfPresent(DengUiText.self, forKey: .placeholder),
-        clearable: try c.decodeIfPresent(Bool.self, forKey: .clearable) ?? false,
-        disabled: try c.decodeIfPresent(Bool.self, forKey: .disabled) ?? false
+        placeholder: placeholder,
+        clearable: clearable,
+        disabled: disabled
       )
     case "table":
       let id = try c.decode(String.self, forKey: .id)

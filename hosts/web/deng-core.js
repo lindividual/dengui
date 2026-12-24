@@ -813,17 +813,23 @@ export function createDengCore(bundle, options = {}) {
       }
       document.body.appendChild(probe);
       if (typeof ResizeObserver !== 'undefined') {
-        observer = new ResizeObserver(resize);
+        let initialObservation = true;
+        observer = new ResizeObserver(() => {
+          // The initial observation fires asynchronously right after observe();
+          // reconcile synchronously so it never leaves a stale rAF pending.
+          if (initialObservation) {
+            initialObservation = false;
+            push();
+            return;
+          }
+          resize();
+        });
         observer.observe(probe, {box:'border-box'});
         if (viewport) observer.observe(viewport);
       }
     }
     const attributes = new MutationObserver(resize);
     const watch = {attributes:true, attributeFilter:['lang', 'dir']};
-    attributes.observe(html, watch);
-    for (let parent = viewport; parent && parent !== html; parent = parent.parentElement) {
-      attributes.observe(parent, watch);
-    }
     window.addEventListener('resize', resize);
     window.addEventListener('languagechange', push);
     window.addEventListener('pageshow', push);
@@ -845,7 +851,15 @@ export function createDengCore(bundle, options = {}) {
       motionQuery.removeEventListener('change', push);
       document.removeEventListener('visibilitychange', push);
     }
-    try { push(); }
+    try {
+      push();
+      // Attach observers after the initial push so manageDocument's initial
+      // lang/dir updates do not queue a spurious resize animation frame.
+      attributes.observe(html, watch);
+      for (let parent = viewport; parent && parent !== html; parent = parent.parentElement) {
+        attributes.observe(parent, watch);
+      }
+    }
     catch (error) { stop(); throw error; }
     return stop;
   }
