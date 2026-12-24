@@ -73,6 +73,7 @@ swiftc -O $SWIFT_DEBUG_FLAG \
   hosts/apple/DengBars.swift \
   hosts/apple/DengGraphic.swift \
   hosts/apple/DengGestures.swift \
+  hosts/apple/TodoModels.swift \
   hosts/macos/TodoApp.swift \
   -import-objc-header hosts/apple/bridge.h \
   $OBJS "$RT_A" $DEP_AS "$HOME/.moon/lib/libmoonbitrun.o" \

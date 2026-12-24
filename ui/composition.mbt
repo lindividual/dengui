@@ -614,6 +614,31 @@ fn valid_image_src(path : String) -> Bool {
 }
 
 ///|
+fn TypeSpec::valid(self : TypeSpec) -> Bool {
+  self.size >= 8 &&
+  self.size <= 256 &&
+  self.weight >= 100 &&
+  self.weight <= 900 &&
+  self.line_height >= 1 &&
+  self.line_height <= 4 &&
+  self.tracking >= -8 &&
+  self.tracking <= 32 &&
+  self.heading >= 0 &&
+  self.heading <= 6 &&
+  self.color.map(p => p.valid()).unwrap_or(true) &&
+  self.gradient.map(GradientSpec::valid).unwrap_or(true)
+}
+
+///|
+fn ImageSpec::valid(self : ImageSpec) -> Bool {
+  valid_image_src(self.src) &&
+  valid_image_src(self.dark) &&
+  self.fit is ("cover" | "contain") &&
+  self.ratio >= 0.05 &&
+  self.ratio <= 20.0
+}
+
+///|
 fn valid_slot_ident(s : String) -> Bool {
   guard !s.is_empty() && s.length() <= 128 else { return false }
   for c in s {
@@ -757,30 +782,9 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
       (n.kind == "custom") == (n.custom is Some(_)) else {
       return false
     }
-    if n.typography is Some(t) {
-      guard t.size >= 8 &&
-        t.size <= 256 &&
-        t.weight >= 100 &&
-        t.weight <= 900 &&
-        t.line_height >= 1 &&
-        t.line_height <= 4 &&
-        t.tracking >= -8 &&
-        t.tracking <= 32 &&
-        t.heading >= 0 &&
-        t.heading <= 6 &&
-        t.color.map(p => p.valid()).unwrap_or(true) &&
-        t.gradient.map(GradientSpec::valid).unwrap_or(true) else {
-        return false
-      }
-    }
-    if n.image is Some(img) {
-      guard valid_image_src(img.src) &&
-        valid_image_src(img.dark) &&
-        img.fit is ("cover" | "contain") &&
-        img.ratio >= 0.05 &&
-        img.ratio <= 20.0 else {
-        return false
-      }
+    guard n.typography.map(t => t.valid()).unwrap_or(true) &&
+      n.image.map(i => i.valid()).unwrap_or(true) else {
+      return false
     }
     if n.custom is Some(c) {
       guard valid_slot_ident(c.id) &&
@@ -863,30 +867,9 @@ fn NodeSpec::valid_passive(
       (n.kind == "image") == (n.image is Some(_)) else {
       return false
     }
-    if n.typography is Some(t) {
-      guard t.size >= 8 &&
-        t.size <= 256 &&
-        t.weight >= 100 &&
-        t.weight <= 900 &&
-        t.line_height >= 1 &&
-        t.line_height <= 4 &&
-        t.tracking >= -8 &&
-        t.tracking <= 32 &&
-        t.heading >= 0 &&
-        t.heading <= 6 &&
-        t.color.map(p => p.valid()).unwrap_or(true) &&
-        t.gradient.map(GradientSpec::valid).unwrap_or(true) else {
-        return false
-      }
-    }
-    if n.image is Some(img) {
-      guard valid_image_src(img.src) &&
-        valid_image_src(img.dark) &&
-        img.fit is ("cover" | "contain") &&
-        img.ratio >= 0.05 &&
-        img.ratio <= 20.0 else {
-        return false
-      }
+    guard n.typography.map(t => t.valid()).unwrap_or(true) &&
+      n.image.map(i => i.valid()).unwrap_or(true) else {
+      return false
     }
     true
   }

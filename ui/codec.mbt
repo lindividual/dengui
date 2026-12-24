@@ -102,6 +102,22 @@ fn opt_text(
 }
 
 ///|
+fn req_text(
+  obj : Map[String, Json],
+  key : String,
+  ctx : String,
+) -> Result[UiText, String] {
+  match obj.get(key) {
+    Some(raw) =>
+      match UiText::from_json_value(raw) {
+        Ok(text) => Ok(text)
+        Err(e) => Err(ctx + ": " + e)
+      }
+    None => Err("missing " + ctx)
+  }
+}
+
+///|
 fn opt_icon(
   obj : Map[String, Json],
   key : String,
@@ -723,13 +739,9 @@ pub fn UiChoice::from_json_value(json : Json) -> Result[UiChoice, String] {
     Ok(s) => s
     Err(e) => return Err(e)
   }
-  let label = match obj.get("label") {
-    Some(raw) =>
-      match UiText::from_json_value(raw) {
-        Ok(t) => t
-        Err(e) => return Err("UiChoice.label: " + e)
-      }
-    None => return Err("missing UiChoice.label")
+  let label = match req_text(obj, "label", "UiChoice.label") {
+    Ok(t) => t
+    Err(e) => return Err(e)
   }
   let detail = match opt_text(obj, "detail", "UiChoice") {
     Ok(v) => v
@@ -808,13 +820,9 @@ pub fn UiTableColumn::from_json_value(
     Ok(s) => s
     Err(e) => return Err(e)
   }
-  let title = match obj.get("title") {
-    Some(raw) =>
-      match UiText::from_json_value(raw) {
-        Ok(t) => t
-        Err(e) => return Err("UiTableColumn.title: " + e)
-      }
-    None => return Err("missing UiTableColumn.title")
+  let title = match req_text(obj, "title", "UiTableColumn.title") {
+    Ok(t) => t
+    Err(e) => return Err(e)
   }
   let align : UiColumnAlign = match obj.get("align") {
     None | Some(Null) => Start
@@ -967,25 +975,17 @@ pub fn UiConfirm::from_json_value(json : Json) -> Result[UiConfirm, String] {
     Ok(m) => m
     Err(e) => return Err(e)
   }
-  let title = match obj.get("title") {
-    Some(raw) =>
-      match UiText::from_json_value(raw) {
-        Ok(t) => t
-        Err(e) => return Err("UiConfirm.title: " + e)
-      }
-    None => return Err("missing UiConfirm.title")
+  let title = match req_text(obj, "title", "UiConfirm.title") {
+    Ok(t) => t
+    Err(e) => return Err(e)
   }
   let body = match opt_text(obj, "body", "UiConfirm") {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let confirm_label = match obj.get("confirm_label") {
-    Some(raw) =>
-      match UiText::from_json_value(raw) {
-        Ok(t) => t
-        Err(e) => return Err("UiConfirm.confirm_label: " + e)
-      }
-    None => return Err("missing UiConfirm.confirm_label")
+  let confirm_label = match req_text(obj, "confirm_label", "UiConfirm.confirm_label") {
+    Ok(t) => t
+    Err(e) => return Err(e)
   }
   let cancel_label = match opt_text(obj, "cancel_label", "UiConfirm") {
     Ok(v) => v
@@ -1069,13 +1069,9 @@ pub fn UiButton::from_json_value(json : Json) -> Result[UiButton, String] {
     Ok(s) => s
     Err(e) => return Err(e)
   }
-  let label = match obj.get("label") {
-    Some(raw) =>
-      match UiText::from_json_value(raw) {
-        Ok(t) => t
-        Err(e) => return Err("UiButton.label: " + e)
-      }
-    None => return Err("missing UiButton.label")
+  let label = match req_text(obj, "label", "UiButton.label") {
+    Ok(t) => t
+    Err(e) => return Err(e)
   }
   let icon = match opt_icon(obj, "icon", "UiButton") {
     Ok(i) => i
@@ -1137,13 +1133,9 @@ pub fn UiBanner::from_json_value(json : Json) -> Result[UiBanner, String] {
     Ok(s) => s
     Err(e) => return Err(e)
   }
-  let text = match obj.get("text") {
-    Some(raw) =>
-      match UiText::from_json_value(raw) {
-        Ok(t) => t
-        Err(e) => return Err("UiBanner.text: " + e)
-      }
-    None => return Err("missing UiBanner.text")
+  let text = match req_text(obj, "text", "UiBanner.text") {
+    Ok(t) => t
+    Err(e) => return Err(e)
   }
   let tone = match obj.get("tone") {
     Some(raw) =>
@@ -1191,13 +1183,9 @@ pub fn UiOption::from_json_value(json : Json) -> Result[UiOption, String] {
     Ok(s) => s
     Err(e) => return Err(e)
   }
-  let label = match obj.get("label") {
-    Some(raw) =>
-      match UiText::from_json_value(raw) {
-        Ok(t) => t
-        Err(e) => return Err("UiOption.label: " + e)
-      }
-    None => return Err("missing UiOption.label")
+  let label = match req_text(obj, "label", "UiOption.label") {
+    Ok(t) => t
+    Err(e) => return Err(e)
   }
   let action = match obj.get("action") {
     Some(raw) =>

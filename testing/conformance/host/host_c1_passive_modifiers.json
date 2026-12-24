@@ -1,0 +1,1 @@
+{"kind":"column","slot":-1,"gap":4,"run_gap":0,"align":"stretch","axis":"","below":0,"weight":0,"children":[],"modifiers":[{"kind":"animate","ms":0,"curve":"spring","stiffness":280.0,"damping":22.0},{"kind":"transition","fade":true,"x":0,"y":8,"factor":1.0,"ms":180,"curve":"ease_in_out"},{"kind":"matched_id","id":"avatar","group":"profile"}]}

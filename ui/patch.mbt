@@ -233,6 +233,11 @@ fn collect_values_diff(
     seen[id] = true
     true
   }
+  fn push_opt_text(n_id : String, key : String, value : UiText?) -> Unit {
+    let buf = StringBuilder(capacity=48)
+    write_compact_opt_text(buf, value)
+    push_entry(n_id + key, compact_opt_text_json(value), buf.to_string())
+  }
   if next.search is Some(s) && !reserve_id(s.id) {
     return (false, [], [])
   }
@@ -330,24 +335,8 @@ fn collect_values_diff(
             write_compact_text(buf, n_title)
             push_entry(n_id, compact_text_json(n_title), buf.to_string())
           }
-          if p_sub != n_sub {
-            let buf = StringBuilder(capacity=48)
-            write_compact_opt_text(buf, n_sub)
-            push_entry(
-              n_id + ".$subtitle",
-              compact_opt_text_json(n_sub),
-              buf.to_string(),
-            )
-          }
-          if p_val != n_val {
-            let buf = StringBuilder(capacity=48)
-            write_compact_opt_text(buf, n_val)
-            push_entry(
-              n_id + ".$value",
-              compact_opt_text_json(n_val),
-              buf.to_string(),
-            )
-          }
+          if p_sub != n_sub { push_opt_text(n_id, ".$subtitle", n_sub) }
+          if p_val != n_val { push_opt_text(n_id, ".$value", n_val) }
         }
         (
           Slider(
@@ -384,15 +373,7 @@ fn collect_values_diff(
             let num = Json::number(n_val)
             push_entry(n_id, num, num.stringify())
           }
-          if p_lbl != n_lbl {
-            let buf = StringBuilder(capacity=48)
-            write_compact_opt_text(buf, n_lbl)
-            push_entry(
-              n_id + ".$label",
-              compact_opt_text_json(n_lbl),
-              buf.to_string(),
-            )
-          }
+          if p_lbl != n_lbl { push_opt_text(n_id, ".$label", n_lbl) }
         }
         (
           TextField(
@@ -436,15 +417,7 @@ fn collect_values_diff(
             write_json_string(buf, n_val)
             push_entry(n_id, Json::string(n_val), buf.to_string())
           }
-          if p_err != n_err {
-            let buf = StringBuilder(capacity=48)
-            write_compact_opt_text(buf, n_err)
-            push_entry(
-              n_id + ".$error",
-              compact_opt_text_json(n_err),
-              buf.to_string(),
-            )
-          }
+          if p_err != n_err { push_opt_text(n_id, ".$error", n_err) }
         }
         (
           TextArea(
@@ -482,15 +455,7 @@ fn collect_values_diff(
             write_json_string(buf, n_val)
             push_entry(n_id, Json::string(n_val), buf.to_string())
           }
-          if p_err != n_err {
-            let buf = StringBuilder(capacity=48)
-            write_compact_opt_text(buf, n_err)
-            push_entry(
-              n_id + ".$error",
-              compact_opt_text_json(n_err),
-              buf.to_string(),
-            )
-          }
+          if p_err != n_err { push_opt_text(n_id, ".$error", n_err) }
         }
         (
           SearchPicker(

@@ -1,1 +1,0 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.dengui.gesturetest"><uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36"/><application/><instrumentation android:name=".Probe" android:targetPackage="org.dengui.gesturelab"/></manifest>

@@ -95,3 +95,20 @@ pub fn kotlin(ident : String) -> String {
     _ => ident
   }
 }
+
+///|
+/// Escape a string for use inside a double-quoted source literal.
+pub fn escape_string_body(s : String) -> String {
+  let buf = StringBuilder()
+  for ch in s {
+    match ch {
+      '\\' => buf.write_string("\\\\")
+      '"' => buf.write_string("\\\"")
+      '\n' => buf.write_string("\\n")
+      '\r' => buf.write_string("\\r")
+      '\t' => buf.write_string("\\t")
+      _ => buf.write_char(ch)
+    }
+  }
+  buf.to_string()
+}

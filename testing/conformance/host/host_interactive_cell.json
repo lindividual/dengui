@@ -1,0 +1,1 @@
+{"kind":"text","slot":-1,"gap":0,"run_gap":0,"align":"start","axis":"","below":0,"weight":0,"caption":{"kind":"literal","text":"Retry"},"typography":{"size":12,"weight":600,"line_height":1.2,"tracking":0,"heading":0},"children":[],"modifiers":[{"kind":"on_tap","id":"cell_retry","action":{"event_json":{"type":"retry"},"dismiss_sheet":false}}]}

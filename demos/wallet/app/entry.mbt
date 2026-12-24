@@ -1,49 +1,26 @@
 ///|
-let ready : Ref[Bool] = { val: false, }
-
-///|
 #export_name("deng_setup")
-pub fn setup() -> Unit {
-  if !ready.val {
-    @bridge.register_core(@wallet.runtime())
-    ready.val = true
-  }
-}
+pub fn setup() -> Unit { @entry.configure(fn() { @bridge.register_core(@wallet.runtime()) }) }
 
 ///|
 #export_name("deng_snapshot")
-pub fn snapshot() -> String {
-  setup()
-  @bridge.snapshot()
-}
+pub fn snapshot() -> String { @entry.snapshot() }
 
 ///|
 #export_name("deng_dispatch")
-pub fn dispatch(raw : String) -> String {
-  setup()
-  @bridge.dispatch(raw)
-}
+pub fn dispatch(raw : String) -> String { @entry.dispatch(raw) }
 
 ///|
 #export_name("deng_resolve")
-pub fn resolve(id : Int32, raw : String) -> String {
-  setup()
-  @bridge.resolve(id, raw)
-}
+pub fn resolve(id : Int32, raw : String) -> String { @entry.resolve(id, raw) }
 
 ///|
 #export_name("deng_set_env")
-pub fn set_env(raw : String) -> String {
-  setup()
-  @bridge.set_env(raw)
-}
+pub fn set_env(raw : String) -> String { @entry.set_env(raw) }
 
 ///|
 #export_name("deng_debug")
-pub fn debug(raw : String) -> String {
-  setup()
-  @bridge.debug(raw)
-}
+pub fn debug(raw : String) -> String { @entry.debug(raw) }
 
 ///|
 #export_name("wallet_validate")

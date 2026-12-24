@@ -29,22 +29,6 @@ fn insert_swift_ns_node(
 }
 
 ///|
-fn escape_swift_string_literal(s : String) -> String {
-  let buf = StringBuilder()
-  for ch in s {
-    match ch {
-      '\\' => buf.write_string("\\\\")
-      '"' => buf.write_string("\\\"")
-      '\n' => buf.write_string("\\n")
-      '\r' => buf.write_string("\\r")
-      '\t' => buf.write_string("\\t")
-      _ => buf.write_char(ch)
-    }
-  }
-  buf.to_string()
-}
-
-///|
 fn swift_param_type(ty : ParamType) -> String {
   match ty {
     PString => "String"
@@ -86,8 +70,8 @@ fn emit_swift_ns_node(
     } else {
       fallback_raw
     }
-    let key_lit = escape_swift_string_literal(entry.key)
-    let fallback_lit = escape_swift_string_literal(fallback)
+    let key_lit = @ident.escape_string_body(entry.key)
+    let fallback_lit = @ident.escape_string_body(fallback)
     if entry.params.length() == 0 {
       buf.write_string("\{indent}static var \{member_name}: String {\n")
       buf.write_string(
@@ -101,7 +85,7 @@ fn emit_swift_ns_node(
         let p_camel = to_camel_case(p.name)
         let p_ident = @ident.swift(p_camel)
         sig_parts.push("\{p_ident}: \{swift_param_type(p.ty)}")
-        let p_key = escape_swift_string_literal(p.name)
+        let p_key = @ident.escape_string_body(p.name)
         let val_expr = swift_param_to_string_expr(p, p_ident)
         dict_parts.push("\"\{p_key}\": \{val_expr}")
       }

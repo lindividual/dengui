@@ -580,20 +580,10 @@ pub fn[Model, Event] Core::host_step_binary(
 
 ///|
 pub fn decode_step_dgw2(frame : Bytes) -> Result[Dgw2StepFrame, String] {
-  if frame.length() < 8 {
-    return Err("DGW2 frame too short")
+  let (kind, flags) = match check_dgw2_header(frame) {
+    Ok(header) => header
+    Err(e) => return Err(e)
   }
-  if frame[0] != b'D' ||
-    frame[1] != b'G' ||
-    frame[2] != b'W' ||
-    frame[3] != b'2' {
-    return Err("invalid DGW2 magic")
-  }
-  if frame[4] != dgw2_version {
-    return Err("unsupported DGW2 version")
-  }
-  let kind = frame[5]
-  let flags = read_u16_le(frame, 6)
   if kind == dgw2_kind_error {
     let mut err_msg = ""
     let mut pos = 8

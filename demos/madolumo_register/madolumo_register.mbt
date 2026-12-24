@@ -1536,14 +1536,7 @@ pub fn register_view_model(
   model : RegisterModel,
   env : @core.Environment,
 ) -> Json {
-  let zh = is_zh_locale(env.locale)
-  Json::object({
-    "route": route_slice(model),
-    "entry": entry_slice(model, zh),
-    "signin": signin_slice(model, env, zh),
-    "companion": companion_slice(model, zh),
-    "session": session_slice(model, env, zh),
-  })
+  Json::object(register_view_slices(model, env))
 }
 
 ///|

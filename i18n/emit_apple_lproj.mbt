@@ -1,20 +1,4 @@
 ///|
-fn escape_apple_strings_literal(s : String) -> String {
-  let buf = StringBuilder()
-  for ch in s {
-    match ch {
-      '\\' => buf.write_string("\\\\")
-      '"' => buf.write_string("\\\"")
-      '\n' => buf.write_string("\\n")
-      '\r' => buf.write_string("\\r")
-      '\t' => buf.write_string("\\t")
-      _ => buf.write_char(ch)
-    }
-  }
-  buf.to_string()
-}
-
-///|
 fn unescape_double_braces(s : String) -> String {
   let chars : Array[Char] = []
   for ch in s {
@@ -90,8 +74,8 @@ pub fn emit_apple_lproj(spec : StringSpec) -> Array[(String, String)] {
         None => ()
       }
       let val = apple_value_for_entry(entry, locale)
-      let k_esc = escape_apple_strings_literal(entry.key)
-      let v_esc = escape_apple_strings_literal(val)
+      let k_esc = @ident.escape_string_body(entry.key)
+      let v_esc = @ident.escape_string_body(val)
       buf.write_string("\"\{k_esc}\" = \"\{v_esc}\";\n")
     }
     out.push((locale, buf.to_string()))

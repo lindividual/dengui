@@ -1,8 +1,0 @@
-import {
-  "dengui/core",
-  "dengui/ui",
-}
-
-import {
-  "moonbitlang/core/json",
-} for "test"

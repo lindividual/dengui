@@ -1729,49 +1729,22 @@ pub fn UiLayout::diff_dgw2_patch(
         }
         op_count += 1
       }
-    } else if key.has_suffix(".$subtitle") {
-      let id = key[:key.length() - ".$subtitle".length()].to_owned()
-      guard decode_compact_opt_text(val) is Ok(opt) else { return None }
-      body.write_u8(b'\x06')
-      body.write_str_ref(st, id)
-      match opt {
-        None => body.write_u8(b'\x00')
-        Some(t) => {
-          body.write_u8(b'\x01')
-          write_dgw2_text(body, st, t)
-        }
+    } else if key.has_suffix(".$subtitle") ||
+      key.has_suffix(".$value") ||
+      key.has_suffix(".$label") ||
+      key.has_suffix(".$error") {
+      let (suffix, opcode) = if key.has_suffix(".$subtitle") {
+        (".$subtitle", b'\x06')
+      } else if key.has_suffix(".$value") {
+        (".$value", b'\x07')
+      } else if key.has_suffix(".$label") {
+        (".$label", b'\x09')
+      } else {
+        (".$error", b'\x0B')
       }
-      op_count += 1
-    } else if key.has_suffix(".$value") {
-      let id = key[:key.length() - ".$value".length()].to_owned()
+      let id = key[:key.length() - suffix.length()].to_owned()
       guard decode_compact_opt_text(val) is Ok(opt) else { return None }
-      body.write_u8(b'\x07')
-      body.write_str_ref(st, id)
-      match opt {
-        None => body.write_u8(b'\x00')
-        Some(t) => {
-          body.write_u8(b'\x01')
-          write_dgw2_text(body, st, t)
-        }
-      }
-      op_count += 1
-    } else if key.has_suffix(".$label") {
-      let id = key[:key.length() - ".$label".length()].to_owned()
-      guard decode_compact_opt_text(val) is Ok(opt) else { return None }
-      body.write_u8(b'\x09')
-      body.write_str_ref(st, id)
-      match opt {
-        None => body.write_u8(b'\x00')
-        Some(t) => {
-          body.write_u8(b'\x01')
-          write_dgw2_text(body, st, t)
-        }
-      }
-      op_count += 1
-    } else if key.has_suffix(".$error") {
-      let id = key[:key.length() - ".$error".length()].to_owned()
-      guard decode_compact_opt_text(val) is Ok(opt) else { return None }
-      body.write_u8(b'\x0B')
+      body.write_u8(opcode)
       body.write_str_ref(st, id)
       match opt {
         None => body.write_u8(b'\x00')

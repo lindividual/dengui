@@ -256,13 +256,9 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
         Ok(s) => s
         Err(e) => return Err(e)
       }
-      let title = match obj.get("title") {
-        Some(raw) =>
-          match UiText::from_json_value(raw) {
-            Ok(t) => t
-            Err(e) => return Err("UiItem.title: " + e)
-          }
-        None => return Err("missing UiItem.title")
+      let title = match req_text(obj, "title", "UiItem.title") {
+        Ok(t) => t
+        Err(e) => return Err(e)
       }
       let subtitle = match opt_text(obj, "subtitle", "UiItem") {
         Ok(v) => v
@@ -427,13 +423,9 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
         Ok(s) => s
         Err(e) => return Err(e)
       }
-      let title = match obj.get("title") {
-        Some(raw) =>
-          match UiText::from_json_value(raw) {
-            Ok(t) => t
-            Err(e) => return Err("UiItem.title: " + e)
-          }
-        None => return Err("missing UiItem.title")
+      let title = match req_text(obj, "title", "UiItem.title") {
+        Ok(t) => t
+        Err(e) => return Err(e)
       }
       let subtitle = match opt_text(obj, "subtitle", "UiItem") {
         Ok(v) => v
@@ -458,13 +450,9 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
         Ok(s) => s
         Err(e) => return Err(e)
       }
-      let title = match obj.get("title") {
-        Some(raw) =>
-          match UiText::from_json_value(raw) {
-            Ok(t) => t
-            Err(e) => return Err("UiItem.title: " + e)
-          }
-        None => return Err("missing UiItem.title")
+      let title = match req_text(obj, "title", "UiItem.title") {
+        Ok(t) => t
+        Err(e) => return Err(e)
       }
       let style = match obj.get("style") {
         Some(raw) =>
@@ -497,13 +485,9 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
         Ok(s) => s
         Err(e) => return Err(e)
       }
-      let title = match obj.get("title") {
-        Some(raw) =>
-          match UiText::from_json_value(raw) {
-            Ok(t) => t
-            Err(e) => return Err("UiItem.title: " + e)
-          }
-        None => return Err("missing UiItem.title")
+      let title = match req_text(obj, "title", "UiItem.title") {
+        Ok(t) => t
+        Err(e) => return Err(e)
       }
       let value = match req_finite_number(obj, "value", "UiItem") {
         Ok(v) => v
@@ -536,13 +520,9 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
         Ok(s) => s
         Err(e) => return Err(e)
       }
-      let title = match obj.get("title") {
-        Some(raw) =>
-          match UiText::from_json_value(raw) {
-            Ok(t) => t
-            Err(e) => return Err("UiItem.title: " + e)
-          }
-        None => return Err("missing UiItem.title")
+      let title = match req_text(obj, "title", "UiItem.title") {
+        Ok(t) => t
+        Err(e) => return Err(e)
       }
       let value = match req_str(obj, "value", "UiItem") {
         Ok(s) => s
@@ -575,13 +555,9 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
         Ok(s) => s
         Err(e) => return Err(e)
       }
-      let title = match obj.get("title") {
-        Some(raw) =>
-          match UiText::from_json_value(raw) {
-            Ok(t) => t
-            Err(e) => return Err("UiItem.title: " + e)
-          }
-        None => return Err("missing UiItem.title")
+      let title = match req_text(obj, "title", "UiItem.title") {
+        Ok(t) => t
+        Err(e) => return Err(e)
       }
       let icon = match opt_icon(obj, "icon", "UiItem") {
         Ok(v) => v
@@ -611,13 +587,9 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
         Ok(s) => s
         Err(e) => return Err(e)
       }
-      let title = match obj.get("title") {
-        Some(raw) =>
-          match UiText::from_json_value(raw) {
-            Ok(t) => t
-            Err(e) => return Err("UiItem.title: " + e)
-          }
-        None => return Err("missing UiItem.title")
+      let title = match req_text(obj, "title", "UiItem.title") {
+        Ok(t) => t
+        Err(e) => return Err(e)
       }
       let selected = match opt_str(obj, "selected", "UiItem") {
         Ok(v) => v
@@ -668,13 +640,9 @@ pub fn UiItem::from_json_value(json : Json) -> Result[UiItem, String] {
         Ok(s) => s
         Err(e) => return Err(e)
       }
-      let title = match obj.get("title") {
-        Some(raw) =>
-          match UiText::from_json_value(raw) {
-            Ok(t) => t
-            Err(e) => return Err("UiItem.title: " + e)
-          }
-        None => return Err("missing UiItem.title")
+      let title = match req_text(obj, "title", "UiItem.title") {
+        Ok(t) => t
+        Err(e) => return Err(e)
       }
       let columns : Array[UiTableColumn] = []
       match obj.get("columns") {
@@ -953,13 +921,9 @@ pub fn UiSheet::from_json_value(json : Json) -> Result[UiSheet, String] {
     Ok(s) => s
     Err(e) => return Err(e)
   }
-  let title = match obj.get("title") {
-    Some(raw) =>
-      match UiText::from_json_value(raw) {
-        Ok(t) => t
-        Err(e) => return Err("UiSheet.title: " + e)
-      }
-    None => return Err("missing UiSheet.title")
+  let title = match req_text(obj, "title", "UiSheet.title") {
+    Ok(t) => t
+    Err(e) => return Err(e)
   }
   let sections : Array[UiSection] = []
   match obj.get("sections") {
@@ -997,13 +961,9 @@ pub fn UiScreen::from_json_value(json : Json) -> Result[UiScreen, String] {
     Ok(s) => s
     Err(e) => return Err(e)
   }
-  let title = match obj.get("title") {
-    Some(raw) =>
-      match UiText::from_json_value(raw) {
-        Ok(t) => t
-        Err(e) => return Err("UiScreen.title: " + e)
-      }
-    None => return Err("missing UiScreen.title")
+  let title = match req_text(obj, "title", "UiScreen.title") {
+    Ok(t) => t
+    Err(e) => return Err(e)
   }
   let title_mode = match obj.get("title_mode") {
     None | Some(Null) => UiTitleMode::Large
@@ -1071,13 +1031,9 @@ pub fn UiToast::from_json_value(json : Json) -> Result[UiToast, String] {
     }
     Err(e) => return Err(e)
   }
-  let message = match obj.get("message") {
-    Some(raw) =>
-      match UiText::from_json_value(raw) {
-        Ok(t) => t
-        Err(e) => return Err("UiToast.message: " + e)
-      }
-    None => return Err("missing UiToast.message")
+  let message = match req_text(obj, "message", "UiToast.message") {
+    Ok(t) => t
+    Err(e) => return Err(e)
   }
   let tone = match obj.get("tone") {
     None | Some(Null) => UiTone::Default

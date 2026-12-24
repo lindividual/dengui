@@ -1,7 +1,5 @@
 ///|
-fn lists_demo_table(
-  sort~ : @ui.UiTableSort? = Some(@ui.table_sort("latency", Ascending)),
-) -> @ui.UiItem {
+fn lists_demo_table() -> @ui.UiItem {
   @ui.data_table(
     "metrics",
     Literal("Latency"),
@@ -22,7 +20,7 @@ fn lists_demo_table(
         Literal("42"),
       ]),
     ],
-    sort?,
+    sort=@ui.table_sort("latency", Ascending),
     striped=true,
   )
 }

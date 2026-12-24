@@ -424,28 +424,35 @@ export function createFrameCoalescer(onFlush, scheduleFrame) {
 
 const utf8Encoder = new TextEncoder();
 
-export function createDengCore(bundle, options = {}) {
-  const directRows = bundle.deng_web_host?.().readRows;
+function bridgeCalls(bundle, options) {
   const useBinary =
     options.binary !== false &&
     typeof bundle.deng_snapshot_bin === 'function' &&
     typeof bundle.deng_dispatch_bin === 'function' &&
     typeof bundle.deng_resolve_bin === 'function' &&
     typeof bundle.deng_set_env_bin === 'function';
-  const callSnapshot = () =>
-    useBinary ? decodeBinaryStep(bundle.deng_snapshot_bin()) : JSON.parse(bundle.deng_snapshot());
-  const callDispatch = (json) =>
-    useBinary
-      ? decodeBinaryStep(bundle.deng_dispatch_bin(utf8Encoder.encode(json)))
-      : JSON.parse(bundle.deng_dispatch(json));
-  const callResolve = (id, json) =>
-    useBinary
-      ? decodeBinaryStep(bundle.deng_resolve_bin(id, utf8Encoder.encode(json)))
-      : JSON.parse(bundle.deng_resolve(id, json));
-  const callSetEnv = (json) =>
-    useBinary
-      ? decodeBinaryStep(bundle.deng_set_env_bin(utf8Encoder.encode(json)))
-      : JSON.parse(bundle.deng_set_env(json));
+  return {
+    snapshot: () =>
+      useBinary ? decodeBinaryStep(bundle.deng_snapshot_bin()) : JSON.parse(bundle.deng_snapshot()),
+    dispatch: (json) =>
+      useBinary
+        ? decodeBinaryStep(bundle.deng_dispatch_bin(utf8Encoder.encode(json)))
+        : JSON.parse(bundle.deng_dispatch(json)),
+    resolve: (id, json) =>
+      useBinary
+        ? decodeBinaryStep(bundle.deng_resolve_bin(id, utf8Encoder.encode(json)))
+        : JSON.parse(bundle.deng_resolve(id, json)),
+    setEnv: (json) =>
+      useBinary
+        ? decodeBinaryStep(bundle.deng_set_env_bin(utf8Encoder.encode(json)))
+        : JSON.parse(bundle.deng_set_env(json)),
+  };
+}
+
+export function createDengCore(bundle, options = {}) {
+  const directRows = bundle.deng_web_host?.().readRows;
+  const { snapshot: callSnapshot, dispatch: callDispatch, resolve: callResolve, setEnv: callSetEnv } =
+    bridgeCalls(bundle, options);
   let viewModel = null;
   let rev = 0;
   let pendingEffects = 0;
@@ -860,27 +867,8 @@ export function createDengCore(bundle, options = {}) {
 }
 
 export function attachDengCoreWorker(bundle, selfScope = globalThis, options = {}) {
-  const useBinary =
-    options.binary !== false &&
-    typeof bundle.deng_snapshot_bin === 'function' &&
-    typeof bundle.deng_dispatch_bin === 'function' &&
-    typeof bundle.deng_resolve_bin === 'function' &&
-    typeof bundle.deng_set_env_bin === 'function';
-
-  const callSnapshot = () =>
-    useBinary ? decodeBinaryStep(bundle.deng_snapshot_bin()) : JSON.parse(bundle.deng_snapshot());
-  const callDispatch = (json) =>
-    useBinary
-      ? decodeBinaryStep(bundle.deng_dispatch_bin(utf8Encoder.encode(json)))
-      : JSON.parse(bundle.deng_dispatch(json));
-  const callResolve = (id, json) =>
-    useBinary
-      ? decodeBinaryStep(bundle.deng_resolve_bin(id, utf8Encoder.encode(json)))
-      : JSON.parse(bundle.deng_resolve(id, json));
-  const callSetEnv = (json) =>
-    useBinary
-      ? decodeBinaryStep(bundle.deng_set_env_bin(utf8Encoder.encode(json)))
-      : JSON.parse(bundle.deng_set_env(json));
+  const { snapshot: callSnapshot, dispatch: callDispatch, resolve: callResolve, setEnv: callSetEnv } =
+    bridgeCalls(bundle, options);
 
   let started = false;
 

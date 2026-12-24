@@ -25,6 +25,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+private fun loadHostFixture(name: String): String =
+  java.io.File("../../../testing/conformance/host/$name").readText()
+
 class DengSemanticUITest {
   @Test fun buttonThemeUsesAndroidOverrideWithInheritedDimensionsAndSolidFallback() {
     val raw = JSONObject(java.io.File("../../../ui/__snapshot__/button_theme.json").readText())
@@ -1211,30 +1214,7 @@ class DengSemanticUITest {
     }
     assertTrue(rejectedCustom)
 
-    val screen = DengUiScreen.fromJson(JSONObject("""
-      {
-        "id": "home",
-        "title": {"kind": "literal", "text": "Home"},
-        "title_mode": "large",
-        "sections": [],
-        "sheets": [],
-        "toast": {
-          "id": "t-1",
-          "message": {"kind": "literal", "text": "Saved preset"},
-          "tone": "positive",
-          "duration_ms": 2500,
-          "action": {
-            "id": "undo",
-            "label": {"kind": "literal", "text": "Undo"},
-            "icon": null,
-            "role": "secondary",
-            "disabled": false,
-            "action": {"event_json": {"event": "Undo"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
-          },
-          "on_dismiss": {"event_json": {"event": "DismissToast"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
-        }
-      }
-    """.trimIndent()))
+    val screen = DengUiScreen.fromJson(JSONObject(loadHostFixture("host_custom_slot_toast.json").trimIndent()))
     assertEquals("t-1", screen.toast?.id)
     assertEquals(DengUiTone.Positive, screen.toast?.tone)
     assertEquals(2500, screen.toast?.durationMs)
@@ -1461,50 +1441,7 @@ class DengSemanticUITest {
 
   @Test
   fun stickyHeadersReorderableSectionsAndDataTable() {
-    val screen = DengUiScreen.fromJson(JSONObject("""
-      {
-        "id": "ops",
-        "title": {"kind": "literal", "text": "Ops"},
-        "title_mode": "large",
-        "sections": [
-          {
-            "id": "tasks",
-            "header": {"kind": "literal", "text": "Queue"},
-            "footer": null,
-            "sticky_header": true,
-            "reorderable": true,
-            "items": [
-              {"kind":"row","id":"t1","title":{"kind":"literal","text":"First"},"subtitle":null,"value":null,"icon":null,"tone":"default","accessory":{"kind":"none"},"disabled":false,"action":null,"actions":[]},
-              {"kind":"row","id":"t2","title":{"kind":"literal","text":"Second"},"subtitle":null,"value":null,"icon":null,"tone":"default","accessory":{"kind":"none"},"disabled":false,"action":null,"actions":[]}
-            ]
-          },
-          {
-            "id": "tbl",
-            "header": {"kind": "literal", "text": "Services"},
-            "footer": null,
-            "sticky_header": true,
-            "items": [
-              {
-                "kind": "table",
-                "id": "metrics",
-                "title": {"kind": "literal", "text": "Latency"},
-                "columns": [
-                  {"id": "name", "title": {"kind": "literal", "text": "Service"}, "sortable": true, "width": 160},
-                  {"id": "ms", "title": {"kind": "literal", "text": "p95"}, "align": "end", "sortable": true}
-                ],
-                "rows": [
-                  {"id": "svc-api", "cells": [{"kind": "literal", "text": "API"}, {"kind": "literal", "text": "18"}], "action": {"event_json": {"event": "OpenApi"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}},
-                  {"id": "svc-worker", "cells": [{"kind": "literal", "text": "Worker"}, {"kind": "literal", "text": "42"}]}
-                ],
-                "sort": {"column": "ms", "direction": "asc"},
-                "striped": true
-              }
-            ]
-          }
-        ],
-        "sheets": []
-      }
-    """.trimIndent()))
+    val screen = DengUiScreen.fromJson(JSONObject(loadHostFixture("host_sticky_table.json").trimIndent()))
 
     val reorderSec = screen.sections[0]
     assertTrue(reorderSec.stickyHeader)
@@ -1538,57 +1475,7 @@ class DengSemanticUITest {
 
   @Test
   fun phaseC1ModifiersParseAndRejectInteractiveInPassive() {
-    val activeJson = JSONObject("""
-      {
-        "kind": "column",
-        "slot": -1,
-        "gap": 8,
-        "run_gap": 0,
-        "align": "stretch",
-        "axis": "",
-        "below": 0,
-        "weight": 0,
-        "children": [],
-        "modifiers": [
-          {
-            "kind": "context_menu",
-            "actions": [
-              {
-                "id": "ctx_pin",
-                "label": {"kind": "literal", "text": "Pin"},
-                "role": "secondary",
-                "disabled": false,
-                "action": {"event_json": {"event": "Pin"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
-              }
-            ]
-          },
-          {
-            "kind": "swipe_actions",
-            "leading_actions": [
-              {
-                "id": "sw_star",
-                "label": {"kind": "literal", "text": "Star"},
-                "role": "primary",
-                "disabled": false,
-                "action": {"event_json": {"event": "Star"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
-              }
-            ],
-            "trailing_actions": [
-              {
-                "id": "sw_del",
-                "label": {"kind": "literal", "text": "Delete"},
-                "role": "destructive",
-                "disabled": false,
-                "action": {"event_json": {"event": "Delete"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
-              }
-            ]
-          },
-          {"kind": "animate", "ms": 220, "curve": "ease_out"},
-          {"kind": "transition", "fade": true, "x": 0, "y": 12, "factor": 0.96, "ms": 0, "curve": "spring", "stiffness": 300.0, "damping": 24.0},
-          {"kind": "matched_id", "id": "hero_card", "group": "feed"}
-        ]
-      }
-    """.trimIndent())
+    val activeJson = JSONObject(loadHostFixture("host_c1_active_modifiers.json").trimIndent())
     val node = DengNode.fromJson(activeJson, emptyList())
     assertEquals(5, node.modifiers.size)
     assertEquals("ctx_pin", node.modifiers[0].actions.first().id)
@@ -1597,82 +1484,14 @@ class DengSemanticUITest {
     assertEquals("hero_card", node.modifiers[4].id)
     assertTrue(runCatching { DengNode.fromPassiveJson(activeJson) }.isFailure)
 
-    val passiveJson = JSONObject("""
-      {
-        "kind": "column",
-        "slot": -1,
-        "gap": 4,
-        "run_gap": 0,
-        "align": "stretch",
-        "axis": "",
-        "below": 0,
-        "weight": 0,
-        "children": [],
-        "modifiers": [
-          {"kind": "animate", "ms": 0, "curve": "spring", "stiffness": 280.0, "damping": 22.0},
-          {"kind": "transition", "fade": true, "x": 0, "y": 8, "factor": 1.0, "ms": 180, "curve": "ease_in_out"},
-          {"kind": "matched_id", "id": "avatar", "group": "profile"}
-        ]
-      }
-    """.trimIndent())
+    val passiveJson = JSONObject(loadHostFixture("host_c1_passive_modifiers.json").trimIndent())
     val passiveNode = DengNode.fromPassiveJson(passiveJson)
     assertEquals(3, passiveNode.modifiers.size)
   }
 
   @Test
   fun phaseC2OverlaysPlacementAndDragDrop() {
-    val raw = JSONObject("""
-      {
-        "id": "board",
-        "title": {"kind": "literal", "text": "Board"},
-        "title_mode": "large",
-        "sections": [],
-        "sheets": [
-          {
-            "id": "editor",
-            "title": {"kind": "literal", "text": "Editor"},
-            "sections": []
-          }
-        ],
-        "presentation": {
-          "id": "editor",
-          "on_dismiss": {"event": "CloseEditor"},
-          "placement": "fullscreen"
-        },
-        "nav_stack": {
-          "entries": [
-            {
-              "id": "root",
-              "title": {"kind": "literal", "text": "Projects"},
-              "sections": []
-            },
-            {
-              "id": "detail",
-              "title": {"kind": "literal", "text": "Sprint 4"},
-              "sections": []
-            }
-          ],
-          "on_pop": {
-            "event_json": {"event": "Pop"},
-            "open_sheet": null,
-            "dismiss_sheet": false,
-            "confirm": null
-          }
-        },
-        "popover": {
-          "id": "filter_pop",
-          "anchor_id": "filter_btn",
-          "edge": "bottom",
-          "sections": [],
-          "on_dismiss": {
-            "event_json": {"event": "DismissFilter"},
-            "open_sheet": null,
-            "dismiss_sheet": false,
-            "confirm": null
-          }
-        }
-      }
-    """.trimIndent())
+    val raw = JSONObject(loadHostFixture("host_c2_overlay.json").trimIndent())
     val screen = DengUiScreen.fromJson(raw)
     assertEquals("fullscreen", screen.presentation?.placement)
     assertEquals(listOf("root", "detail"), screen.navStack?.entries?.map { it.id })
@@ -1687,48 +1506,7 @@ class DengSemanticUITest {
     assertEquals(screen.popover, patched.popover)
     assertEquals("fullscreen", patched.presentation?.placement)
 
-    val dndJson = JSONObject("""
-      {
-        "kind": "row",
-        "slot": -1,
-        "gap": 8,
-        "run_gap": 0,
-        "align": "stretch",
-        "axis": "",
-        "below": 0,
-        "weight": 0,
-        "children": [
-          {
-            "kind": "column",
-            "slot": -1,
-            "gap": 4,
-            "run_gap": 0,
-            "align": "stretch",
-            "axis": "",
-            "below": 0,
-            "weight": 0,
-            "children": [],
-            "modifiers": [
-              {"kind": "draggable", "id": "card_1", "drag_type": "task", "payload": "t-101"}
-            ]
-          },
-          {
-            "kind": "column",
-            "slot": -1,
-            "gap": 4,
-            "run_gap": 0,
-            "align": "stretch",
-            "axis": "",
-            "below": 0,
-            "weight": 0,
-            "children": [],
-            "modifiers": [
-              {"kind": "drop_target", "id": "col_done", "accepts": ["task"]}
-            ]
-          }
-        ]
-      }
-    """.trimIndent())
+    val dndJson = JSONObject(loadHostFixture("host_c2_drag_node.json").trimIndent())
     val dndNode = DengNode.fromJson(dndJson, emptyList())
     assertEquals("task", dndNode.children[0].modifiers.first().dragType)
     assertEquals("t-101", dndNode.children[0].modifiers.first().payload)
@@ -1737,52 +1515,7 @@ class DengSemanticUITest {
   }
 
   @Test fun phaseDHostBindAndEffectModifiers() {
-    val json = JSONObject("""
-      {
-        "kind": "column",
-        "slot": -1,
-        "gap": 8,
-        "run_gap": 0,
-        "align": "stretch",
-        "axis": "",
-        "below": 0,
-        "weight": 0,
-        "children": [],
-        "modifiers": [
-          {
-            "kind": "host_bind",
-            "bindings": [
-              {
-                "source": {"kind": "scroll", "id": "feed", "channel": "offset_y"},
-                "expr": {"kind": "clamp", "scale": -0.5, "offset": 100.0, "min": 0.0, "max": 100.0},
-                "target": "offset_y"
-              },
-              {
-                "source": {"kind": "interaction", "id": "hero", "channel": "hovered"},
-                "expr": {"kind": "interpolate", "stops": [[0.0, 1.0], [1.0, 1.08]]},
-                "target": "scale"
-              }
-            ]
-          },
-          {
-            "kind": "effect",
-            "id": "glass_blur",
-            "uniforms": [
-              {"name": "u_blur", "kind": "float", "value": 8.0},
-              {"name": "u_center", "kind": "vec2", "x": 0.5, "y": 0.5},
-              {"name": "u_tint", "kind": "color", "paint": {"light": 16777215, "dark": 0, "opacity": 40}}
-            ],
-            "bindings": [
-              {
-                "source": {"kind": "scroll", "id": "feed", "channel": "progress"},
-                "expr": {"kind": "spring", "scale": 12.0, "offset": 2.0, "stiffness": 220.0, "damping": 24.0},
-                "target": "uniform:u_blur"
-              }
-            ]
-          }
-        ]
-      }
-    """.trimIndent())
+    val json = JSONObject(loadHostFixture("host_phase_d.json").trimIndent())
     val node = DengNode.fromJson(json, emptyList())
     val passive = DengNode.fromPassiveJson(json)
     assertEquals(2, node.modifiers.size)
@@ -1792,29 +1525,7 @@ class DengSemanticUITest {
     assertEquals(1.04, node.modifiers[0].bindings[1].expr.eval(0.5), 0.001)
     assertEquals(8.0, node.modifiers[1].bindings[0].expr.eval(0.5), 0.001)
 
-    val badJson = JSONObject("""
-      {
-        "kind": "column",
-        "slot": -1,
-        "gap": 0,
-        "run_gap": 0,
-        "align": "stretch",
-        "axis": "",
-        "below": 0,
-        "weight": 0,
-        "children": [],
-        "modifiers": [
-          {
-            "kind": "effect",
-            "id": "dup_test",
-            "uniforms": [
-              {"name": "u_a", "kind": "float", "value": 1.0},
-              {"name": "u_a", "kind": "float", "value": 2.0}
-            ]
-          }
-        ]
-      }
-    """.trimIndent())
+    val badJson = JSONObject(loadHostFixture("host_phase_d_invalid.json").trimIndent())
     assertTrue(runCatching { DengNode.fromJson(badJson, emptyList()) }.isFailure)
   }
 
@@ -1893,36 +1604,10 @@ class DengSemanticUITest {
     val passiveNode = DengNode.fromPassiveJson(validJson)
     assertEquals("aligned", passiveNode.snap)
 
-    val badSnapOnRow = JSONObject("""
-      {
-        "kind": "row",
-        "slot": -1,
-        "gap": 0,
-        "run_gap": 0,
-        "align": "stretch",
-        "axis": "",
-        "snap": "page",
-        "below": 0,
-        "weight": 0,
-        "children": []
-      }
-    """.trimIndent())
+    val badSnapOnRow = JSONObject(loadHostFixture("host_bad_scroll_snap.json").trimIndent())
     assertTrue(runCatching { DengNode.fromJson(badSnapOnRow, emptyList()) }.isFailure)
 
-    val badSafeArea = JSONObject("""
-      {
-        "kind": "column",
-        "slot": -1,
-        "gap": 0,
-        "run_gap": 0,
-        "align": "stretch",
-        "axis": "",
-        "below": 0,
-        "weight": 0,
-        "children": [],
-        "modifiers": [{"kind": "safe_area_inset", "safe_top": false}]
-      }
-    """.trimIndent())
+    val badSafeArea = JSONObject(loadHostFixture("host_bad_safe_area.json").trimIndent())
     assertTrue(runCatching { DengNode.fromJson(badSafeArea, emptyList()) }.isFailure)
 
     val badRole = JSONObject("""
@@ -1941,24 +1626,7 @@ class DengSemanticUITest {
     """.trimIndent())
     assertTrue(runCatching { DengNode.fromJson(badRole, emptyList()) }.isFailure)
 
-    val interactiveCellJson = JSONObject("""
-      {
-        "kind": "text",
-        "slot": -1,
-        "gap": 0,
-        "run_gap": 0,
-        "align": "start",
-        "axis": "",
-        "below": 0,
-        "weight": 0,
-        "caption": {"kind": "literal", "text": "Retry"},
-        "typography": {"size": 12, "weight": 600, "line_height": 1.2, "tracking": 0, "heading": 0},
-        "children": [],
-        "modifiers": [
-          {"kind": "on_tap", "id": "cell_retry", "action": {"event_json": {"type": "retry"}, "dismiss_sheet": false}}
-        ]
-      }
-    """.trimIndent())
+    val interactiveCellJson = JSONObject(loadHostFixture("host_interactive_cell.json").trimIndent())
     assertTrue(runCatching { DengNode.fromPassiveJson(interactiveCellJson) }.isFailure)
     val parsedInteractive = DengNode.fromPassiveJson(interactiveCellJson, allowInteractiveSlot = true)
     assertEquals("on_tap", parsedInteractive.modifiers.first().kind)

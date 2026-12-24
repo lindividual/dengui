@@ -2,6 +2,8 @@
 package "dengui/internal/ident"
 
 // Values
+pub fn escape_string_body(String) -> String
+
 pub fn kotlin(String) -> String
 
 pub fn swift(String) -> String

@@ -1,20 +1,4 @@
 ///|
-fn escape_ts_string_literal(s : String) -> String {
-  let buf = StringBuilder()
-  for ch in s {
-    match ch {
-      '\\' => buf.write_string("\\\\")
-      '"' => buf.write_string("\\\"")
-      '\n' => buf.write_string("\\n")
-      '\r' => buf.write_string("\\r")
-      '\t' => buf.write_string("\\t")
-      _ => buf.write_char(ch)
-    }
-  }
-  buf.to_string()
-}
-
-///|
 pub fn emit_ts(spec : StringSpec) -> String {
   let base = to_pascal_case(spec.name)
   let buf = StringBuilder()
@@ -23,18 +7,18 @@ pub fn emit_ts(spec : StringSpec) -> String {
   )
 
   let loc_union = spec.locales.map(fn(l) {
-    "\"" + escape_ts_string_literal(l) + "\""
+    "\"" + @ident.escape_string_body(l) + "\""
   })
   buf.write_string(
     "export type \{base}Locale =\n  | " + loc_union.join("\n  | ") + ";\n\n",
   )
   buf.write_string(
-    "export const \{base}DefaultLocale: \{base}Locale = \"\{escape_ts_string_literal(spec.default_locale)}\";\n\n",
+    "export const \{base}DefaultLocale: \{base}Locale = \"\{@ident.escape_string_body(spec.default_locale)}\";\n\n",
   )
 
   if spec.entries.length() > 0 {
     let key_union = spec.entries.map(fn(e) {
-      "\"" + escape_ts_string_literal(e.key) + "\""
+      "\"" + @ident.escape_string_body(e.key) + "\""
     })
     buf.write_string(
       "export type \{base}I18nKey =\n  | " + key_union.join("\n  | ") + ";\n\n",
@@ -47,7 +31,7 @@ pub fn emit_ts(spec : StringSpec) -> String {
     "export const \{base}Strings: Record<\{base}Locale, Record<\{base}I18nKey, string>> = {\n",
   )
   for loc in spec.locales {
-    buf.write_string("  \"\{escape_ts_string_literal(loc)}\": {\n")
+    buf.write_string("  \"\{@ident.escape_string_body(loc)}\": {\n")
     for entry in spec.entries {
       let raw = entry.values.get(loc).unwrap_or("")
       let val = if entry.params.length() == 0 {
@@ -56,7 +40,7 @@ pub fn emit_ts(spec : StringSpec) -> String {
         raw
       }
       buf.write_string(
-        "    \"\{escape_ts_string_literal(entry.key)}\": \"\{escape_ts_string_literal(val)}\",\n",
+        "    \"\{@ident.escape_string_body(entry.key)}\": \"\{@ident.escape_string_body(val)}\",\n",
       )
     }
     buf.write_string("  },\n")

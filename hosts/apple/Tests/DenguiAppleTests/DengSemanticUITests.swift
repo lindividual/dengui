@@ -3,6 +3,16 @@ import SwiftUI
 import XCTest
 @testable import DenguiApple
 
+private func loadHostFixture(_ name: String) -> String {
+  let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .appendingPathComponent("../../../../testing/conformance/host/\(name)")
+  do {
+    return try String(contentsOf: url, encoding: .utf8)
+  } catch {
+    fatalError("cannot read host fixture \(name): \(error)")
+  }
+}
+
 final class DengSemanticUITests: XCTestCase {
   @MainActor
   func testButtonThemeSelectsNativeGlassAndRespectsTransparency() throws {
@@ -1120,30 +1130,7 @@ final class DengSemanticUITests: XCTestCase {
     )
     XCTAssertFalse(badCustom.valid(for: items))
 
-    let screenJSON = """
-    {
-      "id": "home",
-      "title": {"kind": "literal", "text": "Home"},
-      "title_mode": "large",
-      "sections": [],
-      "sheets": [],
-      "toast": {
-        "id": "t-1",
-        "message": {"kind": "literal", "text": "Saved preset"},
-        "tone": "positive",
-        "duration_ms": 2500,
-        "action": {
-          "id": "undo",
-          "label": {"kind": "literal", "text": "Undo"},
-          "icon": null,
-          "role": "secondary",
-          "disabled": false,
-          "action": {"event_json": {"event": "Undo"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
-        },
-        "on_dismiss": {"event_json": {"event": "DismissToast"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
-      }
-    }
-    """
+    let screenJSON = loadHostFixture("host_custom_slot_toast.json")
     let screen = try JSONDecoder().decode(DengUiScreen.self, from: Data(screenJSON.utf8))
     XCTAssertEqual(screen.toast?.id, "t-1")
     XCTAssertEqual(screen.toast?.tone, .positive)
@@ -1391,50 +1378,7 @@ final class DengSemanticUITests: XCTestCase {
   }
 
   func testStickyHeadersReorderableSectionsAndDataTable() throws {
-    let raw = """
-    {
-      "id": "ops",
-      "title": {"kind": "literal", "text": "Ops"},
-      "title_mode": "large",
-      "sections": [
-        {
-          "id": "tasks",
-          "header": {"kind": "literal", "text": "Queue"},
-          "footer": null,
-          "sticky_header": true,
-          "reorderable": true,
-          "items": [
-            {"kind":"row","id":"t1","title":{"kind":"literal","text":"First"},"subtitle":null,"value":null,"icon":null,"tone":"default","accessory":{"kind":"none"},"disabled":false,"action":null,"actions":[]},
-            {"kind":"row","id":"t2","title":{"kind":"literal","text":"Second"},"subtitle":null,"value":null,"icon":null,"tone":"default","accessory":{"kind":"none"},"disabled":false,"action":null,"actions":[]}
-          ]
-        },
-        {
-          "id": "tbl",
-          "header": {"kind": "literal", "text": "Services"},
-          "footer": null,
-          "sticky_header": true,
-          "items": [
-            {
-              "kind": "table",
-              "id": "metrics",
-              "title": {"kind": "literal", "text": "Latency"},
-              "columns": [
-                {"id": "name", "title": {"kind": "literal", "text": "Service"}, "sortable": true, "width": 160},
-                {"id": "ms", "title": {"kind": "literal", "text": "p95"}, "align": "end", "sortable": true}
-              ],
-              "rows": [
-                {"id": "svc-api", "cells": [{"kind": "literal", "text": "API"}, {"kind": "literal", "text": "18"}], "action": {"event_json": {"event": "OpenApi"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}},
-                {"id": "svc-worker", "cells": [{"kind": "literal", "text": "Worker"}, {"kind": "literal", "text": "42"}]}
-              ],
-              "sort": {"column": "ms", "direction": "asc"},
-              "striped": true
-            }
-          ]
-        }
-      ],
-      "sheets": []
-    }
-    """
+    let raw = loadHostFixture("host_sticky_table.json")
     let screen = try JSONDecoder().decode(DengUiScreen.self, from: Data(raw.utf8))
     let roundTripped = try JSONDecoder().decode(DengUiScreen.self, from: JSONEncoder().encode(screen))
     XCTAssertEqual(screen, roundTripped)
@@ -1475,136 +1419,18 @@ final class DengSemanticUITests: XCTestCase {
   }
 
   func testPhaseC1ModifiersValidationAndPassiveGating() throws {
-    let validActive = """
-    {
-      "kind": "column",
-      "slot": -1,
-      "gap": 8,
-      "run_gap": 0,
-      "align": "stretch",
-      "axis": "",
-      "below": 0,
-      "weight": 0,
-      "children": [],
-      "modifiers": [
-        {
-          "kind": "context_menu",
-          "actions": [
-            {
-              "id": "ctx_pin",
-              "label": {"kind": "literal", "text": "Pin"},
-              "role": "secondary",
-              "disabled": false,
-              "action": {"event_json": {"event": "Pin"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
-            }
-          ]
-        },
-        {
-          "kind": "swipe_actions",
-          "leading_actions": [
-            {
-              "id": "sw_star",
-              "label": {"kind": "literal", "text": "Star"},
-              "role": "primary",
-              "disabled": false,
-              "action": {"event_json": {"event": "Star"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
-            }
-          ],
-          "trailing_actions": [
-            {
-              "id": "sw_del",
-              "label": {"kind": "literal", "text": "Delete"},
-              "role": "destructive",
-              "disabled": false,
-              "action": {"event_json": {"event": "Delete"}, "open_sheet": null, "dismiss_sheet": false, "confirm": null}
-            }
-          ]
-        },
-        {"kind": "animate", "ms": 220, "curve": "ease_out"},
-        {"kind": "transition", "fade": true, "x": 0, "y": 12, "factor": 0.96, "ms": 0, "curve": "spring", "stiffness": 300.0, "damping": 24.0},
-        {"kind": "matched_id", "id": "hero_card", "group": "feed"}
-      ]
-    }
-    """
+    let validActive = loadHostFixture("host_c1_active_modifiers.json")
     let activeNode = try JSONDecoder().decode(DengNode.self, from: Data(validActive.utf8))
     XCTAssertTrue(activeNode.valid(for: []))
     XCTAssertFalse(activeNode.validPassive)
 
-    let validPassive = """
-    {
-      "kind": "column",
-      "slot": -1,
-      "gap": 4,
-      "run_gap": 0,
-      "align": "stretch",
-      "axis": "",
-      "below": 0,
-      "weight": 0,
-      "children": [],
-      "modifiers": [
-        {"kind": "animate", "ms": 0, "curve": "spring", "stiffness": 280.0, "damping": 22.0},
-        {"kind": "transition", "fade": true, "x": 0, "y": 8, "factor": 1.0, "ms": 180, "curve": "ease_in_out"},
-        {"kind": "matched_id", "id": "avatar", "group": "profile"}
-      ]
-    }
-    """
+    let validPassive = loadHostFixture("host_c1_passive_modifiers.json")
     let passiveNode = try JSONDecoder().decode(DengNode.self, from: Data(validPassive.utf8))
     XCTAssertTrue(passiveNode.validPassive)
   }
 
   func testPhaseC2OverlaysPlacementAndDragDrop() throws {
-    let raw = """
-    {
-      "id": "board",
-      "title": {"kind": "literal", "text": "Board"},
-      "title_mode": "large",
-      "sections": [],
-      "sheets": [
-        {
-          "id": "editor",
-          "title": {"kind": "literal", "text": "Editor"},
-          "sections": []
-        }
-      ],
-      "presentation": {
-        "id": "editor",
-        "on_dismiss": {"event": "CloseEditor"},
-        "placement": "fullscreen"
-      },
-      "nav_stack": {
-        "entries": [
-          {
-            "id": "root",
-            "title": {"kind": "literal", "text": "Projects"},
-            "sections": []
-          },
-          {
-            "id": "detail",
-            "title": {"kind": "literal", "text": "Sprint 4"},
-            "sections": []
-          }
-        ],
-        "on_pop": {
-          "event_json": {"event": "Pop"},
-          "open_sheet": null,
-          "dismiss_sheet": false,
-          "confirm": null
-        }
-      },
-      "popover": {
-        "id": "filter_pop",
-        "anchor_id": "filter_btn",
-        "edge": "bottom",
-        "sections": [],
-        "on_dismiss": {
-          "event_json": {"event": "DismissFilter"},
-          "open_sheet": null,
-          "dismiss_sheet": false,
-          "confirm": null
-        }
-      }
-    }
-    """
+    let raw = loadHostFixture("host_c2_overlay.json")
     let screen = try JSONDecoder().decode(DengUiScreen.self, from: Data(raw.utf8))
     let roundTripped = try JSONDecoder().decode(DengUiScreen.self, from: JSONEncoder().encode(screen))
     XCTAssertEqual(screen, roundTripped)
@@ -1621,48 +1447,7 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertEqual(patched.popover, screen.popover)
     XCTAssertEqual(patched.presentation?.placement, "fullscreen")
 
-    let dndJSON = """
-    {
-      "kind": "row",
-      "slot": -1,
-      "gap": 8,
-      "run_gap": 0,
-      "align": "stretch",
-      "axis": "",
-      "below": 0,
-      "weight": 0,
-      "children": [
-        {
-          "kind": "column",
-          "slot": -1,
-          "gap": 4,
-          "run_gap": 0,
-          "align": "stretch",
-          "axis": "",
-          "below": 0,
-          "weight": 0,
-          "children": [],
-          "modifiers": [
-            {"kind": "draggable", "id": "card_1", "drag_type": "task", "payload": "t-101"}
-          ]
-        },
-        {
-          "kind": "column",
-          "slot": -1,
-          "gap": 4,
-          "run_gap": 0,
-          "align": "stretch",
-          "axis": "",
-          "below": 0,
-          "weight": 0,
-          "children": [],
-          "modifiers": [
-            {"kind": "drop_target", "id": "col_done", "accepts": ["task"]}
-          ]
-        }
-      ]
-    }
-    """
+    let dndJSON = loadHostFixture("host_c2_drag_node.json")
     let dndNode = try JSONDecoder().decode(DengNode.self, from: Data(dndJSON.utf8))
     XCTAssertTrue(dndNode.valid(for: []))
     XCTAssertFalse(dndNode.validPassive)
@@ -1672,52 +1457,7 @@ final class DengSemanticUITests: XCTestCase {
   }
 
   func testPhaseDHostBindAndEffectModifiers() throws {
-    let phaseDJSON = """
-    {
-      "kind": "column",
-      "slot": -1,
-      "gap": 8,
-      "run_gap": 0,
-      "align": "stretch",
-      "axis": "",
-      "below": 0,
-      "weight": 0,
-      "children": [],
-      "modifiers": [
-        {
-          "kind": "host_bind",
-          "bindings": [
-            {
-              "source": {"kind": "scroll", "id": "feed", "channel": "offset_y"},
-              "expr": {"kind": "clamp", "scale": -0.5, "offset": 100.0, "min": 0.0, "max": 100.0},
-              "target": "offset_y"
-            },
-            {
-              "source": {"kind": "interaction", "id": "hero", "channel": "hovered"},
-              "expr": {"kind": "interpolate", "stops": [[0.0, 1.0], [1.0, 1.08]]},
-              "target": "scale"
-            }
-          ]
-        },
-        {
-          "kind": "effect",
-          "id": "glass_blur",
-          "uniforms": [
-            {"name": "u_blur", "kind": "float", "value": 8.0},
-            {"name": "u_center", "kind": "vec2", "x": 0.5, "y": 0.5},
-            {"name": "u_tint", "kind": "color", "paint": {"light": 16777215, "dark": 0, "opacity": 40}}
-          ],
-          "bindings": [
-            {
-              "source": {"kind": "scroll", "id": "feed", "channel": "progress"},
-              "expr": {"kind": "spring", "scale": 12.0, "offset": 2.0, "stiffness": 220.0, "damping": 24.0},
-              "target": "uniform:u_blur"
-            }
-          ]
-        }
-      ]
-    }
-    """
+    let phaseDJSON = loadHostFixture("host_phase_d.json")
     let node = try JSONDecoder().decode(DengNode.self, from: Data(phaseDJSON.utf8))
     XCTAssertTrue(node.valid(for: []))
     XCTAssertTrue(node.validPassive)
@@ -1732,29 +1472,7 @@ final class DengSemanticUITests: XCTestCase {
     let springExpr = try XCTUnwrap(mods[1].bindings?[0].expr)
     XCTAssertEqual(springExpr.evaluate(0.5), 8.0, accuracy: 0.001)
 
-    let badJSON = """
-    {
-      "kind": "column",
-      "slot": -1,
-      "gap": 0,
-      "run_gap": 0,
-      "align": "stretch",
-      "axis": "",
-      "below": 0,
-      "weight": 0,
-      "children": [],
-      "modifiers": [
-        {
-          "kind": "effect",
-          "id": "dup_test",
-          "uniforms": [
-            {"name": "u_a", "kind": "float", "value": 1.0},
-            {"name": "u_a", "kind": "float", "value": 2.0}
-          ]
-        }
-      ]
-    }
-    """
+    let badJSON = loadHostFixture("host_phase_d_invalid.json")
     let badNode = try JSONDecoder().decode(DengNode.self, from: Data(badJSON.utf8))
     XCTAssertFalse(badNode.valid(for: []))
   }
@@ -1848,39 +1566,11 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertTrue(node.validPassive)
     XCTAssertEqual(node.children.first?.modifiers?.count, 3)
 
-    let badSnapJSON = """
-    {
-      "kind": "row",
-      "slot": -1,
-      "gap": 0,
-      "run_gap": 0,
-      "align": "stretch",
-      "axis": "",
-      "snap": "page",
-      "below": 0,
-      "weight": 0,
-      "children": []
-    }
-    """
+    let badSnapJSON = loadHostFixture("host_bad_scroll_snap.json")
     let badSnap = try JSONDecoder().decode(DengNode.self, from: Data(badSnapJSON.utf8))
     XCTAssertFalse(badSnap.valid(for: []))
 
-    let badSafeAreaJSON = """
-    {
-      "kind": "column",
-      "slot": -1,
-      "gap": 0,
-      "run_gap": 0,
-      "align": "stretch",
-      "axis": "",
-      "below": 0,
-      "weight": 0,
-      "children": [],
-      "modifiers": [
-        { "kind": "safe_area_inset", "safe_top": false }
-      ]
-    }
-    """
+    let badSafeAreaJSON = loadHostFixture("host_bad_safe_area.json")
     let badSafeArea = try JSONDecoder().decode(DengNode.self, from: Data(badSafeAreaJSON.utf8))
     XCTAssertFalse(badSafeArea.valid(for: []))
 
@@ -1903,24 +1593,7 @@ final class DengSemanticUITests: XCTestCase {
     let badRole = try JSONDecoder().decode(DengNode.self, from: Data(badRoleJSON.utf8))
     XCTAssertFalse(badRole.valid(for: []))
 
-    let interactiveCellJSON = """
-    {
-      "kind": "text",
-      "slot": -1,
-      "gap": 0,
-      "run_gap": 0,
-      "align": "start",
-      "axis": "",
-      "below": 0,
-      "weight": 0,
-      "caption": { "kind": "literal", "text": "Retry" },
-      "typography": { "size": 12, "weight": 600, "line_height": 1.2, "tracking": 0, "heading": 0 },
-      "children": [],
-      "modifiers": [
-        { "kind": "on_tap", "id": "cell_retry", "action": { "event_json": { "type": "retry" }, "dismiss_sheet": false } }
-      ]
-    }
-    """
+    let interactiveCellJSON = loadHostFixture("host_interactive_cell.json")
     let interactiveCell = try JSONDecoder().decode(DengNode.self, from: Data(interactiveCellJSON.utf8))
     XCTAssertFalse(interactiveCell.validPassive)
     XCTAssertTrue(interactiveCell.validInteractiveSlot)

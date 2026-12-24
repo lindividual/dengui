@@ -26,6 +26,7 @@ let package = Package(
         "Examples",
         "Tests",
         "bridge.h",
+        "TodoModels.swift",
         "Package.swift",
       ],
       sources: [

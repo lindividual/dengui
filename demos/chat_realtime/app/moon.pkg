@@ -1,5 +1,5 @@
 import {
-  "dengui/bridge",
+  "dengui/bridge/entry",
   "dengui/demos/chat_realtime",
 }
 

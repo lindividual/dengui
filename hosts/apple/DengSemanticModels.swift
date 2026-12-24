@@ -1280,23 +1280,7 @@ enum DengUiItem: Codable, Equatable, Sendable {
   }
 
   var itemID: String? {
-    switch self {
-    case .row(let id, _, _, _, _, _, _, _, _, _, _),
-         .textField(let id, _, _, _, _, _, _, _, _, _, _, _),
-         .toggle(let id, _, _, _, _),
-         .picker(let id, _, _, _, _),
-         .slider(let id, _, _, _, _, _, _, _),
-         .datePicker(let id, _, _, _, _, _, _),
-         .menu(let id, _, _, _, _, _),
-         .searchPicker(let id, _, _, _, _, _, _),
-         .table(let id, _, _, _, _, _),
-         .progress(let id, _, _, _, _):
-      return id
-    case .banner(let b): return b.id
-    case .graphic(let g): return g.id
-    case .button(let b): return b.id
-    case .divider: return nil
-    }
+    itemKey
   }
 
   func sliderEdit(_ value: Double) -> DengUiAction? {
