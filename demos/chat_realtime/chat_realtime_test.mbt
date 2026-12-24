@@ -267,3 +267,102 @@ test "chat_realtime failed migration marks hydrated without issuing db.query" {
   app.assert_settled()
   assert_true(app.model().hydrated)
 }
+
+///|
+/// Roadmap state-correctness check:
+/// Reorder replies, replace a timed request (keyed debounce), background & reconnect
+/// while dropping stale frames, and verify deterministic replay produces identical state.
+fn run_state_correctness_scenario() -> (Json, Int, Int, String?) raise {
+  let app = @testing.TestApp::from_core(@chat_realtime.runtime())
+  app.resolve_storage_get(None)
+  app.dispatch(
+    @chat_realtime.ChatRealtimeEvent::Auth(SignIn("replay@madolumo.com")),
+  )
+  app.resolve_db_migrate(from_version=0, to_version=1, applied=1)
+  app.resolve_db_query([])
+  app.emit_sub("ws:main", Json::object({ "type": Json::string("open") }))
+
+  // 1. Send two optimistic messages and resolve ACKs OUT OF ORDER (local-2 before local-1)
+  app.dispatch(@chat_realtime.ChatRealtimeEvent::EditDraft("first"))
+  app.dispatch(@chat_realtime.ChatRealtimeEvent::Send)
+  app.dispatch(@chat_realtime.ChatRealtimeEvent::EditDraft("second"))
+  app.dispatch(@chat_realtime.ChatRealtimeEvent::Send)
+  assert_eq(app.model().messages.length(), 2)
+  let id_first = app.model().messages[0].id
+  let id_second = app.model().messages[1].id
+  assert_eq(app.model().messages[0].status, @chat_realtime.MessageStatus::Sending)
+  assert_eq(app.model().messages[1].status, @chat_realtime.MessageStatus::Sending)
+
+  app.emit_sub(
+    "ws:main",
+    Json::object({ "type": Json::string("ack"), "id": Json::string(id_second) }),
+  )
+  assert_eq(app.model().messages[0].status, @chat_realtime.MessageStatus::Sending)
+  assert_eq(app.model().messages[1].status, @chat_realtime.MessageStatus::Sent)
+
+  app.emit_sub(
+    "ws:main",
+    Json::object({ "type": Json::string("ack"), "id": Json::string(id_first) }),
+  )
+  assert_eq(app.model().messages[0].status, @chat_realtime.MessageStatus::Sent)
+  assert_eq(app.model().messages[1].status, @chat_realtime.MessageStatus::Sent)
+
+  // 2. Replace a timed request (keyed debounce "chat.banner", 2500ms)
+  app.dispatch_json("{\"type\":\"upgrade_pro\"}")
+  app.resolve_effect("iap.purchase", Json::object({ "ok": Json::boolean(true) }))
+  assert_eq(app.model().banner, Some("Madolumo Pro unlocked"))
+  app.advance_ms(1500)
+  assert_eq(app.model().banner, Some("Madolumo Pro unlocked"))
+  // Second banner replaces the pending 2500ms debounce timer
+  app.dispatch(@chat_realtime.ChatRealtimeEvent::PhotoUploaded(true, "https://cdn.example/a.jpg"))
+  assert_eq(app.model().banner, Some("Photo sent"))
+  // Advancing 1500ms more (3000ms after first banner, 1500ms after second) must NOT dismiss!
+  app.advance_ms(1500)
+  assert_eq(app.model().banner, Some("Photo sent"))
+  // Advancing 1100ms more (2600ms after second banner) dismisses cleanly
+  app.advance_ms(1100)
+  assert_eq(app.model().banner, None)
+
+  // 3. Background, drop stale frames from old ws:main, foreground & reconnect
+  let old_ws_id = app
+    .core()
+    .active_subscriptions()
+    .filter(fn(s) { s.key == "ws:main" })[0].id
+  app.set_env_json("{\"lifecycle\":\"background\"}")
+  assert_eq(app.core().active_subscriptions().length(), 1)
+  let stale = app
+    .core()
+    .resolve(
+      old_ws_id,
+      "{\"type\":\"dm\",\"id\":\"stale-1\",\"peer\":\"lin@madolumo.com\",\"body\":\"must-drop\"}",
+    )
+  assert_false(stale.changed)
+  app.set_env_json("{\"lifecycle\":\"active\"}")
+  app.emit_sub("ws:main", Json::object({ "type": Json::string("open") }))
+  app.emit_sub(
+    "ws:main",
+    Json::object({
+      "type": Json::string("dm"),
+      "id": Json::string("fresh-1"),
+      "peer": Json::string("lin@madolumo.com"),
+      "body": Json::string("after-reconnect"),
+    }),
+  )
+
+  (
+    app.view_model(),
+    app.model().messages.length(),
+    app.core().active_subscriptions().length(),
+    app.model().banner,
+  )
+}
+
+///|
+test "roadmap state correctness: reorder replies, replace debounce, reconnect, deterministic replay" {
+  let run1 = run_state_correctness_scenario()
+  let run2 = run_state_correctness_scenario()
+  assert_eq(run1, run2)
+  assert_eq(run1.1, 4)
+  assert_eq(run1.2, 3)
+  assert_eq(run1.3, None)
+}

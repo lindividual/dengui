@@ -48,14 +48,14 @@ and [NitroUI](https://nitro-ui.com/docs) for API and design ideas.
 
 ## Longer-term product checks
 
-| Question | Workload | Evidence |
+| Question | Workload | Evidence & current status |
 | --- | --- | --- |
-| How quickly can the user see an edit? | Seed 5,000 messages in 100 conversations. Edit a draft, switch conversations and append a 100-message burst. | Release input-to-present p50, p95 and p99, dropped frames, peak memory and cold start on matching hardware. Report core-only numbers separately. |
-| Does state remain correct? | Reorder replies, replace a timed request, background and reconnect, then replay a checkpoint. | Matching rendered content, effect and subscription counts, no stale updates, deterministic replay. |
-| Can an agent diagnose and fix a regression? | Start from a clean checkout, find a broken composer state, patch it and prove the fix headlessly. | Same agent, prompt and tool budget. Report completion rate, tool calls, elapsed time and failing traces over repeated trials. |
-| What can the application express? | Implement chat, a localized settings form and a modal confirmation with screen-reader support and large text. | Working interactions, accessibility checks, platform-specific code and manual escape hatches. Exclude generated code from hand-authored line counts. |
+| How quickly can the user see an edit? | Seed 5,000 messages in 100 conversations. Edit a draft, switch conversations and append a 100-message burst. | **Core-only verified** ([`bench_test.mbt`](../demos/chat_realtime/bench_test.mbt), `moon bench demos/chat_realtime --target native --release --no-parallelize`): `chat_5k_switch_conv` `36.76 µs ± 1.83 µs`, `chat_5k_burst_100_seq` `3.69 ms ± 6.07 µs`, `chat_5k_burst_100_batch` `1.72 ms ± 3.75 µs`, `chat_wire_selected` `8.92 µs ± 150.84 ns`, plus seq-vs-batch parity test. **Open:** release end-to-end input-to-present p50/p95/p99, dropped frames, peak memory and cold start on matching hardware. |
+| Does state remain correct? | Reorder replies, replace a timed request, background and reconnect, then replay a checkpoint. | **Verified** ([`chat_realtime_test.mbt`](../demos/chat_realtime/chat_realtime_test.mbt), `moon test demos/chat_realtime --target native --deny-warn`, 7/7 passed): out-of-order ACKs, `"chat.banner"` 2500ms keyed debounce replacement, background stale-frame drop and reconnect, and deterministic replay parity (`view_model()`, message count, active subscription count, banner state). |
+| Can an agent diagnose and fix a regression? | Start from a clean checkout, find a broken composer state, patch it and prove the fix headlessly. | **Headless fixture verified** ([`roadmap_checks_test.mbt`](../ui/driver/roadmap_checks_test.mbt), `moon test ui/driver --target native --deny-warn`, 35/35 passed): reproduces broken composer failure (`failed_step: 2`) and proves the patched build with `audit` and multi-width `explore` (`390`/`1024`). **Open:** repeated multi-trial agent completion rate, tool-call counts and elapsed timings. |
+| What can the application express? | Implement chat, a localized settings form and a modal confirmation with screen-reader support and large text. | **Headless reference verified** ([`roadmap_checks_test.mbt`](../ui/driver/roadmap_checks_test.mbt), `moon test ui/driver --target native --deny-warn`, 35/35 passed): single shared `@ui.app` combining chat, `en`/`zh-Hans` localized settings form (`TextField`, `Toggle`, `Slider`), destructive modal confirmation, `.accessibility(..., role=Header)`, `font_scale: 1.6`, `reduce_motion`, WCAG `contrast` (>= 4.5), `audit` and `explore`. **Open:** physical-device screen-reader pass and hand-authored platform-code line counts. |
 
 Keep fixture generation outside timed sections. Publish the exact revisions,
 warmup policy, sample counts, raw timings and correctness assertions alongside
 each result. Record missing capabilities explicitly. Physical-device
-measurements, compositor timing and the matched chat workload remain open.
+measurements, compositor timing and the end-to-end matched chat harness remain open.
