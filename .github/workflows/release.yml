@@ -1,0 +1,119 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build (e.g. v0.9.0-rc.1)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    name: Package CLI (${{ matrix.os_label }}-${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            os_label: darwin
+            arch: arm64
+          - runner: ubuntu-latest
+            os_label: linux
+            arch: x86_64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Update MoonBit registry
+        run: moon update
+
+      - name: Verify version matches tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -euo pipefail
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          MOD_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' moon.mod | head -n 1)"
+          if [ "$TAG_VERSION" != "$MOD_VERSION" ]; then
+            echo "error: tag version ($TAG_VERSION) != moon.mod version ($MOD_VERSION)" >&2
+            exit 1
+          fi
+
+      - name: Build and package CLI + SDK bundle
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' moon.mod | head -n 1)"
+          OUT="dist/dengui-${VERSION}-${{ matrix.os_label }}-${{ matrix.arch }}.tar.gz"
+          ./scripts/package-cli.sh --out "$OUT"
+          if command -v sha256sum >/dev/null 2>&1; then
+            (cd dist && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256")
+          else
+            (cd dist && shasum -a 256 "$(basename "$OUT")" > "$(basename "$OUT").sha256")
+          fi
+
+      - name: Upload bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dengui-${{ matrix.os_label }}-${{ matrix.arch }}
+          if-no-files-found: error
+          path: |
+            dist/dengui-*.tar.gz
+            dist/dengui-*.tar.gz.sha256
+
+  publish:
+    name: Create GitHub Release
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download packaged artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Extract release notes for tag
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ -f CHANGELOG.md ]; then
+            awk -v ver="$VERSION" '
+              $0 ~ "^## " ver "([[:space:]]|$)" { found=1; next }
+              found && $0 ~ "^## " { exit }
+              found { print }
+            ' CHANGELOG.md > release-notes.md
+          fi
+          if [ ! -s release-notes.md ]; then
+            echo "See CHANGELOG.md and docs/api-freeze-v1.md for details." > release-notes.md
+          fi
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          PRERELEASE_FLAG=""
+          case "$GITHUB_REF_NAME" in
+            *-alpha*|*-beta*|*-rc*) PRERELEASE_FLAG="--prerelease" ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" release-assets/* \
+            --title "DengUI $GITHUB_REF_NAME" \
+            --notes-file release-notes.md \
+            $PRERELEASE_FLAG

@@ -1,6 +1,6 @@
 # Road to Dengui 1.0
 
-The current release candidate is [0.8.0-rc.1](../moon.mod). It supports
+The current release candidate is [0.9.0-rc.1](../moon.mod). It supports
 one MoonBit application across Web, iOS, Android and macOS. The
 [v1.0 compatibility contract](./api-freeze-v1.md) (extending [v0.8 RC](./api-freeze-v0.8.md))
 covers the shared ABI, wire format, core/UI/navigation/motion/driver packages, and `dengui` CLI.
