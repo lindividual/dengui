@@ -511,32 +511,23 @@ async fn run_build(matches : @argparse.Matches) -> Unit {
       let args : Array[String] = if entry != "" { [entry] } else { [] }
       run_script(root, "hosts/web/build.sh", args)
     }
-    "android" =>
-      match app {
-        "madolumo_register" =>
-          run_script(root, "hosts/android/build-madolumo-register.sh", [])
-        _ => {
-          let args : Array[String] = if entry != "" {
-            ["--entry", entry]
-          } else {
-            []
-          }
-          run_script(root, "hosts/android/build.sh", args)
-        }
+    "android" => {
+      let args : Array[String] = if entry != "" {
+        ["--entry", entry]
+      } else {
+        []
       }
+      run_script(root, "hosts/android/build.sh", args)
+    }
     "android-ndk" => run_build_android_ndk(root, matches)
     "ios" =>
       match app {
-        "madolumo_register" =>
-          run_script(root, "hosts/ios/build-madolumo-register-sim.sh", [])
         "chat" => run_script(root, "hosts/ios/build-chat-sim.sh", [])
         _ => run_script(root, "hosts/ios/build-sim.sh", [])
       }
     "ios-sim" =>
       if !has_external_flags && entry == "" && is_dengui_root(root) {
         match app {
-          "madolumo_register" =>
-            run_script(root, "hosts/ios/build-madolumo-register-sim.sh", [])
           "chat" => run_script(root, "hosts/ios/build-chat-sim.sh", [])
           _ => run_script(root, "hosts/ios/build-sim.sh", [])
         }

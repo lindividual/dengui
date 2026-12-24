@@ -4,14 +4,14 @@ Start with [a standalone application](./projects.md) for a fresh project.
 The generated project uses `@ui.app` and a single MoonBit page.
 
 For independent tab stacks, sheets, validated links and native Back, see
-[typed navigation](../navigation/README.mbt.md). Adaptive navigation below
+[typed navigation](../navigation). Adaptive navigation below
 controls the layout of destination selectors.
 
 | Build | References |
 | --- | --- |
 | A responsive page | [Shared appearance](#shared-appearance-native-interaction), [navigation](#adaptive-navigation), [groups and transitions](#adaptive-groups-and-transitions) |
 | A collection | [Indexed sources](#paged-lists-on-a-page), [detail presentation](#open-details-from-any-row), [paged sheets](#paged-sheets) |
-| A form | [Typed events](#typed-events), [control labels](#style-buttons-toggles-and-pickers), [controlled inputs](#controlled-text-fields), [draft recovery](../ui/README.mbt.md#save-a-draft-across-restarts) |
+| A form | [Typed events](#typed-events), [control labels](#style-buttons-toggles-and-pickers), [controlled inputs](#controlled-text-fields), [draft recovery](../ui) |
 | An automated check | [Commands](#headless-and-web-commands), [motion frames](#inspecting-a-motion-frame), [rendered windows](./projects.md#verify-several-windows) |
 
 ## Component design principle
@@ -127,7 +127,7 @@ val measurements = trace.report()
 
 The listener stores 12 longs per frame. Capacity ranges from 1 to 65,536 frames and defaults to 1,024. Only `report()` builds JSON and it may run on a worker after closing. Check `dropped` for missed Android notifications and `overflow` for frames beyond capacity. The trace stays local. No listener is installed until the app calls `start`.
 
-Align app events with `(System.nanoTime() - trace.originNanos) / 1e6`. Each `frames` row contains intended vsync relative to the origin, total duration, layout, drawing and deadline in milliseconds. Each `phases` array shares the frame index. Android versions before API 31 use `-1` for the deadline and JSON null for GPU time. Divide process-wide `processCpuMs` by monotonic `elapsedMs` for average CPU cores used. See [the window comparison](./gui-bench.md#android-window-phases) for interpretation.
+Align app events with `(System.nanoTime() - trace.originNanos) / 1e6`. Each `frames` row contains intended vsync relative to the origin, total duration, layout, drawing and deadline in milliseconds. Each `phases` array shares the frame index. Android versions before API 31 use `-1` for the deadline and JSON null for GPU time. Divide process-wide `processCpuMs` by monotonic `elapsedMs` for average CPU cores used. See the window comparison for interpretation.
 
 ## Inline content
 
@@ -333,7 +333,7 @@ The renderer rereads the measured window on a generation change. It
 can retain an unchanged, ordinary control at the same index only after
 validating its new row address. Confirmation buttons and custom content
 are rebuilt. Linked builds transfer detached rows directly. Existing
-bundles keep the JSON interface. See the [browser results](./gui-bench.md#web-orders).
+bundles keep the JSON interface. See the browser results.
 
 For a headless host, route both activation and acceptance through `@rows.command`. If a confirmation read fails, the session preserves the dialog and revision. Use `cancel` and query the updated list before trying a new action. The mounted Web host dispatches successful replies itself. Keep application authorization and domain invariants in application code. A raw core dispatch does not present dialogs.
 
@@ -357,7 +357,7 @@ On 2026-12-13 the iPhone 17 simulator and Android API 36 emulator each requested
 - With the iOS app built and an iPhone simulator booted, run `moon run hosts/ios/test-reading.mbtx`. Set `DENGUI_SIMULATOR_UDID` to select a device. The probe installs the sample, relaunches it with `--sample-history --trace-rows`, checks that the first page was read and at most four pages were requested during startup, and saves `dist/ios-reading/history.png`.
 - On an Android test emulator with the debug APK installed, set `ANDROID_SERIAL` to its serial and run `moon run hosts/android/test-reading.mbtx`. The [probe](../hosts/android/test-reading.mbtx) checks progress after repeated taps and undo, then restarts the demo for the history test. To capture page sizes enable `adb shell setprop log.tag.DengRows DEBUG` on that test emulator and inspect `adb logcat -s DengRows:D`. The Swift and Kotlin unit suites use the same [MoonBit fixture](../demos/reading/__snapshot__/history.json) to check stale, malformed and reordered replies.
 - After building Web, run `moon run hosts/web/test-reading.mbtx`. The test seeks directly to the oldest row, checks stale generation rejection after undo and verifies that closing the sheet releases its subscription.
-- To measure dispatch and observed view updates with animations enabled, use the dedicated [mobile](./gui-bench.md#mobile-reader) or [macOS](./gui-bench.md#shared-apple-reader) benchmark builds. Each uses this screen and its normal platform renderer.
+- To measure dispatch and observed view updates with animations enabled, use the dedicated mobile or macOS benchmark builds. Each uses this screen and its normal platform renderer.
 
 To exercise native button taps on Apple Silicon, first build the iOS simulator app as above. Set `DENGUI_SIMULATOR_UDID` and run the following commands with XcodeGen installed. The generated project lives under `_build` and uses the compiled MoonBit library. The [XCUITests](../hosts/ios/ReadingUITests.swift) check logging, undo and bookmarks. A test-only launch argument sends 40 log events at 100 ms intervals. The test checks the final text and taps the log button again. The standalone build excludes the event generator.
 
@@ -389,7 +389,7 @@ The [shared contract](../ui/style.mbt) uses five semantic RGB colors (`page`, `s
 
 The layout caps total width at `max_width` (1040 by default). At normal text size, two sections fit when content width after both insets reaches `2 × min_column + gap`. With default values, 771 uses a single column and 772 admits two. Increasing text size raises the threshold. Rotation, split views and browser resizing reflow the same state, without a new reducer event.
 
-From the SDK root, run a [light and dark contrast check](../ui/driver/README.mbt.md#checking-a-shared-theme)
+From the SDK root, run a [light and dark contrast check](../ui/driver)
 with `"$DENGUI" inspect --project demos/reading --commands '{"cmd":"contrast"}'`.
 This reads the same appearance that the hosts receive. Replacing the project
 path works for any styled semantic app. The command is read-only.
@@ -574,7 +574,7 @@ uses `reduce_motion` on all four platforms. For a single capture, pass
 records the host preference and applied text size. Use `motion_ms=0` on
 the shared style to disable group motion for every user of a page.
 
-The [executable guide](../ui/README.mbt.md#keep-a-draft-across-destinations)
+The [executable guide](../ui)
 shows how to store a draft across destinations. The [command script](../ui/driver/fixtures/navigation/navigation.steps.json)
 opens a story, widens the viewport, saves the story, edits both fields and
 reads the values after switching destinations at 150% text size.
@@ -616,7 +616,7 @@ Use stable item IDs when prepending to a section. In Reader, inserting Entry 4 m
 
 Row order has its own clock in each mounted section. An insertion, removal or reorder starts the clock, even if the previous transition was interrupted. If another structural change arrives before the duration elapses, show the new order immediately. The next insertion after a quiet interval can animate again. A change to text with the same row IDs leaves the clock alone. For custom hosts, call `motion.should_reveal(since_previous_ms=interval)` only on an actual change. An empty effect list stays at rest.
 
-The [MoonBit timeline](../ui/__snapshot__/row_motion.json) checks a 180 ms effect at intervals including 179 ms and 180 ms. The SwiftUI transaction, Compose composition and DOM animation tests use the same sequence. Compose scales the interval by the system animation speed setting. Its list adopts the new size immediately and applies a graphics transform only to arriving rows. SwiftUI can also animate removal and placement. Group entry and native sheet transitions remain platform-specific. See [Android window timing](./gui-bench.md#android-row-transitions) and [browser opacity](./gui-bench.md#row-visibility-during-bursts).
+The [MoonBit timeline](../ui/__snapshot__/row_motion.json) checks a 180 ms effect at intervals including 179 ms and 180 ms. The SwiftUI transaction, Compose composition and DOM animation tests use the same sequence. Compose scales the interval by the system animation speed setting. Its list adopts the new size immediately and applies a graphics transform only to arriving rows. SwiftUI can also animate removal and placement. Group entry and native sheet transitions remain platform-specific. See Android window timing and browser opacity.
 
 ### Compose a responsive section
 
@@ -902,7 +902,7 @@ in the editor. See the [test commands](#cross-platform-interaction-regression).
 
 ### Measure responsive tracks
 
-Use [`page.measure(env)`](../ui/README.mbt.md#measure-a-grid) for section
+Use [`page.measure(env)`](../ui) for section
 columns, logical widths and offsets relative to the leading safe edge.
 The [MoonBit samples](../ui/__snapshot__/grid.json) also run in SwiftUI,
 Compose and Chrome. The narrowest width that fits `n` columns is
@@ -943,7 +943,7 @@ The first bar starts at 25%. The second shows an indeterminate indicator.
 The total defaults to 100 and has a minimum of 1. The constructor clamps
 counts to the range and rounds the percentage down. Pass `label=Key(...)`
 for localized units or a status. The default unknown label is `…`.
-The [agent view](../ui/driver/README.mbt.md) exposes the original counts
+The [agent view](../ui/driver) exposes the original counts
 and labels through `content`. Indicators are read-only.
 
 Within a styled group, changes to a known fraction use its duration and
@@ -976,7 +976,7 @@ and values in the summary and give the series distinct line styles. A
 reader should be able to distinguish them without color or shape.
 
 Use [`@ui.chart`](../ui/chart.mbt) for both numeric samples and
-[record-based comparisons](../ui/README.mbt.md#compare-series-on-a-shared-time-axis).
+[record-based comparisons](../ui).
 Pass 1 to 256 rows. A numeric array gives one series with equally spaced
 samples by default. Choose `Line`, `Area`, `Bars` or `Scatter`.
 
@@ -1038,7 +1038,7 @@ inputs and drawings over the shape or point budget return `Err`. Handle
 that result in the view. For dense charts, reduce markers or aggregate
 samples before plotting. Use short labels and allow enough height for text.
 
-For a [custom drawing](../ui/README.mbt.md#draw-a-series-or-a-custom-path),
+For a [custom drawing](../ui),
 give `@ui.graphic` a list of `stroke`, `fill` and `dot` shapes in paint
 order. Each coordinate is an integer in 0–1000 from the top left. The
 plot stretches across the available width. Stroke widths and dot radii
@@ -1068,7 +1068,7 @@ P=ui/driver/fixtures/graphics
 
 ### Route and card transitions
 
-Keep the viewport mounted. Give it the [navigation projection](../navigation/README.mbt.md)
+Keep the viewport mounted. Give it the [navigation projection](../navigation)
 and, optionally, an ordered step within the current visit. A path or step change
 moves the pages. Changing a field, receiving a message or updating a quote should
 leave the viewport still. Full-page apps can pass `route=nav.projection()`,
@@ -1079,7 +1079,7 @@ manages these pages.
 
 #### Global motion theme
 
-Export [`@motion.MotionTheme::new()`](../motion/README.mbt.md) from MoonBit
+Export [`@motion.MotionTheme::new()`](../motion) from MoonBit
 as JSON alongside the route projection, or pass it to `@ui.ui_page(..., motion_theme~)`.
 Override individual keys once at the root. Omitting the theme uses these defaults
 on both hosts.
@@ -1245,7 +1245,7 @@ The wire value is `{"event":["SetGoal","Twenty"]}`. The object preserves the dis
 
 ## Controlled text fields
 
-Use the [executable search form](../ui/README.mbt.md) for a complete MoonBit reducer, page and headless interaction test. Declare a field in the same section as other controls.
+Use the [executable search form](../ui) for a complete MoonBit reducer, page and headless interaction test. Declare a field in the same section as other controls.
 
 ```mbt
 let field = @ui.text_field(
@@ -1377,7 +1377,7 @@ Use [`MeasuredRows`](../ui/measured_rows.mbt) for a fixed ordering of variable-h
 
 On Web, [`bindMeasuredRows`](../hosts/web/deng-keyed.js) runs this loop with a [MoonBit JS module](../hosts/web/measured/entry.mbt) and `ResizeObserver`. Give the list a dedicated scroll container with a bounded height and `overflow:auto`. Return one element without margins per item. A call to `read` must synchronously return exactly the requested items.
 
-The browser can round `scrollTop` by a fraction of a pixel. With a compressed scrollbar this can shift content several logical pixels. The binding keeps the precise anchor until the scroll position changes, compensates for rounding when placing the mounted block and preserves the anchor on reflow. See the [million-message measurements](./gui-bench.md#one-million-wrapping-messages).
+The browser can round `scrollTop` by a fraction of a pixel. With a compressed scrollbar this can shift content several logical pixels. The binding keeps the precise anchor until the scroll position changes, compensates for rounding when placing the mounted block and preserves the anchor on reflow. See the million-message measurements.
 
 ```js
 import { bindMeasuredRows } from './deng-keyed.js'

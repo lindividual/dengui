@@ -58,11 +58,6 @@ collections and optional values. For other generators see
 moon run --target native scripts/cmd/dengui -- codegen demos/chat_realtime/schema.json \
   --swift /tmp/Chat.swift --ts /tmp/chat.ts --mbt /tmp/chat.mbt --kotlin /tmp/Chat.kt
 
-# Check the generated Madolumo Register bindings and tokens
-moon run --target native scripts/cmd/dengui -- codegen demos/madolumo_register/schema.json \
-  --swift hosts/ios/madolumo_register/Generated/MadolumoRegisterGenerated.swift \
-  --kotlin hosts/android/madolumo-register/src/main/java/ai/dengui/madolumo/register/generated/MadolumoRegisterGenerated.kt \
-  --kotlin-package ai.dengui.madolumo.register.generated --check
 moon run --target native scripts/cmd/dengui -- tokens demos/madolumo_register/tokens.json \
   --swift hosts/ios/madolumo_register/Generated/MadolumoTokensGenerated.swift \
   --kotlin hosts/android/madolumo-register/src/main/java/ai/dengui/madolumo/register/generated/MadolumoTokensGenerated.kt \
@@ -105,7 +100,6 @@ swift test --package-path hosts/apple
 moon run hosts/macos/build-reading.mbtx
 ./hosts/ios/build-sim.sh
 ./hosts/ios/build-chat-sim.sh
-./hosts/ios/build-madolumo-register-sim.sh
 ```
 
 The Todo host supports a [local debug session](./agent-native-v2.md#core-debug-commands).
@@ -118,7 +112,6 @@ Choose the ABI for your device. The examples below use ARM64.
 
 ```sh
 ./hosts/android/build.sh --abi arm64-v8a build
-./hosts/android/build-madolumo-register.sh --abi arm64-v8a build
 ```
 
 The [Android library](../hosts/android/dengui-android/) contains the
@@ -135,8 +128,8 @@ can also run the Gradle task with `--offline`.
 
 ## Performance evidence
 
-Use [core measurements](./benchmarks-v0.8.md) to isolate projections and
-serialization. Use the [GUI report](./gui-bench.md) for rendering, sampling
+Use core measurements to isolate projections and
+serialization. Use the GUI report for rendering, sampling
 methods and the limits of each workload. The platform protocols for
-[Web](../benchmarks/web-orders/README.md), [Android](../benchmarks/android-orders/README.md)
-and [iOS](../benchmarks/ios-orders/README.md) describe the paired NSH runs.
+[Web](../benchmarks/web-orders), [Android](../benchmarks/android-orders)
+and [iOS](../benchmarks/ios-orders) describe the paired NSH runs.

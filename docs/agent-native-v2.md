@@ -25,13 +25,13 @@ checks both the breakpoint and the effect of increased text size.
 A failed expectation stops the replay. Read `failed_step` and the last
 step's `mismatch` path. The diagnostic omits the expected and actual field
 values. A successful explicit `control` read can still include a text value.
-See the [driver contract](../ui/driver/README.mbt.md).
+See the [driver contract](../ui/driver).
 
 For a [generated UI project](./projects.md), run `dengui inspect --width 390`
 from its directory. This starts a fresh MoonBit core locally and reports
 the layout, the first 20 items and reachable controls as JSON. Replay a JSON
 array of guarded UI commands with `dengui inspect --script steps.json`.
-The [headless driver](../ui/driver/README.mbt.md) dispatches events and
+The [headless driver](../ui/driver) dispatches events and
 can supply results to real pending callbacks. Host services stay inactive.
 
 For interactive agents use `dengui inspect --stdio` and request

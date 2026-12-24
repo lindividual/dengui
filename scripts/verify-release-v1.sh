@@ -159,7 +159,6 @@ verify_ios() {
   fi
   run_check ios "build Todo simulator app" ./hosts/ios/build-sim.sh
   run_check ios "build Chat simulator app" ./hosts/ios/build-chat-sim.sh
-  run_check ios "build Madolumo Register sim app" ./hosts/ios/build-madolumo-register-sim.sh
   run_check ios "build Reading simulator app" moon run hosts/ios/build-reading.mbtx
   run_check ios "scaffold external iOS project" moon run scripts/test-project.mbtx ios
 }
@@ -176,8 +175,6 @@ verify_android() {
     env ANDROID_HOME="$android_home" ./hosts/android/build.sh --entry demos/reading/app --abi arm64-v8a build
   run_check android "verify Reading APK libdeng_core.so" \
     unzip -t dist/android/reading.apk lib/arm64-v8a/libdeng_core.so
-  run_check android "build Madolumo Register APK" \
-    env ANDROID_HOME="$android_home" ./hosts/android/build-madolumo-register.sh --abi arm64-v8a build
   run_check android "scaffold external Android project" \
     env ANDROID_HOME="$android_home" moon run scripts/test-project.mbtx android
 }

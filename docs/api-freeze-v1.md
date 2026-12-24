@@ -1,6 +1,6 @@
 # Dengui v1.0 API & ABI Freeze Specification
 
-This document defines the frozen public interfaces for Dengui `v1.0`, extending the [v0.8 RC specification](./api-freeze-v0.8.md) across semantic UI, navigation, motion, headless driving, and the `dengui` CLI. Breaking changes to these surfaces require a major SemVer bump.
+This document defines the frozen public interfaces for Dengui `v1.0`, extending the v0.8 RC specification across semantic UI, navigation, motion, headless driving, and the `dengui` CLI. Breaking changes to these surfaces require a major SemVer bump.
 
 ---
 

@@ -106,6 +106,6 @@ To support user-selectable light/dark/system themes without changing the ABI:
 
 ## Reference Implementation
 
-- Token spec: [demos/madolumo_register/tokens.json](../demos/madolumo_register/tokens.json)
-- iOS alias & consumption: [Tokens.swift](../hosts/ios/madolumo_register/Design/Tokens.swift) and [Metrics.swift](../hosts/ios/madolumo_register/Design/Metrics.swift)
-- Android `MadolumoTheme` & palette consumption: [MadolumoDesign.kt](../hosts/android/madolumo-register/src/main/java/ai/dengui/madolumo/register/MadolumoDesign.kt) and [MainActivity.kt](../hosts/android/madolumo-register/src/main/java/ai/dengui/madolumo/register/MainActivity.kt)
+- Token spec: demos/madolumo_register/tokens.json
+- iOS alias & consumption: Tokens.swift and Metrics.swift
+- Android `MadolumoTheme` & palette consumption: MadolumoDesign.kt and MainActivity.kt

@@ -41,7 +41,7 @@
 ## 4. iOS / iPadOS 平台（真机必测）
 
 ### 自动化
-- [ ] `./scripts/verify-release-v1.sh ios` 全部通过（Todo / Chat / Madolumo Register / Reading 模拟器构建与脚手架）
+- [ ] `./scripts/verify-release-v1.sh ios` 全部通过（Todo / Chat / Reading 模拟器构建与脚手架）
 - [ ] 模拟器交互套件（`hosts/ios/catalog-tests.yml` Lists 套件）通过
 
 ### 真机专项验收
@@ -54,7 +54,7 @@
 ## 5. Android 平台（真机必测）
 
 ### 自动化
-- [ ] `./scripts/verify-release-v1.sh android` 全部通过（Gradle 单测、ARM64 Reading / Madolumo Register APK 及 `libdeng_core.so` 校验、外部项目脚手架）
+- [ ] `./scripts/verify-release-v1.sh android` 全部通过（Gradle 单测、ARM64 Reading APK 及 `libdeng_core.so` 校验、外部项目脚手架）
 - [ ] 模拟器/真机交互测试 `moon run hosts/android/test-reading.mbtx lists` 通过
 
 ### 真机专项验收

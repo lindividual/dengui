@@ -1,6 +1,0 @@
-{
-  "name": "Wallet Lab",
-  "id": "org.dengui.walletlab",
-  "entry": "app",
-  "slice": "wallet"
-}

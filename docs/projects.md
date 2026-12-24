@@ -134,7 +134,7 @@ with the list. The Mac probe composites the app's main content view and
 its marked attached sheet at their actual relative positions. OS chrome,
 compositor shadows and unrelated windows are excluded. During a modal
 sheet only foreground controls can be tapped. An unmarked native dialog
-stops the Mac capture. Use the [headless driver](../ui/driver/README.mbt.md)
+stops the Mac capture. Use the [headless driver](../ui/driver)
 to inspect confirmation actions, sample animations and address offscreen rows.
 Captures are functional checks and include instrumentation overhead.
 
@@ -274,13 +274,13 @@ a reset with confirmation. A grid puts the two sections side by side when
 they fit at the current font scale. The group motion is disabled when
 the user requests reduced motion.
 
-The [form tutorial](../ui/README.mbt.md) includes an executable example.
+The [form tutorial](../ui) includes an executable example.
 Use an immutable model and derive `Eq`. The `@ui.app` helper skips the view
 and JSON encoder for an equal model and environment. Keep the view pure.
 For a large model or background updates, use
-[`@ui.app_with_selector`](../ui/README.mbt.md#choose-what-refreshes-the-page)
+[`@ui.app_with_selector`](../ui)
 and derive `Eq` only for the page input. Additional
-[`@core.Slice::select`](../core/README.mbt.md) projections and
+[`@core.Slice::select`](../core) projections and
 [`@rows.source`](./semantic-ui.md#paged-sheets) lists can update independently.
 
 The generated `app` package exports the MoonBit runtime to SwiftUI,
@@ -303,10 +303,10 @@ the project and the SDK as members yourself.
 
 ## Save drafts and preferences
 
-Use [`@ui.stored_app`](../ui/README.mbt.md#save-a-draft-across-restarts)
+Use [`@ui.stored_app`](../ui)
 for a small local record. The framework handles the initial read, pauses
 writes on failure and coalesces edits while a save is pending. Use a
-[typed projection](../core/README.mbt.md#store-part-of-a-model) to omit
+[typed projection](../core) to omit
 navigation, transient errors and large lists. Give each owner its own key.
 The platform stores are plain local storage. Keep secrets out of the record.
 
@@ -375,14 +375,14 @@ zero-based `failed_step` and a `mismatch` path such as `/groups/0/columns`.
 The command already ran. Later steps stay unexecuted. If you supplied
 `--width`, the inserted viewport step counts as step 0.
 
-The [driver](../ui/driver/README.mbt.md) reports pending effects and active
+The [driver](../ui/driver) reports pending effects and active
 subscriptions without executing host services. Use [requests and resolve](./agent-native-v2.md#simulating-a-service)
 to simulate connectivity changes. [Advance virtual time](./agent-native-v2.md#virtual-time)
 to test debounce, cancellation, intervals and timeouts. Add
 `{"cmd":"audit","expect":{"passed":true,"settled":true}}` to check for
 overlapping database migrations and pending effects. The driver does not measure pixels,
 text wrapping, focus behavior or frame times. Use
-[host checks](./semantic-ui.md) and [timed runs](./gui-bench.md) for these.
+[host checks](./semantic-ui.md) and timed runs for these.
 
 ### Keep an inspection session open
 
@@ -424,7 +424,7 @@ include `--commands`, `--script` and `"rev":"current"`.
 Start with `{"cmd":"actions"}` when a tool needs to choose the next step.
 Each entry in `items` has a `role`, a label when available, and a `command`
 containing the actual revision and target. Only execute the intended
-command. Read again after every mutation. The [tested example](../ui/driver/README.mbt.md#discover-a-command)
+command. Read again after every mutation. The [tested example](../ui/driver)
 uses a returned command directly.
 
 * Filter static controls by exact `id` or `role`. A disabled control and an

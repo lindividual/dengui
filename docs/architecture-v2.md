@@ -10,7 +10,7 @@ The page can choose a native sheet or two visible panes using
 SwiftUI, Compose and DOM hosts render the page, maintain native input,
 scrolling, accessibility and focus, and execute the effects. Developers
 can also bind custom views to the same runtime. The
-[headless driver](../ui/driver/README.mbt.md) runs the reducer and semantic
+[headless driver](../ui/driver) runs the reducer and semantic
 commands without starting host services.
 
 ```text
@@ -44,7 +44,7 @@ App Core (pure MoonBit: core/ + app packages)
    default environment.
 2. The reducer computes a model and effects. A batch decodes all events
    before applying any of them. The core reconciles subscriptions and
-   evaluates [selectors](../core/README.mbt.md) against the final state.
+   evaluates [selectors](../core) against the final state.
 3. The host applies the slice delta, handles cancellation and starts the
    requested platform work. A result arrives through `deng_resolve` with
    its request ID. The core ignores results for stopped or replaced work.
@@ -94,10 +94,10 @@ Every function uses only `Unit`, `Int32`, and `String` across Native C-ABI (`hos
 
 ## Standard Effects & Subscriptions
 
-The [compatibility contract](./api-freeze-v0.8.md) lists the wire names.
+The compatibility contract lists the wire names.
 Platform support varies. For example, the native hosts include SQLite
 and the default Web host uses localStorage for string records. Use
-[typed storage](../core/README.mbt.md#store-part-of-a-model) for small
+[typed storage](../core) for small
 drafts and preferences. A custom host can register additional handlers.
 
 Use `Effect::with_key` to replace an earlier request, `with_timeout` for

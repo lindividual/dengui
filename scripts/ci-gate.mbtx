@@ -225,36 +225,7 @@ async fn run_moon_gate(state : GateState) -> Unit {
       ],
     ),
   )
-  ignore(
-    step(
-      state,
-      "codegen drift: madolumo_register schema",
-      state.root,
-      "moon",
-      [
-        "run", "--target", "native", "scripts/cmd/dengui", "--", "codegen",
-        "demos/madolumo_register/schema.json",
-        "--swift", "hosts/ios/madolumo_register/Generated/MadolumoRegisterGenerated.swift",
-        "--kotlin", "hosts/android/madolumo-register/src/main/java/ai/dengui/madolumo/register/generated/MadolumoRegisterGenerated.kt",
-        "--kotlin-package", "ai.dengui.madolumo.register.generated", "--check",
-      ],
-    ),
-  )
-  ignore(
-    step(
-      state,
-      "codegen drift: madolumo_register tokens",
-      state.root,
-      "moon",
-      [
-        "run", "--target", "native", "scripts/cmd/dengui", "--", "tokens",
-        "demos/madolumo_register/tokens.json",
-        "--swift", "hosts/ios/madolumo_register/Generated/MadolumoTokensGenerated.swift",
-        "--kotlin", "hosts/android/madolumo-register/src/main/java/ai/dengui/madolumo/register/generated/MadolumoTokensGenerated.kt",
-        "--kotlin-package", "ai.dengui.madolumo.register.generated", "--check",
-      ],
-    ),
-  )
+
 
   if cov_ok {
     let cov_dir = "_build/ci-gate-coverage"
@@ -307,8 +278,7 @@ async fn run_moon_gate(state : GateState) -> Unit {
 
   if state.full {
     for app in [
-      "demos/todo/app", "demos/chat_realtime/app", "demos/madolumo_register/app",
-      "demos/pulse/app",
+      "demos/todo/app", "demos/chat_realtime/app", "demos/pulse/app",
     ] {
       ignore(
         step(state, "moon build native: \{app}", state.root, "moon", [
@@ -550,18 +520,6 @@ async fn run_apple_gate(state : GateState) -> Unit {
   }
   ignore(run_cmd(state.root, "rm", ["-f", tokens_swift]))
 
-  ignore(
-    step(
-      state,
-      "swiftc -typecheck MadolumoTokensGenerated.swift",
-      state.root,
-      "swiftc",
-      [
-        "-typecheck", "-swift-version", "6",
-        "hosts/ios/madolumo_register/Generated/MadolumoTokensGenerated.swift",
-      ],
-    ),
-  )
 
   let l10n_swift = "/tmp/ci-gate-KitchenSinkL10n.swift"
   if step(
@@ -705,15 +663,6 @@ async fn run_apple_gate(state : GateState) -> Unit {
     ignore(
       step(
         state,
-        "hosts/ios/build-madolumo-register-sim.sh",
-        state.root,
-        "./hosts/ios/build-madolumo-register-sim.sh",
-        [],
-      ),
-    )
-    ignore(
-      step(
-        state,
         "scripts/verify_ffi_asan.sh",
         state.root,
         "./scripts/verify_ffi_asan.sh",
@@ -803,16 +752,6 @@ async fn run_android_gate(state : GateState) -> Unit {
         state.root,
         "moon",
         ["run", "scripts/test-project.mbtx", "android"],
-        extra_env=base_env,
-      ),
-    )
-    ignore(
-      step(
-        state,
-        "hosts/android/build-madolumo-register.sh arm64-v8a",
-        state.root,
-        "./hosts/android/build-madolumo-register.sh",
-        ["--abi", "arm64-v8a", "build"],
         extra_env=base_env,
       ),
     )

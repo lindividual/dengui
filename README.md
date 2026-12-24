@@ -89,7 +89,7 @@ layout assertions and interaction checks on real hosts.
 
 | Task | Start here |
 | --- | --- |
-| Render a runtime-defined surface | [Dynamic UI](./ui/dynamic) and [wallet onboarding demo](./demos/wallet) |
+| Render a runtime-defined surface | [Dynamic UI](./ui/dynamic) |
 | Share navigation across hosts | [Navigation](./navigation/navigation.mbt), [page transitions](./docs/semantic-ui.md#route-and-card-transitions), [Pulse flagship demo](./demos/pulse/pulse.mbt) |
 | Adapt a page to different windows | [Grid and motion](./docs/semantic-ui.md#adaptive-groups-and-transitions), [bar or rail](./docs/semantic-ui.md#adaptive-navigation), [sheet or split view](./docs/semantic-ui.md#open-details-from-any-row) |
 | Build a form | [Semantic UI](./docs/semantic-ui.md), [localization](./docs/i18n.md#typed-messages-in-one-shared-view) |

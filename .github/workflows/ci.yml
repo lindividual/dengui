@@ -200,8 +200,6 @@ jobs:
           moon build --target js demos/todo/app
           moon build --target native demos/chat_realtime/app
           moon build --target js demos/chat_realtime/app
-          moon build --target native demos/madolumo_register/app
-          moon build --target js demos/madolumo_register/app
           moon build --target native demos/pulse/app
           moon build --target js demos/pulse/app
 
@@ -214,24 +212,15 @@ jobs:
           done
           moon run --target native scripts/cmd/dengui -- codegen demos/todo/schema.json --swift /tmp/TodoGen.swift --ts /tmp/todo.gen.ts --mbt /tmp/todo_gen.mbt --kotlin /tmp/TodoGen.kt
           moon run --target native scripts/cmd/dengui -- codegen demos/chat_realtime/schema.json --swift /tmp/ChatGen.swift --ts /tmp/chat.gen.ts --mbt /tmp/chat_gen.mbt --kotlin /tmp/ChatGen.kt
-          moon run --target native scripts/cmd/dengui -- codegen demos/madolumo_register/schema.json --swift /tmp/RegGen.swift --ts /tmp/reg.gen.ts --mbt /tmp/reg_gen.mbt --kotlin /tmp/RegGen.kt
           moon run --target native scripts/cmd/dengui -- codegen codegen/kitchen_sink_schema.json --swift /tmp/KitchenSink.swift --ts /tmp/kitchen_sink.ts --mbt /tmp/kitchen_sink.mbt --kotlin /tmp/KitchenSink.kt
-          moon run --target native scripts/cmd/dengui -- codegen demos/madolumo_register/schema.json \
-            --swift hosts/ios/madolumo_register/Generated/MadolumoRegisterGenerated.swift \
-            --kotlin hosts/android/madolumo-register/src/main/java/ai/dengui/madolumo/register/generated/MadolumoRegisterGenerated.kt \
-            --kotlin-package ai.dengui.madolumo.register.generated --check
           moon run --target native scripts/cmd/dengui -- tokens tokens/kitchen_sink_tokens.json --css /tmp/ks.css --swift /tmp/KsTokens.swift --kotlin /tmp/KsTokens.kt --ts /tmp/ks_tokens.ts --mbt /tmp/ks_tokens.mbt
-          moon run --target native scripts/cmd/dengui -- tokens demos/madolumo_register/tokens.json \
-            --swift hosts/ios/madolumo_register/Generated/MadolumoTokensGenerated.swift \
-            --kotlin hosts/android/madolumo-register/src/main/java/ai/dengui/madolumo/register/generated/MadolumoTokensGenerated.kt \
-            --kotlin-package ai.dengui.madolumo.register.generated --check
           moon run --target native scripts/cmd/dengui -- i18n i18n/kitchen_sink_strings.json \
             --apple-lproj /tmp/ks_lproj --xcstrings /tmp/ks.xcstrings --swift /tmp/KsL10n.swift \
-            --android-res /tmp/ks_res --kotlin /tmp/KsL10n.kt --kotlin-package ai.dengui.madolumo.register.generated \
+            --android-res /tmp/ks_res --kotlin /tmp/KsL10n.kt --kotlin-package ai.dengui.generated \
             --mbt /tmp/ks_i18n.mbt --ts /tmp/ks_i18n.ts
           rm -rf /tmp/ks_lproj /tmp/ks_res
           rm -f /tmp/ks.xcstrings /tmp/KsL10n.swift /tmp/KsL10n.kt /tmp/ks_i18n.mbt /tmp/ks_i18n.ts
-          rm -f /tmp/TodoGen.swift /tmp/todo.gen.ts /tmp/todo_gen.mbt /tmp/TodoGen.kt /tmp/ChatGen.swift /tmp/chat.gen.ts /tmp/chat_gen.mbt /tmp/ChatGen.kt /tmp/RegGen.swift /tmp/reg.gen.ts /tmp/reg_gen.mbt /tmp/RegGen.kt /tmp/KitchenSink.swift /tmp/kitchen_sink.ts /tmp/kitchen_sink.mbt /tmp/KitchenSink.kt /tmp/ks.css /tmp/KsTokens.swift /tmp/KsTokens.kt /tmp/ks_tokens.ts /tmp/ks_tokens.mbt
+          rm -f /tmp/TodoGen.swift /tmp/todo.gen.ts /tmp/todo_gen.mbt /tmp/TodoGen.kt /tmp/ChatGen.swift /tmp/chat.gen.ts /tmp/chat_gen.mbt /tmp/ChatGen.kt /tmp/KitchenSink.swift /tmp/kitchen_sink.ts /tmp/kitchen_sink.mbt /tmp/KitchenSink.kt /tmp/ks.css /tmp/KsTokens.swift /tmp/KsTokens.kt /tmp/ks_tokens.ts /tmp/ks_tokens.mbt
           if grep -rn "file:///" docs/; then
             echo "error: local file:/// link found in docs/" >&2
             exit 1
@@ -311,7 +300,6 @@ jobs:
           rm -f /tmp/KitchenSink.swift
           moon run --target native scripts/cmd/dengui -- tokens tokens/kitchen_sink_tokens.json --swift /tmp/KitchenSinkTokens.swift
           swiftc -typecheck -swift-version 6 /tmp/KitchenSinkTokens.swift
-          swiftc -typecheck -swift-version 6 hosts/ios/madolumo_register/Generated/MadolumoTokensGenerated.swift
           rm -f /tmp/KitchenSinkTokens.swift
           moon run --target native scripts/cmd/dengui -- i18n i18n/kitchen_sink_strings.json --swift /tmp/KitchenSinkL10n.swift
           swiftc -typecheck -swift-version 6 /tmp/KitchenSinkL10n.swift
@@ -363,14 +351,6 @@ jobs:
           test -x dist/ios-reading/reading.app/reading
           moon run hosts/ios/build-reading.mbtx frames
           test -x dist/ios-frames/reading.app/reading
-
-      - name: Build iOS Simulator Madolumo Register app
-        env:
-          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-        run: |
-          set -euo pipefail
-          ./hosts/ios/build-madolumo-register-sim.sh
-          test -x dist/ios-madolumo-register/MadolumoRegister.app/MadolumoRegister
 
       - name: iOS interactions | sticky headers, reordering, tables, forms and route restoration
         timeout-minutes: 15
@@ -453,13 +433,6 @@ jobs:
 
       - name: Build a generated MoonBit project for Android
         run: moon run scripts/test-project.mbtx android
-
-      - name: Build Android Madolumo Register app
-        run: |
-          set -euo pipefail
-          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" \
-            ./hosts/android/build-madolumo-register.sh --abi arm64-v8a build
-          unzip -t dist/android/madolumo-register.apk lib/arm64-v8a/libdeng_core.so
 
       - name: Build interaction APK and enable emulator acceleration
         run: |
