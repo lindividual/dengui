@@ -1,6 +1,13 @@
 // Web CustomSlot renderer for demos/hybrid_wave (`dengui.json`: "web_slots": "web/slots.js").
+import {
+  EMPTY_WAVE_SLOT,
+  WAVE_SLOT_SLOT_ID,
+  applyWaveSlotSlice,
+  createWaveSlotTriggers,
+} from './wave_slot.generated.js';
+
 export function renderCustomSlot(slot) {
-  if (slot.id !== 'oscilloscope') return null;
+  if (slot.id !== WAVE_SLOT_SLOT_ID) return null;
 
   const wrap = document.createElement('div');
   wrap.className = 'hw-scope';
@@ -33,14 +40,8 @@ export function renderCustomSlot(slot) {
   ].join(';');
   wrap.append(canvas, hud);
 
-  let current = {
-    freq: 2.5,
-    amp: 80,
-    phase: 0,
-    kind: 'sine',
-    playing: false,
-    samples: [],
-  };
+  let current = { ...EMPTY_WAVE_SLOT };
+  const triggers = createWaveSlotTriggers(slot.core);
 
   function draw() {
     const dpr = Math.max(1, window.devicePixelRatio || 1);
@@ -102,7 +103,7 @@ export function renderCustomSlot(slot) {
     const rect = wrap.getBoundingClientRect();
     if (rect.width <= 0) return;
     const norm = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    slot.core.dispatch({ event: ['SetPhase', norm * Math.PI * 2] });
+    triggers.emitSetPhase(norm * Math.PI * 2);
   }
   wrap.addEventListener('pointerdown', (e) => {
     dragging = true;
@@ -120,8 +121,9 @@ export function renderCustomSlot(slot) {
   ro.observe(wrap);
 
   const unsubscribe = slot.core.subscribeSlice(slot.slice, (next) => {
-    if (next && typeof next === 'object') {
-      current = next;
+    const merged = applyWaveSlotSlice(current, next);
+    if (merged !== current) {
+      current = merged;
       draw();
     }
   });

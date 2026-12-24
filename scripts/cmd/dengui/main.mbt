@@ -76,7 +76,87 @@ async fn run_codegen(matches : @argparse.Matches) -> Unit {
   require(schema_path != "", "missing schema path")
   let check_only = flag_set(matches, "check")
   let protocol_mode = flag_set(matches, "protocol")
+  let capabilities_mode = flag_set(matches, "capabilities")
+  let slots_mode = flag_set(matches, "slots")
   let raw = @fs.read_text(schema_path)
+  if slots_mode {
+    let schema = match @codegen.parse_schema(raw) {
+      Ok(s) => s
+      Err(e) => fail("slot schema error in \{schema_path}: \{e}")
+    }
+    require(
+      schema.slot_view_models.length() > 0,
+      "schema \{schema_path} has no slot_view_models",
+    )
+    let mbt_out = opt_value(matches, "mbt")
+    let swift_out = opt_value(matches, "swift")
+    let kt_out = opt_value(matches, "kotlin")
+    let js_out = opt_value(matches, "js")
+    let dts_out = opt_value(matches, "dts")
+    require(
+      mbt_out != "" || swift_out != "" || kt_out != "" || js_out != "" || dts_out != "",
+      "specify at least one of --mbt, --swift, --kotlin, --js, or --dts with --slots",
+    )
+    if mbt_out != "" {
+      write_or_check_output(mbt_out, @codegen.emit_slots_moonbit(schema), check_only)
+    }
+    if swift_out != "" {
+      write_or_check_output(swift_out, @codegen.emit_slots_swift(schema), check_only)
+    }
+    if kt_out != "" {
+      let kt_pkg = opt_value(matches, "kotlin-package")
+      let content = if kt_pkg != "" {
+        @codegen.emit_slots_kotlin(schema, package_name=kt_pkg)
+      } else {
+        @codegen.emit_slots_kotlin(schema)
+      }
+      write_or_check_output(kt_out, content, check_only)
+    }
+    if js_out != "" {
+      write_or_check_output(js_out, @codegen.emit_slots_js(schema), check_only)
+    }
+    if dts_out != "" {
+      write_or_check_output(dts_out, @codegen.emit_slots_dts(schema), check_only)
+    }
+    return
+  }
+  if capabilities_mode {
+    let schema = match @codegen.parse_capability_schema(raw) {
+      Ok(s) => s
+      Err(e) => fail("capability schema error in \{schema_path}: \{e}")
+    }
+    let swift_out = opt_value(matches, "swift")
+    let kt_out = opt_value(matches, "kotlin")
+    let ts_out = opt_value(matches, "ts")
+    require(
+      swift_out != "" || kt_out != "" || ts_out != "",
+      "specify at least one of --swift, --kotlin, or --ts with --capabilities",
+    )
+    if swift_out != "" {
+      write_or_check_output(
+        swift_out,
+        @codegen.emit_capabilities_swift(schema),
+        check_only,
+      )
+    }
+    if kt_out != "" {
+      let kt_pkg = opt_value(matches, "kotlin-package")
+      let content = if kt_pkg != "" {
+        @codegen.emit_capabilities_kotlin(schema, package_name=kt_pkg)
+      } else {
+        @codegen.emit_capabilities_kotlin(schema)
+      }
+      write_or_check_output(kt_out, content, check_only)
+    }
+    if ts_out != "" {
+      write_or_check_output(
+        ts_out,
+        @codegen.emit_capabilities_ts(schema),
+        check_only,
+      )
+    }
+    return
+  }
   if protocol_mode {
     let schema = match @codegen.parse_protocol_schema(raw) {
       Ok(s) => s
@@ -742,6 +822,8 @@ async fn main {
     flags=[
       @argparse.FlagArg("check", long="check"),
       @argparse.FlagArg("protocol", long="protocol"),
+      @argparse.FlagArg("capabilities", long="capabilities"),
+      @argparse.FlagArg("slots", long="slots"),
     ],
     options=[
       @argparse.OptionArg("swift", long="swift"),

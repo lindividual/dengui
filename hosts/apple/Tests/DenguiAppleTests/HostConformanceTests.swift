@@ -426,4 +426,63 @@ final class HostConformanceTests: XCTestCase {
     XCTAssertTrue(sliceErr?.contains("typeMismatch") == true, "unexpected error: \(String(describing: sliceErr))")
     XCTAssertEqual(routeBox.value.screen, "entry")
   }
+
+  func testHostCapabilitiesEnvelopeAndUninjectedPluginsReturnUnsupported() async {
+    let ok = HostCapabilities.ok(.object(["saved": .bool(true)]))
+    guard case let .object(okObj) = ok else {
+      XCTFail("expected ok JSONValue object")
+      return
+    }
+    XCTAssertEqual(okObj["ok"], .bool(true))
+    XCTAssertEqual(okObj["value"], .object(["saved": .bool(true)]))
+
+    let err = HostCapabilities.unsupported("apple.test")
+    guard case let .object(errObj) = err,
+          case let .object(errBody)? = errObj["error"],
+          case let .string(msg)? = errBody["message"] else {
+      XCTFail("expected error JSONValue envelope")
+      return
+    }
+    XCTAssertEqual(errObj["ok"], .bool(false))
+    XCTAssertEqual(errBody["code"], .string("unsupported"))
+    XCTAssertEqual(errBody["retryable"], .bool(false))
+    XCTAssertTrue(msg.contains("apple.test"))
+
+    let runtime = EffectRuntime()
+    HostPlugins.register(on: runtime)
+    for (idx, kind) in [
+      "auth.apple_signin",
+      "auth.google_signin",
+      "photos.pick",
+      "iap.purchase",
+      "permission.check",
+      "permission.request",
+      "biometrics.authenticate",
+      "share.sheet",
+      "file_picker.pick",
+      "notifications.schedule",
+      "notifications.cancel",
+    ].enumerated() {
+      let req = EffectRequestModel(id: Int32(idx + 1), kind: kind, payload: .object([:]), expectsResult: true)
+      let res = await runtime.run(req)
+      guard case let .object(resObj) = res,
+            case let .object(body)? = resObj["error"] else {
+        XCTFail("\(kind) must return standard error envelope")
+        continue
+      }
+      XCTAssertEqual(resObj["ok"], .bool(false), "\(kind) must fail when uninjected")
+      XCTAssertEqual(body["code"], .string("unsupported"), "\(kind) must return unsupported")
+      XCTAssertEqual(body["retryable"], .bool(false))
+    }
+
+    let sysPerm = AppleSystemPermissions()
+    let unknownRes = await sysPerm.check(permission: "unknown_custom_perm")
+    guard case let .object(uObj) = unknownRes,
+          case let .object(uErr)? = uObj["error"] else {
+      XCTFail("unknown system permission must return standard error envelope")
+      return
+    }
+    XCTAssertEqual(uObj["ok"], .bool(false))
+    XCTAssertEqual(uErr["code"], .string("unsupported"))
+  }
 }

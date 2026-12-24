@@ -33,33 +33,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
-import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.PI
-
-private data class WaveSlice(
-  val freq: Double,
-  val amp: Double,
-  val phase: Double,
-  val kind: String,
-  val samples: List<Double>,
-) {
-  companion object {
-    val Empty = WaveSlice(2.5, 80.0, 0.0, "sine", emptyList())
-
-    fun fromJson(obj: JSONObject): WaveSlice {
-      val arr = obj.optJSONArray("samples")
-      val samples = if (arr == null) emptyList() else List(arr.length()) { i -> arr.optDouble(i, 0.0) }
-      return WaveSlice(
-        freq = obj.optDouble("freq", 2.5),
-        amp = obj.optDouble("amp", 80.0),
-        phase = obj.optDouble("phase", 0.0),
-        kind = obj.optString("kind", "sine"),
-        samples = samples,
-      )
-    }
-  }
-}
 
 class HybridWaveActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,9 +45,9 @@ class HybridWaveActivity : ComponentActivity() {
       MaterialTheme {
         Surface {
           DenguiView(core) { slot ->
-            if (slot.id != "oscilloscope") return@DenguiView null
+            if (slot.id != WaveSlotViewModel.SLOT_ID) return@DenguiView null
             {
-              val wave by rememberDengSlice(core, slot.slice, WaveSlice.Empty, WaveSlice::fromJson)
+              val wave by rememberDengSlice(core, slot.slice, WaveSlotViewModel.Empty, WaveSlotViewModel::fromJson)
               Box(
                 modifier = Modifier
                   .fillMaxWidth()
@@ -85,8 +60,7 @@ class HybridWaveActivity : ComponentActivity() {
                     detectHorizontalDragGestures { change, _ ->
                       change.consume()
                       val norm = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                      val event = JSONObject().put("event", JSONArray().put("SetPhase").put(norm * 2.0 * PI))
-                      core.dispatch(event)
+                      core.dispatch(WaveSlotTrigger.SetPhase(norm * 2.0 * PI).toWireJson())
                     }
                   },
               ) {
@@ -115,7 +89,7 @@ class HybridWaveActivity : ComponentActivity() {
                   )
                 }
                 Text(
-                  text = "${wave.kind} · %.1f Hz · φ %.2f".format(wave.freq, wave.phase),
+                  text = "${wave.kind.wire} · %.1f Hz · φ %.2f".format(wave.freq, wave.phase),
                   color = Color(0xFFA5F3FC),
                   style = MaterialTheme.typography.labelSmall,
                   modifier = Modifier.align(Alignment.TopStart).padding(10.dp),

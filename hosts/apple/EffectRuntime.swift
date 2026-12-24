@@ -62,6 +62,11 @@ enum JSONValue: Codable, Equatable, Sendable {
     return nil
   }
 
+  var boolValue: Bool? {
+    if case .bool(let b) = self { return b }
+    return nil
+  }
+
   var arrayValue: [JSONValue]? {
     if case .array(let a) = self { return a }
     return nil
@@ -192,6 +197,10 @@ final class EffectRuntime: @unchecked Sendable {
       UserDefaults.standard.removeObject(forKey: key)
       return .object(["ok": .bool(true)])
     }
+
+    HostPlugins.registerSecureStorage(on: self)
+    HostPlugins.registerPermissions(on: self, plugin: AppleSystemPermissions())
+    HostPlugins.registerExtendedCapabilities(on: self)
 
     register(kind: "timer.after") { payload in
       let ms = max(0, Int(payload["ms"]?.doubleValue ?? 0))

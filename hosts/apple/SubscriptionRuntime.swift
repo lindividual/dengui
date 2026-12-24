@@ -270,6 +270,85 @@ final class SubscriptionRuntime: @unchecked Sendable {
         }
       )
 
+    case DengCapabilityKinds.httpStream:
+      guard let urlStr = op.payload?.objectValue?["url"]?.stringValue,
+            let url = URL(string: urlStr) else {
+        emit(id, HostCapabilities.error(code: "invalid_input", message: "invalid http.stream url", retryable: false))
+        return
+      }
+      var request = URLRequest(url: url)
+      let method = op.payload?.objectValue?["method"]?.stringValue?.uppercased() ?? "GET"
+      request.httpMethod = method
+      request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+      if let headers = op.payload?.objectValue?["headers"]?.objectValue {
+        for (k, v) in headers {
+          if let s = v.stringValue {
+            request.setValue(s, forHTTPHeaderField: k)
+          }
+        }
+      }
+      if let body = op.payload?.objectValue?["body"]?.stringValue, method != "GET" && method != "HEAD" {
+        request.httpBody = body.data(using: .utf8)
+      }
+      let session = self.session
+      let streamTask = Task {
+        do {
+          let (bytes, response) = try await session.bytes(for: request)
+          if let httpResp = response as? HTTPURLResponse, !(200...299).contains(httpResp.statusCode) {
+            let retryable = httpResp.statusCode >= 500 || httpResp.statusCode == 429
+            emit(id, HostCapabilities.error(code: "io_error", message: "http.stream status \(httpResp.statusCode)", retryable: retryable))
+            return
+          }
+          var currentEvent = "message"
+          var currentId: String?
+          var dataLines: [String] = []
+          func flushEvent() {
+            if dataLines.isEmpty { return }
+            var value: [String: JSONValue] = [
+              "event": .string(currentEvent),
+              "data": .string(dataLines.joined(separator: "\n")),
+            ]
+            if let eid = currentId {
+              value["id"] = .string(eid)
+            }
+            emit(id, HostCapabilities.ok(.object(value)))
+            currentEvent = "message"
+            currentId = nil
+            dataLines.removeAll(keepingCapacity: true)
+          }
+          for try await line in bytes.lines {
+            if Task.isCancelled { break }
+            if line.isEmpty {
+              flushEvent()
+            } else if line.hasPrefix(":") {
+              continue
+            } else if line.hasPrefix("event:") {
+              currentEvent = line.dropFirst(6).trimmingCharacters(in: .whitespaces)
+            } else if line.hasPrefix("data:") {
+              let raw = line.dropFirst(5)
+              dataLines.append(raw.hasPrefix(" ") ? String(raw.dropFirst()) : String(raw))
+            } else if line.hasPrefix("id:") {
+              currentId = line.dropFirst(3).trimmingCharacters(in: .whitespaces)
+            }
+          }
+          if !Task.isCancelled {
+            flushEvent()
+            emit(id, HostCapabilities.ok(.object(["done": .bool(true)])))
+          }
+        } catch is CancellationError {
+          return
+        } catch let urlErr as URLError where urlErr.code == .cancelled {
+          return
+        } catch let urlErr as URLError where urlErr.code == .timedOut {
+          emit(id, HostCapabilities.error(code: "timeout", message: urlErr.localizedDescription, retryable: true))
+        } catch {
+          if !Task.isCancelled {
+            emit(id, HostCapabilities.error(code: "io_error", message: error.localizedDescription, retryable: true))
+          }
+        }
+      }
+      entry = Entry(id: id, key: key, cancel: { streamTask.cancel() })
+
     default:
       entry = Entry(id: id, key: key, cancel: {})
     }

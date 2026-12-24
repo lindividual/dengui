@@ -41,12 +41,23 @@ pub(all) struct EventDef {
 
 ///|
 #derive(Eq, Debug)
+pub(all) struct SlotViewModelDef {
+  name : String
+  slot_id : String
+  slice : String
+  fields : Array[FieldDef]
+  triggers : Array[EventDef]
+}
+
+///|
+#derive(Eq, Debug)
 pub(all) struct AppSchema {
   name : String
   structs : Array[StructDef]
   enums : Array[EnumDef]
   view_model : Array[FieldDef]
   events : Array[EventDef]
+  slot_view_models : Array[SlotViewModelDef]
 }
 
 ///|
@@ -247,12 +258,80 @@ pub fn parse_schema(json_text : String) -> Result[AppSchema, String] {
     None => ()
     _ => return Err("structs must be an array")
   }
+  let slot_view_models : Array[SlotViewModelDef] = []
+  let seen_slot_ids : Map[String, Bool] = Map([])
+  let seen_slot_slices : Map[String, Bool] = Map([])
+  match root.get("slot_view_models") {
+    Some(Array(slot_arr)) =>
+      for item in slot_arr {
+        guard item is Object(sobj) else {
+          return Err("slot_view_model must be an object")
+        }
+        let sname = match sobj.get("name") {
+          Some(String(s)) if s != "" => s
+          _ => return Err("slot_view_model missing name")
+        }
+        let slot_id = match sobj.get("slot_id") {
+          Some(String(s)) if s != "" => s
+          _ => return Err("slot_view_model \{sname} missing slot_id")
+        }
+        let slice = match sobj.get("slice") {
+          Some(String(s)) if s != "" => s
+          _ => return Err("slot_view_model \{sname} missing slice")
+        }
+        if seen_slot_ids.contains(slot_id) {
+          return Err("duplicate slot_id: \{slot_id}")
+        }
+        seen_slot_ids[slot_id] = true
+        if seen_slot_slices.contains(slice) {
+          return Err("duplicate slot slice: \{slice}")
+        }
+        seen_slot_slices[slice] = true
+        let fields = match sobj.get("fields") {
+          Some(Array(farr)) =>
+            match parse_fields(farr) {
+              Ok(fs) => fs
+              Err(e) => return Err(e)
+            }
+          _ => return Err("slot_view_model \{sname} missing fields array")
+        }
+        let triggers : Array[EventDef] = []
+        match sobj.get("triggers") {
+          Some(Array(tarr)) =>
+            for t_item in tarr {
+              guard t_item is Object(tobj) else {
+                return Err("slot_view_model \{sname}: trigger must be an object")
+              }
+              let tname = match tobj.get("name") {
+                Some(String(s)) if s != "" => s
+                _ => return Err("slot_view_model \{sname}: trigger missing name")
+              }
+              let tfields = match tobj.get("fields") {
+                Some(Array(farr)) =>
+                  match parse_fields(farr) {
+                    Ok(fs) => fs
+                    Err(e) => return Err(e)
+                  }
+                None => []
+                _ => return Err("slot trigger \{sname}.\{tname} fields must be an array")
+              }
+              triggers.push({ name: tname, fields: tfields })
+            }
+          None => ()
+          _ => return Err("slot_view_model \{sname}: triggers must be an array")
+        }
+        slot_view_models.push({ name: sname, slot_id, slice, fields, triggers })
+      }
+    None => ()
+    _ => return Err("slot_view_models must be an array")
+  }
   let view_model = match root.get("view_model") {
     Some(Array(farr)) =>
       match parse_fields(farr) {
         Ok(fields) => fields
         Err(e) => return Err(e)
       }
+    None if slot_view_models.length() > 0 => []
     _ => return Err("schema missing view_model array")
   }
   let events : Array[EventDef] = []
@@ -309,7 +388,23 @@ pub fn parse_schema(json_text : String) -> Result[AppSchema, String] {
       }
     }
   }
-  Ok({ name, structs, enums, view_model, events, })
+  for svm in slot_view_models {
+    for f in svm.fields {
+      match validate_field_type(f.ty, known, "slot_view_model \{svm.name}.\{f.name}") {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    }
+    for tr in svm.triggers {
+      for f in tr.fields {
+        match validate_field_type(f.ty, known, "slot_trigger \{svm.name}.\{tr.name}.\{f.name}") {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
+      }
+    }
+  }
+  Ok({ name, structs, enums, view_model, events, slot_view_models })
 }
 
 ///|

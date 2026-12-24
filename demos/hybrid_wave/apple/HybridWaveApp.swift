@@ -1,27 +1,9 @@
 import DenguiApple
 import SwiftUI
 
-private struct WaveSlice: Decodable, Equatable, Sendable {
-  let freq: Double
-  let amp: Double
-  let phase: Double
-  let kind: String
-  let playing: Bool
-  let samples: [Double]
-
-  static let empty = WaveSlice(
-    freq: 2.5,
-    amp: 80,
-    phase: 0,
-    kind: "sine",
-    playing: false,
-    samples: []
-  )
-}
-
 @MainActor
 private struct WaveCanvasView: View {
-  @ObservedObject var wave: SliceBox<WaveSlice>
+  @ObservedObject var wave: SliceBox<WaveSlotViewModel>
   let ratio: CGFloat
   let onScrubPhase: (Double) -> Void
 
@@ -62,7 +44,7 @@ private struct WaveCanvasView: View {
           marker.addLine(to: CGPoint(x: phaseX, y: size.height))
           ctx.stroke(marker, with: .color(.yellow.opacity(0.75)), lineWidth: 1.5)
         }
-        Text("\(data.kind) · \(String(format: "%.1f", data.freq)) Hz · φ \(String(format: "%.2f", data.phase))")
+        Text("\(data.kind.rawValue) · \(String(format: "%.1f", data.freq)) Hz · φ \(String(format: "%.2f", data.phase))")
           .font(.caption.monospaced().weight(.semibold))
           .foregroundStyle(.cyan)
           .padding(.horizontal, 8)
@@ -93,11 +75,11 @@ struct HybridWaveApp: App {
   var body: some Scene {
     WindowGroup {
       DenguiView(app) { slot in
-        guard slot.id == "oscilloscope" else { return nil }
-        let slice = app.slice(slot.slice, initial: WaveSlice.empty)
+        guard slot.id == WaveSlotViewModel.slotId else { return nil }
+        let slice = app.slice(slot.slice, initial: WaveSlotViewModel.empty)
         return AnyView(
           WaveCanvasView(wave: slice, ratio: slot.ratio) { phase in
-            app.dispatchJSON("{\"event\":[\"SetPhase\",\(phase)]}")
+            app.dispatchJSON(WaveSlotTrigger.setPhase(phase: phase).wireJSON())
           }
         )
       }

@@ -9,8 +9,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -188,6 +190,146 @@ class SubscriptionRuntime private constructor(
               else -> msg?.toString() ?: "{}"
             }
             JSONObject().put("ok", ws.send(text))
+          },
+        )
+      }
+
+      DengCapabilityKinds.HTTP_STREAM -> {
+        val url = payload.optString("url", "")
+        if (url.isEmpty()) {
+          emit(
+            id,
+            JSONObject().put("ok", false).put(
+              "error",
+              JSONObject()
+                .put("code", "invalid_input")
+                .put("message", "invalid http.stream url")
+                .put("retryable", false),
+            ),
+          )
+          return
+        }
+        val method = payload.optString("method", "GET").uppercase()
+        val request = try {
+          val reqBuilder = Request.Builder().url(url).header("Accept", "text/event-stream")
+          val headers = payload.optJSONObject("headers")
+          if (headers != null) {
+            val keys = headers.keys()
+            while (keys.hasNext()) {
+              val k = keys.next()
+              reqBuilder.header(k, headers.optString(k, ""))
+            }
+          }
+          if (method != "GET" && method != "HEAD") {
+            val bodyStr = payload.optString("body", "")
+            val mediaType = headers?.optString("Content-Type", "application/json") ?: "application/json"
+            val reqBody = bodyStr.toRequestBody(mediaType.toMediaType())
+            reqBuilder.method(method, reqBody)
+          } else {
+            reqBuilder.method(method, null)
+          }
+          reqBuilder.build()
+        } catch (e: IllegalArgumentException) {
+          emit(
+            id,
+            JSONObject().put("ok", false).put(
+              "error",
+              JSONObject()
+                .put("code", "invalid_input")
+                .put("message", e.message ?: "invalid http.stream request")
+                .put("retryable", false),
+            ),
+          )
+          return
+        }
+        val call = httpClient.newCall(request)
+        val job: Job = scope.launch {
+          try {
+            call.execute().use { resp ->
+              if (!resp.isSuccessful) {
+                val retryable = resp.code >= 500 || resp.code == 429
+                emit(
+                  id,
+                  JSONObject().put("ok", false).put(
+                    "error",
+                    JSONObject()
+                      .put("code", "io_error")
+                      .put("message", "http.stream status ${resp.code}")
+                      .put("retryable", retryable),
+                  ),
+                )
+                return@launch
+              }
+              val body = resp.body ?: run {
+                emit(id, JSONObject().put("ok", true).put("value", JSONObject().put("done", true)))
+                return@launch
+              }
+              var currentEvent = "message"
+              var currentId: String? = null
+              val dataLines = mutableListOf<String>()
+              fun flushEvent() {
+                if (dataLines.isEmpty()) return
+                val value = JSONObject()
+                  .put("event", currentEvent)
+                  .put("data", dataLines.joinToString("\n"))
+                if (currentId != null) value.put("id", currentId)
+                emit(id, JSONObject().put("ok", true).put("value", value))
+                currentEvent = "message"
+                currentId = null
+                dataLines.clear()
+              }
+              body.source().use { source ->
+                while (isActive) {
+                  val line = source.readUtf8Line() ?: break
+                  when {
+                    line.isEmpty() -> flushEvent()
+                    line.startsWith(":") -> continue
+                    line.startsWith("event:") -> currentEvent = line.substring(6).trim()
+                    line.startsWith("data:") -> {
+                      val raw = line.substring(5)
+                      dataLines.add(if (raw.startsWith(" ")) raw.substring(1) else raw)
+                    }
+                    line.startsWith("id:") -> currentId = line.substring(3).trim()
+                  }
+                }
+              }
+              if (isActive) {
+                flushEvent()
+                emit(id, JSONObject().put("ok", true).put("value", JSONObject().put("done", true)))
+              }
+            }
+          } catch (e: java.io.InterruptedIOException) {
+            if (isActive) {
+              emit(
+                id,
+                JSONObject().put("ok", false).put(
+                  "error",
+                  JSONObject()
+                    .put("code", "timeout")
+                    .put("message", e.message ?: "stream timed out")
+                    .put("retryable", true),
+                ),
+              )
+            }
+          } catch (e: Throwable) {
+            if (isActive && !call.isCanceled()) {
+              emit(
+                id,
+                JSONObject().put("ok", false).put(
+                  "error",
+                  JSONObject()
+                    .put("code", "io_error")
+                    .put("message", e.message ?: "http.stream error")
+                    .put("retryable", true),
+                ),
+              )
+            }
+          }
+        }
+        Entry(
+          cancel = {
+            call.cancel()
+            job.cancel()
           },
         )
       }

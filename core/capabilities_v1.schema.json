@@ -1,0 +1,177 @@
+{
+  "version": 1,
+  "name": "host_capabilities_v1",
+  "error_codes": [
+    "unsupported",
+    "permission_denied",
+    "cancelled",
+    "unavailable",
+    "timeout",
+    "invalid_input",
+    "io_error"
+  ],
+  "plugins": [
+    {
+      "name": "SecureStoragePlugin",
+      "methods": [
+        {
+          "name": "get",
+          "kind": "secure_storage.get",
+          "params": [
+            { "name": "key", "wire": "key", "type": "string", "required": true }
+          ]
+        },
+        {
+          "name": "set",
+          "kind": "secure_storage.set",
+          "params": [
+            { "name": "key", "wire": "key", "type": "string", "required": true },
+            { "name": "value", "wire": "value", "type": "string", "required": true }
+          ]
+        },
+        {
+          "name": "remove",
+          "kind": "secure_storage.remove",
+          "params": [
+            { "name": "key", "wire": "key", "type": "string", "required": true }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "PermissionPlugin",
+      "methods": [
+        {
+          "name": "check",
+          "kind": "permission.check",
+          "params": [
+            { "name": "permission", "wire": "permission", "type": "string", "required": true }
+          ]
+        },
+        {
+          "name": "request",
+          "kind": "permission.request",
+          "params": [
+            { "name": "permission", "wire": "permission", "type": "string", "required": true }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "BiometricsPlugin",
+      "methods": [
+        {
+          "name": "authenticate",
+          "kind": "biometrics.authenticate",
+          "params": [
+            { "name": "reason", "wire": "reason", "type": "string", "required": true },
+            { "name": "allowFallback", "wire": "allow_fallback", "type": "bool", "required": false }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "SharePlugin",
+      "methods": [
+        {
+          "name": "share",
+          "kind": "share.sheet",
+          "params": [
+            { "name": "text", "wire": "text", "type": "string", "required": false },
+            { "name": "url", "wire": "url", "type": "string", "required": false },
+            { "name": "title", "wire": "title", "type": "string", "required": false }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FilePickerPlugin",
+      "methods": [
+        {
+          "name": "pick",
+          "kind": "file_picker.pick",
+          "params": [
+            { "name": "mimeTypes", "wire": "mime_types", "type": "string", "required": false },
+            { "name": "multiple", "wire": "multiple", "type": "bool", "required": false }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "NotificationsPlugin",
+      "methods": [
+        {
+          "name": "schedule",
+          "kind": "notifications.schedule",
+          "params": [
+            { "name": "id", "wire": "id", "type": "string", "required": true },
+            { "name": "title", "wire": "title", "type": "string", "required": true },
+            { "name": "body", "wire": "body", "type": "string", "required": false },
+            { "name": "delayMs", "wire": "delay_ms", "type": "int", "required": false }
+          ]
+        },
+        {
+          "name": "cancel",
+          "kind": "notifications.cancel",
+          "params": [
+            { "name": "id", "wire": "id", "type": "string", "required": true }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "AppleSignInPlugin",
+      "methods": [
+        {
+          "name": "signIn",
+          "kind": "auth.apple_signin",
+          "params": []
+        }
+      ]
+    },
+    {
+      "name": "GoogleSignInPlugin",
+      "methods": [
+        {
+          "name": "signIn",
+          "kind": "auth.google_signin",
+          "params": []
+        }
+      ]
+    },
+    {
+      "name": "PhotoPickerPlugin",
+      "methods": [
+        {
+          "name": "pickPhoto",
+          "kind": "photos.pick",
+          "params": []
+        }
+      ]
+    },
+    {
+      "name": "StoreKitPlugin",
+      "methods": [
+        {
+          "name": "purchase",
+          "kind": "iap.purchase",
+          "params": [
+            { "name": "productId", "wire": "product_id", "type": "string", "required": true }
+          ]
+        }
+      ]
+    }
+  ],
+  "streams": [
+    {
+      "name": "HttpStream",
+      "kind": "http.stream",
+      "params": [
+        { "name": "url", "wire": "url", "type": "string", "required": true },
+        { "name": "method", "wire": "method", "type": "string", "required": false },
+        { "name": "headers", "wire": "headers", "type": "string_map", "required": false },
+        { "name": "body", "wire": "body", "type": "string", "required": false }
+      ]
+    }
+  ]
+}

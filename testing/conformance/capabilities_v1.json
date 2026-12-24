@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "error_codes": [
+    "unsupported",
+    "permission_denied",
+    "cancelled",
+    "unavailable",
+    "timeout",
+    "invalid_input",
+    "io_error"
+  ],
+  "cases": [
+    {
+      "name": "secure_storage_get_found",
+      "kind": "secure_storage.get",
+      "payload": { "key": "auth_token" },
+      "response": { "ok": true, "value": { "found": true, "value": "tok_demo" } }
+    },
+    {
+      "name": "secure_storage_get_missing",
+      "kind": "secure_storage.get",
+      "payload": { "key": "missing_key" },
+      "response": { "ok": true, "value": { "found": false, "value": null } }
+    },
+    {
+      "name": "secure_storage_unsupported",
+      "kind": "secure_storage.set",
+      "payload": { "key": "auth_token", "value": "tok_demo" },
+      "response": {
+        "ok": false,
+        "error": { "code": "unsupported", "message": "secure storage unavailable", "retryable": false }
+      }
+    },
+    {
+      "name": "permission_request_granted",
+      "kind": "permission.request",
+      "payload": { "permission": "camera" },
+      "response": { "ok": true, "value": { "status": "granted" } }
+    },
+    {
+      "name": "permission_request_denied",
+      "kind": "permission.request",
+      "payload": { "permission": "camera" },
+      "response": {
+        "ok": false,
+        "error": { "code": "permission_denied", "message": "denied by user", "retryable": false }
+      }
+    },
+    {
+      "name": "http_stream_message",
+      "kind": "http.stream",
+      "payload": { "url": "https://example.com/events", "method": "GET", "headers": {} },
+      "response": { "ok": true, "value": { "event": "message", "data": "hello" } }
+    },
+    {
+      "name": "http_stream_timeout",
+      "kind": "http.stream",
+      "payload": { "url": "https://example.com/events", "method": "GET", "headers": {} },
+      "response": {
+        "ok": false,
+        "error": { "code": "timeout", "message": "stream timed out", "retryable": true }
+      }
+    }
+  ]
+}

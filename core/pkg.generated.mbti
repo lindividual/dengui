@@ -105,6 +105,16 @@ pub fn[Event] effect_http_download(String, String, headers? : Map[String, String
 
 pub fn[Event] effect_http_upload(String, String, http_method? : String, field_name? : String, headers? : Map[String, String], (@json.Json) -> Event?) -> Effect[Event]
 
+pub fn[Event] effect_permission_check(String, (Result[PermissionStatus, CapabilityError]) -> Event?) -> Effect[Event]
+
+pub fn[Event] effect_permission_request(String, (Result[PermissionStatus, CapabilityError]) -> Event?) -> Effect[Event]
+
+pub fn[Event] effect_secure_storage_get(String, (Result[String?, CapabilityError]) -> Event?) -> Effect[Event]
+
+pub fn[Event] effect_secure_storage_remove(String, (Result[Unit, CapabilityError]) -> Event?) -> Effect[Event]
+
+pub fn[Event] effect_secure_storage_set(String, String, (Result[Unit, CapabilityError]) -> Event?) -> Effect[Event]
+
 pub fn[Event] effect_sequence(Array[Effect[Event]], stop_on_error? : Bool) -> Effect[Event]?
 
 pub fn[Event] effect_storage_get(String, (@json.Json) -> Event?) -> Effect[Event]
@@ -125,6 +135,8 @@ pub fn json_path(@json.Json, String) -> @json.Json?
 
 pub fn[Model] local_state(String, version? : Int32, migrate? : (Int32, @json.Json) -> Result[Model, String], merge? : (Model, Model, Model) -> Model) -> Storage[Model, Model]
 
+pub fn parse_capability_result(@json.Json) -> Result[@json.Json, CapabilityError]
+
 pub fn parse_environment(String) -> Environment
 
 pub fn preferred_locale(Array[String], Array[String]) -> String?
@@ -136,6 +148,8 @@ pub fn[Parent, Child, ParentEvent, ChildEvent] scope_update(Parent, (Parent) -> 
 pub fn[Model, Data] storage(String, select~ : (Model) -> Data, restore~ : (Model, Data) -> Model, version? : Int32, migrate? : (Int32, @json.Json) -> Result[Data, String], merge? : (Data, Data, Data) -> Data) -> Storage[Model, Data]
 
 pub fn[Event] sub(String, String, @json.Json, (@json.Json) -> Event?) -> Sub[Event]
+
+pub fn[Event] sub_http_stream(String, String, method_? : String, headers? : Map[String, String], body? : String, (Result[@json.Json, CapabilityError]) -> Event?) -> Sub[Event]
 
 pub fn[Event] sub_interval(String, Int32, (@json.Json) -> Event?) -> Sub[Event]
 
@@ -180,6 +194,27 @@ pub(all) struct BinaryRowPageFrame {
   next_offset : Int32?
   items : Array[Bytes]
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CapabilityError {
+  code : CapabilityErrorCode
+  message : String
+  retryable : Bool
+}
+pub fn CapabilityError::new(CapabilityErrorCode, String, retryable? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CapabilityErrorCode {
+  Unsupported
+  PermissionDenied
+  Cancelled
+  Unavailable
+  Timeout
+  InvalidInput
+  IoError
+}
+pub fn CapabilityErrorCode::as_wire(Self) -> String
+pub fn CapabilityErrorCode::from_wire(String) -> Self
 
 pub struct Core[Model, Event] {
   // private fields
@@ -366,6 +401,15 @@ pub(all) struct PendingEffectInfo {
   payload : @json.Json
 }
 pub fn PendingEffectInfo::to_json_value(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PermissionStatus {
+  Granted
+  Denied
+  Undetermined
+  Restricted
+}
+pub fn PermissionStatus::from_wire(String) -> Self
 
 pub struct RowAddress {
   key : String

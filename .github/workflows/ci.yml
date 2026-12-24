@@ -53,6 +53,23 @@ jobs:
             --js hosts/web/deng-semantic-protocol.generated.js \
             --dts hosts/web/deng-semantic-protocol.generated.d.ts
 
+      - name: Check Host Capabilities v1 codegen drift
+        run: |
+          moon run --target native scripts/cmd/dengui -- codegen --capabilities core/capabilities_v1.schema.json --check \
+            --swift hosts/apple/DengCapabilities.generated.swift \
+            --kotlin hosts/android/dengui-android/src/main/java/ai/dengui/android/DengCapabilities.generated.kt \
+            --kotlin-package ai.dengui.android \
+            --ts hosts/web/deng-capabilities.generated.d.ts
+
+      - name: Check HybridWave CustomSlot ViewModel codegen drift
+        run: |
+          moon run --target native scripts/cmd/dengui -- codegen --slots demos/hybrid_wave/slot_schema.json --check \
+            --swift demos/hybrid_wave/apple/WaveSlot.generated.swift \
+            --kotlin demos/hybrid_wave/android/WaveSlot.generated.kt \
+            --kotlin-package org.dengui.hybridwave \
+            --js demos/hybrid_wave/web/wave_slot.generated.js \
+            --dts demos/hybrid_wave/web/wave_slot.generated.d.ts
+
       - name: Check native selector, page and bridge samples
         run: |
           moon check --deny-warn benchmarks/core/report.mbtx

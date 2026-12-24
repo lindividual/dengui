@@ -378,6 +378,73 @@ class EffectRuntime(
     register("storage.set", storage::set)
     register("storage.remove", storage::remove)
 
+    register(DengCapabilityKinds.SECURE_STORAGE_GET) { payload ->
+      val key = payload.optString("key", "")
+      if (key.isEmpty()) return@register capabilityError(DengCapabilityErrorCode.InvalidInput, "missing key")
+      val securePrefs = context.getSharedPreferences("dengui_secure_storage", Context.MODE_PRIVATE)
+      val blob = securePrefs.getString(key, null)
+        ?: return@register capabilityOk(JSONObject().put("found", false).put("value", JSONObject.NULL))
+      return@register runCatching {
+        val parts = blob.split(":", limit = 2)
+        if (parts.size != 2) return@register capabilityError(DengCapabilityErrorCode.IoError, "corrupt secure storage record")
+        val iv = android.util.Base64.decode(parts[0], android.util.Base64.NO_WRAP)
+        val ciphertext = android.util.Base64.decode(parts[1], android.util.Base64.NO_WRAP)
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, getOrCreateSecureKey(), javax.crypto.spec.GCMParameterSpec(128, iv))
+        val plain = String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+        capabilityOk(JSONObject().put("found", true).put("value", plain))
+      }.getOrElse { err ->
+        capabilityError(DengCapabilityErrorCode.Unsupported, "android keystore unavailable: ${err.message ?: "unknown"}")
+      }
+    }
+
+    register(DengCapabilityKinds.SECURE_STORAGE_SET) { payload ->
+      val key = payload.optString("key", "")
+      if (key.isEmpty() || !payload.has("value") || payload.isNull("value")) {
+        return@register capabilityError(DengCapabilityErrorCode.InvalidInput, "missing key or value")
+      }
+      val value = payload.getString("value")
+      return@register runCatching {
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, getOrCreateSecureKey())
+        val ivB64 = android.util.Base64.encodeToString(cipher.iv, android.util.Base64.NO_WRAP)
+        val ctB64 = android.util.Base64.encodeToString(cipher.doFinal(value.toByteArray(Charsets.UTF_8)), android.util.Base64.NO_WRAP)
+        val securePrefs = context.getSharedPreferences("dengui_secure_storage", Context.MODE_PRIVATE)
+        if (!securePrefs.edit().putString(key, "$ivB64:$ctB64").commit()) {
+          return@register capabilityError(DengCapabilityErrorCode.IoError, "secure storage write failed")
+        }
+        capabilityOk(JSONObject().put("saved", true))
+      }.getOrElse { err ->
+        capabilityError(DengCapabilityErrorCode.Unsupported, "android keystore unavailable: ${err.message ?: "unknown"}")
+      }
+    }
+
+    register(DengCapabilityKinds.SECURE_STORAGE_REMOVE) { payload ->
+      val key = payload.optString("key", "")
+      if (key.isEmpty()) return@register capabilityError(DengCapabilityErrorCode.InvalidInput, "missing key")
+      val securePrefs = context.getSharedPreferences("dengui_secure_storage", Context.MODE_PRIVATE)
+      securePrefs.edit().remove(key).commit()
+      capabilityOk(JSONObject().put("removed", true))
+    }
+
+    registerPermissionPlugin(AndroidSystemPermissions(context))
+
+    register(DengCapabilityKinds.BIOMETRICS_AUTHENTICATE) { _ ->
+      capabilityError(DengCapabilityErrorCode.Unsupported, "biometrics.authenticate requires a host plugin")
+    }
+    register(DengCapabilityKinds.SHARE_SHEET) { _ ->
+      capabilityError(DengCapabilityErrorCode.Unsupported, "share.sheet requires a host plugin")
+    }
+    register(DengCapabilityKinds.FILE_PICKER_PICK) { _ ->
+      capabilityError(DengCapabilityErrorCode.Unsupported, "file_picker.pick requires a host plugin")
+    }
+    register(DengCapabilityKinds.NOTIFICATIONS_SCHEDULE) { _ ->
+      capabilityError(DengCapabilityErrorCode.Unsupported, "notifications.schedule requires a host plugin")
+    }
+    register(DengCapabilityKinds.NOTIFICATIONS_CANCEL) { _ ->
+      capabilityError(DengCapabilityErrorCode.Unsupported, "notifications.cancel requires a host plugin")
+    }
+
     register("timer.after") { payload ->
       val ms = payload.optLong("ms", 0L).coerceAtLeast(0L)
       delay(ms)
@@ -693,5 +760,198 @@ class EffectRuntime(
       }
       JSONObject().put("ok", true)
     }
+  }
+
+  fun registerPermissionPlugin(plugin: DengPermissionPlugin) {
+    register(DengCapabilityKinds.PERMISSION_CHECK) { payload ->
+      val permission = payload.optString("permission", "")
+      if (permission.isEmpty()) return@register capabilityError(DengCapabilityErrorCode.InvalidInput, "missing permission")
+      plugin.check(permission)
+    }
+    register(DengCapabilityKinds.PERMISSION_REQUEST) { payload ->
+      val permission = payload.optString("permission", "")
+      if (permission.isEmpty()) return@register capabilityError(DengCapabilityErrorCode.InvalidInput, "missing permission")
+      plugin.request(permission)
+    }
+  }
+
+  fun registerSecureStoragePlugin(plugin: DengSecureStoragePlugin) {
+    register(DengCapabilityKinds.SECURE_STORAGE_GET) { payload ->
+      val key = payload.optString("key", "")
+      if (key.isEmpty()) return@register capabilityError(DengCapabilityErrorCode.InvalidInput, "missing key")
+      plugin.get(key)
+    }
+    register(DengCapabilityKinds.SECURE_STORAGE_SET) { payload ->
+      val key = payload.optString("key", "")
+      if (key.isEmpty() || !payload.has("value") || payload.isNull("value")) {
+        return@register capabilityError(DengCapabilityErrorCode.InvalidInput, "missing key or value")
+      }
+      plugin.set(key, payload.getString("value"))
+    }
+    register(DengCapabilityKinds.SECURE_STORAGE_REMOVE) { payload ->
+      val key = payload.optString("key", "")
+      if (key.isEmpty()) return@register capabilityError(DengCapabilityErrorCode.InvalidInput, "missing key")
+      plugin.remove(key)
+    }
+  }
+
+  fun registerBiometricsPlugin(plugin: DengBiometricsPlugin) {
+    register(DengCapabilityKinds.BIOMETRICS_AUTHENTICATE) { payload ->
+      val reason = payload.optString("reason", "")
+      if (reason.isEmpty()) return@register capabilityError(DengCapabilityErrorCode.InvalidInput, "missing reason")
+      val allowFallback = if (payload.has("allow_fallback") && !payload.isNull("allow_fallback")) {
+        payload.optBoolean("allow_fallback")
+      } else {
+        null
+      }
+      plugin.authenticate(reason, allowFallback)
+    }
+  }
+
+  fun registerSharePlugin(plugin: DengSharePlugin) {
+    register(DengCapabilityKinds.SHARE_SHEET) { payload ->
+      val text = if (payload.has("text") && !payload.isNull("text")) payload.optString("text") else null
+      val url = if (payload.has("url") && !payload.isNull("url")) payload.optString("url") else null
+      val title = if (payload.has("title") && !payload.isNull("title")) payload.optString("title") else null
+      plugin.share(text, url, title)
+    }
+  }
+
+  fun registerFilePickerPlugin(plugin: DengFilePickerPlugin) {
+    register(DengCapabilityKinds.FILE_PICKER_PICK) { payload ->
+      val mimeTypes = if (payload.has("mime_types") && !payload.isNull("mime_types")) payload.optString("mime_types") else null
+      val multiple = if (payload.has("multiple") && !payload.isNull("multiple")) payload.optBoolean("multiple") else null
+      plugin.pick(mimeTypes, multiple)
+    }
+  }
+
+  fun registerNotificationsPlugin(plugin: DengNotificationsPlugin) {
+    register(DengCapabilityKinds.NOTIFICATIONS_SCHEDULE) { payload ->
+      val id = payload.optString("id", "")
+      val title = payload.optString("title", "")
+      if (id.isEmpty() || title.isEmpty()) {
+        return@register capabilityError(DengCapabilityErrorCode.InvalidInput, "missing id or title")
+      }
+      val body = if (payload.has("body") && !payload.isNull("body")) payload.optString("body") else null
+      val delayMs = if (payload.has("delay_ms") && !payload.isNull("delay_ms")) payload.optInt("delay_ms") else null
+      plugin.schedule(id, title, body, delayMs)
+    }
+    register(DengCapabilityKinds.NOTIFICATIONS_CANCEL) { payload ->
+      val id = payload.optString("id", "")
+      if (id.isEmpty()) return@register capabilityError(DengCapabilityErrorCode.InvalidInput, "missing id")
+      plugin.cancel(id)
+    }
+  }
+
+  private fun capabilityOk(value: JSONObject): JSONObject =
+    JSONObject().put("ok", true).put("value", value)
+
+  private fun capabilityError(
+    code: DengCapabilityErrorCode,
+    message: String,
+    retryable: Boolean = false,
+  ): JSONObject = capabilityError(code.wire, message, retryable)
+
+  private fun capabilityError(
+    code: String,
+    message: String,
+    retryable: Boolean = false,
+  ): JSONObject =
+    JSONObject()
+      .put("ok", false)
+      .put(
+        "error",
+        JSONObject()
+          .put("code", code)
+          .put("message", message)
+          .put("retryable", retryable),
+      )
+
+  private fun getOrCreateSecureKey(): javax.crypto.SecretKey {
+    val alias = "dengui_secure_storage_key"
+    val ks = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    val existing = ks.getKey(alias, null) as? javax.crypto.SecretKey
+    if (existing != null) return existing
+    val spec = android.security.keystore.KeyGenParameterSpec.Builder(
+      alias,
+      android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or
+        android.security.keystore.KeyProperties.PURPOSE_DECRYPT,
+    )
+      .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+      .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+      .setKeySize(256)
+      .build()
+    val gen = javax.crypto.KeyGenerator.getInstance(
+      android.security.keystore.KeyProperties.KEY_ALGORITHM_AES,
+      "AndroidKeyStore",
+    )
+    gen.init(spec)
+    return gen.generateKey()
+  }
+}
+
+class AndroidSystemPermissions(private val context: Context) : DengPermissionPlugin {
+  private fun resolveAndroidPermission(permission: String): Pair<Boolean, String?> = when (permission) {
+    "camera" -> true to android.Manifest.permission.CAMERA
+    "microphone" -> true to android.Manifest.permission.RECORD_AUDIO
+    "location" -> true to android.Manifest.permission.ACCESS_FINE_LOCATION
+    "contacts" -> true to android.Manifest.permission.READ_CONTACTS
+    "photos" -> true to if (Build.VERSION.SDK_INT >= 33) {
+      android.Manifest.permission.READ_MEDIA_IMAGES
+    } else {
+      android.Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+    "notifications" -> true to if (Build.VERSION.SDK_INT >= 33) {
+      android.Manifest.permission.POST_NOTIFICATIONS
+    } else {
+      null
+    }
+    else -> if (permission.startsWith("android.permission.")) {
+      true to permission
+    } else {
+      false to null
+    }
+  }
+
+  override suspend fun check(permission: String): JSONObject {
+    val (known, androidPerm) = resolveAndroidPermission(permission)
+    if (!known) {
+      return JSONObject().put("ok", false).put(
+        "error",
+        JSONObject()
+          .put("code", DengCapabilityErrorCode.Unsupported.wire)
+          .put("message", "unsupported permission: $permission")
+          .put("retryable", false),
+      )
+    }
+    if (androidPerm == null) {
+      return JSONObject().put("ok", true).put("value", JSONObject().put("status", "granted"))
+    }
+    return runCatching {
+      val granted = context.checkSelfPermission(androidPerm) == android.content.pm.PackageManager.PERMISSION_GRANTED
+      JSONObject().put("ok", true).put("value", JSONObject().put("status", if (granted) "granted" else "denied"))
+    }.getOrElse { err ->
+      JSONObject().put("ok", false).put(
+        "error",
+        JSONObject()
+          .put("code", DengCapabilityErrorCode.Unsupported.wire)
+          .put("message", "android permission check unavailable: ${err.message ?: "unknown"}")
+          .put("retryable", false),
+      )
+    }
+  }
+
+  override suspend fun request(permission: String): JSONObject {
+    val checked = check(permission)
+    if (checked.optBoolean("ok", false) && checked.optJSONObject("value")?.optString("status") == "granted") {
+      return checked
+    }
+    return JSONObject().put("ok", false).put(
+      "error",
+      JSONObject()
+        .put("code", DengCapabilityErrorCode.Unsupported.wire)
+        .put("message", "permission.request requires an Activity-bound DengPermissionPlugin for $permission")
+        .put("retryable", false),
+    )
   }
 }
