@@ -3,6 +3,24 @@
 Run these commands at the root of a Dengui checkout. For application
 development, start with the [project guide](./projects.md).
 
+## Pre-push local gate
+
+Run the local CI gate before pushing to catch toolchain, script permission,
+coverage, codegen drift, Web, Apple, and Android regressions early:
+
+```sh
+# Install pinned esbuild once (matches CI)
+npm install --prefix _build/tools/esbuild --ignore-scripts --no-package-lock --no-audit --no-fund esbuild@0.28.2
+
+# Full local gate (or pass fast / scripts / moon / web / apple / android)
+moon run scripts/ci-gate.mbtx
+moon run scripts/ci-gate.mbtx fast
+```
+
+`scripts/ci-gate.mbtx` automatically falls back to `swift --build-system native`
+when Xcode's `MetalToolchain` component is not downloaded locally, and picks up
+macOS Chrome and `_build/tools/esbuild/node_modules/.bin/esbuild` when present.
+
 ## MoonBit and generated interfaces
 
 ```sh

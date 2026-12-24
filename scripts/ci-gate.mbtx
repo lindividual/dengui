@@ -1,0 +1,893 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+priv struct GateState {
+  root : String
+  full : Bool
+  mut passed : Int
+  mut skipped : Int
+  mut failed : Int
+}
+
+///|
+fn elapsed_str(start_ms : Int64) -> String {
+  let ms = @async.now() - start_ms
+  let secs = ms / 1000L
+  let tenths = ms % 1000L / 100L
+  "\{secs}.\{tenths}s"
+}
+
+///|
+async fn run_cmd(
+  cwd : String,
+  program : String,
+  args : Array[String],
+  extra_env~ : Map[String, String] = {},
+) -> (Int, String, String) {
+  let r = @process.run(
+    program,
+    args,
+    cwd~,
+    extra_env~,
+    stdout=Collect,
+    stderr=Collect,
+    accepted_exit_code=_ => true,
+  )
+  (r.exit_code, r.stdout_text(), r.stderr_text())
+}
+
+///|
+async fn step(
+  state : GateState,
+  label : String,
+  cwd : String,
+  program : String,
+  args : Array[String],
+  extra_env~ : Map[String, String] = {},
+) -> Bool {
+  let t0 = @async.now()
+  let (code, stdout, stderr) = run_cmd(cwd, program, args, extra_env~)
+  let dt = elapsed_str(t0)
+  if code == 0 {
+    state.passed += 1
+    println("[PASS] (\{dt}) \{label}")
+    true
+  } else {
+    state.failed += 1
+    println("[FAIL] (\{dt}) \{label} (exit \{code})")
+    let out = stdout.trim()
+    let err = stderr.trim()
+    if out != "" {
+      println(out)
+    }
+    if err != "" {
+      println(err)
+    }
+    false
+  }
+}
+
+///|
+fn skip(state : GateState, label : String, reason : String) -> Unit {
+  state.skipped += 1
+  println("[SKIP] \{label}: \{reason}")
+}
+
+///|
+fn env_map_with(pairs : Array[(String, String)]) -> Map[String, String] {
+  let m : Map[String, String] = Map([])
+  for pair in pairs {
+    let (k, v) = pair
+    if v != "" {
+      m[k] = v
+    }
+  }
+  m
+}
+
+///|
+async fn run_scripts_gate(state : GateState) -> Unit {
+  let t0 = @async.now()
+  let (code, stdout, stderr) = run_cmd(state.root, "git", [
+    "ls-files", "-s", "--", "*.sh",
+  ])
+  if code != 0 {
+    state.failed += 1
+    println("[FAIL] (\{elapsed_str(t0)}) script executable bits (git exit \{code})")
+    if stderr.trim() != "" {
+      println(stderr.trim())
+    }
+  } else {
+    let non_exec : Array[String] = []
+    for raw_line in stdout.split("\n") {
+      let line = raw_line.trim().to_owned()
+      if line != "" && !line.has_prefix("100755 ") {
+        non_exec.push(line)
+      }
+    }
+    if non_exec.is_empty() {
+      state.passed += 1
+      println("[PASS] (\{elapsed_str(t0)}) script executable bits (all tracked *.sh are 100755)")
+    } else {
+      state.failed += 1
+      println("[FAIL] (\{elapsed_str(t0)}) script executable bits")
+      for entry in non_exec {
+        println("  not executable: \{entry}")
+      }
+    }
+  }
+
+  let t1 = @async.now()
+  let (gcode, gout, gerr) = run_cmd(state.root, "grep", [
+    "-rn", "file:///", "docs/",
+  ])
+  if gcode == 1 {
+    state.passed += 1
+    println("[PASS] (\{elapsed_str(t1)}) docs/ free of file:/// links")
+  } else if gcode == 0 {
+    state.failed += 1
+    println("[FAIL] (\{elapsed_str(t1)}) docs/ contains local file:/// links")
+    println(gout.trim())
+  } else {
+    state.failed += 1
+    println("[FAIL] (\{elapsed_str(t1)}) grep docs/ for file:/// (exit \{gcode})")
+    if gerr.trim() != "" {
+      println(gerr.trim())
+    }
+  }
+}
+
+///|
+async fn run_moon_gate(state : GateState) -> Unit {
+  ignore(step(state, "moon version --all", state.root, "moon", ["version", "--all"]))
+  ignore(
+    step(state, "moon check --target native --deny-warn", state.root, "moon", [
+      "check", "--target", "native", "--deny-warn",
+    ]),
+  )
+  let cov_ok = step(
+    state,
+    "moon test --target native --enable-coverage --deny-warn",
+    state.root,
+    "moon",
+    ["test", "--target", "native", "--enable-coverage", "--deny-warn"],
+  )
+  ignore(
+    step(state, "moon check --target js --deny-warn", state.root, "moon", [
+      "check", "--target", "js", "--deny-warn",
+    ]),
+  )
+  ignore(
+    step(state, "moon test --target js --deny-warn", state.root, "moon", [
+      "test", "--target", "js", "--deny-warn",
+    ]),
+  )
+  ignore(
+    step(state, "moon test --target wasm-gc --deny-warn", state.root, "moon", [
+      "test", "--target", "wasm-gc", "--deny-warn",
+    ]),
+  )
+
+  ignore(
+    step(
+      state,
+      "codegen drift: semantic_ui_v1",
+      state.root,
+      "moon",
+      [
+        "run", "--target", "native", "scripts/cmd/dengui", "--", "codegen",
+        "--protocol", "ui/protocol/semantic_ui_v1.schema.json", "--check",
+        "--swift", "hosts/apple/DengSemanticProtocol.generated.swift",
+        "--kotlin", "hosts/android/dengui-android/src/main/java/ai/dengui/android/DengSemanticProtocol.generated.kt",
+        "--kotlin-package", "ai.dengui.android",
+        "--js", "hosts/web/deng-semantic-protocol.generated.js",
+        "--dts", "hosts/web/deng-semantic-protocol.generated.d.ts",
+      ],
+    ),
+  )
+  ignore(
+    step(
+      state,
+      "codegen drift: capabilities_v1",
+      state.root,
+      "moon",
+      [
+        "run", "--target", "native", "scripts/cmd/dengui", "--", "codegen",
+        "--capabilities", "core/capabilities_v1.schema.json", "--check",
+        "--swift", "hosts/apple/DengCapabilities.generated.swift",
+        "--kotlin", "hosts/android/dengui-android/src/main/java/ai/dengui/android/DengCapabilities.generated.kt",
+        "--kotlin-package", "ai.dengui.android",
+        "--ts", "hosts/web/deng-capabilities.generated.d.ts",
+      ],
+    ),
+  )
+  ignore(
+    step(
+      state,
+      "codegen drift: hybrid_wave slots",
+      state.root,
+      "moon",
+      [
+        "run", "--target", "native", "scripts/cmd/dengui", "--", "codegen",
+        "--slots", "demos/hybrid_wave/slot_schema.json", "--check",
+        "--swift", "demos/hybrid_wave/apple/WaveSlot.generated.swift",
+        "--kotlin", "demos/hybrid_wave/android/WaveSlot.generated.kt",
+        "--kotlin-package", "org.dengui.hybridwave",
+        "--js", "demos/hybrid_wave/web/wave_slot.generated.js",
+        "--dts", "demos/hybrid_wave/web/wave_slot.generated.d.ts",
+      ],
+    ),
+  )
+  ignore(
+    step(
+      state,
+      "codegen drift: madolumo_register schema",
+      state.root,
+      "moon",
+      [
+        "run", "--target", "native", "scripts/cmd/dengui", "--", "codegen",
+        "demos/madolumo_register/schema.json",
+        "--swift", "hosts/ios/madolumo_register/Generated/MadolumoRegisterGenerated.swift",
+        "--kotlin", "hosts/android/madolumo-register/src/main/java/ai/dengui/madolumo/register/generated/MadolumoRegisterGenerated.kt",
+        "--kotlin-package", "ai.dengui.madolumo.register.generated", "--check",
+      ],
+    ),
+  )
+  ignore(
+    step(
+      state,
+      "codegen drift: madolumo_register tokens",
+      state.root,
+      "moon",
+      [
+        "run", "--target", "native", "scripts/cmd/dengui", "--", "tokens",
+        "demos/madolumo_register/tokens.json",
+        "--swift", "hosts/ios/madolumo_register/Generated/MadolumoTokensGenerated.swift",
+        "--kotlin", "hosts/android/madolumo-register/src/main/java/ai/dengui/madolumo/register/generated/MadolumoTokensGenerated.kt",
+        "--kotlin-package", "ai.dengui.madolumo.register.generated", "--check",
+      ],
+    ),
+  )
+
+  if cov_ok {
+    let cov_dir = "_build/ci-gate-coverage"
+    ignore(run_cmd(state.root, "mkdir", ["-p", cov_dir]))
+    let packages : Array[(String, String, String)] = [
+      ("core", "dengui/core", "coverage-core.xml"),
+      ("bridge", "dengui/bridge", "coverage-bridge.xml"),
+      ("realtime", "dengui/realtime", "coverage-realtime.xml"),
+      ("testing", "dengui/testing", "coverage-testing.xml"),
+      ("codegen", "dengui/codegen", "coverage-codegen.xml"),
+      ("tokens", "dengui/tokens", "coverage-tokens.xml"),
+      ("i18n", "dengui/i18n", "coverage-i18n.xml"),
+      ("motion", "dengui/motion", "coverage-motion.xml"),
+      ("navigation", "dengui/navigation", "coverage-navigation.xml"),
+      ("ui", "dengui/ui", "coverage-ui.xml"),
+      ("ui/rows", "dengui/ui/rows", "coverage-ui-rows.xml"),
+      ("ui/driver", "dengui/ui/driver", "coverage-ui-driver.xml"),
+      ("todo", "dengui/demos/todo", "coverage-todo.xml"),
+      ("chat_realtime", "dengui/demos/chat_realtime", "coverage-chat-realtime.xml"),
+      ("pulse", "dengui/demos/pulse", "coverage-pulse.xml"),
+    ]
+    for entry in packages {
+      let (label, pkg, file) = entry
+      let xml = cov_dir + "/" + file
+      let generated = step(
+        state,
+        "coverage report: \{label}",
+        state.root,
+        "moon",
+        ["coverage", "report", "--format", "cobertura", "-p", pkg, "-o", xml],
+      )
+      if generated {
+        ignore(
+          step(
+            state,
+            "coverage gate >= 0.80: \{label}",
+            state.root,
+            "moon",
+            [
+              "run", "-q", "--target", "native", "scripts/cmd/coverage_gate",
+              "--min", "0.80", "--label", label, xml,
+            ],
+          ),
+        )
+      }
+    }
+  } else {
+    skip(state, "coverage gates", "native coverage test run failed")
+  }
+
+  if state.full {
+    for app in [
+      "demos/todo/app", "demos/chat_realtime/app", "demos/madolumo_register/app",
+      "demos/pulse/app",
+    ] {
+      ignore(
+        step(state, "moon build native: \{app}", state.root, "moon", [
+          "build", "--target", "native", app,
+        ]),
+      )
+      ignore(
+        step(state, "moon build js: \{app}", state.root, "moon", [
+          "build", "--target", "js", app,
+        ]),
+      )
+    }
+    ignore(
+      step(
+        state,
+        "moon check --deny-warn scripts/test-project.mbtx",
+        state.root,
+        "moon",
+        ["check", "--deny-warn", "scripts/test-project.mbtx"],
+      ),
+    )
+    ignore(
+      step(
+        state,
+        "moon check --deny-warn scripts/ci-gate.mbtx",
+        state.root,
+        "moon",
+        ["check", "--deny-warn", "scripts/ci-gate.mbtx"],
+      ),
+    )
+  }
+}
+
+///|
+async fn resolve_chrome() -> String {
+  match @env.get_env_var("CHROME_BIN") {
+    Some(bin) if bin != "" => bin
+    _ => {
+      let mac_chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+      if @fs.exists(mac_chrome) {
+        mac_chrome
+      } else {
+        "google-chrome"
+      }
+    }
+  }
+}
+
+///|
+async fn resolve_esbuild(root : String) -> String {
+  match @env.get_env_var("DENGUI_ESBUILD") {
+    Some(bin) if bin != "" => bin
+    _ => {
+      let cached = root + "/_build/tools/esbuild/node_modules/.bin/esbuild"
+      if @fs.exists(cached) {
+        cached
+      } else {
+        ""
+      }
+    }
+  }
+}
+
+///|
+async fn run_web_gate(state : GateState) -> Unit {
+  let chrome = resolve_chrome()
+  let esbuild = resolve_esbuild(state.root)
+  if esbuild == "" {
+    println(
+      "[WARN] DENGUI_ESBUILD not set and _build/tools/esbuild/node_modules/.bin/esbuild not found.",
+    )
+    println(
+      "       Install with: npm install --prefix _build/tools/esbuild --ignore-scripts --no-package-lock --no-audit --no-fund esbuild@0.28.2",
+    )
+  }
+  let web_env = env_map_with([
+    ("CHROME_BIN", chrome),
+    ("DENGUI_ESBUILD", esbuild),
+  ])
+
+  ignore(
+    step(state, "hosts/web/build.sh demos/todo/app", state.root, "./hosts/web/build.sh", [
+      "demos/todo/app",
+    ]),
+  )
+  ignore(
+    step(
+      state,
+      "hosts/web/build.sh demos/chat_realtime/app",
+      state.root,
+      "./hosts/web/build.sh",
+      ["demos/chat_realtime/app"],
+    ),
+  )
+  ignore(
+    step(state, "web conformance.test.mjs", state.root, "node", [
+      "hosts/web/conformance.test.mjs", "./dist/web/todo/bundle.js",
+      "./dist/web/chat/bundle.js",
+    ]),
+  )
+  ignore(
+    step(state, "web node unit tests", state.root, "node", [
+      "--test", "hosts/web/deng-navigation.test.mjs",
+      "hosts/web/deng-icons.test.mjs", "hosts/web/deng-gestures.test.mjs",
+      "hosts/web/semantic-conformance.test.mjs",
+      "hosts/web/deng-wire-binary.test.mjs",
+    ]),
+  )
+  ignore(
+    step(state, "hosts/web/build-reading.mbtx", state.root, "moon", [
+      "run", "hosts/web/build-reading.mbtx",
+    ]),
+  )
+  ignore(
+    step(state, "web deng-slots.test.mjs", state.root, "node", [
+      "--test", "hosts/web/deng-slots.test.mjs",
+    ]),
+  )
+  ignore(
+    step(
+      state,
+      "hosts/web/test-reading.mbtx",
+      state.root,
+      "moon",
+      ["run", "hosts/web/test-reading.mbtx"],
+      extra_env=web_env,
+    ),
+  )
+  if esbuild != "" {
+    ignore(
+      step(
+        state,
+        "scripts/test-project.mbtx web",
+        state.root,
+        "moon",
+        ["run", "scripts/test-project.mbtx", "web"],
+        extra_env=web_env,
+      ),
+    )
+  } else {
+    state.failed += 1
+    println("[FAIL] scripts/test-project.mbtx web: missing esbuild@0.28.2 (install into _build/tools/esbuild or set DENGUI_ESBUILD)")
+  }
+  let lists_built = step(
+    state,
+    "build web lists interaction fixture",
+    state.root,
+    "moon",
+    [
+      "run", "--target", "native", "scripts/cmd/dengui", "--", "build", "web",
+      "--source", "ui/driver/fixtures/lists/lists.mbt",
+    ],
+  )
+  if lists_built {
+    ignore(
+      step(
+        state,
+        "hosts/web/test-interactions.mbtx",
+        state.root,
+        "moon",
+        ["run", "hosts/web/test-interactions.mbtx"],
+        extra_env=web_env,
+      ),
+    )
+  }
+}
+
+///|
+async fn swift_supports_native_build_system(root : String) -> Bool {
+  let (_, out, err) = run_cmd(root, "swift", ["build", "--help"])
+  out.contains("--build-system") || err.contains("--build-system")
+}
+
+///|
+async fn needs_native_swift_build_system(root : String) -> Bool {
+  match @env.get_env_var("DENGUI_SWIFT_BUILD_SYSTEM") {
+    Some("native") => return true
+    Some(other) if other != "" => return false
+    _ => ()
+  }
+  let (code, _, _) = run_cmd(root, "xcodebuild", [
+    "-showComponent", "MetalToolchain",
+  ])
+  if code != 0 {
+    return true
+  }
+  // SwiftPM 6.4+ defaults to swiftbuild, which can fail compiling DengShaders.metal
+  // when invoked directly on Xcode 27+.
+  swift_supports_native_build_system(root)
+}
+
+///|
+async fn run_apple_gate(state : GateState) -> Unit {
+  let (_, uname_out, _) = run_cmd(state.root, "uname", ["-s"])
+  if uname_out.trim() != "Darwin" {
+    skip(state, "apple gate", "not running on macOS")
+    return
+  }
+
+  let ks_swift = "/tmp/ci-gate-KitchenSink.swift"
+  if step(
+    state,
+    "codegen KitchenSink Swift",
+    state.root,
+    "moon",
+    [
+      "run", "--target", "native", "scripts/cmd/dengui", "--", "codegen",
+      "codegen/kitchen_sink_schema.json", "--swift", ks_swift,
+    ],
+  ) {
+    ignore(
+      step(state, "swiftc -typecheck KitchenSink.swift", state.root, "swiftc", [
+        "-typecheck", "-swift-version", "6", ks_swift,
+      ]),
+    )
+  }
+  ignore(run_cmd(state.root, "rm", ["-f", ks_swift]))
+
+  let tokens_swift = "/tmp/ci-gate-KitchenSinkTokens.swift"
+  if step(
+    state,
+    "tokens KitchenSink Swift",
+    state.root,
+    "moon",
+    [
+      "run", "--target", "native", "scripts/cmd/dengui", "--", "tokens",
+      "tokens/kitchen_sink_tokens.json", "--swift", tokens_swift,
+    ],
+  ) {
+    ignore(
+      step(
+        state,
+        "swiftc -typecheck KitchenSinkTokens.swift",
+        state.root,
+        "swiftc",
+        ["-typecheck", "-swift-version", "6", tokens_swift],
+      ),
+    )
+  }
+  ignore(run_cmd(state.root, "rm", ["-f", tokens_swift]))
+
+  ignore(
+    step(
+      state,
+      "swiftc -typecheck MadolumoTokensGenerated.swift",
+      state.root,
+      "swiftc",
+      [
+        "-typecheck", "-swift-version", "6",
+        "hosts/ios/madolumo_register/Generated/MadolumoTokensGenerated.swift",
+      ],
+    ),
+  )
+
+  let l10n_swift = "/tmp/ci-gate-KitchenSinkL10n.swift"
+  if step(
+    state,
+    "i18n KitchenSink Swift",
+    state.root,
+    "moon",
+    [
+      "run", "--target", "native", "scripts/cmd/dengui", "--", "i18n",
+      "i18n/kitchen_sink_strings.json", "--swift", l10n_swift,
+    ],
+  ) {
+    ignore(
+      step(
+        state,
+        "swiftc -typecheck KitchenSinkL10n.swift",
+        state.root,
+        "swiftc",
+        ["-typecheck", "-swift-version", "6", l10n_swift],
+      ),
+    )
+  }
+  ignore(run_cmd(state.root, "rm", ["-f", l10n_swift]))
+
+  ignore(
+    step(
+      state,
+      "swiftc -typecheck -swift-version 6 Apple host files",
+      state.root,
+      "swiftc",
+      [
+        "-typecheck", "-swift-version", "6", "-import-objc-header",
+        "hosts/apple/bridge.h",
+        "hosts/apple/Capture.swift",
+        "hosts/apple/DebugServer.swift",
+        "hosts/apple/SQLiteStore.swift",
+        "hosts/apple/SubscriptionRuntime.swift",
+        "hosts/apple/EffectRuntime.swift",
+        "hosts/apple/HostPlugins.swift",
+        "hosts/apple/DengCore.swift",
+        "hosts/apple/DengWireBinary.swift",
+        "hosts/apple/DengCapabilities.generated.swift",
+        "hosts/apple/DengSemanticProtocol.generated.swift",
+        "hosts/apple/DengSemanticModels.swift",
+        "hosts/apple/DengSemanticControls.swift",
+        "hosts/apple/DengSemanticUI.swift",
+        "hosts/apple/DengInlineContent.swift",
+        "hosts/apple/DengMotion.swift",
+        "hosts/apple/DengBars.swift",
+        "hosts/apple/DengGraphic.swift",
+        "hosts/apple/DengGestures.swift",
+        "hosts/macos/TodoApp.swift",
+      ],
+    ),
+  )
+
+  let use_native = needs_native_swift_build_system(state.root)
+  let bs_args : Array[String] = if use_native {
+    ["--build-system", "native"]
+  } else {
+    []
+  }
+  let apple_dir = state.root + "/hosts/apple"
+  if use_native {
+    println("[INFO] Using --build-system native for SwiftPM")
+  }
+  ignore(
+    step(state, "swift package dump-package", apple_dir, "swift", [
+      "package", "dump-package",
+    ]),
+  )
+  let build_args : Array[String] = ["build"]
+  for a in bs_args {
+    build_args.push(a)
+  }
+  ignore(step(state, "swift build (debug)", apple_dir, "swift", build_args))
+
+  let release_args : Array[String] = ["build", "-c", "release"]
+  for a in bs_args {
+    release_args.push(a)
+  }
+  ignore(step(state, "swift build (release)", apple_dir, "swift", release_args))
+
+  let test_args : Array[String] = ["test"]
+  for a in bs_args {
+    test_args.push(a)
+  }
+  ignore(step(state, "swift test", apple_dir, "swift", test_args))
+
+  if state.full {
+    let rel_ok = step(
+      state,
+      "hosts/macos/build.sh (DENGUI_RELEASE=1)",
+      state.root,
+      "./hosts/macos/build.sh",
+      [],
+      extra_env=env_map_with([("DENGUI_RELEASE", "1")]),
+    )
+    if rel_ok {
+      let t0 = @async.now()
+      let (scode, sout, _) = run_cmd(state.root, "strings", ["dist/mac/todo"])
+      if scode == 0 && !sout.contains("DENGUI_DEBUG_PORT") {
+        state.passed += 1
+        println("[PASS] (\{elapsed_str(t0)}) release macOS binary strips DENGUI_DEBUG_PORT")
+      } else {
+        state.failed += 1
+        println("[FAIL] (\{elapsed_str(t0)}) release macOS binary still contains DENGUI_DEBUG_PORT or strings failed")
+      }
+    }
+    if step(state, "hosts/macos/build.sh (dev)", state.root, "./hosts/macos/build.sh", []) {
+      ignore(
+        step(state, "scripts/cmd/agent_smoke", state.root, "moon", [
+          "run", "-q", "--target", "native", "scripts/cmd/agent_smoke",
+        ]),
+      )
+    }
+    ignore(
+      step(state, "hosts/macos/build-reading.mbtx", state.root, "moon", [
+        "run", "hosts/macos/build-reading.mbtx",
+      ]),
+    )
+    ignore(
+      step(state, "hosts/macos/build-reading.mbtx frames", state.root, "moon", [
+        "run", "hosts/macos/build-reading.mbtx", "frames",
+      ]),
+    )
+    ignore(step(state, "hosts/ios/build-sim.sh", state.root, "./hosts/ios/build-sim.sh", []))
+    ignore(
+      step(state, "hosts/ios/build-chat-sim.sh", state.root, "./hosts/ios/build-chat-sim.sh", []),
+    )
+    ignore(
+      step(state, "hosts/ios/build-reading.mbtx", state.root, "moon", [
+        "run", "hosts/ios/build-reading.mbtx",
+      ]),
+    )
+    ignore(
+      step(state, "hosts/ios/build-reading.mbtx frames", state.root, "moon", [
+        "run", "hosts/ios/build-reading.mbtx", "frames",
+      ]),
+    )
+    ignore(
+      step(
+        state,
+        "hosts/ios/build-madolumo-register-sim.sh",
+        state.root,
+        "./hosts/ios/build-madolumo-register-sim.sh",
+        [],
+      ),
+    )
+    ignore(
+      step(
+        state,
+        "scripts/verify_ffi_asan.sh",
+        state.root,
+        "./scripts/verify_ffi_asan.sh",
+        [],
+      ),
+    )
+  }
+}
+
+///|
+async fn run_android_gate(state : GateState) -> Unit {
+  let home = @env.get_env_var("HOME").unwrap_or("")
+  let android_home = match @env.get_env_var("ANDROID_HOME") {
+    Some(p) if p != "" => p
+    _ => home + "/Library/Android/sdk"
+  }
+  let ndk_home = match @env.get_env_var("ANDROID_NDK_HOME") {
+    Some(p) if p != "" => p
+    _ => android_home + "/ndk/27.2.12479018"
+  }
+  let gradle = match @env.get_env_var("GRADLE_BIN") {
+    Some(p) if p != "" => p
+    _ => state.root + "/_build/gradle-dist/gradle-8.13/bin/gradle"
+  }
+  if !@fs.exists(android_home) || !@fs.exists(ndk_home) || !@fs.exists(gradle) {
+    skip(
+      state,
+      "android gate",
+      "missing ANDROID_HOME (\{android_home}), NDK (\{ndk_home}), or Gradle (\{gradle})",
+    )
+    return
+  }
+
+  let base_env = env_map_with([
+    ("ANDROID_HOME", android_home),
+    ("ANDROID_NDK_HOME", ndk_home),
+  ])
+  let reading_env = env_map_with([
+    ("ANDROID_HOME", android_home),
+    ("ANDROID_NDK_HOME", ndk_home),
+    ("DENGUI_ANDROID_EXAMPLE", "reading"),
+    ("ABI", "arm64-v8a"),
+  ])
+  ignore(
+    step(
+      state,
+      "hosts/android/build.sh reading arm64-v8a",
+      state.root,
+      "./hosts/android/build.sh",
+      ["--entry", "demos/reading/app", "--abi", "arm64-v8a", "build"],
+      extra_env=base_env,
+    ),
+  )
+  ignore(
+    step(
+      state,
+      "gradle :app:assembleFrames :app:assembleBenchmark :dengui-android:testDebugUnitTest",
+      state.root,
+      gradle,
+      [
+        "-p", "hosts/android", "--no-daemon", ":app:assembleFrames",
+        ":app:assembleBenchmark", ":dengui-android:testDebugUnitTest",
+      ],
+      extra_env=reading_env,
+    ),
+  )
+  if state.full {
+    let inv_env = env_map_with([
+      ("ANDROID_HOME", android_home),
+      ("ANDROID_NDK_HOME", ndk_home),
+      ("DENGUI_ANDROID_EXAMPLE", "inventory"),
+    ])
+    ignore(
+      step(
+        state,
+        "gradle inventory :app:assembleDebug",
+        state.root,
+        gradle,
+        ["-p", "hosts/android", "--no-daemon", ":app:assembleDebug"],
+        extra_env=inv_env,
+      ),
+    )
+    ignore(
+      step(
+        state,
+        "scripts/test-project.mbtx android",
+        state.root,
+        "moon",
+        ["run", "scripts/test-project.mbtx", "android"],
+        extra_env=base_env,
+      ),
+    )
+    ignore(
+      step(
+        state,
+        "hosts/android/build-madolumo-register.sh arm64-v8a",
+        state.root,
+        "./hosts/android/build-madolumo-register.sh",
+        ["--abi", "arm64-v8a", "build"],
+        extra_env=base_env,
+      ),
+    )
+  }
+}
+
+///|
+async fn main {
+  let root = @fs.realpath(".")
+  let args = @env.args()
+  let suites : Array[String] = []
+  let mut full = true
+  if args.length() <= 1 {
+    suites.push("all")
+  } else {
+    for arg in args[1:] {
+      if arg == "fast" {
+        full = false
+        suites.push("all")
+      } else {
+        suites.push(arg)
+      }
+    }
+  }
+
+  let state : GateState = { root, full, passed: 0, skipped: 0, failed: 0 }
+  let total_start = @async.now()
+  let mut ran_any = false
+  for suite in suites {
+    match suite {
+      "scripts" => {
+        ran_any = true
+        run_scripts_gate(state)
+      }
+      "moon" => {
+        ran_any = true
+        run_moon_gate(state)
+      }
+      "web" => {
+        ran_any = true
+        run_web_gate(state)
+      }
+      "apple" => {
+        ran_any = true
+        run_apple_gate(state)
+      }
+      "android" => {
+        ran_any = true
+        run_android_gate(state)
+      }
+      "all" => {
+        ran_any = true
+        run_scripts_gate(state)
+        run_moon_gate(state)
+        run_web_gate(state)
+        run_apple_gate(state)
+        run_android_gate(state)
+      }
+      "-h" | "--help" => {
+        println("Usage: moon run scripts/ci-gate.mbtx [fast|scripts|moon|web|apple|android|all ...]")
+        return
+      }
+      other =>
+        fail(
+          "Unknown suite: \{other} (expected: fast, scripts, moon, web, apple, android, all)",
+        )
+    }
+  }
+  if !ran_any {
+    fail("No gate suites selected")
+  }
+  println(
+    "=== CI gate summary (\{elapsed_str(total_start)}): \{state.passed} passed, \{state.skipped} skipped, \{state.failed} failed ===",
+  )
+  if state.failed > 0 {
+    fail("\{state.failed} CI gate check(s) failed")
+  }
+}

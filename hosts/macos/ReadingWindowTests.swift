@@ -139,14 +139,14 @@ enum ReadingWindowTests {
   }
 
   static func checkReusedActions(_ window: NSWindow, _ core: DengCore<JSONValue>,
-                                 _ journal: SliceBox<DengUiScreen>) async throws {
+                                 _ journal: DengScreenBox) async throws {
     try await click(window, "goal", fraction: 0.15)
-    guard journal.value.sections.flatMap(\.items).contains(where: {
+    guard journal.screen.sections.flatMap(\.items).contains(where: {
       if case .picker("goal", _, _, "20", _) = $0 { return true }
       return false
     }) else { throw Failure("Reused picker failed") }
     try await click(window, "progress", fraction: 0.08)
-    guard !journal.value.sections.flatMap(\.items).contains(where: {
+    guard !journal.screen.sections.flatMap(\.items).contains(where: {
       if case .metricStrip = $0 { return true }
       return false
     }) else { throw Failure("Reused toggle failed") }
@@ -232,11 +232,11 @@ enum ReadingWindowTests {
     print("Checked \(Int(width))pt, \(dark ? "dark" : "light"), revision \(revision)")
   }
 
-  static func run(_ core: DengCore<JSONValue>, journal: SliceBox<DengUiScreen>) async {
+  static func run(_ core: DengCore<JSONValue>, journal: DengScreenBox) async {
     do {
       try await Task.sleep(for: .milliseconds(700))
       guard let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }),
-            journal.value.id == "journal" else { throw Failure("Reader did not start") }
+            journal.screen.id == "journal" else { throw Failure("Reader did not start") }
       try await checkTextField()
       window.makeKeyAndOrderFront(nil)
       try await checkLayout(window, core, width: 940)

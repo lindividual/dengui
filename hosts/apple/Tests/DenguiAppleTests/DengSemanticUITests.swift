@@ -1028,9 +1028,11 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertEqual(sent.count, 1)
 
     clock = 0.040
-    try? await Task.sleep(nanoseconds: 50_000_000)
-    XCTAssertEqual(sent.count, 2)
-    XCTAssertEqual(sent[1].1, 0.4)
+    let deadline = Date().addingTimeInterval(2.0)
+    while sent.count < 2 && Date() < deadline {
+      try? await Task.sleep(nanoseconds: 10_000_000)
+    }
+    XCTAssertEqual(sent.map(\.1), [0.1, 0.4])
 
     throttle.onInput(0.5)
     throttle.flush(0.95)

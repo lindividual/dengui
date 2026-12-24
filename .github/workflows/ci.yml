@@ -242,6 +242,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/dengui-tools" --ignore-scripts --no-package-lock --no-audit --no-fund esbuild@0.28.2
           export DENGUI_ESBUILD="$RUNNER_TEMP/dengui-tools/node_modules/.bin/esbuild"
           moon check --deny-warn scripts/test-project.mbtx
+          moon check --deny-warn scripts/ci-gate.mbtx
           moon run scripts/test-project.mbtx web
           moon run --target native scripts/cmd/dengui -- verify --project demos/reading \
             --matrix demos/reading/accessibility.windows.json --out "$RUNNER_TEMP/text-size"
