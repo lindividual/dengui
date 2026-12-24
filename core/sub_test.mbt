@@ -108,14 +108,12 @@ test "subscriptions reconcile start, refresh, payload restart, stop, and stream 
   assert_eq(s0.active_subscriptions, 0)
   assert_eq(s0.changed_slices, ["composer", "messages", "session"])
 
-  // Connecting starts ws + interval + network subscriptions, while staying settled
   let s1 = core.dispatch(SetConnected(true))
   assert_eq(s1.sub_ops.length(), 3)
   assert_eq(s1.active_subscriptions, 3)
   assert_true(core.is_settled())
   assert_eq(s1.changed_slices, ["session"])
 
-  // Editing draft refreshes closures with zero sub_ops and only dirties composer slice
   let s2 = core.dispatch(EditDraft("hello"))
   assert_eq(s2.sub_ops.length(), 0)
   assert_eq(s2.changed_slices, ["composer"])
@@ -123,7 +121,6 @@ test "subscriptions reconcile start, refresh, payload restart, stop, and stream 
   assert_eq(s2.slices.get("composer"), Some(Json::string("hello")))
   assert_eq(s2.slices.get("messages"), None)
 
-  // Deliver multiple stream events to ws subscription while keeping it active
   let subs = core.active_subscriptions()
   assert_eq(subs.length(), 3)
   let ws_id = subs[0].id
@@ -134,23 +131,19 @@ test "subscriptions reconcile start, refresh, payload restart, stop, and stream 
   assert_eq(core.model().messages, ["first", "second"])
   assert_eq(core.active_subscriptions().length(), 3)
 
-  // Changing channel payload restarts only ws:main (Stop + Start)
   let s3 = core.dispatch(SwitchChannel("random"))
   assert_eq(s3.sub_ops.length(), 2)
   assert_true(s3.sub_ops[0] is Stop(_))
   assert_true(s3.sub_ops[1] is Start(_))
 
-  // Stale message arriving for the stopped ws_id is dropped safely
   let stale = core.resolve(ws_id, "{\"body\":\"ghost\"}")
   assert_false(stale.changed)
   assert_eq(core.model().messages, ["first", "second"])
 
-  // Backgrounding stops all subscriptions cleanly
   let bg = core.set_env_json("{\"lifecycle\":\"background\"}")
   assert_eq(bg.sub_ops.length(), 3)
   assert_eq(bg.active_subscriptions, 0)
 
-  // Debug active_subscriptions command works
   let dbg = core.debug_command("{\"cmd\":\"active_subscriptions\"}")
   assert_true(dbg.contains("\"subscriptions\":[]"))
 }
@@ -236,7 +229,6 @@ test "effect_cancel removes pending effect, reports cancelled_effects, and drops
   assert_true(core.is_settled())
   assert_eq(core.pending_effects().length(), 0)
 
-  // Late resolve of the cancelled effect is safely ignored
   let late = core.resolve(timer_id, "{}")
   assert_false(late.changed)
   assert_eq(core.model().result, "")

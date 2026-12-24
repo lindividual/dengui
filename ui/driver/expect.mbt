@@ -1,6 +1,4 @@
 ///|
-// Check only the fields the caller supplied. Build a JSON Pointer on the
-// way out of a failed match. Never interpolate a field's value into errors.
 fn mismatch(expected : Json, actual : Json) -> String? {
   match (expected, actual) {
     (Object(subset), Object(fields)) => {

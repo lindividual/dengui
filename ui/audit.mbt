@@ -1,5 +1,3 @@
-///| Static verification, i18n key collection, and action lookup helpers for `dengui/ui`.
-
 ///|
 fn text_is_empty(text : UiText) -> Bool {
   match text {
@@ -167,7 +165,6 @@ fn collect_keys_section(
 }
 
 ///|
-/// Collect all distinct `UiText::Key` keys referenced anywhere in `screen` (including sheets).
 pub fn collect_i18n_keys(screen : UiScreen) -> Array[String] {
   let out : Array[String] = []
   let seen : Map[String, Bool] = Map([])
@@ -262,7 +259,6 @@ fn find_action_in_sections(
 }
 
 ///|
-/// Find the first `UiAction` in `screen` (or its sheets) dispatching `{"type": event_type}`.
 pub fn find_action(screen : UiScreen, event_type : String) -> UiAction? {
   if find_action_in_sections(screen.sections, event_type) is Some(a) {
     return Some(a)
@@ -276,7 +272,6 @@ pub fn find_action(screen : UiScreen, event_type : String) -> UiAction? {
 }
 
 ///|
-/// Defer path formatting until a validation failure needs it.
 #inline
 fn audit_action_valid(
   action : UiAction,
@@ -412,7 +407,6 @@ fn audit_sections(
       errors.push(sctx + ": sticky header requires a header")
     }
     if sec.reorderable {
-      // A reorder command addresses the section in the same namespace as controls.
       audit_id(sec.id, ids, sctx, errors)
       if sec.composition is Some(_) {
         errors.push(sctx + ": reorderable section cannot use composition")
@@ -696,13 +690,11 @@ fn audit_sections(
 
 ///|
 /// Verify structural and UX safety invariants on a `UiScreen`.
-/// Returns an empty array when valid, or human-readable violation strings.
 pub fn audit_safety(screen : UiScreen) -> Array[String] {
   audit_surfaces(screen, None, None)
 }
 
 ///|
-// Only controls visible at the same time share an address space.
 fn audit_surfaces(
   screen : UiScreen,
   split : String?,
@@ -720,7 +712,6 @@ fn audit_surfaces(
     audit_id(sheet.id, sheet_ids, "screen(" + screen.id + ").sheets", errors)
   }
   let page_ids = Map([])
-  // Reserve the same targets as UiSession::index before installing a page.
   if layout is Some(page) {
     let ctx = "screen(" + screen.id + ")"
     if page.refresh is Some(r) {

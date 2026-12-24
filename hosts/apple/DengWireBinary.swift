@@ -252,8 +252,6 @@ enum DengBinaryWire {
   }
 }
 
-// MARK: - DGW2 Zero-JSON Types & Reader
-
 enum DengBinaryListOp: Sendable, Equatable {
   case remove(id: String)
   case move(id: String, index: Int)

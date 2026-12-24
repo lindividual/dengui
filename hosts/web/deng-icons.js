@@ -1,5 +1,3 @@
-// Offline semantic vector icons on a 24-unit stroke grid plus a shared
-// SVG icon primitive. No icon font or remote assets are needed.
 import {
   isValidSvgPath as isSafeSvgPath,
   isValidAssetPath as isLocalAsset,

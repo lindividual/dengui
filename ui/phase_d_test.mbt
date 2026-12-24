@@ -30,7 +30,6 @@ test "phase D host_bind and effect modifiers validate, round-trip DGW2, and simu
   let sec = @ui.compose("hero_sec", hero)
   let layout = @ui.ui_page("shader_demo", Literal("Shader Demo"), [sec])
 
-  // JSON round-trip
   let wire = layout.to_json_value()
   assert_eq(layout.to_json_string(), wire.stringify())
   let decoded = match @ui.UiScreen::from_json_value(wire) {
@@ -39,7 +38,6 @@ test "phase D host_bind and effect modifiers validate, round-trip DGW2, and simu
   }
   assert_eq(decoded.id, "shader_demo")
 
-  // Decode the native DGW2 screen composition node with the frame string table.
   let st = @core.Dgw2StringTable::new()
   let bin = layout.encode_dgw2_screen(st)
   guard @core.decode_dgw2_string_table(st.encode()) is Ok(strings) else {
@@ -54,7 +52,6 @@ test "phase D host_bind and effect modifiers validate, round-trip DGW2, and simu
   assert_eq(rd.read_uvarint(), Ok(1))
   assert_eq(rd.read_str_ref(strings), Ok("hero_sec"))
   assert_eq(rd.read_u8(), Ok(b'\x10'))
-  // Native UiNode: kind=text (0x08), align=stretch (0x03), flags=slot(1)|typography(64)|modifiers(16384)
   assert_eq(rd.read_u8(), Ok(b'\x08'))
   assert_eq(rd.read_u8(), Ok(b'\x03'))
   assert_eq(rd.read_u16_le(), Ok(16449))
@@ -65,11 +62,9 @@ test "phase D host_bind and effect modifiers validate, round-trip DGW2, and simu
   assert_eq(rd.read_f64_le(), Ok(0.0)) // tracking
   assert_eq(rd.read_u8(), Ok(b'\x00')) // heading
   assert_eq(rd.read_u8(), Ok(b'\x00')) // typography color/gradient flags
-  // 2 modifiers: host_bind (0x18), effect (0x19)
   assert_eq(rd.read_uvarint(), Ok(2))
   assert_eq(rd.read_u8(), Ok(b'\x18'))
   assert_eq(rd.read_uvarint(), Ok(2))
-  // binding 0: scroll/feed/offset_y -> interpolate -> opacity
   assert_eq(rd.read_u8(), Ok(b'\x01'))
   assert_eq(rd.read_str_ref(strings), Ok("feed"))
   assert_eq(rd.read_str_ref(strings), Ok("offset_y"))
@@ -80,7 +75,6 @@ test "phase D host_bind and effect modifiers validate, round-trip DGW2, and simu
   assert_eq(rd.read_f64_le(), Ok(200.0))
   assert_eq(rd.read_f64_le(), Ok(0.2))
   assert_eq(rd.read_str_ref(strings), Ok("opacity"))
-  // binding 1: interaction/hero/hovered -> spring -> scale
   assert_eq(rd.read_u8(), Ok(b'\x03'))
   assert_eq(rd.read_str_ref(strings), Ok("hero"))
   assert_eq(rd.read_str_ref(strings), Ok("hovered"))
@@ -91,7 +85,6 @@ test "phase D host_bind and effect modifiers validate, round-trip DGW2, and simu
   assert_eq(rd.read_f64_le(), Ok(320.0))
   assert_eq(rd.read_f64_le(), Ok(26.0))
   assert_eq(rd.read_str_ref(strings), Ok("scale"))
-  // modifier 1: effect liquid_glass
   assert_eq(rd.read_u8(), Ok(b'\x19'))
   assert_eq(rd.read_str_ref(strings), Ok("liquid_glass"))
   assert_eq(rd.read_uvarint(), Ok(3))
@@ -118,10 +111,8 @@ test "phase D host_bind and effect modifiers validate, round-trip DGW2, and simu
   assert_eq(rd.read_f64_le(), Ok(0.0))
   assert_eq(rd.read_f64_le(), Ok(60.0))
   assert_eq(rd.read_str_ref(strings), Ok("uniform:u_time"))
-  // section item count == 1 (the hero text row)
   assert_eq(rd.read_uvarint(), Ok(1))
 
-  // Passive slot allows visual host_bind & effect modifiers
   let passive_ok = @ui.ui_slot(
     @ui.column([@ui.text("lbl", Literal("Badge"))])
     .bind_host_var(hover_scale)
@@ -129,7 +120,6 @@ test "phase D host_bind and effect modifiers validate, round-trip DGW2, and simu
   )
   assert_true(passive_ok is Some(_))
 
-  // Headless UiSession inspect + simulate_host_var
   let session = @ui.UiSession::new()
   assert_eq(session.present_layout(layout), Ok(()))
   let inspected = session.inspect_ui()
@@ -204,7 +194,6 @@ test "phase D host_bind and effect modifiers validate, round-trip DGW2, and simu
 
   assert_eq(session.inspect_ui(), inspected)
 
-  // Pure expression evaluation edge checks
   assert_eq(
     @ui.ui_host_clamp(scale=2.0, offset=1.0, min=0.0, max=5.0).eval(10.0),
     5.0,

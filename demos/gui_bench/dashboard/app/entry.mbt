@@ -2,7 +2,6 @@
 let ready : Ref[Bool] = { val: false }
 
 ///|
-/// Choose a workload once, before starting the standard host.
 #export_name("configureRows")
 pub fn configure_rows(count : Int32) -> Unit {
   configure_feed(count,false,false)

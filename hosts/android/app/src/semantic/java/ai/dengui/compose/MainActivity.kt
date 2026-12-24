@@ -14,7 +14,6 @@ import org.json.JSONObject
 
 open class MainActivity : ComponentActivity() {
   protected open fun observeScreen(core: DengCore<JSONObject>): ((DengUiScreen) -> Unit)? = null
-  // Android recreates activities on rotation. The MoonBit bridge lives for the process.
   companion object {
     private lateinit var core: DengCore<JSONObject>
 

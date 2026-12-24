@@ -61,11 +61,6 @@ fn decode(raw : Json) -> Result[Event, String] {
 }
 
 ///|
-/// Create the dashboard with real orders and wrapping messages, for example
-/// `let app = @dashboard.runtime(3000)`. Only the IDs cross on filter and sort.
-/// Timer ticks never rebuild the catalog, visible row IDs, feed or chart.
-/// A paged feed supports up to one million messages. The dashboard's eager
-/// orders and non-paged messages remain bounded at 3,000.
 pub fn runtime(
   count : Int32,
   paged~ : Bool = false,

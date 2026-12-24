@@ -20,8 +20,6 @@ function icon(name) {
   return svg;
 }
 
-// The header/footer show the outlined horizontal lockup instead of a
-// system-font wordmark. Swap the artwork with the site's light/dark scheme.
 function brandScheme() {
   const explicit = document.documentElement.dataset.theme;
   return explicit === 'dark' || explicit === 'light'
@@ -36,8 +34,6 @@ function syncBrand(scheme = brandScheme()) {
   }
 }
 
-// Rendering adapters for native web content. The page tree, labels,
-// actions, destinations and adaptive groups all come from the MoonBit view.
 function renderRow(item,text) {
   const id = item.id, title = text(item.title);
   if (item.value) {
@@ -215,8 +211,6 @@ core.subscribeSlice('appearance',state => {
   for (const [i,tab] of [...tabs.children].entries()) tab.setAttribute('aria-pressed',i === state.selected);
 });
 core.subscribeSlice('execute',(_, {slices}) => {
-  // The session reconciles the controlled textarea synchronously. Wait
-  // until all subscribers to this revision have received their slices.
   queueMicrotask(() => {
     source.scrollTop = source.scrollLeft = 0;
     edit();

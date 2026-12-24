@@ -332,7 +332,6 @@ test "UiScreen and UiLayout to_json_string match to_json_value().stringify() byt
     styled_layout.to_json_value().stringify(),
   )
 
-  // Non-default valid UiStyle + present_sheet (split=false) comparison
   let valid_style : @ui.UiStyle = {
     ..@ui.UiStyle::default(),
     inset: 18,
@@ -347,7 +346,6 @@ test "UiScreen and UiLayout to_json_string match to_json_value().stringify() byt
   ).present_sheet(sheet, on_dismiss=42)
   assert_eq(valid_page.to_json_string(), valid_page.to_json_value().stringify())
 
-  // Invalid UiStyle should be omitted cleanly on both paths
   let invalid_style : @ui.UiStyle = { ..@ui.UiStyle::default(), inset: -1, }
   let invalid_page = @ui.ui_page(
     "invalid",
@@ -392,7 +390,6 @@ test "ui.app and ui.app_with_selector stream wire JSON identically to Json value
     wire_app.host_step(Dispatch("{\"event\":1}")),
     ref_app.dispatch(1).to_json_string(),
   )
-  // Interleaved typed dispatch uses Json path after host_step
   assert_eq(
     wire_app.dispatch(2).to_json_string(),
     ref_app.dispatch(2).to_json_string(),

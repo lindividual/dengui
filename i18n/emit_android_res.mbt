@@ -1,5 +1,4 @@
 ///|
-/// Emit Android `res/values*/strings.xml` files with proper XML escaping and positional format specifiers.
 fn write_android_plain_char(
   ch : Char,
   is_first : Bool,
@@ -46,8 +45,6 @@ fn format_android_xml_value(
     write_android_plain_char(ch, is_first, has_params, buf)
     is_first = false
   }
-  // The CLI audits templates before emission. Direct library calls with
-  // malformed input still produce escaped text rather than a partial value.
   if walk_template(template, literal, name => {
       buf.write_string(param_specs.get(name).unwrap_or("{" + name + "}"))
       is_first = false
@@ -71,7 +68,6 @@ fn sanitize_xml_comment(s : String) -> String {
 }
 
 ///|
-/// Emit `(values_dir, xml_content)` pairs for Android `res/<values_dir>/strings.xml`.
 pub fn emit_android_res(spec : StringSpec) -> Array[(String, String)] {
   let out : Array[(String, String)] = []
   for locale in spec.locales {

@@ -1,7 +1,3 @@
-// Generic event-driven MoonBit Core runtime for the Web.
-// Zero requestAnimationFrame polling: state updates happen synchronously on
-// dispatch/resolve/setEnv, and effects/subscriptions resolve asynchronously.
-
 function createSubscriptions(emit) {
   const entries = new Map();
 
@@ -564,8 +560,6 @@ export function createDengCore(bundle, options = {}) {
       const subsForKey = sliceListeners.get(key);
       if (!subsForKey) continue;
       for (const listener of subsForKey) {
-        // All slice notifications in this step refer to the same snapshot.
-        // A container can bind a child from it regardless of key order.
         listener(value, { rev, key, slices });
       }
     }
@@ -584,8 +578,6 @@ export function createDengCore(bundle, options = {}) {
       if (typeof bundle.deng_setup === 'function') {
         bundle.deng_setup();
       }
-      // The first environment step includes every surviving slice plus
-      // startup effects. Publish it once at the real window size.
       const step = env === undefined ? callSnapshot() : callSetEnv(JSON.stringify(env));
       applyStep(step);
       return viewModel;
@@ -635,8 +627,6 @@ export function createDengCore(bundle, options = {}) {
     });
   }
 
-  // A row generation changes only when the selected list input changes.
-  // Unrelated revisions (e.g. a clock tick) keep an outstanding range valid.
   function readRows(key, offset = 0, limit = 20, generation = slices[key]?.generation) {
     const hasBinRows = options.binary !== false && typeof bundle.deng_rows_bin === 'function';
     if (!directRows && !hasBinRows && typeof bundle.deng_rows !== 'function') {
@@ -676,8 +666,6 @@ export function createDengCore(bundle, options = {}) {
       if (response?.step) applyStep(response.step);
       return response;
     };
-    // Inspect the current revision synchronously inside a listener. Mutations
-    // must wait until every listener has received that same revision.
     if (isDraining) {
       let cmd;
       try {
@@ -724,15 +712,10 @@ export function createDengCore(bundle, options = {}) {
     };
   }
 
-  // Pass a bounded viewport for an embedded app. Window dimensions are
-  // appropriate for full-page apps. A rem probe also catches font changes
-  // which do not resize the viewport or emit a window resize event.
   function bindBrowserEnvironment(viewport = null, {start = false, locale = '', manageDocument = false} = {}) {
     const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
     const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     const html = document.documentElement;
-    // Standalone apps supply missing HTML attributes for screen readers
-    // and native controls. Embedded views never edit the parent document.
     let ownLang = null, ownDir = null, directionFor = null;
     function language() {
       if (ownLang && html.lang !== ownLang) ownLang = null;
@@ -751,7 +734,6 @@ export function createDengCore(bundle, options = {}) {
             if (dir && html.dir !== dir) html.dir = ownDir = dir;
           } catch { /* Unknown tags still reach the app's catalog fallback. */ }
         }
-        // This push already observes our writes. Do not enqueue another frame.
         attributes.takeRecords();
       }
       return tag;
@@ -766,8 +748,6 @@ export function createDengCore(bundle, options = {}) {
       const height = viewport ? viewport.clientHeight : window.innerHeight;
       const style = getComputedStyle(html);
       const fontSize = Number.parseFloat(style.fontSize);
-      // Read the same CSS insets used by the full-window screen. An
-      // embedded root already owns its box and must not pay them twice.
       const safe = !viewport && probe ? getComputedStyle(probe) : null;
       const rtl = style.direction === 'rtl';
       const inset = side => Math.max(0, Number.parseFloat(safe?.[side]) || 0);
@@ -815,8 +795,6 @@ export function createDengCore(bundle, options = {}) {
       if (typeof ResizeObserver !== 'undefined') {
         let initialObservation = true;
         observer = new ResizeObserver(() => {
-          // The initial observation fires asynchronously right after observe();
-          // reconcile synchronously so it never leaves a stale rAF pending.
           if (initialObservation) {
             initialObservation = false;
             push();
@@ -853,8 +831,6 @@ export function createDengCore(bundle, options = {}) {
     }
     try {
       push();
-      // Attach observers after the initial push so manageDocument's initial
-      // lang/dir updates do not queue a spurious resize animation frame.
       attributes.observe(html, watch);
       for (let parent = viewport; parent && parent !== html; parent = parent.parentElement) {
         attributes.observe(parent, watch);
@@ -883,16 +859,6 @@ export function createDengCore(bundle, options = {}) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// P4: Off-main-thread Web Worker adapter + frame-coalesced main-thread commit
-// ---------------------------------------------------------------------------
-
-/**
- * Worker-side entry point: binds a MoonBit `bundle` to a Web Worker (or any
- * `MessagePort`-compatible scope with `postMessage` and `addEventListener`).
- * Runs `deng_*_bin` + `decodeBinaryStep` off the UI thread and posts decoded
- * step frames back to the main thread.
- */
 export function attachDengCoreWorker(bundle, selfScope = globalThis, options = {}) {
   const useBinary =
     options.binary !== false &&
@@ -971,12 +937,6 @@ export function attachDengCoreWorker(bundle, selfScope = globalThis, options = {
   };
 }
 
-/**
- * Main-thread proxy for a MoonBit Core running in a Web Worker (via
- * `attachDengCoreWorker`). Coalesces rapid `dispatchCoalesced` inputs and
- * coalesces incoming step notifications onto animation frames so UI updates
- * stay bounded to at most one render commit per frame.
- */
 export function createWorkerDengCore(worker, options = {}) {
   let viewModel = null;
   let rev = 0;

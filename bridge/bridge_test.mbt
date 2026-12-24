@@ -49,7 +49,6 @@ fn mini_spec() -> @core.AppSpec[MiniModel, MiniEvent] {
 
 ///|
 test "bridge unregistered returns error json and registered routes round trips" {
-  // Before registration, calls must return structured error JSON/binary cleanly.
   let pre = @bridge.snapshot()
   assert_true(pre.contains("\"ok\":false"))
   assert_true(@bridge.dispatch("{}").contains("\"ok\":false"))
@@ -143,7 +142,6 @@ test "bridge unregistered returns error json and registered routes round trips" 
     )
   }
 
-  // Binary DGW2 bridge parity checks
   let bin_core = @core.Core::with_slices(mini_spec(), {
     "count": @core.Slice::select(fn(m, _) { m.value }, fn(v) {
       Json::number(v.to_double())
@@ -208,7 +206,6 @@ test "bridge unregistered returns error json and registered routes round trips" 
     fail("expected valid binary set_env")
   }
   assert_true(b_env.ok)
-  // Invalid UTF-8 inputs must fail closed with binary error frames.
   guard @core.decode_step_dgw2(@bridge.dispatch_bin(b"\xff\xfe"))
     is Ok(b_bad_utf8_d) else {
     fail("expected valid binary error frame for invalid dispatch utf8")

@@ -31,8 +31,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.json.JSONObject
 
-// The capture application runs in its own process. No global device
-// animation or font preference is changed, even if a capture crashes.
 internal var dengCaptureReduceMotion = false
 @Volatile internal var dengCaptureViewport: ViewportFacts? = null
 
@@ -42,7 +40,6 @@ internal fun dengMotionScale(): Float {
   return rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
 }
 
-/** Mount the process's core. Compose owns measurement, insets, editing and sheets. */
 @Composable
 fun DenguiView(
   core: DengCore<JSONObject>,
@@ -123,10 +120,6 @@ fun DenguiView(
   }
 }
 
-/**
- * Subscribe to an auxiliary `view_slices` entry (such as a compact telemetry or custom canvas slice)
- * independently from the structural semantic screen slice.
- */
 @Composable
 fun <T> rememberDengSlice(
   core: DengCore<*>,
@@ -138,8 +131,6 @@ fun <T> rememberDengSlice(
   return flow.collectAsState()
 }
 
-// Keep layout and preference reads out of the subtree that observes the page.
-// A model update by itself should never feed another timestamp to the core.
 @Composable
 private fun BindEnvironment(core: DengCore<JSONObject>, bounds: State<IntSize>) {
   val lifecycle = LocalLifecycleOwner.current.lifecycle

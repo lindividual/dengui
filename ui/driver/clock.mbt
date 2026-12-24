@@ -23,8 +23,6 @@ fn[Model, Event] Driver::clock_state(
 }
 
 ///|
-// Time can pass without a screen change. A caller may additionally guard
-// its timestamp to prevent a second delivery on a retry of the command.
 fn[Model, Event] Driver::advance(
   self : Driver[Model, Event],
   input : Json,

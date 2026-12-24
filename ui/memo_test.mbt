@@ -22,7 +22,6 @@ test "UiMemoCache reuses unchanged subtrees, rebuilds on hash change, and prunes
   assert_eq(cache.misses(), 1)
   assert_eq(node_json(n1), node_json(n2))
 
-  // Changing deps_hash triggers a rebuild.
   let h2 = @ui.memo_hash_combine(h1, 2UL)
   let n3 = cache.memo("row-1", h2, () => build_card("Beta"))
   assert_eq(builds, 2)
@@ -30,7 +29,6 @@ test "UiMemoCache reuses unchanged subtrees, rebuilds on hash change, and prunes
   assert_eq(cache.misses(), 2)
   assert_true(node_json(n3) != node_json(n1))
 
-  // Second entry + prune removes unreferenced keys.
   ignore(cache.memo("row-2", @ui.memo_hash_string("gamma"), () => build_card("Gamma")))
   assert_eq(cache.size(), 2)
   cache.prune(["row-2"])

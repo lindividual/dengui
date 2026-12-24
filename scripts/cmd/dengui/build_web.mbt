@@ -34,9 +34,6 @@ fn data_url(mime : String, data : String) -> String {
 }
 
 ///|
-// Keep every ES module's public exports, including the optional row bridge.
-// Work inside this build's private staging tree. Never download a tool or
-// run a package installer as a side effect of building an application.
 async fn minify_web(
   output : String,
   modules : Map[String, String],
@@ -72,8 +69,6 @@ async fn minify_web(
     },
   )
   for name, _ in modules {
-    // esbuild emits .js for .mjs inputs. Keep the original module name
-    // in the published files and in the offline import map.
     let emitted = if name.has_suffix(".mjs") {
       name[:name.length() - 4].to_owned() + ".js"
     } else {
@@ -90,8 +85,6 @@ async fn minify_web(
 }
 
 ///|
-// esbuild can change string delimiters. Only apply these substitutions to
-// the SDK's known imports, never to arbitrary application source strings.
 fn inline_module(source : String, filename : String) -> String {
   source
   .replace(old="'./\{filename}'", new="'dengui/\{filename}'")
@@ -180,7 +173,6 @@ async fn AppBuild::web(
       modules["bundle.js"].contains("deng_web_host"),
       "linked_web requires the deng_web_host export. Update the app entry or set linked_web to false.",
     )
-    // Retain the same ES module API for embedders and offline previews.
     let from = "import { deng_web_host } from './bundle.js';\n"
     modules["semantic.js"] = from +
       "export const { createSession, clearScreen, presentScreen, uiCommand, uiRowCommand, uiRowsCommand } = deng_web_host();\n"
@@ -201,8 +193,6 @@ async fn AppBuild::web(
   }
   for name, source in modules {
     @fs.write_text(output + name, source)
-    // Relative imports have no base inside a data URL. Rewrite only the
-    // framework's static imports, leaving the generated app code untouched.
     let inline = if name == "deng-semantic.js" {
       inline_dependency(source, "semantic")
       |> inline_dependency("measured")

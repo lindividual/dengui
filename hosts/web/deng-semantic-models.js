@@ -1,5 +1,3 @@
-// Shared semantic DOM helpers, throttle primitives, and pure field/shortcut
-// utilities extracted from deng-semantic.js to mirror Apple/Android host layout.
 import { paint } from './deng-composition.js';
 
 export const SLIDER_THROTTLE_MS = 32;
@@ -91,12 +89,9 @@ export function cloneInertNode(source) {
   return copy;
 }
 
-// The core has resolved the scope chain. Web uses the solid preset even
-// when another host can provide an interactive glass surface.
 export function applyButtonStyle(el, b, fallback) {
   const look = b.appearance?.web ?? b.appearance?.base;
   const preset = look?.preset;
-  // Remove absent paints too, since keyed controls survive theme changes.
   el.style.backgroundColor = paint(look?.background);
   el.style.color = paint(look?.foreground);
   if (look) {
@@ -106,8 +101,6 @@ export function applyButtonStyle(el, b, fallback) {
   else delete el.dataset.appearance;
   const dimension = n => Number.isInteger(n) && n >= 0 && n <= 512;
   el.style.borderRadius = dimension(look?.radius) ? look.radius + 'px' : '';
-  // The host uses border-box. An explicit minimum replaces the theme's
-  // default 3rem, while padding and wrapped text can still require more.
   el.style.minHeight = dimension(look?.min_height) ? Math.max(44, look.min_height) + 'px' : '';
 }
 

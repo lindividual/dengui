@@ -1,5 +1,4 @@
 ///|
-/// Emit CSS custom properties (`:root`) with `light-dark(...)` for adaptive colors.
 fn format_css_num(v : Double) -> String {
   let as_int = v.to_int()
   if as_int.to_double() == v {

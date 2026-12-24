@@ -22,9 +22,6 @@ const baseNode = (kind, extra = {}) => ({
   ...extra,
 });
 
-// ---------------------------------------------------------------------------
-// Real WebGL Fragment Shader renderer for Phase D `UiModifier::Effect`
-// ---------------------------------------------------------------------------
 const VERT_SRC = `
 attribute vec2 a_pos;
 varying vec2 v_uv;
@@ -202,9 +199,6 @@ function mountWebGLShader(info, el) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Demo App State (pure functional UiScreen builder)
-// ---------------------------------------------------------------------------
 const appState = {
   shaderId: 'liquid_aurora',
   webglEnabled: true,
@@ -582,9 +576,6 @@ function buildScreen() {
   return screen;
 }
 
-// ---------------------------------------------------------------------------
-// Mount Real dengui Web Host + Inspector Panel
-// ---------------------------------------------------------------------------
 let subscriber = null;
 const eventHistory = [];
 
@@ -694,7 +685,6 @@ function runSimulation() {
   }, null, 2);
 }
 
-// Wire inspector controls + live stage scroll binding
 document.querySelector('#toggle-webgl').addEventListener('change', (e) => {
   appState.webglEnabled = e.target.checked;
   mountHost();

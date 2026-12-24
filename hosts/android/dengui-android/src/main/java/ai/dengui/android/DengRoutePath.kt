@@ -6,7 +6,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import org.json.JSONObject
 
-/** Only visit IDs cross the host boundary. Never reconstruct routes from IDs. */
 data class DengRoutePath(
     val version: Int,
     val tab: Int,
@@ -36,13 +35,11 @@ data class DengRoutePath(
     }
 }
 
-/** Inline hosts delegate system Back to the same reducer as the visible button. */
 @Composable
 fun DengRouteBackHandler(path: DengRoutePath, handleRoot: Boolean = false, back: (Int) -> Unit) {
     BackHandler(enabled = path.canGoBack || handleRoot) { back(path.version) }
 }
 
-/** Keep viewport state in memory while a visit belongs to any tab. */
 @Composable
 fun <T : Any> rememberDengVisit(path: DengRoutePath, create: () -> T): T {
     val cache = remember { mutableMapOf<Int, T>() }

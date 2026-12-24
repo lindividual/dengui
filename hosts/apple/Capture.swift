@@ -30,8 +30,6 @@ func hostCaptureResponse(_ line: String, view: DengPlatformView?, sheet: DengPla
   }
   view.cacheDisplay(in: view.bounds, to: rep)
   #if DENGUI_SEMANTIC_PROBE
-  // AppKit hosts a native sheet in another window. Draw only the
-  // application's own attached content at its actual window coordinates.
   if let sheet {
     sheet.layoutSubtreeIfNeeded()
     guard let parent = view.window, let child = sheet.window,
@@ -45,9 +43,6 @@ func hostCaptureResponse(_ line: String, view: DengPlatformView?, sheet: DengPla
     guard let image = overlay.cgImage, target.intersects(view.convert(view.bounds, to: nil)) else {
       return captureJSON(["ok": false, "error": "no visible sheet content"])
     }
-    // The sheet's hosting view leaves the native toolbar background
-    // transparent. Resolve its own window color in the sheet appearance.
-    // NSGraphicsContext already uses the representation's point scale.
     context.saveGState()
     sheet.effectiveAppearance.performAsCurrentDrawingAppearance {
       context.setFillColor(child.backgroundColor.cgColor)

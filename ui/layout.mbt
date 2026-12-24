@@ -1,5 +1,4 @@
 ///|
-/// Timing curves use the standard CSS cubic Bézier control points.
 #derive(Eq, Debug, FromJson, ToJson)
 pub(all) enum UiCurve {
   Linear
@@ -8,7 +7,6 @@ pub(all) enum UiCurve {
 }
 
 ///|
-/// Entry transforms. Rise uses logical units and Scale uses a percentage.
 #derive(Eq, Debug)
 pub(all) enum UiEffect {
   Fade
@@ -27,8 +25,6 @@ pub struct UiMotion {
 }
 
 ///|
-/// Compose simultaneous effects. The last value of each kind wins.
-/// Example: `@ui.motion(180, [Fade, Rise(6), Scale(98)], curve=EaseOut)`.
 pub fn motion(
   ms : Int32,
   effects : Array[UiEffect],
@@ -48,7 +44,6 @@ pub fn motion(
 }
 
 ///|
-/// An ordered group of sections. The controls stay in the semantic tree.
 struct UiGroup {
   sections : Array[UiSection]
   columns : Int32
@@ -57,7 +52,6 @@ struct UiGroup {
 }
 
 ///|
-/// Create an adaptive group, for example `@ui.grid([summary, settings], columns=2)`.
 pub fn grid(
   sections : Array[UiSection],
   columns~ : Int32 = 2,
@@ -73,7 +67,6 @@ pub fn grid(
 }
 
 ///|
-/// Stack full-width sections, for example `@ui.stack([summary, footer])`.
 pub fn stack(sections : Array[UiSection], motion? : UiMotion) -> UiGroup {
   grid(sections, columns=1, motion?)
 }
@@ -88,8 +81,6 @@ priv struct GroupSpec {
 }
 
 ///|
-/// Localized defaults for sheet dismissal, confirmation cancellation
-/// and banner retries. Per-control labels take precedence.
 #derive(Eq, Debug, FromJson, ToJson)
 pub(all) struct UiLabels {
   done : String
@@ -104,8 +95,6 @@ priv struct RefreshSpec {
 }
 
 ///|
-/// Layout metadata is parallel to the existing flat screen. Older hosts
-/// continue to see the same sections, actions and sheets in source order.
 pub struct UiLayout {
   screen : UiScreen
   style : UiStyle
@@ -131,22 +120,6 @@ pub struct UiLayout {
 }
 
 ///|
-/// Compose a screen once for all hosts. Empty groups are omitted.
-/// Use `rows="entries"` to append an indexed list to the page, or
-/// `sheet_rows={ "history": "entries" }` for a sheet. Register each
-/// `@rows.source` under its slice key. No list items enter the page JSON.
-/// Set `selected_row` to a stable page row ID. The host marks that row
-/// when it becomes visible. Changing selection needs no new row generation.
-///
-/// ```mbt check
-/// test {
-///   let top = @ui.ui_section("summary", [Divider])
-///   let page = @ui.ui_page("home", Literal("Home"), [
-///     @ui.stack([top], motion=@ui.motion(180, [Fade, Rise(4)])),
-///   ])
-///   assert_eq(page.screen.sections, [top])
-/// }
-/// ```
 pub fn ui_page(
   id : String,
   title : UiText,
@@ -256,15 +229,6 @@ priv struct SheetPresentation {
 }
 
 ///|
-/// Show a sheet while the model has a selection. A native dismissal
-/// dispatches the typed event. Clear the selection in the reducer.
-/// Give each distinct detail its own ID. An action that dispatches its
-/// own event and closes the sheet sends only that action's event.
-///
-/// `page.present_sheet(detail, on_dismiss=Close(id))` works with ordinary
-/// controls, deep links and paged actions. Pass `rows="lines"` to give
-/// the detail its own indexed source. Pass `placement=Fullscreen` or `Bottom`
-/// to control native presentation style.
 pub fn[Event : ToJson] UiLayout::present_sheet(
   self : UiLayout,
   sheet : UiSheet,
@@ -276,8 +240,6 @@ pub fn[Event : ToJson] UiLayout::present_sheet(
 }
 
 ///|
-/// Show a full-screen modal cover (`.fullScreenCover` on iOS, full-screen
-/// `Dialog` on Android, fullscreen modal on Web).
 pub fn[Event : ToJson] UiLayout::present_fullscreen(
   self : UiLayout,
   sheet : UiSheet,
@@ -288,8 +250,6 @@ pub fn[Event : ToJson] UiLayout::present_fullscreen(
 }
 
 ///|
-/// Attach a declarative multi-level navigation stack (`NavigationStack` on
-/// Apple, top-of-stack + predictive back on Android, view stack on Web).
 pub fn UiLayout::nav_stack(self : UiLayout, stack : UiNavStack) -> UiLayout {
   if stack.entries.is_empty() {
     { ..self, nav_stack: None }
@@ -299,7 +259,6 @@ pub fn UiLayout::nav_stack(self : UiLayout, stack : UiNavStack) -> UiLayout {
 }
 
 ///|
-/// Present an anchored popover attached to `popover.anchor_id`.
 pub fn UiLayout::present_popover(
   self : UiLayout,
   popover : UiPopover,
@@ -308,13 +267,6 @@ pub fn UiLayout::present_popover(
 }
 
 ///|
-/// Show one selection as a sheet or as an adjacent detail pane. Pass the
-/// environment supplied to the view. Each pane needs its own insets and at
-/// least `min_column` logical units of content at normal text size. The
-/// same reducer handles closing either presentation. Resizing never closes
-/// the selection. Use distinct control IDs across the two visible panes.
-///
-/// `page.present_detail(detail, env~, on_dismiss=Close(id), rows="lines")`
 pub fn[Event : ToJson] UiLayout::present_detail(
   self : UiLayout,
   detail : UiSheet,
@@ -365,7 +317,6 @@ fn UiLayout::presented(
 }
 
 ///|
-/// Emit `page.to_json_value()` as a named slice.
 pub fn UiLayout::to_json_value(self : UiLayout) -> Json {
   let json = self.screen.styled(self.style)
   if json is Object(obj) {
@@ -495,8 +446,6 @@ fn read_groups(
 }
 
 ///|
-/// Validate the complete wire payload before replacing the current session.
-/// Example: `let result = session.present_json(step.slices["journal"])`.
 pub fn UiSession::present_json(
   self : UiSession,
   value : Json,
@@ -765,14 +714,10 @@ fn UiLayout::covers_sections(self : UiLayout) -> Bool {
 }
 
 ///|
-/// Install a typed page directly in a headless session, without a JSON round trip.
-/// Example: `let result = session.present_layout(layout(model))`.
 pub fn UiSession::present_layout(
   self : UiSession,
   page : UiLayout,
 ) -> Result[Unit, String] {
-  // The screen exposes a mutable section array. Snapshot its order before
-  // retaining group offsets so future edits cannot invalidate a layout query.
   guard page.covers_sections() else {
     return Err("layout does not cover every section")
   }

@@ -62,7 +62,6 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import org.json.JSONObject
 
-/** Shape positions and chart scales are computed once in MoonBit. */
 @Immutable
 data class DengUiGraphic(
   val id: String, val title: DengUiText, val summary: DengUiText, val height: Int,
@@ -241,8 +240,6 @@ internal data class ChartCamera(val scale: Float = 1f, val dx: Float = 0f, val d
   }
 }
 
-// Cache paths in device space. Animating the enclosing graphics layer
-// does not rebuild paths or send display ticks over the bridge.
 private fun Modifier.plot(
   item: DengUiGraphic, dark: Boolean, measurer: TextMeasurer, muted: Color, selected: DengUiGraphic.Tip?,
   camera: ChartCamera,
@@ -352,8 +349,6 @@ internal fun DengGraphicView(
   }
   val gestures = if (view == null) Modifier else Modifier.pointerInput(item) {
     val margin = item.margin() * density
-    // Leave vertical drags to a scrolling parent until a pinch or a
-    // permitted pan crosses touch slop. A drag must never trigger a tap.
     awaitEachGesture {
       awaitFirstDown(requireUnconsumed = false)
       var moved = Offset.Zero

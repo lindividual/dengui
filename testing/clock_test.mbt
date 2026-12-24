@@ -173,7 +173,6 @@ test "custom observers see every step exactly once and can stop safely" {
   assert_eq(app.model(), [1, 3, 4, 5])
   assert_eq(clock.scheduled(), 0)
   clock.record(app.dispatch(-1))
-  // A custom host must forward manual results to the clock.
   ignore(app.resolve(app.pending_effects()[0].id, "{}"))
   assert_true(clock.advance(app, 15) is Err(_))
   assert_eq(clock.scheduled(), 0)

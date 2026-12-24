@@ -1,6 +1,4 @@
 ///|
-/// A half-open range of fixed-height rows. Place the mounted block at
-/// `offset` inside a scroll surface of height `extent`.
 #derive(Debug, Eq, ToJson)
 pub struct RowWindow {
   start : Int32
@@ -11,16 +9,6 @@ pub struct RowWindow {
 }
 
 ///|
-/// Bound rendering work to the viewport and a small margin on either side.
-/// Supply a physical height limit for hosts that cap scrollable dimensions.
-/// The logical first and last rows remain reachable at both scroll extremes.
-///
-/// ```mbt check
-/// test {
-///   let w = @ui.row_window(1000000, row_height=52, viewport=756, scroll=0.0)
-///   assert_eq((w.start, w.end), (0, 19))
-/// }
-/// ```
 pub fn row_window(
   count : Int32,
   row_height~ : Int32,

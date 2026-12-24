@@ -1,5 +1,4 @@
 ///|
-/// Lines and scatter plots use the sample range. Bars and areas include zero.
 #derive(Eq, Debug)
 pub(all) enum UiChartKind {
   Line
@@ -9,17 +8,6 @@ pub(all) enum UiChartKind {
 }
 
 ///|
-/// Plot numeric samples directly, or supply field projections for records.
-/// The X coordinates must be finite and strictly increasing. Use `range`
-/// for an integer scale or `y_range` for fractional bounds, including zero
-/// for filled charts. Formatting functions run in MoonBit on the data scale.
-/// With `series`, each field controls its own kind. `on_select` builds one
-/// action per row and enables column tips. Hosts pick the nearest X value.
-/// `layers` replaces the default grid, axes and series paint order.
-/// Enable `zoom` for horizontal zoom and pan, plus `zoom_y` for both axes.
-/// The host keeps the viewport local and clamps it to the original bounds.
-///
-/// `@ui.chart("visits", Literal("Visits"), Literal("Peak 42"), [15,42,23], kind=Area)`
 pub fn[T : ToJson] chart(
   id : String,
   title : UiText,
@@ -162,7 +150,6 @@ pub fn[T : ToJson] chart(
     is Err(message) {
     return Err(message)
   }
-  // An all-zero bar series still needs a baseline if the grid is off.
   if shapes.is_empty() {
     viewport.shapes.push(2)
     let y = plot.y(0.0)
@@ -203,7 +190,6 @@ pub fn[T : ToJson] chart(
       })
     }
   }
-  // Keep compact integer charts wire-compatible, including their agent values.
   let metadata = if data is Some(_) &&
     x is None &&
     !show_axes &&
@@ -230,8 +216,6 @@ pub fn[T : ToJson] chart(
 }
 
 ///|
-// Project each field once. Keep callbacks and application records out of the
-// retained screen, and preserve the compact integer payload for simple charts.
 fn[T : ToJson] chart_layers(
   values : Array[T],
   kind : UiChartKind,
@@ -265,7 +249,6 @@ fn[T : ToJson] chart_layers(
       ]
   }
   let mut bars = 0
-  // Each stack keeps independent cumulative baselines above and below zero.
   let stacks : Map[String, ChartStack] = Map([])
   for index, spec in specs {
     let filled = spec.kind is (Bars | Area)

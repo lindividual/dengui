@@ -21,8 +21,6 @@ struct DengSemanticActionControl<Label: View>: View {
 }
 
 #if os(macOS)
-// AppKit can replace the fill of a prominent button in an inactive
-// window. Keep the app's foreground and fill paired for styled cards.
 private struct DengPrimaryButtonStyle: ButtonStyle {
   let palette: DengUiPalette
   @Environment(\.isEnabled) private var enabled
@@ -38,9 +36,6 @@ private struct DengPrimaryButtonStyle: ButtonStyle {
 }
 #endif
 
-// Measure the styled control with an unconstrained height, then offer it
-// the entire outer target. SwiftUI subtracts its own glass insets before
-// proposing space to the flexible label.
 private struct DengButtonLayout: Layout {
   let minimum: CGFloat?
 
@@ -54,8 +49,6 @@ private struct DengButtonLayout: Layout {
   }
 }
 
-// Keep the original action, accessibility name and hit target even when
-// a composition supplies a passive label or transparency is disabled.
 struct DengThemedButton: View {
   let button: DengUiButton
   let look: DengButtonLook
@@ -144,8 +137,6 @@ private struct DengSemanticButtonView: View {
     }
   }
 
-  // Borderless SwiftUI buttons otherwise shrink their hit region to the
-  // text line, even inside a card with generous outer padding.
   private var borderlessMinimum: CGFloat {
     #if os(macOS)
     return 32
@@ -172,12 +163,8 @@ private struct DengSemanticButtonView: View {
       }
       .frame(maxWidth: fullWidth ? .infinity : nil)
       #if os(macOS)
-      // Keep full-width card actions as easy to hit as their touch counterparts.
-      // Inline controls retain AppKit's compact sizing.
       .frame(minHeight: palette != nil && fullWidth ? 44 : nil)
       #endif
-      // A styled card sets a foreground higher in the view tree. Override
-      // it here so the native prominent button keeps a legible label.
       if let palette {
         if button.role == .destructive || button.role == .plain {
           label
@@ -225,9 +212,6 @@ private struct DengSemanticButtonView: View {
   }
 }
 
-// Only compare resolved presentation data. A resolver can return different
-// text for the same key after a locale change. Custom avatars and live values
-// stay on the regular render path. Confirmation text is resolved by the parent.
 struct DengRowInput: Equatable {
   let item: DengUiItem
   let labels: [DengUiText: String]
@@ -293,8 +277,6 @@ struct DengRowInput: Equatable {
   }
 }
 
-// Retain only the action channel, never a closure over a previous screen.
-// The current presenter handles events and confirmation synchronously.
 @MainActor
 final class DengRowActions: Equatable {
   let events = PassthroughSubject<DengUiAction, Never>()
@@ -509,8 +491,6 @@ struct DengSearchBar: View {
   }
 }
 
-// Keep the native editor for selection, dictation and marked text. The
-// surrounding fill also accepts a tap, including outside the text line.
 private struct DengEditor: View {
   let id: String
   let label: String
@@ -527,8 +507,6 @@ private struct DengEditor: View {
   @FocusState private var focused: Bool
   @State private var draft: String?
 
-  // SwiftUI can read the binding again before the next page snapshot
-  // reaches this row. Echo the latest edit immediately in that interval.
   private var text: Binding<String> {
     Binding(
       get: { draft ?? value },
@@ -552,8 +530,6 @@ private struct DengEditor: View {
   @ViewBuilder private var input: some View {
     let visible = draft ?? value
     if maxLines > 1 {
-      // TextEditor owns the whole hit region. Measure at the editor's
-      // inset, including a trailing empty line, without an extra AX node.
       Text(verbatim: visible.isEmpty || visible.hasSuffix("\n") ? visible + " " : visible)
         .lineLimit(minLines...maxLines)
         .fixedSize(horizontal: false, vertical: true)
@@ -779,8 +755,6 @@ struct DengSemanticItemRow: View {
             picker.pickerStyle(.segmented).labelsHidden()
           }
         } else if palette != nil {
-          // Prefer one line only when both localized strings fit at their
-          // natural width. Keep the same native picker for the stacked form.
           ViewThatFits(in: .horizontal) {
             if !typeSize.isAccessibilitySize {
               HStack {
@@ -961,8 +935,6 @@ struct DengSemanticItemRow: View {
     return formatter.string(from: date)
   }
 
-  // Keep all the insets inside the button label. The same card has the
-  // same hit target whether it lives in a grid or a paged list.
   private func rowLabel(id: String, _ title: DengUiText, _ subtitle: DengUiText?, _ value: DengUiText?,
                         _ icon: DengUiIcon?, _ tone: DengUiTone,
                         _ accessory: DengUiAccessory?) -> some View {
@@ -1333,8 +1305,6 @@ struct DengReorderableSectionList: View {
   @State private var bounds: [String: CGRect] = [:]
   @GestureState private var drag: (id: String, delta: CGFloat)?
 
-  // Track the finger in section coordinates. The handle moves, but the
-  // measured row slots stay fixed, including multiline rows and insets.
   private func reorder(_ id: String) -> some Gesture {
     DragGesture(minimumDistance: 0, coordinateSpace: .named(space))
       .updating($drag) { value, state, _ in

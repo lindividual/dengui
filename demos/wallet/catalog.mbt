@@ -1,5 +1,4 @@
 ///|
-/// Only the wallet can resolve a path to an amount or event to a command.
 let catalog : @dynamic.Catalog = {
   id: "urn:dengui:wallet:v1",
   paths: [
@@ -41,7 +40,6 @@ fn home(base : String, message : String) -> @dynamic.Surface raise {
 }
 
 ///|
-/// The optional local onboarding bridge runs the same check as the client.
 pub fn validate(base : String, message : String) -> String {
   ignore(home(base, message)) catch {
     err => return err.to_string()
@@ -50,7 +48,6 @@ pub fn validate(base : String, message : String) -> String {
 }
 
 ///|
-/// Recorded through wallet_propose_home. These two examples only run on explicit replay.
 let replay =
   #|{"version":"1.0","createSurface":{"surfaceId":"home","catalogId":"urn:dengui:wallet:v1","components":[
   #|{"id":"root","component":"Column","children":["cash","payments","long","hide"]},

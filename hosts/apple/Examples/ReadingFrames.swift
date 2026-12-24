@@ -6,8 +6,6 @@ import QuartzCore
 import UIKit
 #endif
 
-// Only linked into dedicated benchmark apps. All times are
-// monotonic milliseconds relative to the beginning of the sampling window.
 @MainActor
 final class ReadingFrames: NSObject {
   private var origin: CFTimeInterval?
@@ -57,8 +55,6 @@ final class ReadingFrames: NSObject {
       #endif
       defer { display.invalidate(); origin = nil }
       var events = [[Double]]()
-      // Sample the same window and display link with no events first. Link
-      // timestamps and main-thread callback arrivals are separate observations.
       let idleStart = CACurrentMediaTime()
       origin = idleStart
       let idleCPU = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)

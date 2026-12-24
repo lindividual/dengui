@@ -8,7 +8,6 @@ test "madolumo_register full email -> OTP -> companion creation happy path" {
     Some(Json::string("AI lives here too")),
   )
 
-  // Open email sheet -> type local part -> EN domain chips appear
   app.dispatch_json("{\"type\":\"open_email_sheet\"}")
   app.dispatch_json("{\"type\":\"edit_email\",\"text\":\"haolin\"}")
   let vm_chips = app.view_model()
@@ -28,7 +27,6 @@ test "madolumo_register full email -> OTP -> companion creation happy path" {
     Some(Json::boolean(false)),
   )
 
-  // Pick domain chip -> Continue button slides in
   app.dispatch_json("{\"type\":\"pick_domain\",\"domain\":\"gmail.com\"}")
   let vm_ready = app.view_model()
   assert_eq(
@@ -44,7 +42,6 @@ test "madolumo_register full email -> OTP -> companion creation happy path" {
     Some(Json::array([])),
   )
 
-  // Submit email -> emits auth.send_code and starts 15s deadline timer
   app.dispatch_json("{\"type\":\"submit_email\"}")
   assert_true(
     match @core.json_path(app.view_model(), "signin.is_busy") {
@@ -75,7 +72,6 @@ test "madolumo_register full email -> OTP -> companion creation happy path" {
   )
   app.assert_active_sub("signin.resend_tick")
 
-  // Simulate 2 resend ticks via active subscription
   app.emit_sub("signin.resend_tick", Json::object({}))
   app.emit_sub("signin.resend_tick", Json::object({}))
   assert_eq(
@@ -83,7 +79,6 @@ test "madolumo_register full email -> OTP -> companion creation happy path" {
     Some(Json::string("Resend (58s)")),
   )
 
-  // Enter non-digit noise + 6 digits -> auto-submits auth.verify_code
   app.dispatch_json("{\"type\":\"edit_code\",\"text\":\"12a34b5678\"}")
   assert_eq(
     @core.json_path(app.view_model(), "signin.code"),
@@ -101,7 +96,6 @@ test "madolumo_register full email -> OTP -> companion creation happy path" {
     }),
   )
 
-  // Transitions into CompanionCreation with surface fade increment
   let vm_cc = app.view_model()
   assert_eq(
     @core.json_path(vm_cc, "route.current"),
@@ -121,7 +115,6 @@ test "madolumo_register full email -> OTP -> companion creation happy path" {
   )
   app.assert_no_sub("signin.resend_tick")
 
-  // Start generation -> respects 2.2s minGenerate floor even if backend replies at 500ms
   app.dispatch_json("{\"type\":\"companion_start\"}")
   assert_eq(
     @core.json_path(app.view_model(), "companion.step"),
@@ -140,13 +133,11 @@ test "madolumo_register full email -> OTP -> companion creation happy path" {
       "face": Json::string("14c9e20a7"),
     }),
   )
-  // Still generating because 500ms < 2200ms!
   assert_eq(
     @core.json_path(app.view_model(), "companion.step"),
     Some(Json::string("generating")),
   )
   app.advance_ms(1700)
-  // Now revealed at 2200ms!
   let vm_rev = app.view_model()
   assert_eq(
     @core.json_path(vm_rev, "companion.step"),
@@ -161,7 +152,6 @@ test "madolumo_register full email -> OTP -> companion creation happy path" {
     Some(Json::number(2.0)),
   )
 
-  // Swap twice -> 3rd attempt hits limit
   app.dispatch_json("{\"type\":\"companion_regenerate\"}")
   assert_eq(
     @core.json_path(app.view_model(), "companion.step"),
@@ -207,7 +197,6 @@ test "madolumo_register full email -> OTP -> companion creation happy path" {
     Some(Json::string("No more swaps left.")),
   )
 
-  // Start chatting -> Chat route
   app.dispatch_json("{\"type\":\"companion_start_chat\"}")
   assert_eq(
     @core.json_path(app.view_model(), "route.current"),
@@ -234,7 +223,6 @@ test "madolumo_register error paths: invalid email, wrong OTP keeps digits, last
     Some(Json::number(1.0)),
   )
 
-  // Valid email -> OTP step
   app.dispatch_json("{\"type\":\"edit_email\",\"text\":\"lin@madolumo.com\"}")
   app.dispatch_json("{\"type\":\"submit_email\"}")
   app.resolve_effect(
@@ -246,7 +234,6 @@ test "madolumo_register error paths: invalid email, wrong OTP keeps digits, last
     }),
   )
 
-  // Wrong code keeps all 6 digits!
   app.dispatch_json("{\"type\":\"edit_code\",\"text\":\"999999\"}")
   app.resolve_effect(
     "auth.verify_code",
@@ -265,7 +252,6 @@ test "madolumo_register error paths: invalid email, wrong OTP keeps digits, last
     Some(Json::string("That code is wrong. 4 tries left.")),
   )
 
-  // Last try copy
   app.dispatch_json("{\"type\":\"edit_code\",\"text\":\"888888\"}")
   app.resolve_effect(
     "auth.verify_code",
@@ -284,7 +270,6 @@ test "madolumo_register error paths: invalid email, wrong OTP keeps digits, last
     ),
   )
 
-  // Transport failure -> Retry button appears & succeeds
   app.dispatch_json("{\"type\":\"edit_code\",\"text\":\"555555\"}")
   app.resolve_effect(
     "auth.verify_code",
@@ -306,7 +291,6 @@ test "madolumo_register error paths: invalid email, wrong OTP keeps digits, last
     Some(Json::string("Retry")),
   )
 
-  // Countdown reaches 0 -> resend -> change_email resets cleanly
   app.emit_sub("signin.resend_tick", Json::object({}))
   app.emit_sub("signin.resend_tick", Json::object({}))
   assert_eq(
@@ -351,7 +335,6 @@ test "madolumo_register zh-Hans locale, Apple/Google errors, deadlines & later/r
     Some(Json::string("AI 也在这里生活")),
   )
 
-  // Apple error mapping
   app.dispatch_json("{\"type\":\"continue_with_apple\"}")
   app.resolve_effect(
     "auth.apple_signin",
@@ -365,7 +348,6 @@ test "madolumo_register zh-Hans locale, Apple/Google errors, deadlines & later/r
     Some(Json::string("Apple 登录没有完成，请重试。")),
   )
 
-  // Google error mapping
   app.dispatch_json("{\"type\":\"continue_with_google\"}")
   app.resolve_effect(
     "auth.google_signin",
@@ -381,7 +363,6 @@ test "madolumo_register zh-Hans locale, Apple/Google errors, deadlines & later/r
     ),
   )
 
-  // ZH domain chip priority starts with qq.com, 163.com
   app.dispatch_json("{\"type\":\"open_email_sheet\"}")
   app.dispatch_json("{\"type\":\"edit_email\",\"text\":\"haolin\"}")
   assert_eq(
@@ -396,7 +377,6 @@ test "madolumo_register zh-Hans locale, Apple/Google errors, deadlines & later/r
     ),
   )
 
-  // Signin 15s deadline timeout cancels underlying auth.send_code effect & settles
   app.dispatch_json("{\"type\":\"pick_domain\",\"domain\":\"qq.com\"}")
   app.dispatch_json("{\"type\":\"submit_email\"}")
   app.advance_ms(15000)
@@ -411,7 +391,6 @@ test "madolumo_register zh-Hans locale, Apple/Google errors, deadlines & later/r
   )
   app.dispatch_json("{\"type\":\"close_email_sheet\"}")
 
-  // Apple success -> CompanionCreation -> 15s deadline -> Failed -> Retry -> NotNow -> ResetDemo
   app.dispatch_json("{\"type\":\"continue_with_apple\"}")
   app.resolve_effect(
     "auth.apple_signin",
@@ -443,7 +422,6 @@ test "madolumo_register zh-Hans locale, Apple/Google errors, deadlines & later/r
 test "madolumo_register returning login, locked/expired OTP, all OAuth errors & companion retry/later" {
   let app = @testing.TestApp::start(@madolumo_register.spec())
 
-  // Exercise remaining Apple error variants + malformed result
   for
     kind in ["no_account", "unusable", "other_failed", "unavailable", "failed"] {
     app.dispatch_json("{\"type\":\"continue_with_apple\"}")
@@ -456,7 +434,6 @@ test "madolumo_register returning login, locked/expired OTP, all OAuth errors & 
     )
   }
 
-  // Returning user (login) -> skips CompanionCreation straight to Home
   app.dispatch_json("{\"type\":\"open_email_sheet\"}")
   app.dispatch_json("{\"type\":\"edit_email\",\"text\":\"old@madolumo.com\"}")
   app.dispatch_json("{\"type\":\"submit_email\"}")
@@ -468,7 +445,6 @@ test "madolumo_register returning login, locked/expired OTP, all OAuth errors & 
       "retry_after": Json::number(1.0),
     }),
   )
-  // Expired & Locked OTP
   app.dispatch_json("{\"type\":\"edit_code\",\"text\":\"000000\"}")
   app.resolve_effect(
     "auth.verify_code",
@@ -488,7 +464,6 @@ test "madolumo_register returning login, locked/expired OTP, all OAuth errors & 
     Some(Json::string("Too many wrong codes. Resend and try again.")),
   )
 
-  // Retry transport failure -> returning user enters Home
   app.dispatch_json("{\"type\":\"edit_code\",\"text\":\"555555\"}")
   app.resolve_effect(
     "auth.verify_code",
@@ -507,7 +482,6 @@ test "madolumo_register returning login, locked/expired OTP, all OAuth errors & 
     Some(Json::string("home")),
   )
 
-  // Reset -> Google sign-in -> Companion fail -> retry -> regen fail -> later
   app.dispatch_json("{\"type\":\"reset_demo\"}")
   app.dispatch_json("{\"type\":\"continue_with_google\"}")
   app.resolve_effect(
@@ -536,7 +510,6 @@ test "madolumo_register returning login, locked/expired OTP, all OAuth errors & 
     Some(Json::string("network")),
   )
 
-  // Retry succeeds -> regen fails once -> later exits to Home
   app.dispatch_json("{\"type\":\"companion_start\"}")
   app.resolve_effect(
     "companion.create",
@@ -563,7 +536,6 @@ test "madolumo_register returning login, locked/expired OTP, all OAuth errors & 
     Some(Json::string("Couldn't swap — try again.")),
   )
 
-  // Hanging regenerate hits 15s deadline, cancels companion.regenerate, and settles cleanly
   app.dispatch_json("{\"type\":\"companion_regenerate\"}")
   assert_eq(
     @core.json_path(app.view_model(), "companion.step"),

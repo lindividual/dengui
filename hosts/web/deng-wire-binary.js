@@ -1,4 +1,3 @@
-// Zero-JSON DGW2 binary production wire decoder (zero dependencies).
 import { enumFromOrdinal, builtinIconAt } from './deng-semantic-protocol.generated.js';
 
 const DGW_VERSION = 2;
@@ -118,8 +117,6 @@ export function decodeBinaryRowPage(bytes) {
 
   return { ok, rev, generation, offset, total, next_offset, items };
 }
-
-// --- Zero-JSON DGW2 reader ---
 
 function createDgw2Reader(u8, dv, start, end, strings) {
   let pos = start;

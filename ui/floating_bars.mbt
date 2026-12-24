@@ -1,6 +1,4 @@
 ///|
-/// Opt in to the host's floating bottom bar. A custom composition keeps
-/// its original layout. Calling style or content later replaces this choice.
 pub fn UiNavigation::floating(self : UiNavigation) -> UiNavigation {
   if self.custom is Some(_) {
     self
@@ -10,15 +8,11 @@ pub fn UiNavigation::floating(self : UiNavigation) -> UiNavigation {
 }
 
 ///|
-/// Contextual commands for the bottom safe area of a page.
 struct UiFloatingToolbar {
   section : UiSection
 }
 
 ///|
-/// Pass the result as toolbar=... to ui_page. Omit it when selection ends.
-/// The toolbar temporarily replaces floating navigation. Each command is
-/// a normal button, so a confirmation, disabled state or sheet still works.
 pub fn floating_toolbar(
   id : String,
   title : UiText,
@@ -28,8 +22,6 @@ pub fn floating_toolbar(
 }
 
 ///|
-/// References only. Older renderers can still read the bottom destinations
-/// and the labeled group of commands without understanding this extension.
 #derive(Eq, FromJson, ToJson)
 priv struct FloatingBars {
   navigation : String?

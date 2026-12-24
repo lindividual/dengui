@@ -1,6 +1,4 @@
 ///|
-/// Shared presentation tokens for native hosts. Interactions never wait for
-/// these durations. A host or system motion preference can disable them.
 #derive(Eq, Debug, ToJson, FromJson)
 pub struct MotionTheme {
   route_ms : Int32

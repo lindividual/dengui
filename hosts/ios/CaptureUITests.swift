@@ -1,9 +1,6 @@
 import XCTest
 import UIKit
 
-// Compiled only into a temporary XCTest runner for a specific simulator.
-// The input file contains JSON values. No project text is compiled into
-// this runner, and only controls marked by the framework may be tapped.
 final class CaptureUITests: XCTestCase {
   struct Request: Decodable {
     let bundle: String
@@ -62,7 +59,6 @@ final class CaptureUITests: XCTestCase {
       }
       return frames
     }
-    // Wait for the pressed style, sheet and row animations to settle.
     var frames = visibleFrames()
     var stable = false
     for _ in 0..<6 {
@@ -75,9 +71,6 @@ final class CaptureUITests: XCTestCase {
       frames = next
     }
     XCTAssertTrue(stable, "Control frames are still moving")
-    // A simulator can crop app.screenshot() against the portrait bounds
-    // after rotation. Require our own full-screen foreground scene, then
-    // normalize the display orientation into the exported PNG pixels.
     XCTAssertEqual(app.state, .runningForeground)
     let image = XCUIScreen.main.screenshot().image
     XCTAssertEqual(app.state, .runningForeground)

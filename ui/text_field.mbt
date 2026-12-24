@@ -1,13 +1,4 @@
 ///|
-/// A controlled, single-line plain text field. Return the latest text in
-/// your screen slice after each edit. Use distinct IDs for distinct intents.
-/// Example: `@ui.text_field("query", Literal("Search"), model.query)`.
-///
-/// - `secure` masks the text (passwords) and hides its value from driver inspection.
-/// - `keyboard` selects the virtual keyboard / input mode.
-/// - `submit_label` + `on_submit` configure the return key; pair `on_submit`
-///   with `ui_page(..., focus=@ui.ui_focus(next_id, seq))` to advance a form.
-/// - `error` shows an inline validation message and marks the field invalid.
 pub fn text_field(
   id : String,
   title : UiText,
@@ -35,9 +26,6 @@ pub fn text_field(
 }
 
 ///|
-/// A controlled multiline editor. Bounds limit the visible height in lines.
-/// Text beyond the last visible line scrolls. All edits use LF line breaks.
-/// Supply `on_input` to `app` to map edits to typed events.
 pub fn text_area(
   id : String,
   title : UiText,
@@ -63,7 +51,6 @@ pub fn text_area(
 }
 
 ///|
-/// A continuous numeric slider control.
 pub fn slider(
   id : String,
   title : UiText,
@@ -78,8 +65,6 @@ pub fn slider(
 }
 
 ///|
-/// A controlled date/time picker using ISO-8601 strings (`YYYY-MM-DD`,
-/// `HH:MM`, or `YYYY-MM-DDTHH:MM`).
 pub fn date_picker(
   id : String,
   title : UiText,
@@ -93,7 +78,6 @@ pub fn date_picker(
 }
 
 ///|
-/// A pure action menu listing one or more `UiButton` actions.
 pub fn menu(
   id : String,
   title : UiText,
@@ -113,12 +97,6 @@ pub fn menu(
 }
 
 ///|
-/// A searchable single-choice picker for long option lists (countries, time
-/// zones, members). Hosts present a native searchable list (sheet, bottom
-/// sheet, or popover) and filter locally. Selecting a choice emits
-/// `$dengui_input` with `kind: "choice"`, decoded as `UiInput::Text(value)`;
-/// clearing a `clearable` picker emits `Text("")`.
-/// Example: `@ui.search_picker("tz", Literal("Time zone"), zones, selected=model.tz)`.
 pub fn search_picker(
   id : String,
   title : UiText,
@@ -140,11 +118,9 @@ pub fn search_picker(
 }
 
 ///|
-/// Maximum number of choices accepted by a `SearchPicker`.
 let search_picker_max_options : Int32 = 2000
 
 ///|
-/// Maximum column and row counts accepted by a `DataTable`.
 let table_max_columns : Int32 = 24
 
 ///|
@@ -157,33 +133,6 @@ let table_min_col_width : Int32 = 40
 let table_max_col_width : Int32 = 600
 
 ///|
-/// A structured data table with aligned columns, optional sorting, horizontal
-/// scroll, zebra striping, and tappable rows.
-/// Sorting emits `$dengui_input` with `kind: "sort"` and
-/// `value: { "column": col_id, "direction": "asc" | "desc" }`,
-/// decoded as `UiInput::Sort(col_id, direction)`.
-///
-/// ```mbt check
-/// test {
-///   let table = @ui.data_table(
-///     "metrics",
-///     Literal("Metrics"),
-///     [@ui.table_column("ms", Literal("Latency"), align=End, sortable=true)],
-///     [@ui.table_row("api", [Literal("18")])],
-///     sort=@ui.table_sort("ms", Ascending),
-///   )
-///   let section = @ui.ui_section(
-///     "services",
-///     [table],
-///     header=Some(Literal("Services")),
-///     sticky_header=true,
-///   )
-///   assert_eq(
-///     @ui.UiSection::from_json_value(section.to_json_value()),
-///     Ok(section),
-///   )
-/// }
-/// ```
 pub fn data_table(
   id : String,
   title : UiText,
@@ -265,23 +214,6 @@ fn input_envelope(id : String, kind : String, value : Json) -> Json {
 }
 
 ///|
-/// Decode a form/input event and ordinary typed events in one AppSpec.
-/// Check control IDs here and enforce model-dependent permissions in update.
-///
-/// ```mbt check
-/// test {
-///   let result : Result[String, String] = @ui.decode_input_event(
-///     { "$dengui_input": { "id": "query", "kind": "text", "value": "月" } },
-///     (id, input) => {
-///       match (id, input) {
-///         ("query", Text(text)) => Ok(text)
-///         _ => Err("unknown field")
-///       }
-///     },
-///   )
-///   assert_eq(result, Ok("月"))
-/// }
-/// ```
 pub fn[Event : FromJson] decode_input_event(
   input : Json,
   on_input : (String, UiInput) -> Result[Event, String],

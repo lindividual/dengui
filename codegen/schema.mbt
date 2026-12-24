@@ -1,5 +1,4 @@
 ///|
-/// Declarative ViewModel & Event schema model and JSON parser.
 #derive(Eq, Debug)
 pub(all) enum FieldType {
   TString

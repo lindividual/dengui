@@ -1,6 +1,5 @@
 import XCTest
 
-// Install the CLI build of ui/driver/fixtures/navigation/navigation.mbt.
 final class NavigationUITests: XCTestCase {
   @MainActor
   func testTypingAcrossDestinationsAndRotation() {
@@ -25,7 +24,6 @@ final class NavigationUITests: XCTestCase {
     XCTAssertGreaterThanOrEqual(name.frame.height, 44)
     let initial = note.frame.height
     XCTAssertGreaterThanOrEqual(initial, 55)
-    // Exercise the padding, not just the center of the text line.
     name.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.06)).tap()
     name.typeText("314")
     XCTAssertEqual(name.value as? String, "314")

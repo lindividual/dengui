@@ -663,7 +663,6 @@ fn collect_values_diff(
     prev_items : Array[UiItem],
     next_items : Array[UiItem],
   ) -> Bool {
-    // Composition slots are index-addressed, so keyed list ops cannot apply.
     if n_sec.composition is Some(_) {
       return false
     }
@@ -691,7 +690,6 @@ fn collect_values_diff(
       next_ids.push(id)
       next_set[id] = true
     }
-    // Pass 1: removals & surviving IDs in previous order.
     let ops_json : Array[Json] = []
     let ops_wire : Array[String] = []
     let cur : Array[String] = []
@@ -712,7 +710,6 @@ fn collect_values_diff(
         ops_wire.push(buf.to_string())
       }
     }
-    // Replacing 100% of the sole section is smaller as a full screen.
     if !prev_items.is_empty() &&
       !next_items.is_empty() &&
       cur.is_empty() &&
@@ -720,7 +717,6 @@ fn collect_values_diff(
       prev.screen.sheets.is_empty() {
       return false
     }
-    // Pass 2: minimal moves via LIS over surviving IDs.
     let target_surviving : Array[String] = []
     let rank : Map[String, Int] = Map([])
     for id in next_ids {
@@ -759,7 +755,6 @@ fn collect_values_diff(
       }
       idx = idx - 1
     }
-    // Pass 3: insertions in final index order.
     for i, item in next_items {
       let id = next_ids[i]
       if !prev_map.contains(id) {
@@ -782,7 +777,6 @@ fn collect_values_diff(
         ops_wire.push(buf.to_string())
       }
     }
-    // Pass 4: surviving leaf diffs.
     for i, n_item in next_items {
       let id = next_ids[i]
       if prev_map.get(id) is Some(p_item) {
@@ -878,9 +872,6 @@ fn collect_values_diff(
 }
 
 ///|
-/// Compute a minimal `$values` patch when only leaf values changed between
-/// two structurally identical layouts. Returns `None` if structure changed
-/// or if no values changed.
 pub fn UiLayout::diff_values_patch(
   prev : UiLayout,
   next : UiLayout,
@@ -1400,8 +1391,6 @@ pub fn UiScreen::apply_values_patch(
 }
 
 ///|
-/// Take an optional `<id>.$error` slot. `Ok(None)` when absent,
-/// `Ok(Some(next))` when present (where `next` may clear the message).
 fn take_error_patch(
   remaining : Map[String, Json],
   id : String,
@@ -1425,7 +1414,6 @@ fn positive_or_zero_int32(n : Double) -> Bool {
 }
 
 ///|
-/// Apply a `$values` delta map onto a `UiLayout`.
 pub fn UiLayout::apply_values_patch(
   self : UiLayout,
   values : Map[String, Json],

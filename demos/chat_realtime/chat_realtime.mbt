@@ -1,10 +1,4 @@
 ///|
-/// Madolumo-pattern reference core (v0.6 vertical slice):
-/// - Feature composition via `UpdateResult::map` (auth) + `scope_update` (`dengui/realtime`)
-/// - Versioned SQLite migrations (`db.migrate`) + persistent history (`db.exec` / `db.query`)
-/// - Host plugins (`auth.apple_signin`, `auth.google_signin`, `photos.pick`, `iap.purchase`)
-/// - Declarative WebSocket, heartbeat, & Network subscriptions reconciled from `(Model, Environment)`
-/// - Named ViewModel slices (`session`, `messages`, `composer`) for scoped SwiftUI/Web updates
 #derive(Eq, Debug)
 pub(all) enum AuthPhase {
   SignedOut
@@ -588,8 +582,6 @@ pub fn chat_update(
 }
 
 ///|
-/// Reconcile long-lived Network + WebSocket (+ Interval heartbeat when connected)
-/// subscriptions from `(Model, Environment)`.
 pub fn chat_subscriptions(
   model : ChatRealtimeModel,
   env : @core.Environment,
@@ -716,7 +708,6 @@ priv struct MessageInput {
 }
 
 ///|
-// The reducer replaces these arrays on every write, including status changes.
 impl Eq for MessageInput with fn equal(a, b) {
   a.peer == b.peer &&
   physical_equal(a.peers, b.peers) &&
@@ -830,8 +821,6 @@ pub fn spec() -> @core.AppSpec[ChatRealtimeModel, ChatRealtimeEvent] {
 }
 
 ///|
-/// Construct the same runtime as the iOS and Web hosts.
-/// Use `@testing.TestApp::from_core(@chat_realtime.runtime())` headlessly.
 pub fn runtime() -> @core.Core[ChatRealtimeModel, ChatRealtimeEvent] {
   let base = spec()
   @core.Core::with_slices(

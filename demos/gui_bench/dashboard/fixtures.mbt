@@ -1,7 +1,4 @@
 ///|
-// Geometry, index sequences and numeric fixtures follow GUI Bench:
-// https://github.com/huacnlee/gui-bench/blob/main/apps/shared/dashboard.rs
-// Customer names and message copy are local, with the same repetition cycles.
 let first : ReadOnlyArray[String] = [
   "Aria", "Leo", "Emma", "Luca", "Bea", "Noah", "Ada", "Finn", "Vera", "Eli", "Anne",
   "Noel", "Mila", "Sam", "Rosa", "Tom",

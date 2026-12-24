@@ -142,7 +142,6 @@ class DengWireBinaryTest {
     assertEquals(expectedIds, currentScreen.sections[0].items.mapNotNull { it.itemKey })
     assertEquals(DengUiText.Literal(exp.getString("patch_lists_r1_title")), slots.cell("r-1").title)
 
-    // DGW2 row page & error decoding
     val page = core.decodeBinaryRowPage(
       makeDgw2RowPage(
         rev = 2, generation = 2, offset = 0, total = 3, nextOffset = 2,
@@ -204,7 +203,6 @@ class DengWireBinaryTest {
     varint(body, 1)
     varint(body, 3); body.write(0); varint(body, 3)
 
-    // 0x0C Picker
     body.write(0x0C)
     varint(body, 4); body.write(0); varint(body, 5)
     body.write(1)
@@ -213,14 +211,12 @@ class DengWireBinaryTest {
     varint(body, 6); body.write(0); varint(body, 7); body.write(0)
     varint(body, 8); body.write(0); varint(body, 9); body.write(0)
 
-    // 0x0D Menu
     body.write(0x0D); body.write(1)
     varint(body, 10); body.write(0); varint(body, 11)
     body.write(1); body.write(16)
     varint(body, 1)
     body.write(0); varint(body, 12); body.write(0); varint(body, 13); body.write(0); body.write(0)
 
-    // 0x0E Table
     body.write(0x0E); body.write(3)
     varint(body, 14); body.write(0); varint(body, 15)
     varint(body, 2)
@@ -401,28 +397,22 @@ class DengWireBinaryTest {
     varint(body, 0) // 0 sheets
 
     body.write(0x3F) // ext_flags = all 6 fields
-    // bit 0: route + allows_exit
     body.write(3)
     i32(body, 5); i32(body, 1)
     varint(body, 2); i32(body, 1); i32(body, 4)
     varint(body, 3); i32(body, 1); i32(body, 2); i32(body, 4)
-    // bit 1: motion_theme
     for (v in listOf(300, 220, 400, 200, 70, 310, 95, 24, 18)) i32(body, v)
-    // bit 2: sheet_rows
     varint(body, 1); varint(body, 3); varint(body, 4)
-    // bit 3: shortcuts
     varint(body, 1)
     body.write(3)
     varint(body, 5); varint(body, 6)
     varint(body, 2); body.write(0); body.write(1)
     body.write(0)
     body.write(0); varint(body, 7)
-    // bit 4: nav_stack
     varint(body, 1)
     varint(body, 8); body.write(0); varint(body, 9)
     varint(body, 1); varint(body, 10); body.write(0); varint(body, 1); body.write(0x0A)
     body.write(0)
-    // bit 5: popover
     varint(body, 11); varint(body, 12); body.write(3)
     varint(body, 1); varint(body, 13); body.write(0); varint(body, 1); body.write(0x0A)
     body.write(0)

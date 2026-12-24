@@ -1,5 +1,4 @@
 ///|
-/// Emit Kotlin protocol enums, validators, and structural CoW `$values` patcher from a ProtocolSchema.
 fn kotlin_escape_dollar(s : String) -> String {
   s.replace(old="$", new="\\$")
 }

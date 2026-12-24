@@ -1,6 +1,4 @@
 ///|
-/// Zero-JSON `DGW2` binary encoder for Semantic UI screens and `$values`+`$lists` patches.
-/// Enum ordinals strictly match `ui/protocol/semantic_ui_v1.schema.json`.
 fn tone_ord(tone : UiTone) -> Byte {
   match tone {
     Default => b'\x00'
@@ -1425,7 +1423,6 @@ fn write_dgw2_section(
 }
 
 ///|
-/// Encode a complete `UiLayout` into a zero-JSON `DGW2` screen payload.
 pub fn UiLayout::encode_dgw2_screen(
   self : UiLayout,
   st : @core.Dgw2StringTable,
@@ -1565,9 +1562,6 @@ pub fn UiLayout::encode_dgw2_screen(
 }
 
 ///|
-/// Encode the minimal `$values` + `$lists` delta between two layouts into a
-/// zero-JSON `DGW2` binary patch payload. Returns `None` on structural bailout
-/// or when no fields changed.
 pub fn UiLayout::diff_dgw2_patch(
   prev : UiLayout,
   next : UiLayout,
@@ -1577,7 +1571,6 @@ pub fn UiLayout::diff_dgw2_patch(
   if !ok || json_entries.is_empty() {
     return None
   }
-  // Build O(1) lookup maps once only when `$lists` inserts or string slot patches need them.
   let mut need_list_items = false
   let mut need_string_kinds = false
   for entry in json_entries {
@@ -1815,7 +1808,6 @@ pub fn UiLayout::diff_dgw2_patch(
           op_count += 1
         }
         String(s) => {
-          // Determine whether this key targets a row title or a string/choice field in O(1).
           let is_row = row_ids.contains(key)
           let is_picker = picker_ids.contains(key)
           if is_row {

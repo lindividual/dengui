@@ -1,5 +1,4 @@
 ///|
-// One reducer drives the browser, simulator and emulator interaction tests.
 #derive(Eq)
 pub struct Model {
   queue : Array[String]

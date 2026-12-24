@@ -73,10 +73,6 @@ private struct SliceKey: CodingKey {
   init?(intValue: Int) { return nil }
 }
 
-// MoonBit serializes maps with unique keys. For large bridge steps, letting
-// Foundation identify the JSON types avoids throwing on every mismatched
-// Decodable probe while building the raw snapshot. Keep the typed observers
-// on the original bytes, including any fields unknown to the host.
 private enum BridgeSnapshot {
   private enum Unsupported: Error { case value }
 
@@ -90,8 +86,6 @@ private enum BridgeSnapshot {
     if let text = raw as? String { return .string(text) }
     if let n = raw as? NSNumber {
       if CFGetTypeID(n) == CFBooleanGetTypeID() { return .bool(n.boolValue) }
-      // NSDecimalNumber can round differently from JSONDecoder. Fall back to
-      // the normal decoder for the entire slice map in that case.
       guard !(n is NSDecimalNumber), n.doubleValue.isFinite else { throw Unsupported.value }
       return .number(n.doubleValue)
     }
@@ -129,7 +123,6 @@ private struct WeakScreenObserver {
   let apply: @MainActor (JSONValue) -> Void
 }
 
-// Keep the decoder local and publish only after the whole envelope is valid.
 private struct PreparedStep<VM: Decodable>: DecodableWithConfiguration {
   struct DecodingConfiguration {
     let observers: [String: [SliceObserver]]
@@ -169,7 +162,6 @@ private struct PreparedStep<VM: Decodable>: DecodableWithConfiguration {
           (!configuration.observers.isEmpty || !configuration.screenObservers.isEmpty) else { return }
     let slices = try fields.nestedContainer(keyedBy: SliceKey.self, forKey: .slices)
     for (name, value) in raw {
-      // Patch observers decode only the merged snapshot, never the envelope.
       let isPatch = extractValuesPatch(value) != nil
       guard !isPatch else { continue }
       let key = SliceKey(stringValue: name)
@@ -203,9 +195,6 @@ public final class SliceBox<S: Decodable & Equatable & Sendable>: ObservableObje
   }
 }
 
-// Scaling a one-point metric rounds to a display pixel. That gave the
-// same Dynamic Type category different breakpoints on 2x and 3x devices.
-// Use the body font ratio for both the core and the native layout.
 @MainActor
 @propertyWrapper
 struct DengFontScale: DynamicProperty {
@@ -229,9 +218,6 @@ struct DengFontScale: DynamicProperty {
   #endif
 }
 
-// Observe the content viewport, in the same logical units as the SwiftUI grid.
-// Keep timestamps out of the comparison so a model update cannot trigger
-// another environment step when none of these platform facts changed.
 private struct DengHostFacts: Equatable {
   let size: CGSize
   let insets: EdgeInsets
@@ -289,15 +275,11 @@ private struct DengHost<VM: Decodable & Sendable>: ViewModifier {
 }
 
 extension View {
-  /// Start the core and keep its viewport and preferences in sync at the root.
   func dengHost<VM>(_ core: DengCore<VM>) -> some View {
     modifier(DengHost(core: core))
   }
 }
 
-/// Coalesces high-frequency events (e.g. sliders, gestures, scroll sync) into at most
-/// one batch per frame. Entries with the same non-nil `key` overwrite in-place at the
-/// tail (last-wins), preserving causal order of last writes across keys.
 @MainActor
 final class DengFrameCoalescer<Payload> {
   typealias CancelFrame = () -> Void
@@ -373,7 +355,6 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   @Published private(set) var lastChangedSlices: [String] = []
   @Published private(set) var slices: [String: JSONValue] = [:]
   @Published private(set) var lastDecodeError: String? = nil
-  /// Opt in only for synthetic fixtures. An effect can contain private local records.
   var includeDecodePayloads = false
 
   let effectRuntime: EffectRuntime
@@ -416,8 +397,6 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     }
   }
 
-  /// Observe a screen slice with single-pass direct decoding from the incoming step
-  /// bytes, avoiding JSONValue -> Data -> Decodable round-trips on full screen updates.
   func observeScreen<S: Decodable & Sendable>(
     key: String,
     owner: AnyObject,
@@ -480,7 +459,6 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     self.coreQueue = offMainThread ? (coreQueue ?? DispatchQueue(label: "ai.dengui.core", qos: .userInitiated)) : nil
   }
 
-  /// Waits until all queued off-main-thread Core operations and their `@MainActor` commits finish.
   public func awaitCoreIdle() async {
     if pendingCoreOps == 0 { return }
     await withCheckedContinuation { cont in
@@ -529,8 +507,6 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     }
   }
 
-  /// Test hook: runs a binary step producer + DGW2 decode on the serial off-main-thread core queue
-  /// and commits the decoded `DengDgw2StepFrame` back on `@MainActor`.
   func submitOffMainBinaryFrame(_ produce: @escaping @Sendable () -> Data?) {
     if isOffMainThread {
       runCoreStepOffMain {
@@ -624,9 +600,6 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     #endif
     let nowMs = Double(Int64(Date().timeIntervalSince1970 * 1000.0))
     setEnvironment([
-      // SwiftUI proposes the safe content size to the root. Preserve it
-      // through Environment.safe_width()/safe_height() while also making
-      // the physical window and logical leading/trailing insets observable.
       "viewport_width": .number(Double(size.width + insets.leading + insets.trailing)),
       "viewport_height": .number(Double(size.height + insets.top + insets.bottom)),
       "safe_area_top": .number(Double(insets.top)),
@@ -643,7 +616,6 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
       "lifecycle": .string(lifecycle),
       "os": .string(osName),
       "host": .string("swiftui"),
-      // Keep the script and region for catalog matching, e.g. zh-Hant-TW.
       "locale": .string(locale.identifier(.bcp47)),
     ])
   }
@@ -865,7 +837,6 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   }
 
   // A synchronous, read-only request over the existing six-symbol ABI.
-  // No debug server, operation queue drain or step application during rendering.
   func readRows(_ key: String, offset: Int, limit: Int, generation: Int) -> Data? {
     guard (0...Int(Int32.max)).contains(offset), (1...100).contains(limit),
           (1...Int(Int32.max)).contains(generation),
@@ -936,8 +907,6 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     initial: S
   ) -> SliceBox<S> {
     let box = SliceBox(initial: initial)
-    // A synchronous @Published listener can subscribe between preparing
-    // updates and assigning this key. It missed the prepared observer list.
     if let value = publishingSlices?[key] ?? slices[key], value != .null,
        let current = decodeSliceValue(value, key: key, as: S.self) {
       box.update(current)
@@ -1001,8 +970,6 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     )
     guard let step = prepared.step else { return }
     let previous = publishingSlices
-    // A subscriber created by a synchronous publisher needs a full value,
-    // including when the incoming step contains only a patch.
     var snapshot = prepared.snapshot
     if let raw = prepared.snapshot {
       for (key, value) in raw {
@@ -1073,9 +1040,6 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     }
   }
 
-  /// Apply a zero-JSON `DGW2` binary `StepReply` (or `ErrorReply`) frame:
-  /// decodes directly into `DengUiScreen` and `DengBinaryValuesPatch` without
-  /// touching `JSONDecoder` or `JSONValue`.
   func applyBinaryStep(_ data: Data) {
     let frame: DengDgw2StepFrame
     do {
@@ -1087,7 +1051,6 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     applyDecodedBinaryStep(frame)
   }
 
-  /// Commits a pre-decoded `DengDgw2StepFrame` on `@MainActor`.
   func applyDecodedBinaryStep(_ frame: DengDgw2StepFrame) {
     guard frame.ok else {
       let msg = frame.error ?? "unknown DGW2 error"
@@ -1178,7 +1141,6 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     }
   }
 
-  /// Decode a `DGW2` `RowPageReply` (or `ErrorReply`) frame.
   func decodeBinaryRowPage(_ data: Data) -> DengBinaryRowPage? {
     try? DengBinaryWire.decodeRowPage(data)
   }

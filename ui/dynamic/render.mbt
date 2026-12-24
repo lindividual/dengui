@@ -1,6 +1,4 @@
 ///|
-/// Resolve data and actions on the host, including the button label. The
-/// returned composition can be embedded beside trusted application controls.
 pub fn Surface::render(
   self : Surface,
   read~ : (String) -> String?,

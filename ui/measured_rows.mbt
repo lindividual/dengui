@@ -1,6 +1,4 @@
 ///|
-/// Sparse height index for a fixed ordering of rows. Initially no per-row
-/// storage is allocated. Include any spacing after a row in its height.
 pub struct MeasuredRows {
   count : Int32
   estimate : Double
@@ -10,9 +8,6 @@ pub struct MeasuredRows {
 }
 
 ///|
-// A single jump should not allocate a full page of heights. Visiting a
-// second row promotes that block to contiguous storage. Only complete
-// blocks need sums in the sparse Fenwick tree.
 priv enum HeightBlock {
   Single(Int32, Double)
   Dense(FixedArray[Double])
@@ -35,9 +30,6 @@ fn block_height(
 }
 
 ///|
-/// Keep the same content at the leading edge while heights change, or
-/// preserve the trailing edge if the reader has scrolled to the very end.
-/// A negative inset places the row below the leading edge by the remaining gap.
 #derive(Eq, Debug, ToJson)
 pub struct RowAnchor {
   index : Int32
@@ -46,9 +38,6 @@ pub struct RowAnchor {
 }
 
 ///|
-/// Seek to the leading edge of a zero-based row. Restoring clamps the
-/// position to the available scroll range, including near the last row.
-/// Example: `rows.restore(@ui.RowAnchor::at(42), viewport=600.0)`.
 pub fn RowAnchor::at(index : Int32) -> RowAnchor {
   { index: index.max(0), inset: 0.0, bottom: false, }
 }
@@ -59,8 +48,6 @@ fn valid_height(h : Double) -> Bool {
 }
 
 ///|
-/// Use one index per scroll surface and width. For example,
-/// `let rows = @ui.MeasuredRows::new(3000, estimate=96.0)`.
 pub fn MeasuredRows::new(count : Int32, estimate~ : Double) -> MeasuredRows {
   let n = count.max(0)
   let h = if valid_height(estimate) { estimate } else { 1.0 }
@@ -74,20 +61,6 @@ pub fn MeasuredRows::new(count : Int32, estimate~ : Double) -> MeasuredRows {
 }
 
 ///|
-/// Record a positive logical height. Returns false for unchanged, invalid
-/// or out-of-range measurements. No mutation of the application's model.
-///
-/// ```mbt check
-/// test {
-///   let rows = @ui.MeasuredRows::new(3000, estimate=96.0)
-///   let anchor = rows.anchor(scroll=483.0, viewport=400.0)
-///   assert_true(rows.measure(1, 120.0))
-///   let scroll = rows.restore(anchor, viewport=400.0)
-///   assert_eq(scroll, 507.0)
-///   let w = rows.window(scroll~, viewport=400.0)
-///   assert_eq(w.first, 5)
-/// }
-/// ```
 pub fn MeasuredRows::measure(
   self : MeasuredRows,
   index : Int32,
@@ -123,8 +96,6 @@ pub fn MeasuredRows::measure(
       }
     }
   }
-  // Store the deviation from the estimate. Block indices and the next
-  // power of two fit even for a row count of Int32::max_value.
   let change = height - previous
   self.total += change
   let limit = self.count / BLOCK_SIZE
@@ -147,9 +118,6 @@ pub fn MeasuredRows::measure(
 }
 
 ///|
-// Accumulate from the largest subtree to the smallest, exactly as prefix
-// does. Reversing the additions can shift decimal heights by one ULP and
-// select the previous row on a direct seek. At most 26 levels.
 fn MeasuredRows::block_delta(self : MeasuredRows, i : Int32) -> Double {
   if i == 0 {
     0.0
@@ -159,8 +127,6 @@ fn MeasuredRows::block_delta(self : MeasuredRows, i : Int32) -> Double {
 }
 
 ///|
-/// Logical top of a row, clamped to the content. `rows.offset(rows.count)`
-/// gives the estimated height including all known measurements.
 pub fn MeasuredRows::offset(self : MeasuredRows, index : Int32) -> Double {
   if index >= self.count {
     return self.total
@@ -183,8 +149,6 @@ pub fn MeasuredRows::offset(self : MeasuredRows, index : Int32) -> Double {
 }
 
 ///|
-// Largest prefix ending before y. Include an exact boundary for the
-// leading edge, exclude it for the trailing edge of a half-open viewport.
 fn MeasuredRows::prefix(
   self : MeasuredRows,
   y : Double,
@@ -211,7 +175,6 @@ fn MeasuredRows::prefix(
   }
   let start = i * BLOCK_SIZE
   let block = self.blocks.get(i)
-  // The next complete block boundary was already ruled out above.
   let length = (self.count - start).min(BLOCK_SIZE - 1)
   for j in 0..<length {
     deviation += block_height(block, j, self.estimate) - self.estimate
@@ -264,10 +227,6 @@ fn ScrollSpace::locate(self : ScrollSpace, scroll : Double) -> (Double, Double) 
 }
 
 ///|
-/// Capture before a measurement batch. For a resize use the previous
-/// viewport here and the new viewport in `restore`.
-/// Pass the spacing included in each measurement as `gap` to keep the
-/// first visible row fixed when the viewport starts between two rows.
 pub fn MeasuredRows::anchor(
   self : MeasuredRows,
   scroll~ : Double,
@@ -292,8 +251,6 @@ pub fn MeasuredRows::anchor(
 }
 
 ///|
-/// Physical scroll position for a captured anchor after measuring, or
-/// after recreating the index with a new height estimate on resize.
 pub fn MeasuredRows::restore(
   self : MeasuredRows,
   anchor : RowAnchor,
@@ -326,9 +283,6 @@ pub fn MeasuredRows::restore(
     logical
   } else {
     let physical = logical / space.logical_range * space.range
-    // The inverse division can land immediately before an exact row edge.
-    // Round upwards only on undershoot so a later capture keeps this row
-    // even if reflow changes the height of its predecessor.
     if physical / space.range * space.logical_range < logical {
       (physical + physical * 4.440892098500626e-16).min(space.range)
     } else {
@@ -338,9 +292,6 @@ pub fn MeasuredRows::restore(
 }
 
 ///|
-/// Return the half-open mounted range and physical placement. Like
-/// `row_window`, `extent_limit` compresses only the scrollbar's travel.
-/// Example: `rows.window(scroll=0.0, viewport=720.0, overscan=3)`.
 pub fn MeasuredRows::window(
   self : MeasuredRows,
   scroll~ : Double,

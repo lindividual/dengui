@@ -93,8 +93,6 @@ async fn AppBuild::capture_ios(
   let app = build_once(artifacts, SimulatorApp, () => {
     self.apple(mac=false, device=false, capture=true)
   })
-  // Cases run sequentially. Always set both light and dark explicitly
-  // before installing the simulator-only bundle on the selected device.
   let style = if options.dark { "Dark" } else { "Light" }
   ignore(
     run_cmd_checked(

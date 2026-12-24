@@ -7,10 +7,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
 
-/**
- * Microbenchmark suite for Android host decode and COW `$values` patch hot paths.
- * Run with: `./gradlew :dengui-android:testDebugUnitTest --tests ai.dengui.android.DecodeBenchTest`
- */
 class DecodeBenchTest {
   private fun makeScreenJson(itemCount: Int): String {
     val sb = StringBuilder(itemCount * 160)
@@ -26,7 +22,6 @@ class DecodeBenchTest {
 
   private fun makeStepJson(rev: Int, sliceJson: String): String =
     """{"version":2,"ok":true,"rev":$rev,"changed":true,"view_model":{"step":$rev},"effects":[],"pending_effects":0,"sub_ops":[],"active_subscriptions":0,"changed_slices":["main"],"slices":{"main":$sliceJson}}"""
-
 
   private fun makeDgw2ScreenFrame(rev: Int, itemCount: Int): ByteArray {
     val strings = ArrayList<String>()

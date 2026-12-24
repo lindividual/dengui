@@ -1,4 +1,3 @@
-// A fresh worker for each run isolates the compiler and the WebAssembly heap.
 let app, output;
 async function load(source, sample, layout) {
   if (sample) return (await fetch('./'+sample+'.wasm')).arrayBuffer();

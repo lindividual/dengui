@@ -1,6 +1,4 @@
 ///|
-/// The same page receives a simulated reply in the driver and a live
-/// default-network callback when compiled for Android.
 #derive(FromJson, ToJson)
 pub(all) enum Event {
   Reachable(Bool)

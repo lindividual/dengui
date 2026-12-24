@@ -1,7 +1,4 @@
 ///|
-// Only ordinary JS primitives, arrays and objects leave this module.
-// No compiler-specific enum tags, map iterators or mutable arrays cross
-// the boundary. The caller owns a detached copy, as with JSON.parse.
 #external
 priv type BrowserValue
 
@@ -47,7 +44,6 @@ extern "js" fn js_parse(text : String) -> BrowserValue =
 
 ///|
 fn browser_copy(json : Json, depth : Int32) -> BrowserValue {
-  // Keep the stack bounded even for a custom source with very deep data.
   if depth == 64 {
     return js_parse(json.stringify())
   }

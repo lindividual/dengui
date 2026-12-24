@@ -146,7 +146,6 @@ final class HostConformanceTests: XCTestCase {
         }
       }
 
-      // Delay 80ms before sending 101 Switching Protocols; open must not fire yet.
       try? await Task.sleep(nanoseconds: 80_000_000)
       if collector.snapshot().contains(where: { $0["type"]?.stringValue == "open" }) {
         sawOpenBefore101.append(.bool(true))
@@ -409,7 +408,6 @@ final class HostConformanceTests: XCTestCase {
     let core = DengCore(initial: TestVM(title: "init"))
     XCTAssertNil(core.lastDecodeError)
 
-    // 1. ViewModel schema drift (missing required key 'title')
     core.applyStepJSON(#"{"rev":1,"changed":true,"view_model":{"wrong":123},"effects":[],"pending_effects":0}"#)
     let vmErr = core.lastDecodeError
     XCTAssertNotNil(vmErr)
@@ -417,7 +415,6 @@ final class HostConformanceTests: XCTestCase {
     XCTAssertTrue(vmErr?.contains("step") == true, "unexpected error: \(String(describing: vmErr))")
     XCTAssertEqual(core.viewModel.title, "init")
 
-    // 2. Slice observer schema drift (type mismatch on 'screen')
     let routeBox = core.slice("route", initial: RouteSlice(screen: "entry"))
     core.applyStepJSON(#"{"rev":2,"changed":false,"slices":{"route":{"screen":999}},"effects":[],"pending_effects":0}"#)
     let sliceErr = core.lastDecodeError

@@ -210,7 +210,6 @@ test "emit_kotlin avoids Companion collision when enum has companion case and re
     ),
   )
 
-  // Duplicate PascalCase identifier in same enum is rejected cleanly
   assert_true(
     @codegen.parse_schema(
       "{\"name\":\"A\",\"enums\":[{\"name\":\"E\",\"cases\":[\"foo_bar\",\"fooBar\"]}],\"view_model\":[]}",

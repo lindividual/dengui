@@ -1,5 +1,4 @@
 ///|
-/// Interpolation between consecutive, defined samples.
 #derive(Eq, Debug)
 pub(all) enum UiChartCurve {
   Linear
@@ -16,7 +15,6 @@ pub(all) enum UiChartLegend {
 }
 
 ///|
-/// A field projection for `chart`. The projection is never called on gaps.
 struct Series[T] {
   name : String
   value : (T) -> Double
@@ -31,8 +29,6 @@ struct Series[T] {
 }
 
 ///|
-/// Give related bars or areas the same stack name. Separate bar stacks
-/// occupy adjacent slots. Omit `defined` for a complete series.
 pub fn[T] Series::Series(
   value : (T) -> Double,
   name~ : String,
@@ -60,8 +56,6 @@ pub fn[T] Series::Series(
 }
 
 ///|
-// Only projected data and evaluated labels cross the bridge. The host
-// needs no knowledge of field accessors, scales, interpolation or stacks.
 #derive(Eq, Debug, ToJson, FromJson)
 priv struct ChartField {
   name : String
@@ -168,7 +162,6 @@ fn chart_number(n : Double) -> String {
   if n == 0.0 {
     return "0"
   }
-  // Hide binary rounding noise in generated ticks without changing raw data.
   let rounded = (n * 1000000.0).round() / 1000000.0
   if rounded != 0.0 &&
     rounded.is_finite() &&

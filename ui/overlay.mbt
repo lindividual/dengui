@@ -1,7 +1,4 @@
 ///|
-/// Sheet presentation style for `UiLayout::present_sheet` / `present_fullscreen`.
-/// Maps to native `.sheet` / `.fullScreenCover` (Apple), `ModalBottomSheet` /
-/// full-screen `Dialog` (Android), and `data-placement` dialog modes (Web).
 #derive(Eq, Debug)
 pub(all) enum UiSheetPlacement {
   Modal
@@ -29,7 +26,6 @@ fn UiSheetPlacement::from_wire(s : String) -> UiSheetPlacement? {
 }
 
 ///|
-/// One pushed page inside a multi-level `UiNavStack`.
 #derive(Eq, Debug)
 pub(all) struct UiNavEntry {
   id : String
@@ -38,7 +34,6 @@ pub(all) struct UiNavEntry {
 }
 
 ///|
-/// Construct a pushed navigation stack entry (`@ui.ui_nav_entry`).
 pub fn ui_nav_entry(
   id : String,
   title : UiText,
@@ -48,9 +43,6 @@ pub fn ui_nav_entry(
 }
 
 ///|
-/// Declarative multi-level navigation stack rendered natively via
-/// `NavigationStack(path:)` on Apple, top-of-stack + `BackHandler` on Android,
-/// and view stack + back navigation bar on Web.
 #derive(Eq, Debug)
 pub(all) struct UiNavStack {
   entries : Array[UiNavEntry]
@@ -58,7 +50,6 @@ pub(all) struct UiNavStack {
 }
 
 ///|
-/// Construct a multi-level navigation stack (`@ui.ui_nav_stack`).
 pub fn ui_nav_stack(
   entries : Array[UiNavEntry],
   on_pop~ : UiAction,
@@ -67,7 +58,6 @@ pub fn ui_nav_stack(
 }
 
 ///|
-/// Preferred edge for an anchored `UiPopover`.
 #derive(Eq, Debug)
 pub(all) enum UiPopoverEdge {
   Top
@@ -98,7 +88,6 @@ fn UiPopoverEdge::from_wire(s : String) -> UiPopoverEdge? {
 }
 
 ///|
-/// Anchored popover overlay bound to any node/control `anchor_id`.
 #derive(Eq, Debug)
 pub(all) struct UiPopover {
   id : String
@@ -109,7 +98,6 @@ pub(all) struct UiPopover {
 }
 
 ///|
-/// Construct an anchored popover (`@ui.ui_popover`).
 pub fn ui_popover(
   id : String,
   anchor_id : String,

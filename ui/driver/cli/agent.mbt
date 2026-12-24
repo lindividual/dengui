@@ -1,6 +1,4 @@
 ///|
-// Read bytes up to each newline so that an invalid UTF-8 sequence only
-// rejects its own command. Malformed input must never echo field data.
 fn[Model, Event] reply(
   driver : @driver.Driver[Model, Event],
   line : Bytes,
@@ -18,10 +16,6 @@ fn[Model, Event] reply(
 }
 
 ///|
-/// Serve a single native headless session over standard input and output.
-/// One UTF-8 JSON command produces one JSON line. Read `state` or `inspect`
-/// to obtain the first revision. A rejected command does not end the
-/// session. EOF releases it. No host effects or network listeners are run.
 pub async fn[Model, Event] serve(
   core : @core.Core[Model, Event],
   key~ : String = "main",
@@ -55,11 +49,6 @@ async fn load_strings_file(path : String) -> @i18n.StringSpec {
 }
 
 ///|
-/// Native agent entry point shared by generated apps and single-file
-/// previews. The CLI passes a slice key and a script path or `--stdio`.
-///
-/// Supply a fresh core factory to enable cold restart in the same session.
-/// `async fn main { @cli.run(@client.runtime(), restart=@client.runtime) }`
 pub async fn[Model, Event] run(
   core : @core.Core[Model, Event],
   restart? : () -> @core.Core[Model, Event],

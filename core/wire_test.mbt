@@ -261,7 +261,6 @@ test "select_with_wire matches select parity across contramap and interleaved di
       a.host_step(Dispatch("{\"type\":\"bump\"}")),
       detached(b, Dispatch("{\"type\":\"bump\"}")),
     )
-    // Unchanged slice on second snapshot / no-op env update
     assert_eq(a.host_step(Snapshot), detached(b, Snapshot))
     assert_eq(
       a.host_step(
@@ -272,7 +271,6 @@ test "select_with_wire matches select parity across contramap and interleaved di
         Dispatch("{\"type\":\"search\",\"q\":\"月\\\"光\\\\🌙\"}"),
       ),
     )
-    // Interleaved typed dispatch uses normal Json path (wire_only restored)
     let typed = a.dispatch(Bump)
     let ref_typed = b.dispatch(Bump)
     assert_eq(typed.to_json_value(), ref_typed.to_json_value())

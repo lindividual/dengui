@@ -1,7 +1,4 @@
 ///|
-/// Drive a fresh core through the same semantic commands as an interactive
-/// host. The driver owns this core until the session ends. It never runs
-/// host effects, subscriptions, or arbitrary event JSON.
 struct Driver[Model, Event] {
   mut core : @core.Core[Model, Event]
   factory : (() -> @core.Core[Model, Event])?
@@ -216,10 +213,6 @@ fn viewport(
 }
 
 ///|
-/// Run one UI command. A successful activation returns the post-dispatch
-/// state and revision. Mutations require the current numeric revision.
-/// An optional "expect" object checks a subset of the response. Arrays
-/// match by length and position. A mismatch stops a batch after this step.
 pub fn[Model, Event] Driver::command(
   self : Driver[Model, Event],
   input : Json,
@@ -357,8 +350,6 @@ fn[Model, Event] Driver::execute(
 }
 
 ///|
-/// Replay a batch with a fresh runtime. Only in this synchronous batch
-/// may a step explicitly use "rev": "current". Stop at the first failure.
 pub fn[Model, Event] run(
   core : @core.Core[Model, Event],
   commands : Array[Json],

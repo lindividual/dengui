@@ -1,9 +1,4 @@
 ///|
-/// Build-time localization auditing (`dengui/i18n`):
-/// - Locale list validity & Android qualifier uniqueness
-/// - Semantic dot-path key validity, duplicate detection, and target ID collision detection
-/// - Translation completeness & non-empty checks across all declared locales
-/// - Placeholder `{param}` syntax and cross-locale parameter parity
 #derive(Eq, Debug)
 pub(all) struct AuditSummary {
   entry_count : Int32
@@ -11,7 +6,6 @@ pub(all) struct AuditSummary {
 }
 
 ///|
-/// Map a BCP-47 locale tag to its Android `res/values*` directory name.
 pub fn locale_to_android_values_dir(
   default_locale : String,
   locale : String,
@@ -77,16 +71,12 @@ fn is_ascii_alpha_str(s : String) -> Bool {
 }
 
 ///|
-/// Extract `{param}` placeholder names from a localization template.
-/// Supports `{{` and `}}` as escaped literal braces.
 pub fn extract_placeholders(template : String) -> Result[Array[String], String] {
   let found : Array[String] = []
   walk_template(template, _ => (), name => found.push(name)).map(_ => found)
 }
 
 ///|
-// Validation and compilation agree on escaped braces and placeholder
-// boundaries. Repeated placeholders are visited in translation order.
 fn walk_template(
   template : String,
   literal : (Char) -> Unit,
@@ -222,8 +212,6 @@ fn audit_entry_placeholders(
 }
 
 ///|
-/// Audit a `StringSpec` for locale validity, key validity/uniqueness, translation completeness,
-/// non-empty strings, and `{param}` placeholder parity across all locales.
 pub fn audit_strings(spec : StringSpec) -> Result[AuditSummary, Array[String]] {
   let errors : Array[String] = []
   let declared_locales = audit_locales(spec, errors)

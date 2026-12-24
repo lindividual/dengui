@@ -1,4 +1,3 @@
-// Web CustomSlot renderer for demos/hybrid_wave (`dengui.json`: "web_slots": "web/slots.js").
 import {
   EMPTY_WAVE_SLOT,
   WAVE_SLOT_SLOT_ID,
@@ -55,7 +54,6 @@ export function renderCustomSlot(slot) {
     if (!ctx) return;
     ctx.clearRect(0, 0, w, h);
 
-    // Subtle oscilloscope grid
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
     ctx.lineWidth = Math.max(1, dpr);
     for (let g = 1; g < 4; g += 1) {
@@ -86,7 +84,6 @@ export function renderCustomSlot(slot) {
       ctx.stroke();
     }
 
-    // Phase scrubber line (0 .. 2*PI mapped to width)
     const phaseX = ((current.phase % (Math.PI * 2)) / (Math.PI * 2)) * w;
     ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
     ctx.lineWidth = 1.5 * dpr;

@@ -1,5 +1,4 @@
 ///|
-/// Emit TypeScript ViewModel interfaces & typed Event builder helpers.
 fn ts_type(ty : FieldType) -> String {
   match ty {
     TString => "string"

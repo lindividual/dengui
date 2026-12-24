@@ -5,9 +5,6 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 
-// Registration, the initial snapshot and callback delivery can race.
-// Track the current network by identity so losing an old route cannot
-// overwrite a replacement. Tests exercise this ordering without android.net.
 internal class DefaultNetworkState<N : Any>(private val emit: (Boolean) -> Unit) {
   private var current: N? = null
   private var reported: Boolean? = null
@@ -24,7 +21,6 @@ internal class DefaultNetworkState<N : Any>(private val emit: (Boolean) -> Unit)
     if (closed) return
     callbackSeen = true
     current = network
-    // Android 8+ follows onAvailable with the capabilities for this route.
   }
 
   @Synchronized fun capabilities(network: N, internet: Boolean) {
@@ -80,7 +76,6 @@ internal class DefaultNetworkMonitor(
         manager.registerDefaultNetworkCallback(callback)
         unregister = { manager.unregisterNetworkCallback(callback) }
       } catch (_: RuntimeException) {
-        // Missing permission or the per-UID callback limit. Still try a snapshot.
       }
     }
     val initial = try {

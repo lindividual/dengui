@@ -1,6 +1,3 @@
-// Semantic section composition tree renderer.
-// Keep each native control in its original keyed row cache. Container
-// reflow changes only a CSS class, preserving focus, selection and IME.
 export const paint = p => {
   if (!p) return '';
   const hex = n => '#' + n.toString(16).padStart(6, '0') +
@@ -42,8 +39,6 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
     target.click();
   }
 
-  // Each label is passive. Bind one real button to each original target
-  // and read live state on every render, including during confirmation.
   function paintControl(el, n) {
     const item = items[n.slot];
     const picker = item.kind === 'picker', toggle = item.kind === 'toggle';
@@ -141,9 +136,6 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
     el.classList.remove('du-text-gradient');
     const px = v => v ? v + 'px' : '';
     const hasExplicitWidth = node => Array.isArray(node.modifiers) && node.modifiers.some(m => m.kind === 'size' && m.width > 0);
-    // Weighted rows can switch synchronously when the root font changes.
-    // Above the breakpoint each child grows from zero. Below it each
-    // starts at full width, forcing one child per flex line.
     const adaptive = n.kind === 'row' && n.below > 0;
     const wrapRow = adaptive && n.align === 'stretch' && n.children.every(c => c.weight > 0 && !hasExplicitWidth(c));
     Object.assign(el.style, {
@@ -205,8 +197,6 @@ export function renderComposition(list, tree, items, rows, ctx, motion, now) {
         backgroundImage: textGrad,
       });
     } else if (n.image) {
-      // Bundlers may fingerprint local assets. Never pass remote URLs to
-      // the local resolver and keep the serialized layout platform neutral.
       const resolve = path => path.startsWith('https://') ? path : ctx.resolveAsset?.(path) ?? path;
       const image = { ...n.image, src: resolve(n.image.src), dark: resolve(n.image.dark) };
       el.style.aspectRatio = image.ratio;
@@ -1143,7 +1133,6 @@ export function evaluateGestureSnap(spec, delta, velocity) {
   return { committed, direction, targetOffset };
 }
 
-// Keep pointer capture and pending taps across keyed layout updates.
 export function bindGestures(el, spec, emit) {
   const buttons = !!el.querySelector?.('button');
   const key = JSON.stringify([spec, buttons]);
@@ -1339,8 +1328,6 @@ export function bindGestures(el, spec, emit) {
   }};
 }
 
-// A button retains pointer capture until release. Cancel the subsequent
-// synthetic click only for a drag, never the next press or keyboard action.
 function guardClicks(el) {
   let suppress = false;
   function reset() { suppress = false; }
@@ -1393,7 +1380,6 @@ function bindPager(el, spec, activate) {
     e.preventDefault();
     settle(index + direction() * (e.key === 'ArrowLeft' ? -1 : 1));
   });
-  // Touch and trackpad scrolling use the browser's native snap physics.
   el.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'mouse' || e.button !== 0) return;
     for (let n = e.target; n && n !== el; n = n.parentElement) {
@@ -1436,7 +1422,6 @@ function bindPager(el, spec, activate) {
       mouse = null;
       el.style.scrollSnapType = '';
       index = spec.selected;
-      // The first render builds the subtree before inserting it into the list.
       queueMicrotask(() => { if (el.isConnected) show(index); });
     }
     Array.from(el.children).forEach((page, k) => { page.inert = k !== index; });
@@ -1444,8 +1429,6 @@ function bindPager(el, spec, activate) {
   el.duPager.update(spec);
 }
 
-// A local refresh viewport owns the pull even if the whole page can refresh.
-// Wait for a downward axis lock before preventing the native scroll.
 export function bindRefresh(el, spec, refresh, root = false) {
   if (el.duPull) return el.duPull.update(spec, refresh);
   if (!spec) return;

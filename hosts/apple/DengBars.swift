@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// The system chooses Liquid Glass only where both the OS and accessibility
-/// settings allow it. Hosts can opt out for one subtree, including previews.
 public enum DengBarMaterial: Sendable {
   case automatic, solid
 
@@ -29,8 +27,6 @@ extension EnvironmentValues {
 }
 
 extension View {
-  /// Configure both bars once. Only an opaque fallback uses the supplied
-  /// surface, outline and shadow. The system owns the edges of Liquid Glass.
   public func dengBarMaterial(
     _ material: DengBarMaterial, surface: Color? = nil,
     outline: Color? = nil, shadow: ShadowStyle? = nil
@@ -61,8 +57,6 @@ private struct BarAppearance: DynamicProperty {
   var surface: Color { style.surface ?? (scheme == .dark ? Color(white: 0.18) : .white) }
 }
 
-/// A single surface around a group of real controls. The host chooses the
-/// edge and safe-area inset. Use plain buttons with a full-size hit area.
 public struct DengFloatingToolbar<Content: View>: View {
   private let surface: Color?
   private let inset: CGFloat
@@ -110,7 +104,6 @@ public struct DengFloatingToolbar<Content: View>: View {
   }
 }
 
-/// Stable identity belongs to the model. A label may change with locale.
 public struct DengBarDestination: Identifiable, Equatable, Sendable {
   public let id: String
   public let title: String
@@ -127,9 +120,6 @@ public struct DengBarDestination: Identifiable, Equatable, Sendable {
   }
 }
 
-/// A single, reducer-owned page inside native tabs. Navigation never keeps
-/// independent copies of the model, scroll view or input controls alive.
-/// Hide the bar while a contextual toolbar occupies the bottom safe area.
 public struct DengFloatingNavigationBar<Content: View>: View {
   private let destinations: [DengBarDestination]
   @Binding private var selection: String
@@ -245,10 +235,6 @@ public struct DengFloatingNavigationBar<Content: View>: View {
   }
 }
 
-// MARK: - Semantic pages
-
-// DengUiFloatingBars is generated in DengSemanticProtocol.generated.swift.
-
 struct DengBarPlacement {
   let navigation: DengUiDestinations?
   let toolbar: DengUiSection?
@@ -256,8 +242,6 @@ struct DengBarPlacement {
 }
 
 extension DengUiScreen {
-  /// Consume only complete, independent sections. An invalid hint must
-  /// leave every original command available in the ordinary page layout.
   var barPlacement: DengBarPlacement? {
     guard let hint = floatingBars, let layout, style != nil else { return nil }
     let routes = destinations

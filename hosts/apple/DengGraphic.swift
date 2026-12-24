@@ -1,7 +1,5 @@
 import SwiftUI
 
-// The protocol carries geometry, not platform drawing code or SVG markup.
-// Chart scales, positions and colors have already been resolved in MoonBit.
 struct DengUiGraphic: Codable, Equatable, Sendable {
   struct Paint: Codable, Equatable, Sendable {
     let light, dark, opacity: Int
@@ -24,8 +22,6 @@ struct DengUiGraphic: Codable, Equatable, Sendable {
       paint = try object.decode(Paint.self, forKey: .paint)
       size = try object.decode(Int.self, forKey: .size)
       square = try object.decodeIfPresent(Bool.self, forKey: .square)
-      // CGPoint's decoder ignores trailing coordinates. Read complete
-      // pairs here so every host accepts the same set of drawings.
       var source = try object.nestedUnkeyedContainer(forKey: .points)
       var result: [CGPoint] = []
       while !source.isAtEnd {

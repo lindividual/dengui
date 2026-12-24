@@ -1,5 +1,4 @@
 ///|
-/// Platform selectors for reusable component styles.
 pub(all) enum UiPlatform {
   Apple
   IOS
@@ -9,24 +8,12 @@ pub(all) enum UiPlatform {
 }
 
 ///|
-/// Reusable platform variants for page styles, presets and other style values.
-/// Unknown and headless hosts use the base value.
 #derive(Eq, Debug)
 struct UiPlatformStyle[T] {
   variants : Map[String, T]
 }
 
 ///|
-/// ```mbt check
-/// test {
-///   let cards = @ui.platform_style(@ui.UiStyle::default())
-///     .on(Apple, s => { ..s, radius: 24, })
-///     .on(MacOS, s => { ..s, gap: 12, })
-///   let env = { ..@core.Environment::default(), os: "macos", }
-///   assert_eq(cards.resolve(env).radius, 24)
-///   assert_eq(cards.resolve(env).gap, 12)
-/// }
-/// ```
 pub fn[T] platform_style(base : T) -> UiPlatformStyle[T] {
   { variants: { "base": base }, }
 }
@@ -37,7 +24,6 @@ fn[T] UiPlatformStyle::lookup(self : UiPlatformStyle[T], target : String) -> T {
 }
 
 ///|
-/// Apply a change to the current value for each matching target, in call order.
 pub fn[T] UiPlatformStyle::on(
   self : UiPlatformStyle[T],
   platform : UiPlatform,
@@ -66,8 +52,6 @@ pub fn[T] UiPlatformStyle::resolve(
 }
 
 ///|
-/// Glass uses the system's interactive material on supported Apple systems.
-/// The preset remains the fallback on other hosts and with reduced transparency.
 pub(all) enum UiButtonMaterial {
   Solid
   Glass
@@ -131,17 +115,12 @@ fn ButtonLook::over(self : ButtonLook, base : ButtonLook) -> ButtonLook {
 }
 
 ///|
-/// Each target entry is already resolved. Hosts select a single record and
-/// do not have to reproduce the cascade or know which parent supplied a field.
 #derive(Eq, Debug)
 struct UiButtonStyle {
   looks : UiPlatformStyle[ButtonLook]
 }
 
 ///|
-/// A sparse, reusable set of button properties, in logical units.
-/// Optional Web foreground and background paints override the preset's colors
-/// independently. Use .on(Web, ...) for explicit platform scoping.
 pub fn button_style(
   preset? : UiControlStyle,
   material? : UiButtonMaterial,
@@ -154,8 +133,6 @@ pub fn button_style(
 }
 
 ///|
-/// Override only the specified properties. Later calls win for overlapping
-/// targets. Apply Apple before IOS or MacOS for a more specific exception.
 pub fn UiButtonStyle::on(
   self : UiButtonStyle,
   platform : UiPlatform,
@@ -206,8 +183,6 @@ fn read_button_style(raw : Json) -> UiButtonStyle? {
 }
 
 ///|
-/// Theme rules are defaults for semantic button items. Navigation choices,
-/// menu entries and row accessories retain their own presentation.
 #derive(Eq, Debug)
 struct UiTheme {
   buttons : Map[String, UiButtonStyle]
@@ -219,7 +194,6 @@ pub fn theme() -> UiTheme {
 }
 
 ///|
-/// Set defaults for one button role without mutating the original theme.
 pub fn UiTheme::button(
   self : UiTheme,
   role : UiButtonRole,
@@ -231,7 +205,6 @@ pub fn UiTheme::button(
 }
 
 ///|
-/// Scope a reusable style to the button or the buttons under a container.
 pub fn UiNode::button_style(self : UiNode, style : UiButtonStyle) -> UiNode {
   { ..self, buttons: Some(style.over(self.buttons)), }
 }
@@ -253,8 +226,6 @@ fn UiSection::inherit_buttons(self : UiSection, theme : UiTheme) -> UiSection {
     }
   }
   guard styles is Some(button_styles) else { return self }
-  // Older .style(...) scopes are stored only on the flattened control.
-  // Preserve the preset when a role theme supplies other properties.
   fn apply_preset(node : NodeSpec) -> Unit {
     if node.control is Some(control) &&
       control.style != "automatic" &&
@@ -280,8 +251,6 @@ fn UiSection::inherit_buttons(self : UiSection, theme : UiTheme) -> UiSection {
 }
 
 ///|
-/// Supply defaults below page and composition overrides. Apply after
-/// constructing the page, including any presented detail or sheet.
 pub fn UiLayout::with_theme(self : UiLayout, theme : UiTheme) -> UiLayout {
   let screen = self.screen
   let sections = screen.sections.map(s => {

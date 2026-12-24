@@ -24,12 +24,8 @@ import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
 
-// The CLI installs the capture variant afresh and writes one request to
-// private app storage. The compiled APK contains no case data.
 private fun Context.request() = JSONObject(File(dataDir, "dengui-capture.json").readText())
 
-// Both classes and the instrumentation manifest only exist in the capture
-// variant. Do not change the emulator's appearance or its font settings.
 class CaptureActivity : MainActivity() {
   @Volatile var screenID: String = ""
     private set
@@ -44,7 +40,6 @@ class CaptureActivity : MainActivity() {
     debugSetReducedMotion(request.getBoolean("reduce_motion"))
     val tag = request.getString("locale")
     if (tag.isNotEmpty()) config.setLocale(Locale.forLanguageTag(tag))
-    // setLocale also infers direction. Keep language and mirroring independently testable.
     val rtl = request.getBoolean("rtl")
     if (rtl || tag.isNotEmpty()) config.setLayoutDirection(if (rtl) Locale.forLanguageTag("ar") else Locale.ENGLISH)
     super.attachBaseContext(base.createConfigurationContext(config))
@@ -80,9 +75,6 @@ class CaptureTests : Instrumentation() {
     fun visit(node: AccessibilityNodeInfo) {
       val tag = node.viewIdResourceName
       val tagged = !tag.isNullOrEmpty() && "androidx.compose.ui.semantics.testTag" in node.availableExtraData
-      // A segmented picker owns one framework ID. Compose exposes its
-      // options as separate children and may omit the selected child's click.
-      // Use the tagged ancestor, never split arbitrary IDs on a colon.
       val start = result.size
       for (i in 0 until node.childCount) node.getChild(i)?.let(::visit)
       if (!tagged || !node.isVisibleToUser) return
@@ -101,7 +93,6 @@ class CaptureTests : Instrumentation() {
 
   private fun settle() {
     waitForIdleSync()
-    // The Compose tree may be idle before a native sheet stops moving.
     uiAutomation.waitForIdle(350L, 7000L)
     waitForIdleSync()
   }
@@ -117,9 +108,6 @@ class CaptureTests : Instrumentation() {
     error("Control frames are still moving")
   }
 
-  // Accessibility can be quiet while press ripples or value transitions
-  // are still animating. Wait for two equal frames without changing system
-  // animation settings. A live clock or indeterminate indicator is bounded.
   private fun settledImage(): Bitmap {
     var image = checkNotNull(uiAutomation.takeScreenshot())
     repeat(10) {

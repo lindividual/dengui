@@ -1,5 +1,4 @@
 ///|
-/// Styled inline text segment inside `UiText::Rich`.
 #derive(Eq, Debug)
 pub struct UiTextSpan {
   text : String
@@ -13,7 +12,6 @@ pub struct UiTextSpan {
 }
 
 ///|
-/// Construct an inline rich-text span.
 pub fn ui_span(
   text : String,
   bold~ : Bool = false,
@@ -28,7 +26,6 @@ pub fn ui_span(
 }
 
 ///|
-/// Multi-span rich text payload with optional line clamping and text selection.
 #derive(Eq, Debug)
 pub struct UiRichText {
   spans : Array[UiTextSpan]
@@ -37,7 +34,6 @@ pub struct UiRichText {
 }
 
 ///|
-/// Semantic text node — literal, localized `L10n` key with arguments, or rich inline spans.
 #derive(Eq, Debug)
 pub(all) enum UiText {
   Literal(String)
@@ -46,7 +42,6 @@ pub(all) enum UiText {
 }
 
 ///|
-/// Create rich inline text with optional `line_limit` (>= 1) and `selectable` flag.
 pub fn ui_rich(
   spans : Array[UiTextSpan],
   line_limit? : Int32,
@@ -60,13 +55,11 @@ pub fn ui_rich(
 }
 
 ///|
-/// Create literal text (use only for user-generated content, handles, or numbers).
 pub fn UiText::literal(text : String) -> UiText {
   Literal(text)
 }
 
 ///|
-/// Create a localized text node referencing a `strings.json` key.
 pub fn UiText::key(
   key : String,
   args~ : Map[String, String] = Map([]),
@@ -75,7 +68,6 @@ pub fn UiText::key(
 }
 
 ///|
-/// Semantic emphasis tone mapped onto native platform colors.
 #derive(Eq, Debug)
 pub(all) enum UiTone {
   Default
@@ -87,7 +79,6 @@ pub(all) enum UiTone {
 }
 
 ///|
-/// Cross-platform semantic icon set mapped to SF Symbols (Apple) and Material Symbols (Android).
 #derive(Eq, Debug)
 pub(all) enum UiIcon {
   Sparkles
@@ -117,19 +108,16 @@ pub(all) enum UiIcon {
 }
 
 ///|
-/// Render a unified monochrome SVG vector icon (`0 0 24 24` stroke path) across all hosts.
 pub fn svg_icon(path : String) -> UiIcon {
   Svg(path)
 }
 
 ///|
-/// Render a unified bundled local image asset icon across all hosts.
 pub fn asset_icon(path : String) -> UiIcon {
   Asset(path)
 }
 
 ///|
-/// Navigation bar title display mode.
 #derive(Eq, Debug)
 pub(all) enum UiTitleMode {
   Large
@@ -137,7 +125,6 @@ pub(all) enum UiTitleMode {
 }
 
 ///|
-/// Trailing accessory indicator for interactive list rows.
 #derive(Eq, Debug)
 pub(all) enum UiAccessory {
   Empty
@@ -147,7 +134,6 @@ pub(all) enum UiAccessory {
 }
 
 ///|
-/// Button semantic role mapped to native button styling.
 #derive(Eq, Debug)
 pub(all) enum UiButtonRole {
   Primary
@@ -157,7 +143,6 @@ pub(all) enum UiButtonRole {
 }
 
 ///|
-/// Picker presentation hint.
 #derive(Eq, Debug)
 pub(all) enum UiPickerStyle {
   Segmented
@@ -165,7 +150,6 @@ pub(all) enum UiPickerStyle {
 }
 
 ///|
-/// Native confirmation dialog specification attached to an action.
 #derive(Eq, Debug)
 pub(all) struct UiConfirm {
   title : UiText
@@ -176,7 +160,6 @@ pub(all) struct UiConfirm {
 }
 
 ///|
-/// Declarative interaction attached to buttons, rows, toggles, and banners.
 #derive(Eq, Debug)
 pub(all) struct UiAction {
   event_json : Json?
@@ -186,7 +169,6 @@ pub(all) struct UiAction {
 }
 
 ///|
-/// Build an action dispatching a core event JSON payload.
 pub fn ui_dispatch(
   event_json : Json,
   confirm~ : UiConfirm? = None,
@@ -196,10 +178,6 @@ pub fn ui_dispatch(
 }
 
 ///|
-/// Encode a typed event with its MoonBit ToJson implementation.
-/// For an enum deriving ToJson and FromJson, use `@ui.ui_event(Event::Save)`
-/// and decode with `@ui.decode_event` in the AppSpec. The envelope keeps
-/// array-encoded enum cases distinct from atomic event batches.
 pub fn[Event : ToJson] ui_event(
   event : Event,
   confirm? : UiConfirm,
@@ -209,16 +187,6 @@ pub fn[Event : ToJson] ui_event(
 }
 
 ///|
-/// Invert the envelope produced by `ui_event`.
-///
-/// ```mbt check
-/// test {
-///   let action = @ui.ui_event([1, 2])
-///   guard action.event_json is Some(input) else { fail("missing event") }
-///   let result : Result[Array[Int32], String] = @ui.decode_event(input)
-///   assert_eq(result, Ok([1, 2]))
-/// }
-/// ```
 pub fn[Event : FromJson] decode_event(input : Json) -> Result[Event, String] {
   guard input is { "event": value, .. } else {
     return Err("expected UI event envelope")
@@ -230,7 +198,6 @@ pub fn[Event : FromJson] decode_event(input : Json) -> Result[Event, String] {
 }
 
 ///|
-/// Build an action that opens an embedded `UiSheet` by id.
 pub fn ui_open_sheet(sheet_id : String) -> UiAction {
   {
     event_json: None,
@@ -241,7 +208,6 @@ pub fn ui_open_sheet(sheet_id : String) -> UiAction {
 }
 
 ///|
-/// Interactive button element.
 #derive(Eq, Debug)
 pub(all) struct UiButton {
   id : String
@@ -254,7 +220,6 @@ pub(all) struct UiButton {
 }
 
 ///|
-/// Construct a `UiButton` with defaults for optional fields.
 pub fn ui_button(
   id : String,
   label : UiText,
@@ -268,7 +233,6 @@ pub fn ui_button(
 }
 
 ///|
-/// Status or error banner displayed inside a list/column.
 #derive(Eq, Debug)
 pub(all) struct UiBanner {
   id : String
@@ -280,7 +244,6 @@ pub(all) struct UiBanner {
 }
 
 ///|
-/// Selectable option within a `Picker`.
 #derive(Eq, Debug)
 pub(all) struct UiOption {
   value : String
@@ -289,7 +252,6 @@ pub(all) struct UiOption {
 }
 
 ///|
-/// Date/time granularity for `DatePicker`.
 #derive(Eq, Debug)
 pub(all) enum UiDateMode {
   Date
@@ -298,8 +260,6 @@ pub(all) enum UiDateMode {
 }
 
 ///|
-/// Virtual keyboard / input-mode hint for `TextField`.
-/// Maps to `UIKeyboardType` (Apple), `KeyboardType` (Compose), and `inputmode` (Web).
 #derive(Eq, Debug)
 pub(all) enum UiKeyboard {
   Default
@@ -311,8 +271,6 @@ pub(all) enum UiKeyboard {
 }
 
 ///|
-/// Return-key label for `TextField`.
-/// Maps to `.submitLabel` (Apple), `ImeAction` (Compose), and `enterkeyhint` (Web).
 #derive(Eq, Debug)
 pub(all) enum UiSubmitLabel {
   Default
@@ -324,8 +282,6 @@ pub(all) enum UiSubmitLabel {
 }
 
 ///|
-/// One selectable entry of a `SearchPicker`. Hosts filter choices locally by
-/// `label`, `detail`, and `value` without a round trip per keystroke.
 #derive(Eq, Debug)
 pub(all) struct UiChoice {
   value : String
@@ -335,7 +291,6 @@ pub(all) struct UiChoice {
 }
 
 ///|
-/// Construct a `UiChoice` for `@ui.search_picker`.
 pub fn choice(
   value : String,
   label : UiText,
@@ -346,7 +301,6 @@ pub fn choice(
 }
 
 ///|
-/// Scroll direction for `@ui.scroll`.
 #derive(Eq, Debug)
 pub(all) enum UiScrollAxis {
   Horizontal
@@ -354,7 +308,6 @@ pub(all) enum UiScrollAxis {
 }
 
 ///|
-/// Cell alignment for a column inside `DataTable`.
 #derive(Eq, Debug)
 pub(all) enum UiColumnAlign {
   Start
@@ -363,7 +316,6 @@ pub(all) enum UiColumnAlign {
 }
 
 ///|
-/// Sort direction for `DataTable`.
 #derive(Eq, Debug)
 pub(all) enum UiSortDirection {
   Ascending
@@ -371,7 +323,6 @@ pub(all) enum UiSortDirection {
 }
 
 ///|
-/// Column definition for `@ui.data_table`.
 #derive(Eq, Debug)
 pub(all) struct UiTableColumn {
   id : String
@@ -382,7 +333,6 @@ pub(all) struct UiTableColumn {
 }
 
 ///|
-/// Construct a `UiTableColumn`.
 pub fn table_column(
   id : String,
   title : UiText,
@@ -394,7 +344,6 @@ pub fn table_column(
 }
 
 ///|
-/// Row entry for `@ui.data_table`. `cells.length()` must match `columns.length()`.
 #derive(Eq, Debug)
 pub(all) struct UiTableRow {
   id : String
@@ -404,7 +353,6 @@ pub(all) struct UiTableRow {
 }
 
 ///|
-/// Construct a `UiTableRow`.
 pub fn table_row(
   id : String,
   cells : Array[UiText],
@@ -423,7 +371,6 @@ pub fn table_row(
 }
 
 ///|
-/// Active sort state for `@ui.data_table`.
 #derive(Eq, Debug)
 pub(all) struct UiTableSort {
   column : String
@@ -431,15 +378,11 @@ pub(all) struct UiTableSort {
 }
 
 ///|
-/// Construct a `UiTableSort`.
 pub fn table_sort(column : String, direction : UiSortDirection) -> UiTableSort {
   { column, direction, }
 }
 
 ///|
-/// Unified value payload emitted by interactive input controls (`TextField`,
-/// `TextArea`, `Slider`, `DatePicker`, `SearchPicker`, reorderable `UiSection`,
-/// and sortable `DataTable`).
 #derive(Eq, Debug)
 pub(all) enum UiInput {
   Text(String)
@@ -451,7 +394,6 @@ pub(all) enum UiInput {
 }
 
 ///|
-/// Labeled metric pair passed to `@ui.metric_strip`.
 #derive(Eq, Debug)
 pub(all) struct UiMetric {
   label : UiText
@@ -459,7 +401,6 @@ pub(all) struct UiMetric {
 }
 
 ///|
-/// Semantic UI item restricted to the intersection of SwiftUI Lists/Controls and Compose M3.
 #derive(Eq, Debug)
 pub(all) enum UiItem {
   Row(
@@ -563,8 +504,6 @@ pub(all) enum UiItem {
 }
 
 ///|
-/// A row for either a section or a paged source.
-/// Supply `action` for a tappable row, and `actions` for swipe/context actions.
 pub fn ui_row(
   id : String,
   title : UiText,
@@ -594,10 +533,6 @@ pub fn ui_row(
 }
 
 ///|
-/// Grid layout configuration for a lazy 2D section (`LazyVGrid` on Apple,
-/// chunked `LazyColumn` rows on Android, CSS Grid on Web).
-/// Either `columns` (fixed column count 1..12) or `min_width` (adaptive minimum
-/// item width 40..1200) must be set.
 #derive(Eq, Debug)
 pub(all) struct UiGridLayout {
   columns : Int?
@@ -606,7 +541,6 @@ pub(all) struct UiGridLayout {
 }
 
 ///|
-/// Fixed-column lazy grid layout (`columns` clamped to `1..12`, `spacing` to `0..64`).
 pub fn ui_grid_fixed(columns : Int, spacing~ : Int = 12) -> UiGridLayout {
   let cols = if columns < 1 { 1 } else if columns > 12 { 12 } else { columns }
   let gap = if spacing < 0 { 0 } else if spacing > 64 { 64 } else { spacing }
@@ -614,7 +548,6 @@ pub fn ui_grid_fixed(columns : Int, spacing~ : Int = 12) -> UiGridLayout {
 }
 
 ///|
-/// Adaptive-column lazy grid layout (`min_width` clamped to `40..1200`, `spacing` to `0..64`).
 pub fn ui_grid_adaptive(min_width : Int, spacing~ : Int = 12) -> UiGridLayout {
   let w = if min_width < 40 { 40 } else if min_width > 1200 { 1200 } else { min_width }
   let gap = if spacing < 0 { 0 } else if spacing > 64 { 64 } else { spacing }
@@ -622,7 +555,6 @@ pub fn ui_grid_adaptive(min_width : Int, spacing~ : Int = 12) -> UiGridLayout {
 }
 
 ///|
-/// Grouped section rendered as `Section` on iOS and an M3 card/group on Android.
 #derive(Eq, Debug)
 pub struct UiSection {
   id : String
@@ -637,9 +569,6 @@ pub struct UiSection {
 }
 
 ///|
-/// Construct a `UiSection`.
-/// A sticky section needs a header. A reorderable section needs stable item
-/// IDs and a section ID distinct from the control IDs on the same surface.
 pub fn ui_section(
   id : String,
   items : Array[UiItem],
@@ -663,8 +592,6 @@ pub fn ui_section(
 }
 
 ///|
-/// Construct a 2D lazy grid `UiSection` (fixed `columns` or adaptive `min_width`).
-/// When `min_width` is provided, uses adaptive columns; otherwise uses fixed `columns` (default 2).
 pub fn ui_lazy_grid(
   id : String,
   items : Array[UiItem],
@@ -683,7 +610,6 @@ pub fn ui_lazy_grid(
 }
 
 ///|
-/// Modal sheet declaratively hosted by a `UiScreen`.
 #derive(Eq, Debug)
 pub(all) struct UiSheet {
   id : String
@@ -692,7 +618,6 @@ pub(all) struct UiSheet {
 }
 
 ///|
-/// Transient feedback banner/toast overlay anchored above the bottom bar.
 #derive(Eq, Debug)
 pub struct UiToast {
   id : String
@@ -704,7 +629,6 @@ pub struct UiToast {
 }
 
 ///|
-/// Construct a `UiToast`. Set `duration_ms=0` for a persistent toast until dismissed.
 pub fn ui_toast(
   id : String,
   message : UiText,
@@ -724,8 +648,6 @@ pub fn ui_toast(
 }
 
 ///|
-/// Page-level search bar rendered above sections and cards.
-/// Edits emit `$dengui_input` (`kind: "text"`) under `id`, plus optional `on_submit`.
 #derive(Eq, Debug)
 pub struct UiSearch {
   id : String
@@ -736,7 +658,6 @@ pub struct UiSearch {
 }
 
 ///|
-/// Construct a page-level search bar (`@ui.ui_search`).
 pub fn ui_search(
   id : String,
   value : String,
@@ -748,7 +669,6 @@ pub fn ui_search(
 }
 
 ///|
-/// Programmatic focus target identified by control `id` and monotonic `seq` token.
 #derive(Eq, Debug)
 pub struct UiFocus {
   id : String
@@ -756,13 +676,11 @@ pub struct UiFocus {
 }
 
 ///|
-/// Construct a programmatic focus request (`seq >= 1`).
 pub fn ui_focus(id : String, seq : Int32) -> UiFocus {
   { id, seq: if seq < 1 { 1 } else { seq }, }
 }
 
 ///|
-/// Target viewport alignment for programmatic scroll requests.
 #derive(Eq, Debug)
 pub(all) enum UiScrollAnchor {
   Start
@@ -771,7 +689,6 @@ pub(all) enum UiScrollAnchor {
 }
 
 ///|
-/// Programmatic scroll target identified by item/row `id` and monotonic `seq` token.
 #derive(Eq, Debug)
 pub struct UiScrollTarget {
   id : String
@@ -781,7 +698,6 @@ pub struct UiScrollTarget {
 }
 
 ///|
-/// Construct a programmatic scroll request (`seq >= 1`).
 pub fn ui_scroll_to(
   id : String,
   seq : Int32,
@@ -792,8 +708,6 @@ pub fn ui_scroll_to(
 }
 
 ///|
-/// Platform-normalized keyboard shortcut modifier.
-/// `Primary` maps to Command (`⌘`) on Apple hosts and Ctrl (or Cmd in macOS browsers) elsewhere.
 #derive(Eq, Debug)
 pub(all) enum UiKeyModifier {
   Primary
@@ -802,7 +716,6 @@ pub(all) enum UiKeyModifier {
 }
 
 ///|
-/// Page-level declarative keyboard shortcut bound to a typed `UiAction`.
 #derive(Eq, Debug)
 pub struct UiShortcut {
   id : String
@@ -814,7 +727,6 @@ pub struct UiShortcut {
 }
 
 ///|
-/// Construct a page-level keyboard shortcut (`@ui.ui_shortcut`).
 pub fn ui_shortcut(
   id : String,
   key : String,
@@ -839,7 +751,6 @@ pub fn ui_shortcut(
 }
 
 ///|
-/// Top-level semantic screen definition serialized inside `view_slices`.
 #derive(Eq, Debug)
 pub(all) struct UiScreen {
   id : String
@@ -850,7 +761,6 @@ pub(all) struct UiScreen {
 }
 
 ///|
-/// Construct a `UiScreen`.
 pub fn ui_screen(
   id : String,
   title : UiText,

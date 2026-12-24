@@ -1,5 +1,4 @@
 ///|
-/// Emit Kotlin typed `L10n` `@Composable` (`stringResource`) and `Context` (`context.getString`) helpers.
 priv struct KotlinNsNode {
   name : String
   children : Array[KotlinNsNode]
@@ -135,7 +134,6 @@ fn resolve_android_r_import(
 }
 
 ///|
-/// Emit Kotlin typed `L10n` `@Composable` (`stringResource`) and `Context` (`getString`) helpers.
 pub fn emit_kotlin(
   spec : StringSpec,
   package_name~ : String = "ai.dengui.generated",

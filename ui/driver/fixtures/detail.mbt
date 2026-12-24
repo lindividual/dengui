@@ -1,6 +1,4 @@
 ///|
-// Single-file conformance fixture. The native hosts and the headless
-// driver run this exact MoonBit module, without platform callbacks.
 #derive(Eq)
 pub struct Model {
   selected : Int32?

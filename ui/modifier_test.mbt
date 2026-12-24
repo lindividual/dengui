@@ -25,14 +25,12 @@ test "UiNode deterministic modifier chain round-trips JSON, DGW2, and exposes on
   let json = sec.to_json_value()
   assert_eq(@ui.UiSection::from_json_value(json), Ok(sec))
 
-  // Verify order is preserved in serialized JSON (padding -> background -> clip_rounded -> padding).
   let wire = json.stringify()
   let idx_bg = wire.find("\"kind\":\"background\"").unwrap()
   let idx_clip = wire.find("\"kind\":\"clip_rounded\"").unwrap()
   let idx_tap = wire.find("\"kind\":\"on_tap\"").unwrap()
   assert_true(idx_bg < idx_clip && idx_clip < idx_tap)
 
-  // Verify DGW2 encodes composed section with modifiers cleanly.
   let rt : @core.Core[Bool, String] = @ui.app(
     init=() => @core.pure(false),
     update=(_, st) => @core.pure(st),
@@ -44,7 +42,6 @@ test "UiNode deterministic modifier chain round-trips JSON, DGW2, and exposes on
   }
   assert_true(frame.ok && frame.slices.length() == 1 && frame.slices[0] is Screen("main", _))
 
-  // Verify Agent-Native Session discovers and activates on_tap modifier target.
   let session = @ui.UiSession::new()
   assert_eq(
     session.present_layout(
@@ -115,7 +112,6 @@ test "Phase C-1 micro-interactions and declarative animations round-trip JSON, D
   assert_true(wire.contains("\"kind\":\"transition\""))
   assert_true(wire.contains("\"kind\":\"matched_id\""))
 
-  // Verify DGW2 binary round-trip.
   let rt : @core.Core[Bool, String] = @ui.app(
     init=() => @core.pure(false),
     update=(_, st) => @core.pure(st),
@@ -127,7 +123,6 @@ test "Phase C-1 micro-interactions and declarative animations round-trip JSON, D
   }
   assert_true(frame.ok && frame.slices.length() == 1)
 
-  // Verify Agent-Native Session discovers and triggers context_menu and swipe_actions.
   let session = @ui.UiSession::new()
   assert_eq(
     session.present_layout(
@@ -164,7 +159,6 @@ test "Phase C-1 rejects interactive modifiers in passive slots but allows animat
   let sec_ok = @ui.ui_section("s1", [Button(btn_ok)])
   assert_eq(@ui.UiSection::from_json_value(sec_ok.to_json_value()), Ok(sec_ok))
 
-  // Interactive context_menu inside a passive button content slot must be rejected by ui_slot.
   let bad_node = @ui.text("lbl", Literal("Label")).context_menu([
     @ui.ui_button("m1", Literal("Edit"), @ui.ui_dispatch({ "type": "edit" })),
   ])
@@ -176,7 +170,6 @@ test "Phase C-1 rejects interactive modifiers in passive slots but allows animat
     content=bad_node,
   )
   assert_true(bad_btn.content is None)
-  // Also verify raw JSON decoding rejects interactive modifiers inside passive content slots.
   let bad_content = @ui.composed_section("tmp", bad_node).to_json_value()
   guard bad_content is Object({ "composition": bad_tree, .. }) else {
     fail("expected composition in temporary section")
@@ -227,7 +220,6 @@ test "P1-A scroll snap, safe_area_inset, hover_style, and accessibility round-tr
   assert_true(wire.contains("\"kind\":\"accessibility\""))
   assert_true(wire.contains("\"role\":\"button\""))
 
-  // Verify DGW2 binary round-trip.
   let rt : @core.Core[Bool, String] = @ui.app(
     init=() => @core.pure(false),
     update=(_, st) => @core.pure(st),
@@ -239,7 +231,6 @@ test "P1-A scroll snap, safe_area_inset, hover_style, and accessibility round-tr
   }
   assert_true(frame.ok && frame.slices.length() == 1)
 
-  // Verify Session uses accessibility label for on_tap target.
   let session = @ui.UiSession::new()
   assert_eq(
     session.present_layout(
@@ -251,7 +242,6 @@ test "P1-A scroll snap, safe_area_inset, hover_style, and accessibility round-tr
   assert_true(inspected.contains("\"id\":\"slide-1\""))
   assert_true(inspected.contains("Featured slide 1"))
 
-  // Verify passive slots accept scroll snap, safe_area_inset, hover_style, and accessibility.
   let passive_ok = @ui.scroll(
       @ui.text("p1", Literal("Chip"))
       .hover_style(opacity=0.8)
@@ -273,7 +263,6 @@ test "P1-A scroll snap, safe_area_inset, hover_style, and accessibility round-tr
     Ok(sec_passive),
   )
 
-  // Verify invalid snap on non-scroll node is rejected.
   let bad_scroll_json : Json = {
     "id": "bad",
     "items": [],

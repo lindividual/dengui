@@ -117,15 +117,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 
-// Only debug builds update this count. The reader lives in the debug
-// source set so the regular app has no capture API.
 @Volatile internal var dengActionRequests = 0
   private set
 @Volatile internal var dengPresentation: Pair<String?, Boolean>? = null
   private set
 
-// Expose the same IDs to UI automation in debug hosts, including separate
-// sheet windows. Avoid a second accessibility request per virtual row.
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 private val controlIDs = if (BuildConfig.DEBUG) {
   Modifier.semantics { testTagsAsResourceId = true }
@@ -187,16 +183,12 @@ fun DengSemanticScreen(
   }
 }
 
-// A new snapshot can replace pending confirmation state or the dispatcher.
-// Keep the row callback stable while routing taps to the current owner.
 @Composable
 internal fun rememberActionHandler(request: (DengUiAction) -> Unit): (DengUiAction) -> Unit {
   val current = rememberUpdatedState(request)
   return remember { { action -> current.value(action) } }
 }
 
-// Each surface owns its subscription. A sheet can temporarily cover the
-// page without discarding its cached rows or its native scroll position.
 @Composable
 private fun rememberRows(
   source: String?,
@@ -211,7 +203,6 @@ private fun rememberRows(
     val meta = descriptor as? JSONObject
     val count = meta?.opt("count") as? Int ?: 0
     val generation = meta?.opt("generation") as? Int ?: 0
-    // LazyColumn uses signed Int indices for its entire item provider.
     val fits = count > 0 && count <= Int.MAX_VALUE - headerCount
     val cache = remember(count, generation, fits) {
       if (!fits || generation <= 0) null else DengRowCache(source, count, generation, owner = owner, isCurrent = {
@@ -235,8 +226,6 @@ private fun LazyListScope.dengRows(
   onTrigger: (DengUiAction, DengRowCache, Int) -> Unit,
 ) {
   if (cache == null) return
-  // Integer keys keep row positions stable as the header grid reflows.
-  // Section keys are strings. Looking up row IDs here would defeat paging.
   items(cache.count, key = { it }, contentType = { "deng-row" }) { index ->
     val row = cache.row(index) as? DengUiItem.Row
     val label = row?.label()
@@ -253,8 +242,6 @@ private fun LazyListScope.dengRows(
   }
 }
 
-// All inputs except the row label are stable across ordinary data updates.
-// A new generation by itself need not recompose the card or the text subtree.
 @Composable
 private fun DengPagedRow(
   row: DengRowLabel?,
@@ -560,8 +547,6 @@ private fun DengScreenContent(
     LocalDengSharedTransitionScope provides this,
   ) {
   if (style != null) {
-    // The route viewport keys its content by path. Keep retained visits
-    // outside that key so pushing a page doesn't discard the old offset.
     val visitState = screen.route?.takeIf { it.valid }?.let { path ->
       rememberDengVisit(path) { LazyListState() }
     }
@@ -1011,8 +996,6 @@ private fun DengStickySectionHeader(
   Surface(
     color = MaterialTheme.colorScheme.background,
     modifier = Modifier.fillMaxWidth().graphicsLayer {
-      // Compose pins until the next sticky header, even over unrelated
-      // ordinary sections. Each header owns exactly one lazy item.
       val info = listState.layoutInfo
       val body = info.visibleItemsInfo.firstOrNull { it.index == headerIndex + 1 }
       translationY = when {
@@ -1110,8 +1093,6 @@ private fun DengSemanticSectionView(
         val inset = if (isStandaloneButtonSection) 6.dp else 0.dp
         Column(modifier = Modifier.fillMaxWidth().padding(vertical = inset)) {
           section.items.forEachIndexed { idx, item ->
-            // Move the entire composition group with the item on prepend.
-            // Remembering only the ID in a positional slot restarts every row.
             item.WithItemKey(idx) {
               if (motion != null && (item is DengUiItem.Row || item is DengUiItem.Banner)) {
                 Box(revealTransform(motion, order.entering())) {

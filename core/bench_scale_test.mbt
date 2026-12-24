@@ -149,8 +149,6 @@ test "bench 5k chat + 100 inbox slices and switching" (b : @bench.T) {
     let step = incremental.dispatch(EditDraft("typing-" + edit.to_string()))
     b.keep(step.to_json_string())
   })
-  // Every sample starts with exactly 5,000 messages. The immutable seed
-  // is shared, while startup and the first snapshot are timed explicitly.
   let seed = scale_spec(100, 5000)
   b.bench(name="scale_5k_start_append_1_msg", fn() {
     let fresh = @core.Core::new(seed)

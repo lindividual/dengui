@@ -9,11 +9,6 @@ import android.view.Window
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * Opt-in, bounded Android window measurements. Start and close on the main
- * thread. Call report() after closing. No frames or app data leave the process.
- * The origin is in System.nanoTime() units and can align other app observations.
- */
 class DengFrameTrace private constructor(window: Window, capacity: Int) : AutoCloseable {
   private val buffer = DengFrameBuffer(capacity)
   @Volatile private var attached: Window? = window
@@ -52,15 +47,12 @@ class DengFrameTrace private constructor(window: Window, capacity: Int) : AutoCl
     window.removeOnFrameMetricsAvailableListener(listener)
   }
 
-  /** Durations and timestamps are milliseconds. CPU time covers the process. */
   fun report(): JSONObject {
     check(attached == null) { "Close the trace before exporting it" }
     return buffer.report().put("elapsedMs", elapsedNanos / 1e6).put("processCpuMs", cpuMs)
   }
 }
 
-// Only primitive writes in the listener. The legacy five fields stay in
-// frames. Each additional column has the same index as its window frame.
 internal class DengFrameBuffer(capacity: Int) {
   private val fields = intArrayOf(
     FrameMetrics.TOTAL_DURATION, FrameMetrics.LAYOUT_MEASURE_DURATION,

@@ -1,7 +1,4 @@
 ///|
-/// Navigation destinations are ordinary buttons in a dedicated section.
-/// That keeps event validation, localized labels and non-adaptive hosts on
-/// the same path as any other action.
 struct UiNavigation {
   title : UiText
   buttons : Array[UiButton]
@@ -22,8 +19,6 @@ priv struct NavigationSpec {
 }
 
 ///|
-/// A typed destination. The reducer owns selection and may decline a change.
-/// Use `ui_button` directly for an action with a confirmation.
 pub fn[Event : ToJson] destination(
   id : String,
   label : UiText,
@@ -35,9 +30,6 @@ pub fn[Event : ToJson] destination(
 }
 
 ///|
-/// Choose between a bottom bar and a leading rail using the safe viewport.
-/// The rail grows with the text size. The remaining space belongs to the
-/// page, including both panes of a split detail.
 pub fn navigation_rail_width(env : @core.Environment) -> Int32 {
   rail_width_for(env.safe_width(), env.font_scale)
 }
@@ -45,8 +37,6 @@ pub fn navigation_rail_width(env : @core.Environment) -> Int32 {
 ///|
 fn rail_width_for(width : Double, scale : Double) -> Int32 {
   let scale = scale.max(1.0)
-  // Leave room for the default 804-unit list/detail pair before moving
-  // the bar to the leading edge, so widening a tablet keeps both panes.
   if width >= 1024.0 * scale {
     (208.0 * scale).ceil().min(320.0).to_int()
   } else {
@@ -55,12 +45,6 @@ fn rail_width_for(width : Double, scale : Double) -> Int32 {
 }
 
 ///|
-/// Define the main destinations once for the built-in renderers. Provide
-/// a distinct section ID and a stable button ID per destination. One
-/// enabled destination must match `selected`. Keep this ID in your model
-/// so a resize or a renderer change never dispatches a navigation event.
-///
-/// `@ui.navigation("routes", Literal("Library"), destinations, selected~, env~)`
 pub fn navigation(
   id : String,
   title : UiText,
@@ -110,7 +94,6 @@ fn NavigationSpec::width(
 }
 
 ///|
-/// Placement is independent of destination identity and the content builder.
 pub fn UiNavigation::style(
   self : UiNavigation,
   style : UiNavigationStyle,
@@ -144,13 +127,11 @@ pub struct UiDestination {
 }
 
 ///|
-/// The original interactive label, including its icon and action.
 pub fn UiDestination::label(self : UiDestination) -> UiNode {
   item(Button(self.button))
 }
 
 ///|
-/// Place every destination once. Extra controls keep their ordinary roles.
 pub fn UiNavigation::content(
   self : UiNavigation,
   build : (Array[UiDestination]) -> UiNode,
@@ -181,8 +162,6 @@ pub fn UiNavigation::content(
 }
 
 ///|
-/// The standard app views supply their current window even when navigation
-/// was constructed in a helper with no environment argument.
 fn UiLayout::place_navigation(
   self : UiLayout,
   env : @core.Environment,
@@ -198,8 +177,6 @@ fn NavigationSpec::includes(self : NavigationSpec, id : String) -> Bool {
 }
 
 ///|
-/// The first group remains a normal one-section stack on older hosts.
-/// Validate the extension before installing it or replacing live controls.
 fn UiLayout::check_navigation(self : UiLayout) -> Result[Unit, String] {
   guard self.navigation is Some(nav) else { return Ok(()) }
   guard self.groups.get(0) is Some({ count: 1, columns: 1, .. }) &&

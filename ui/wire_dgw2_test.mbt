@@ -99,7 +99,6 @@ test "DGW2 emits Screen, Leaf Patch, and $lists Patch frames and prints golden f
   assert_false(ef.ok)
   assert_true(ef.error is Some(_))
 
-  // DGW2 snapshot is smaller than JSON snapshot on repeated keys.
   let rt_json : @core.Core[Dgw2DemoModel, String] = @ui.app(
     init=() => @core.pure(base),
     update=(_, m) => @core.pure(m),
@@ -245,7 +244,6 @@ test "DGW2 encodes style, layout, navigation, and floating_bars natively without
   guard @core.decode_dgw2_string_table(st.encode()) is Ok(strings) else {
     fail("DGW2 string table decode failed")
   }
-  // None of the promoted top-level keys should be interned into the string table.
   assert_false(strings.contains("floating_bars"))
   assert_false(strings.contains("navigation"))
   assert_false(strings.contains("layout"))
@@ -255,7 +253,6 @@ test "DGW2 encodes style, layout, navigation, and floating_bars natively without
   assert_eq(rd.read_u8(), Ok(b'\x00'))
   assert_eq(rd.read_str_ref(strings), Ok("Mail"))
   assert_eq(rd.read_u8(), Ok(b'\x00'))
-  // flags = style (512) | layout (1024) | navigation (2048) | floating_bars (4096) = 7680
   assert_eq(rd.read_u16_le(), Ok(7680))
 }
 
@@ -346,8 +343,6 @@ test "DGW2 encodes Picker, Menu, and Table natively without JSON AST fallback" {
   let bin = page.encode_dgw2_screen(st)
   let json_len = page.to_json_string().length()
   assert_true(bin.length() > 0 && bin.length() < json_len)
-  // Read the actual screen payload. The layout metadata may legitimately
-  // intern "columns", so a string-table key cannot identify item fallback.
   guard @core.decode_dgw2_string_table(st.encode()) is Ok(strings) else {
     fail("DGW2 string table decode failed")
   }
@@ -372,7 +367,6 @@ test "DGW2 encodes Picker, Menu, and Table natively without JSON AST fallback" {
   assert_eq(rd.read_u8(), Ok(b'\x00')) // no section extras
   assert_eq(rd.read_uvarint(), Ok(3))
 
-  // Picker: native tag, selection, options, and event envelopes.
   assert_eq(rd.read_u8(), Ok(b'\x0C'))
   assert_eq(rd.read_str_ref(strings), Ok("p1"))
   literal("View")
@@ -386,7 +380,6 @@ test "DGW2 encodes Picker, Menu, and Table natively without JSON AST fallback" {
   literal("List")
   event(2)
 
-  // Menu: native tag, icon, and primary button action.
   assert_eq(rd.read_u8(), Ok(b'\x0D'))
   assert_eq(rd.read_u8(), Ok(b'\x01')) // icon present
   assert_eq(rd.read_str_ref(strings), Ok("m1"))
@@ -400,7 +393,6 @@ test "DGW2 encodes Picker, Menu, and Table natively without JSON AST fallback" {
   assert_eq(rd.read_u8(), Ok(b'\x00')) // primary role
   event(3)
 
-  // Table: native tag, sortable columns, rows, and sort direction.
   assert_eq(rd.read_u8(), Ok(b'\x0E'))
   assert_eq(rd.read_u8(), Ok(b'\x03')) // sort and striped
   assert_eq(rd.read_str_ref(strings), Ok("t1"))
@@ -425,7 +417,6 @@ test "DGW2 encodes Picker, Menu, and Table natively without JSON AST fallback" {
   assert_eq(rd.read_str_ref(strings), Ok("c_px"))
   assert_eq(rd.read_u8(), Ok(b'\x01')) // descending
   assert_eq(rd.read_uvarint(), Ok(0)) // no sheets
-  // Native style: light(5*i32) + dark(5*i32) + 6*i32 + serif(u8)
   assert_eq(rd.read_i32_le(), Ok(0xf3f2ed))
   for _ in 0..<9 {
     let _ = rd.read_i32_le()
@@ -437,7 +428,6 @@ test "DGW2 encodes Picker, Menu, and Table natively without JSON AST fallback" {
   assert_eq(rd.read_i32_le(), Ok(1040)) // max_width
   assert_eq(rd.read_i32_le(), Ok(200)) // motion_ms
   assert_eq(rd.read_u8(), Ok(b'\x00')) // serif = false
-  // Native layout: 1 group (stack)
   assert_eq(rd.read_uvarint(), Ok(1))
   assert_eq(rd.read_i32_le(), Ok(1)) // count
   assert_eq(rd.read_i32_le(), Ok(1)) // columns
@@ -577,7 +567,6 @@ test "DGW2 encodes Row.accessory and screen fields natively and matches golden f
     ).present_sheet(detail, on_dismiss=9, placement=Bottom)
   }
 
-  // 1. Strict binary-boundary check on Row.accessory + promoted screen fields.
   let st = @core.Dgw2StringTable::new()
   let bin = make_page().encode_dgw2_screen(st)
   guard @core.decode_dgw2_string_table(st.encode()) is Ok(strings) else {
@@ -593,10 +582,8 @@ test "DGW2 encodes Row.accessory and screen fields natively and matches golden f
   assert_eq(rd.read_u8(), Ok(b'\x00'))
   assert_eq(rd.read_str_ref(strings), Ok("Workspace"))
   assert_eq(rd.read_u8(), Ok(b'\x00'))
-  // flags = style(512) | layout(1024) | navigation(2048) | floating_bars(4096) | presentation(8192) = 15872
   assert_eq(rd.read_u16_le(), Ok(15872))
 
-  // 2. Byte-for-byte cross-host golden fixture match.
   let rt : @core.Core[Int, Int] = @ui.app(
     init=() => @core.pure(0),
     update=(_, st) => @core.pure(st),
@@ -669,15 +656,12 @@ test "DGW2 encodes route, motion_theme, sheet_rows, shortcuts, nav_stack, and po
   assert_eq(rd.read_u8(), Ok(b'\x00'))
   assert_eq(rd.read_str_ref(strings), Ok("Extended"))
   assert_eq(rd.read_u8(), Ok(b'\x00'))
-  // flags = style(512) | layout(1024) | has_ext(16384) = 17920 (no extras bit 128)
   assert_eq(rd.read_u16_le(), Ok(17920))
-  // 1 section
   assert_eq(rd.read_uvarint(), Ok(1))
   assert_eq(rd.read_str_ref(strings), Ok("s1"))
   assert_eq(rd.read_u8(), Ok(b'\x00'))
   assert_eq(rd.read_uvarint(), Ok(1))
   assert_eq(rd.read_u8(), Ok(b'\x0A'))
-  // 1 sheet
   assert_eq(rd.read_uvarint(), Ok(1))
   assert_eq(rd.read_str_ref(strings), Ok("history"))
   assert_eq(rd.read_u8(), Ok(b'\x00'))
@@ -687,12 +671,10 @@ test "DGW2 encodes route, motion_theme, sheet_rows, shortcuts, nav_stack, and po
   assert_eq(rd.read_u8(), Ok(b'\x00'))
   assert_eq(rd.read_uvarint(), Ok(1))
   assert_eq(rd.read_u8(), Ok(b'\x0A'))
-  // style
   for _ in 0..<16 {
     let _ = rd.read_i32_le()
   }
   let _ = rd.read_u8()
-  // layout (1 group)
   assert_eq(rd.read_uvarint(), Ok(1))
   for _ in 0..<4 {
     let _ = rd.read_i32_le()
@@ -701,9 +683,7 @@ test "DGW2 encodes route, motion_theme, sheet_rows, shortcuts, nav_stack, and po
   let _ = rd.read_u8()
   let _ = rd.read_i32_le()
   let _ = rd.read_i32_le()
-  // ext_flags = 63 (all 6 fields)
   assert_eq(rd.read_u8(), Ok(b'\x3F'))
-  // bit 0: route + allows_exit
   assert_eq(rd.read_u8(), Ok(b'\x02'))
   assert_eq(rd.read_i32_le(), Ok(route.version))
   assert_eq(rd.read_i32_le(), Ok(route.tab))
@@ -713,7 +693,6 @@ test "DGW2 encodes route, motion_theme, sheet_rows, shortcuts, nav_stack, and po
   assert_eq(rd.read_uvarint(), Ok(2))
   assert_eq(rd.read_i32_le(), Ok(route.retained[0]))
   assert_eq(rd.read_i32_le(), Ok(route.retained[1]))
-  // bit 1: motion_theme
   assert_eq(rd.read_i32_le(), Ok(300))
   assert_eq(rd.read_i32_le(), Ok(theme.tab_ms))
   assert_eq(rd.read_i32_le(), Ok(400))
@@ -723,11 +702,9 @@ test "DGW2 encodes route, motion_theme, sheet_rows, shortcuts, nav_stack, and po
   assert_eq(rd.read_i32_le(), Ok(theme.press_percent))
   assert_eq(rd.read_i32_le(), Ok(theme.parallax_percent))
   assert_eq(rd.read_i32_le(), Ok(18))
-  // bit 2: sheet_rows
   assert_eq(rd.read_uvarint(), Ok(1))
   assert_eq(rd.read_str_ref(strings), Ok("history"))
   assert_eq(rd.read_str_ref(strings), Ok("entries"))
-  // bit 3: shortcuts
   assert_eq(rd.read_uvarint(), Ok(1))
   assert_eq(rd.read_u8(), Ok(b'\x03'))
   assert_eq(rd.read_str_ref(strings), Ok("sc1"))
@@ -739,7 +716,6 @@ test "DGW2 encodes route, motion_theme, sheet_rows, shortcuts, nav_stack, and po
   assert_eq(rd.read_bval(strings), Ok(Json::object({ "event": Json(11) })))
   assert_eq(rd.read_u8(), Ok(b'\x00'))
   assert_eq(rd.read_str_ref(strings), Ok("Search"))
-  // bit 4: nav_stack
   assert_eq(rd.read_uvarint(), Ok(1))
   assert_eq(rd.read_str_ref(strings), Ok("d1"))
   assert_eq(rd.read_u8(), Ok(b'\x00'))
@@ -751,7 +727,6 @@ test "DGW2 encodes route, motion_theme, sheet_rows, shortcuts, nav_stack, and po
   assert_eq(rd.read_u8(), Ok(b'\x0A'))
   assert_eq(rd.read_u8(), Ok(b'\x01'))
   assert_eq(rd.read_bval(strings), Ok(Json::object({ "event": Json(12) })))
-  // bit 5: popover
   assert_eq(rd.read_str_ref(strings), Ok("pop1"))
   assert_eq(rd.read_str_ref(strings), Ok("anchor_btn"))
   assert_eq(rd.read_u8(), Ok(b'\x03'))

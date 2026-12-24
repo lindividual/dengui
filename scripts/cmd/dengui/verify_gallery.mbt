@@ -1,6 +1,4 @@
 ///|
-// The gallery is a local static document. App text is escaped, image
-// filenames are validated case slugs, and no script or network is needed.
 fn window_card(
   item : WindowCase,
   image : Captured,

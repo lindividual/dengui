@@ -150,7 +150,6 @@ fn recover(m : Model, saved : Saved) -> Model {
 }
 
 ///|
-/// The wallet simulator persists only the selected fixture and confirmed views.
 pub fn runtime() -> @core.Core[
   @core.Stored[Model, Saved],
   @core.StoredEvent[Event],

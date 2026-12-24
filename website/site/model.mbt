@@ -120,7 +120,6 @@ fn runtime(
           "selected": Json(state.4),
         },
       ),
-      // Editing a draft does not execute user code. Only a new revision runs.
       "execute": @core.Slice::select((m, _) => m.revision, rev => Json(rev)),
       "clipboard": @core.Slice::select((m, _) => m.clipboard, value => {
         Json(value)

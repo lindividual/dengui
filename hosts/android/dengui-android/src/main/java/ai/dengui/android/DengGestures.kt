@@ -218,7 +218,6 @@ internal fun Modifier.dengGestures(spec: DengGestureSpec, activate: (DengUiActio
       var firstTap = Offset.Zero
       awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
-        // Child buttons own clicks. Wait for motion before consuming their stream.
         val childPressed = down.isConsumed
         var delta = Offset.Zero
         var prevDelta = Offset.Zero

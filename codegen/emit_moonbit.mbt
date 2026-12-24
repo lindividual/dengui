@@ -1,5 +1,4 @@
 ///|
-/// Emit MoonBit ViewModel structs/enums, JSON serializers, and event decoder.
 fn is_mbt_enum_name(schema : AppSchema, name : String) -> Bool {
   for e in schema.enums {
     if e.name == name {

@@ -141,7 +141,6 @@ test "testing harness drives storage, db, timers, cancellation, subs, and slices
   app.assert_changed_slices(["rows"])
   app.assert_settled()
 
-  // Virtual clock fires due timer
   app.dispatch(ScheduleTimer)
   app.advance_ms(499)
   assert_eq(app.model().ticks, 0)
@@ -150,7 +149,6 @@ test "testing harness drives storage, db, timers, cancellation, subs, and slices
   assert_eq(app.now_ms(), 500)
   app.assert_settled()
 
-  // Cancelled timer does NOT fire even after advancing past due time
   let app2 = @testing.TestApp::start(harness_spec())
   app2.resolve_storage_get(None)
   app2.resolve_storage_set()
@@ -161,7 +159,6 @@ test "testing harness drives storage, db, timers, cancellation, subs, and slices
   assert_eq(app2.model().ticks, 0)
   app2.assert_settled()
 
-  // Subscriptions & environment assertions
   app.assert_no_sub("feed")
   app.dispatch(ToggleSub(true))
   app.assert_active_sub("feed")

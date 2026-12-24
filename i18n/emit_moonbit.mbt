@@ -1,5 +1,4 @@
 ///|
-/// Emit pure MoonBit typed locale enum, i18n key enum, and template lookup helpers.
 fn escape_moonbit_string_literal(s : String) -> String {
   let buf = StringBuilder()
   for ch in s {
@@ -23,8 +22,6 @@ fn write_moonbit_char(buf : StringBuilder, ch : Char) -> Unit {
 }
 
 ///|
-// Include reserved words that produce warnings under --deny-warn, plus
-// the generated method's receiver. Spaces delimit complete identifiers.
 let moonbit_reserved : String = " abstract alias and as assert assume async await break catch const " +
   "constructor continue declare defer define derive do downcast dyn " +
   "else enum errdefer export extend extern false final finally fn for " +
@@ -36,7 +33,6 @@ let moonbit_reserved : String = " abstract alias and as assert assume async awai
   "while with yield "
 
 ///|
-// Escaping the prefix itself keeps "type" and "arg_type" distinct.
 fn moonbit_label(name : String) -> String {
   if name.get_char(0) is Some(first) &&
     first >= 'a' &&
@@ -50,8 +46,6 @@ fn moonbit_label(name : String) -> String {
 }
 
 ///|
-// Compile each literal and interpolation exactly once, before the app
-// ships. User-provided values never pass through a template parser.
 fn moonbit_interpolation(raw : String) -> String {
   let buf = StringBuilder()
   let parsed = walk_template(raw, ch => write_moonbit_char(buf, ch), name => {
@@ -90,9 +84,6 @@ fn emit_moonbit_messages(
 }
 
 ///|
-// Hosts can include or omit the Chinese script for the same region.
-// Resolve aliases at generation time. Never overwrite an exact entry
-// or use a region to override an explicitly different script.
 fn locale_matches(locales : Array[String]) -> Map[String, String] {
   let result : Map[String, String] = Map([])
   for tag in locales {
@@ -120,7 +111,6 @@ fn locale_matches(locales : Array[String]) -> Map[String, String] {
 }
 
 ///|
-/// Emit pure MoonBit `<Name>Locale` and `<Name>I18nKey` enums with wire/key conversions and lookup.
 pub fn emit_moonbit(spec : StringSpec) -> String {
   let base = to_pascal_case(spec.name)
   let locale_ty = base + "Locale"

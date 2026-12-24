@@ -126,7 +126,6 @@ test "bench dashboard subscription, sort and agent query" (b : @bench.T) {
         b.keep(step.to_json_string())
       }
     })
-    // A final page releases the decoded array. Repeat to include parsing.
     let tail = Json::object({
       "cmd": "slice_page",
       "key": "catalog",

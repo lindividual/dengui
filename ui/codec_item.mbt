@@ -1,5 +1,3 @@
-///| JSON serialization and deserialization for `UiItem`, `UiSection`, `UiSheet`, and `UiScreen`.
-
 ///|
 pub fn UiItem::to_json_value(self : UiItem) -> Json {
   match self {

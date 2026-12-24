@@ -116,7 +116,6 @@ fn prop_state_machine_invariants(ops : @qcm.NonEmptyArray[Int32]) -> Bool {
   let core = @core.Core::new(spec)
   let init_step = core.snapshot()
 
-  // Simulated client mirrors verified against Core on every step
   let client_slices : Map[String, Json] = Map([])
   for k, v in init_step.slices {
     if !(v is Null) {
@@ -165,7 +164,6 @@ fn prop_state_machine_invariants(ops : @qcm.NonEmptyArray[Int32]) -> Bool {
       }
     }
 
-    // 1. Rev monotonicity & identity check on unchanged steps
     if step.rev < last_rev {
       return false
     }
@@ -177,7 +175,6 @@ fn prop_state_machine_invariants(ops : @qcm.NonEmptyArray[Int32]) -> Bool {
     }
     last_rev = step.rev
 
-    // 2. Effect ID uniqueness, cancellation removal, and no self-cancelled pairs
     let req_set : Map[Int32, Bool] = Map([])
     for r in step.effects {
       if seen_ids.contains(r.id) {
@@ -206,7 +203,6 @@ fn prop_state_machine_invariants(ops : @qcm.NonEmptyArray[Int32]) -> Bool {
         live_ids.push(id)
       }
     }
-    // Sync live_ids against resolved ID (when op == 8 resolved last)
     let pending_now = core.pending_effects()
     if step.pending_effects != pending_now.length() {
       return false
@@ -228,7 +224,6 @@ fn prop_state_machine_invariants(ops : @qcm.NonEmptyArray[Int32]) -> Bool {
     if pending_now.length() > 1 {
       return false
     }
-    // Keep live_ids exact
     while live_ids.length() > 0 {
       ignore(live_ids.pop())
     }
@@ -236,7 +231,6 @@ fn prop_state_machine_invariants(ops : @qcm.NonEmptyArray[Int32]) -> Bool {
       live_ids.push(p.id)
     }
 
-    // 3. Slice-delta equivalence against full view_slices evaluation
     for k, v in step.slices {
       if v is Null {
         client_slices.remove(k)
@@ -249,7 +243,6 @@ fn prop_state_machine_invariants(ops : @qcm.NonEmptyArray[Int32]) -> Bool {
       return false
     }
 
-    // 4. Subscription diff equivalence against active_subscriptions
     for op_item in step.sub_ops {
       match op_item {
         Start(id~, key~, kind~, payload~) => {
@@ -327,7 +320,6 @@ test "quickcheck dispatch_batch equals sequential dispatch final state" {
 
 ///|
 fn prop_combinator_laws(x : Int32) -> Bool {
-  // Effect::map identity & composition + key preservation
   let eff = @core.effect_debounce("k", 50, fn() { Some(x) })
   let mapped1 = eff.map(fn(v) { v + 1 }).map(fn(v) { v * 2 })
   let mapped2 = eff.map(fn(v) { (v + 1) * 2 })
@@ -346,7 +338,6 @@ fn prop_combinator_laws(x : Int32) -> Bool {
     return false
   }
 
-  // UpdateResult::and_then associativity & combinators
   let f = fn(n : Int32) -> @core.UpdateResult[Int32, Int32] {
     @core.pure(n + 1).and_effect(@core.effect_haptic("light"))
   }

@@ -1,6 +1,4 @@
 ///|
-/// Headless virtual-clock test harness for pure MoonBit `AppSpec` cores.
-/// Compiles on both native and JS targets without host shells.
 struct TestApp[Model, Event] {
   core : @core.Core[Model, Event]
   mut last_step : @core.StepResult
@@ -40,8 +38,6 @@ fn[Model, Event] TestApp::observe(
 }
 
 ///|
-/// Stream events remain manual unless you enable `intervals`. Pass
-/// `storage=MemoryStorage::new()` to opt in to explicit storage flushes.
 pub fn[Model, Event] TestApp::start(
   spec : @core.AppSpec[Model, Event],
   intervals~ : Bool = false,
@@ -51,8 +47,6 @@ pub fn[Model, Event] TestApp::start(
 }
 
 ///|
-/// Start a fresh, configured runtime under the virtual clock, for example
-/// `@testing.TestApp::from_core(@core.Core::with_slices(spec, selectors))`.
 pub fn[Model, Event] TestApp::from_core(
   core : @core.Core[Model, Event],
   intervals~ : Bool = false,
@@ -237,8 +231,6 @@ pub fn[Model, Event] TestApp::emit_sub(
 }
 
 ///|
-/// Advance virtual time by a nonnegative amount. Negative values act as
-/// zero for compatibility. Runaway timers count as a harness violation.
 pub fn[Model, Event] TestApp::advance_ms(
   self : TestApp[Model, Event],
   delta_ms : Int32,
@@ -249,9 +241,6 @@ pub fn[Model, Event] TestApp::advance_ms(
 }
 
 ///|
-/// Advance with an explicit callback budget. A limit leaves the clock
-/// at the last delivered deadline. Inspect `elapsed_ms` or resume with
-/// the remaining amount. No host services run.
 pub fn[Model, Event] TestApp::try_advance_ms(
   self : TestApp[Model, Event],
   delta_ms : Int32,
@@ -267,8 +256,6 @@ pub fn[Model, Event] TestApp::try_advance_ms(
 }
 
 ///|
-/// Run queued storage operations against the supplied in-memory records.
-/// Timers, databases, and network requests remain under test control.
 pub fn[Model, Event] TestApp::flush_storage(
   self : TestApp[Model, Event],
   max_steps~ : Int32 = 10000,
@@ -313,7 +300,6 @@ pub fn[Model, Event] TestApp::assert_settled(
 }
 
 ///|
-/// Advance the virtual clock by `ms` and assert that all pending effects and
 /// linked timeout timers settled with zero safety violations.
 pub fn[Model, Event] TestApp::assert_timeout_settles(
   self : TestApp[Model, Event],
@@ -324,13 +310,11 @@ pub fn[Model, Event] TestApp::assert_timeout_settles(
 }
 
 ///|
-/// Start deterministic trace recording on the underlying `Core`.
 pub fn[Model, Event] TestApp::start_trace(self : TestApp[Model, Event]) -> Unit {
   ignore(self.core.debug_command("{\"cmd\":\"trace_start\"}"))
 }
 
 ///|
-/// Stop tracing and verify that deterministic `trace_replay` succeeds with zero errors.
 pub fn[Model, Event] TestApp::assert_replay_verified(
   self : TestApp[Model, Event],
 ) -> Unit raise {
@@ -469,19 +453,16 @@ pub fn[Model, Event] TestApp::last_step(
 }
 
 ///|
-/// The original 32-bit accessor saturates. Use `elapsed_ms` for long runs.
 pub fn[Model, Event] TestApp::now_ms(self : TestApp[Model, Event]) -> Int32 {
   self.clock.now_ms().min(2147483647L).to_int()
 }
 
 ///|
-/// Elapsed milliseconds without the 32-bit limit.
 pub fn[Model, Event] TestApp::elapsed_ms(self : TestApp[Model, Event]) -> Int64 {
   self.clock.now_ms()
 }
 
 ///|
-/// Absolute deadline of the next scheduled callback, if any.
 pub fn[Model, Event] TestApp::next_ms(self : TestApp[Model, Event]) -> Int64? {
   self.clock.next_ms()
 }

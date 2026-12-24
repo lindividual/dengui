@@ -1,5 +1,4 @@
 ///|
-/// Recognizers sharing one hit area. Pinch and Rotate can run simultaneously.
 #derive(Eq, Debug, ToJson, FromJson)
 pub(all) enum UiGesture {
   Tap
@@ -12,7 +11,6 @@ pub(all) enum UiGesture {
 }
 
 ///|
-/// Host-local visual property driven at 120 Hz by a continuous gesture binding.
 #derive(Eq, Debug, ToJson, FromJson)
 pub(all) enum UiGestureProperty {
   OffsetX
@@ -23,7 +21,6 @@ pub(all) enum UiGestureProperty {
 }
 
 ///|
-/// Declarative mapping from a continuous gesture delta to a host-local property.
 #derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct UiGestureBinding {
   property : UiGestureProperty
@@ -35,8 +32,6 @@ pub(all) struct UiGestureBinding {
 }
 
 ///|
-/// Spring snap settle threshold for direct manipulation. When set with `live=false`,
-/// continuous drags stay local to the host and only dispatch committed transitions.
 #derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct UiSpringSnap {
   threshold : Double
@@ -79,7 +74,6 @@ pub(all) enum UiGesturePhase {
 }
 
 ///|
-/// Translation in logical units, cumulative scale and clockwise radians.
 #derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct UiGestureEvent {
   id : String
@@ -158,20 +152,6 @@ fn GestureSpec::valid(self : GestureSpec) -> Bool {
 }
 
 ///|
-/// Attach a gesture surface to text, images, buttons or a group of them.
-/// Axis limits drag/swipe recognition. Set live for continuous updates.
-/// Set preview for a temporary host-local transform until release or cancellation.
-///
-/// ```mbt check
-/// test {
-///   let card = @ui.text("name", Literal("River")).gestures(
-///     "card",
-///     [Tap, Drag],
-///     axis=Horizontal,
-///   )
-///   ignore(@ui.compose("story", card))
-/// }
-/// ```
 pub fn UiNode::gestures(
   self : UiNode,
   id : String,
@@ -205,7 +185,6 @@ pub fn UiNode::gestures(
 }
 
 ///|
-/// Decode a host gesture before falling back to decode_event for ordinary actions.
 pub fn decode_gesture(input : Json) -> Result[UiGestureEvent, String] {
   guard input is { "gesture": value, .. } else {
     return Err("expected gesture envelope")

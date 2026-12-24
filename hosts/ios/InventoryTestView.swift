@@ -1,6 +1,5 @@
 import SwiftUI
 
-// Test-only host for the same MoonBit projection used by JVM and DOM tests.
 @MainActor
 private final class FixtureRows: ObservableObject, DengRowProvider {
   @Published private(set) var screen: DengUiScreen

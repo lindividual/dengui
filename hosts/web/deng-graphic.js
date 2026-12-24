@@ -1,8 +1,5 @@
-// SVG charts, interactive zoom/pan camera, and tooltip/keyboard navigation.
 let chartClipId = 0;
 
-// Keep gestures local to each plot. Project the original coordinates on every
-// change so that marker radii and stroke widths never grow with the data.
 function chartNavigation(el, plot, pad, g, select, ctx) {
   const { node, button } = ctx;
   const view = g.viewport;
@@ -213,8 +210,6 @@ function chartTips(el, plot, pad, g, ctx) {
   };
 }
 
-// MoonBit computes all geometry. A nested viewBox scales paths, while
-// non-scaling strokes and markers in the outer SVG keep their thickness.
 export function renderGraphic(g, previous, motion, now, ctx) {
   const { node, text, revealChange } = ctx;
   const svg = tag => document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -277,7 +272,6 @@ export function renderGraphic(g, previous, motion, now, ctx) {
       paths.append(mark);
     }
   }
-  // Retain the plot node for motion and remove decorations from the previous revision.
   while (el.children.length > 3) el.lastElementChild.remove();
   for (const label of g.chart?.labels ?? []) {
     const mark = svg('text');

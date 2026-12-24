@@ -5,7 +5,7 @@
     <img src="./docs/assets/dengui-logo-light.svg" width="240" alt="dengui" />
   </picture>
   <p><strong>One MoonBit UI for Web, iOS, Android and macOS</strong></p>
-  <p><a href="#quick-start">Quick start</a> · <a href="./docs/README.md">Guides</a> · <a href="./website/">Playground</a> · <a href="./docs/roadmap-v1.md">Road to 1.0</a></p>
+  <p><a href="#quick-start">Quick start</a> · <a href="./docs/README.md">Guides</a> · <a href="./website/">Playground</a></p>
 </div>
 
 Write the model, events and page once in MoonBit. Dengui renders the page
@@ -89,23 +89,15 @@ layout assertions and interaction checks on real hosts.
 
 | Task | Start here |
 | --- | --- |
-| Render a runtime-defined surface | [Experimental A2UI subset](./ui/dynamic/README.md) and [wallet onboarding demo](./demos/wallet) |
-| Share navigation across hosts | [Typed tab stacks, sheets and Back](./navigation/README.mbt.md), [page transitions](./docs/semantic-ui.md#route-and-card-transitions), [Pulse flagship demo](./demos/pulse/pulse.mbt) |
+| Render a runtime-defined surface | [Dynamic UI](./ui/dynamic) and [wallet onboarding demo](./demos/wallet) |
+| Share navigation across hosts | [Navigation](./navigation/navigation.mbt), [page transitions](./docs/semantic-ui.md#route-and-card-transitions), [Pulse flagship demo](./demos/pulse/pulse.mbt) |
 | Adapt a page to different windows | [Grid and motion](./docs/semantic-ui.md#adaptive-groups-and-transitions), [bar or rail](./docs/semantic-ui.md#adaptive-navigation), [sheet or split view](./docs/semantic-ui.md#open-details-from-any-row) |
-| Build a form | [Typed input](./ui/README.mbt.md), [draft recovery](./ui/README.mbt.md#save-a-draft-across-restarts), [localization](./docs/i18n.md#typed-messages-in-one-shared-view) |
-| Keep updates small | [Typed selectors](./core/README.mbt.md), [indexed lists](./docs/semantic-ui.md#paged-lists-on-a-page), [one million orders](./demos/gui_bench/catalog/catalog.mbt) |
+| Build a form | [Semantic UI](./docs/semantic-ui.md), [localization](./docs/i18n.md#typed-messages-in-one-shared-view) |
+| Keep updates small | [Core slices](./core/slice.mbt), [indexed lists](./docs/semantic-ui.md#paged-lists-on-a-page), [one million orders](./demos/gui_bench/catalog/catalog.mbt) |
 | Show live data | [Progress](./docs/semantic-ui.md#progress), [charts and vector graphics](./docs/semantic-ui.md#charts-and-vector-drawings), [realtime chat](./demos/chat_realtime/chat_realtime.mbt) |
-| Test asynchronous behavior | [Headless tests](./ui/driver/README.mbt.md), [virtual time](./docs/agent-native-v2.md#virtual-time), [cold restarts](./docs/agent-native-v2.md#cold-restart) |
+| Test asynchronous behavior | [Headless driver](./ui/driver), [virtual time](./docs/agent-native-v2.md#virtual-time), [cold restarts](./docs/agent-native-v2.md#cold-restart) |
 
 ## Project status
 
 **0.9.0-rc.1** · [Compatibility contract (v1.0)](./docs/api-freeze-v1.md) ·
-[Changelog](./CHANGELOG.md) · [Remaining release checks](./docs/roadmap-v1.md) · [MIT license](./LICENSE)
-
-The [performance report](./docs/gui-bench.md) compares matching workloads
-with NSH on Web, Android and iOS. Device type, renderer and workload matter.
-See [development checks](./docs/development.md) to run the test suites or
-verify generated bindings.
-
-The [DengUI brand guide](./branding/README.md) documents the folding-book-lamp
-D mark, the day/night lockups and the Blender source model.
+[Changelog](./CHANGELOG.md) · [Development checks](./docs/development.md) · [MIT license](./LICENSE)

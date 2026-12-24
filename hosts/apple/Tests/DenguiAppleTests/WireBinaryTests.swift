@@ -149,7 +149,6 @@ final class WireBinaryTests: XCTestCase {
     XCTAssertEqual(box.currentScreen.sections[0].items.compactMap(\.itemKey), exp.patch_lists_ids)
     XCTAssertEqual(box.slots.cell(for: "r-1").title, .literal(exp.patch_lists_r1_title))
 
-    // DGW2 row page & error decoding
     let pageData = makeDgw2RowPage(
       rev: 2, generation: 2, offset: 0, total: 3, nextOffset: 2,
       items: ["{\"id\":\"r-0\",\"n\":1}", "{\"id\":\"r-1\",\"n\":2}"]
@@ -214,7 +213,6 @@ final class WireBinaryTests: XCTestCase {
     varint(&body, 1) // 1 section
     varint(&body, 3); body.append(0); varint(&body, 3) // sec1, flags=0, 3 items
 
-    // 0x0C Picker
     body.append(0x0C)
     varint(&body, 4); body.append(0); varint(&body, 5)
     body.append(1) // menu
@@ -223,14 +221,12 @@ final class WireBinaryTests: XCTestCase {
     varint(&body, 6); body.append(0); varint(&body, 7); body.append(0)
     varint(&body, 8); body.append(0); varint(&body, 9); body.append(0)
 
-    // 0x0D Menu
     body.append(0x0D); body.append(1) // has_icon
     varint(&body, 10); body.append(0); varint(&body, 11)
     body.append(contentsOf: [1, 16]) // builtin settings
     varint(&body, 1)
     body.append(0); varint(&body, 12); body.append(0); varint(&body, 13); body.append(0); body.append(0)
 
-    // 0x0E Table
     body.append(0x0E); body.append(3) // has_sort | striped
     varint(&body, 14); body.append(0); varint(&body, 15)
     varint(&body, 2)
@@ -462,28 +458,22 @@ final class WireBinaryTests: XCTestCase {
     varint(&body, 0) // 0 sheets
 
     body.append(0x3F) // ext_flags = all 6 fields
-    // bit 0: route + allows_exit
     body.append(3) // presented | allows_exit
     i32(&body, 5); i32(&body, 1)
     varint(&body, 2); i32(&body, 1); i32(&body, 4)
     varint(&body, 3); i32(&body, 1); i32(&body, 2); i32(&body, 4)
-    // bit 1: motion_theme
     for v: Int32 in [300, 220, 400, 200, 70, 310, 95, 24, 18] { i32(&body, v) }
-    // bit 2: sheet_rows
     varint(&body, 1); varint(&body, 3); varint(&body, 4)
-    // bit 3: shortcuts
     varint(&body, 1)
     body.append(3) // has_label | allow_in_input
     varint(&body, 5); varint(&body, 6)
     varint(&body, 2); body.append(0); body.append(1) // primary, shift
     body.append(0) // empty action
     body.append(0); varint(&body, 7) // label "Search"
-    // bit 4: nav_stack
     varint(&body, 1)
     varint(&body, 8); body.append(0); varint(&body, 9)
     varint(&body, 1); varint(&body, 10); body.append(0); varint(&body, 1); body.append(0x0A)
     body.append(0) // on_pop
-    // bit 5: popover
     varint(&body, 11); varint(&body, 12); body.append(3) // trailing
     varint(&body, 1); varint(&body, 13); body.append(0); varint(&body, 1); body.append(0x0A)
     body.append(0) // on_dismiss

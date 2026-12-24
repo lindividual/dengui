@@ -1,5 +1,4 @@
 ///|
-/// Alignment across the main direction of a row or column.
 pub(all) enum UiAlign {
   Start
   Center
@@ -14,7 +13,6 @@ pub(all) enum UiImageFit {
 }
 
 ///|
-/// Scroll snapping behavior for `scroll(child, axis~, snap?)`.
 #derive(Eq, Debug)
 pub(all) enum UiScrollSnap {
   Page
@@ -22,8 +20,6 @@ pub(all) enum UiScrollSnap {
 }
 
 ///|
-/// Semantic backdrop material level mapped natively on Apple and Web, and as a
-/// tonal surface on Android Compose.
 #derive(Eq, Debug)
 pub(all) enum UiMaterial {
   Thin
@@ -131,8 +127,6 @@ fn GradientSpec::valid(self : GradientSpec) -> Bool {
 }
 
 ///|
-/// An immutable layout description. Leaves still live in the section's
-/// ordinary item list so that sessions retain one source of actions and text.
 struct UiNode {
   spec : NodeSpec
   leaf : UiItem?
@@ -247,14 +241,11 @@ fn node(
 }
 
 ///|
-/// Embed any existing section item, including a button, a field or a chart.
 pub fn item(value : UiItem) -> UiNode {
   node("item", leaf=value)
 }
 
 ///|
-/// Change to a column below a local content width in logical units, scaled
-/// for the user's font size. Zero keeps a horizontal row at every width.
 pub fn row(
   children : Array[UiNode],
   gap~ : Int32 = 0,
@@ -274,13 +265,11 @@ pub fn column(
 }
 
 ///|
-/// Paint children back to front in the same space.
 pub fn overlay(children : Array[UiNode], align~ : UiAlign = Center) -> UiNode {
   node("overlay", children~, align~)
 }
 
 ///|
-/// Flow children horizontally and wrap onto subsequent lines when space runs out.
 pub fn wrap(
   children : Array[UiNode],
   gap~ : Int32 = 0,
@@ -297,7 +286,6 @@ pub fn wrap(
 }
 
 ///|
-/// Scroll a single child node along the given axis, with optional snapping.
 pub fn scroll(
   child : UiNode,
   axis~ : UiScrollAxis = Horizontal,
@@ -322,8 +310,6 @@ pub fn spacer() -> UiNode {
 }
 
 ///|
-/// Font size and tracking are logical units. Line height is a multiplier.
-/// Heading levels 1–6 identify headings to assistive technology.
 pub fn text(
   id : String,
   title : UiText,
@@ -347,9 +333,6 @@ pub fn text(
 }
 
 ///|
-/// Local application asset or HTTPS remote image URL. Supply an accessible
-/// description, a width/height ratio, and optionally a second source for dark
-/// appearance.
 pub fn image(
   id : String,
   src : String,
@@ -371,9 +354,6 @@ pub fn image(
 }
 
 ///|
-/// Embed a host-rendered native view subscribed to a `view_slices` slice inside
-/// a composition tree. Hosts render an accessible `fallback` placeholder when no
-/// custom renderer is registered for `(id, slice)`.
 pub fn custom_slot(
   id : String,
   slice : String,
@@ -392,19 +372,16 @@ pub fn custom_slot(
 }
 
 ///|
-/// Proportional share of the remaining horizontal space in a row (1..12).
 pub fn UiNode::weight(self : UiNode, weight : Int32) -> UiNode {
   { ..self, spec: { ..self.spec, weight: weight.clamp(min=1, max=12), }, }
 }
 
 ///|
-/// Equal share (`weight(1)`) of the remaining horizontal space in a row.
 pub fn UiNode::grow(self : UiNode) -> UiNode {
   self.weight(1)
 }
 
 ///|
-/// Select a value using safe viewport width in font-scaled logical units.
 pub fn[T] responsive(
   env : @core.Environment,
   compact~ : T,
@@ -428,8 +405,6 @@ fn UiNode::flatten(
   button_styles : Map[String, UiButtonStyle],
   destinations : Map[String, (UiButton, Bool)]?,
 ) -> NodeSpec {
-  // Bound expansion before serialization too. Repeated references to the
-  // same child can otherwise expand exponentially in a small input program.
   let mut remaining = 512
   fn visit(
     n : UiNode,
@@ -444,8 +419,6 @@ fn UiNode::flatten(
       remaining = -1
       return { ..n.spec, kind: "invalid", }
     }
-    // Resolve scopes within the bounded traversal. A control never
-    // propagates its own builder into the label it produces.
     let preset = n.preset.unwrap_or(inherited)
     let buttons = match (n.buttons, button_defaults) {
       (Some(rule), None) if inherited is (Filled | Plain | Outlined) =>
@@ -472,7 +445,6 @@ fn UiNode::flatten(
       destinations is Some(routes) &&
       n.leaf is Some(Button(b)) &&
       routes.get(b.id) is Some((original, selected)) {
-      // Restore the destination before the builder reads the label or state.
       let target = { ..n, leaf: Some(Button(original)), }
       target.resolve_control(preset, labels, Some(selected))
     } else if !passive {
@@ -480,8 +452,6 @@ fn UiNode::flatten(
     } else {
       n
     }
-    // Decorative text belongs to the hit target. Keep it out of the flat
-    // item list so older hosts still see exactly one control per item.
     if passive &&
       n.leaf is Some(Row(title~, ..)) &&
       n.spec.kind is ("text" | "image") {
@@ -522,8 +492,6 @@ fn UiNode::flatten(
 }
 
 ///|
-/// Flatten a `UiNode` subtree into a self-contained passive `NodeSpec` suitable
-/// for custom component slots (`Button`, `Row`, `Menu`, `TableCell`).
 fn UiNode::flatten_passive(self : UiNode) -> NodeSpec {
   let mut remaining = 256
   fn visit(n : UiNode, depth : Int32) -> NodeSpec {
@@ -551,8 +519,6 @@ fn UiNode::flatten_passive(self : UiNode) -> NodeSpec {
 }
 
 ///|
-/// Build a section with an attached composition tree, usable in `grid`,
-/// `stack`, or `UiSheet`.
 pub fn composed_section(
   id : String,
   root : UiNode,
@@ -564,7 +530,6 @@ pub fn composed_section(
 }
 
 ///|
-/// Place a composition alongside existing grid or stack groups in ui_page.
 pub fn compose(
   id : String,
   root : UiNode,
@@ -929,7 +894,6 @@ fn NodeSpec::valid_passive(
 }
 
 ///|
-/// Check traversal bounds before asking the derived decoder to recurse.
 fn read_tree(raw : Json) -> Result[NodeSpec, String] {
   let mut remaining = 512
   fn fits(value : Json, depth : Int32) -> Bool {

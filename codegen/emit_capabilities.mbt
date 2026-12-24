@@ -1,5 +1,4 @@
 ///|
-/// Emit Swift, Kotlin, and TypeScript host capability contracts from a CapabilitySchema.
 fn capability_ident_camel(ident : String) -> String {
   to_camel_case(to_snake_case(ident))
 }

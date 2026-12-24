@@ -1,7 +1,4 @@
 ///|
-/// Pure, target-independent agent-native debug, diff, settle, and trace-replay
-/// command engine. Works identically on native and JS targets and directly
-/// in headless `moon test` runs.
 fn ok_json(fields : Map[String, Json]) -> String {
   fields["ok"] = Json::boolean(true)
   Json::object(fields).stringify()
@@ -31,7 +28,6 @@ fn join_path(prefix : String, seg : String) -> String {
 }
 
 ///|
-/// Recursive structural JSON diff producing concise `{path, op, value}` entries.
 pub fn json_diff(
   old : Json,
   new : Json,
@@ -87,7 +83,6 @@ pub fn json_diff(
 }
 
 ///|
-/// Resolve a dot-separated path (object keys and non-negative array indices).
 pub fn json_path(root : Json, path : String) -> Json? {
   if path == "" || path == "$" {
     return Some(root)
@@ -191,8 +186,6 @@ fn[Model, Event] check_replay_rev(
 }
 
 ///|
-// Keep just the final observable state, not every intermediate ViewModel.
-// Only local replay can compare against this checkpoint.
 fn[Model, Event] Core::observable_state(
   self : Core[Model, Event],
 ) -> Map[String, Json] {
@@ -227,8 +220,6 @@ fn[Model, Event] Core::replay_entries(
     self.from_checkpoint(cp)
   } else {
     let f = Core::with_slices(self.spec, self.selectors, mirror=self.mirror)
-    // Older traces and captures started on a mounted screen expect a
-    // snapshot before dispatch. Explicit cold entries start at revision 0.
     if !(entries is [{ "cold_start": true, .. }, ..]) {
       ignore(f.snapshot())
     }
@@ -261,7 +252,6 @@ fn[Model, Event] Core::replay_entries(
         }
       }
       "typed_dispatch" | "typed_environment" => {
-        // Only in-process traces can carry an arbitrary MoonBit Event.
         guard use_checkpoint else {
           errors.push(
             Json::string("entries[\{index}] typed event requires local replay"),
@@ -355,7 +345,6 @@ fn[Model, Event] Core::replay_entries(
 }
 
 ///|
-/// Execute one newline-JSON debug command and return a single-line JSON response.
 pub fn[Model, Event] Core::debug_command(
   self : Core[Model, Event],
   line : String,

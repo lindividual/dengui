@@ -304,8 +304,6 @@ fn prop_stored_edits(ops : @qcm.NonEmptyArray[Int32]) -> Bool {
   ignore(app.snapshot())
   let mut expected = 0
   let mut saved = 0
-  // After the random prefix, at most two callbacks remain. An older
-  // read/write can schedule at most one more save of the latest value.
   for i in 0..<(ops.0.length() + 2) {
     let pending = app.pending_effects()
     if i < ops.0.length() && ((ops.0[i] & 3) != 0 || pending.is_empty()) {

@@ -33,7 +33,6 @@ fn prop_virtual_clock(delays : Array[Int32]) -> Bool {
       }
     }
   }
-  // Cancel every third scheduled timer by ID
   let cancelled : Map[Int32, Bool] = Map([])
   for i, pair in scheduled {
     if i % 3 == 0 {

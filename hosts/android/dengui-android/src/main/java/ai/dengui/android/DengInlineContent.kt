@@ -20,13 +20,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 
-/** Optional application override. The system animation scale still wins. */
 val LocalDengMotionEnabled = compositionLocalOf { true }
 
 internal fun dengPressScale(scale: Float): Float =
   if (scale.isFinite()) scale.coerceIn(0.9f, 1f) else 1f
 
-/** Retains normal indication, keyboard, disabled state and accessibility actions. */
 @Composable
 fun Modifier.dengClickable(
   enabled: Boolean = true, role: Role = Role.Button, scale: Float = LocalDengMotionTheme.current.pressScale, onClick: () -> Unit
@@ -53,7 +51,6 @@ enum class DengArrival(internal val x: Float, internal val y: Float,
   Returning(-26f, 0f, .985f, .5f), Reply(0f, 12f, 1f, .15f)
 }
 
-/** Animate a route change without composing the outgoing page twice. */
 @Composable
 fun Modifier.dengArrival(key: Any?, style: DengArrival = DengArrival.Page): Modifier {
   val enabled = LocalDengMotionEnabled.current && dengMotionScale() > 0f
@@ -80,7 +77,6 @@ fun Modifier.dengArrival(key: Any?, style: DengArrival = DengArrival.Page): Modi
   }
 }
 
-/** A single stack embedded in the parent's existing scrolling surface. */
 @Immutable
 @ConsistentCopyVisibility
 data class DengInlinePage internal constructor(
@@ -110,7 +106,6 @@ data class DengInlinePage internal constructor(
   }
 }
 
-/** Local themes receive resolved values and gated actions, not wire events. */
 class DengInlineControl internal constructor(
   val id: String,
   val variant: String,
@@ -180,8 +175,6 @@ class DengInlineControl internal constructor(
   }
 }
 
-/** Inline content never creates a second navigation host, runtime or scroll
- * surface. Invoke the final argument of control for the stock semantic row. */
 @Composable
 fun DengInlineContent(
   page: DengInlinePage,

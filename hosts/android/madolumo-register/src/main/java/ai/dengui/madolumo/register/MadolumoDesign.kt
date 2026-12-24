@@ -320,7 +320,6 @@ fun FaceView(
     val cx = w / 2f
     val cy = h / 2f
 
-    // Circular gradient companion surface
     drawCircle(
       brush = Brush.linearGradient(
         colors = listOf(palette.start, palette.end),
@@ -342,7 +341,6 @@ fun FaceView(
     val strokeW = (radius * 0.055f).coerceAtLeast(3f)
 
     if (mood == "heureux") {
-      // Smiling arched eyes matching iOS FaceView "heureux"
       for (dir in listOf(-1f, 1f)) {
         val ex = cx + dir * eyeSpread + gazeDx
         val ew = radius * 0.22f
@@ -364,7 +362,6 @@ fun FaceView(
         )
       }
     } else if (mood == "neutre") {
-      // Horizontal pill/oval eyes while morphing
       for (dir in listOf(-1f, 1f)) {
         val ex = cx + dir * eyeSpread
         val ew = radius * 0.20f
@@ -378,7 +375,6 @@ fun FaceView(
         )
       }
     } else {
-      // "curieux" / "surpris" / "timide": expressive outlined oval eyes
       val leftRatio = if (mood == "curieux") 1.08f else 0.96f
       val rightRatio = if (mood == "curieux") 0.88f else 1.04f
       val ratios = listOf(-1f to leftRatio, 1f to rightRatio)

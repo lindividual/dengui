@@ -1,5 +1,4 @@
 ///|
-/// Emit Jetpack Compose / Material 3 design tokens, immutable color palettes, and Theme composable.
 fn format_kotlin_num(v : Double) -> String {
   let as_int = v.to_int()
   if as_int.to_double() == v {

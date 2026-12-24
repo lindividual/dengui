@@ -1,5 +1,4 @@
 ///|
-/// Separate the cost of building a screen index from repeated command lookup.
 test "bench session presentation and indexed activation" (b : @bench.T) {
   for size in [10, 5000] {
     let rows : Array[@ui.UiItem] = Array::makei(size, fn(i) {
@@ -31,8 +30,6 @@ test "bench session presentation and indexed activation" (b : @bench.T) {
       rev += 1
       b.keep(result)
     })
-    // Replace one control to keep the size fixed. Include construction of
-    // the edit request and wire encoding of its reply. No UI or reducer.
     let fields = rows.copy()
     fields[size - 1] = @ui.text_field("query", Literal("Search"), "")
     let form = @ui.UiSession::new()

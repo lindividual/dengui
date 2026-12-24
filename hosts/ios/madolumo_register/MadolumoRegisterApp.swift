@@ -1,8 +1,6 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Onboarding Timeline Constants (1-to-1 with Madolumo)
-
 private enum OnboardingTimeline {
   static let surfaceFade: Double = 0.50
   static let enterHold: Double = 0.28
@@ -14,8 +12,6 @@ private enum OnboardingTimeline {
   static let birthSwap: Double = 0.72
   static let stepSwap: Double = 0.25
 }
-
-// MARK: - Local Demo Backend Effects (mirrors Madolumo auth + companion endpoints)
 
 private actor MockBackendState {
   private var triesRemainingByEmail: [String: Int] = [:]
@@ -189,8 +185,6 @@ private func registerMockHandlers(on runtime: EffectRuntime) {
   }
 }
 
-// MARK: - App Entry
-
 @main
 struct MadolumoRegisterApp: App {
   @StateObject private var core: DengCore<MadolumoRegisterViewModel>
@@ -226,8 +220,6 @@ struct MadolumoRegisterApp: App {
     }
   }
 }
-
-// MARK: - Root Shell with Madolumo Window-Snapshot Cross-Dissolve
 
 private struct MadolumoRootView: View {
   @ObservedObject var core: DengCore<MadolumoRegisterViewModel>
@@ -339,8 +331,6 @@ private struct MadolumoRootView: View {
     }
   }
 }
-
-// MARK: - EntryView (1-to-1 with Sources/Views/EntryView.swift)
 
 private enum EntryLayout {
   static let column: CGFloat = 420
@@ -463,8 +453,6 @@ private struct RegisterEntryView: View {
     }
   }
 }
-
-// MARK: - SignInSheet (1-to-1 with Sources/Views/SignInSheet.swift)
 
 private struct RegisterSignInSheet: View {
   @ObservedObject var core: DengCore<MadolumoRegisterViewModel>
@@ -740,8 +728,6 @@ private struct RegisterSignInSheet: View {
       .foregroundStyle(Tokens.Ink.danger)
   }
 }
-
-// MARK: - CompanionCreationView (1-to-1 with Sources/Views/CompanionCreationView.swift)
 
 private struct GlassActionModifier: ViewModifier {
   var prominent = false
@@ -1036,8 +1022,6 @@ private struct RegisterCompanionCreationView: View {
     arrived = true
   }
 }
-
-// MARK: - Signed-In Destination (allows resetting back to Entry)
 
 private struct RegisterFinishedView: View {
   @ObservedObject var core: DengCore<MadolumoRegisterViewModel>

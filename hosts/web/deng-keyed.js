@@ -1,6 +1,3 @@
-// Each element is a stable identity, supplied exactly once by the caller.
-// Keep the longest subsequence in DOM order, so removing a filter match
-// doesn't move all later siblings. No DOM reads that trigger layout.
 export function reconcile(parent, next) {
   const old = parent.children;
   let start = 0, end = next.length, stop = old.length;
@@ -47,9 +44,6 @@ export function reconcile(parent, next) {
   }
 }
 
-// Opt-in for a dedicated fixed-height list. All rows stay in the DOM and in
-// reading order. The browser may defer layout/paint inside distant blocks.
-// Each element's outer height, including spacing, must equal rowHeight.
 export function reconcileFixedRows(parent, next, rowHeight, blockSize = 32) {
   if (!Number.isFinite(rowHeight) || rowHeight <= 0 || !Number.isSafeInteger(blockSize) || blockSize < 1) {
     throw new RangeError('Expected positive row height and integer block size');
@@ -61,8 +55,6 @@ export function reconcileFixedRows(parent, next, rowHeight, blockSize = 32) {
     block.style.contentVisibility = 'auto';
     parent.append(block);
   }
-  // Reparent surviving rows before pruning their old blocks. Atomic moves
-  // preserve focus and state when a sort crosses a block boundary.
   if (parent.moveBefore) {
     for (let i = 0; i < next.length; i++) {
       const row = next[i];
@@ -82,9 +74,6 @@ export function reconcileFixedRows(parent, next, rowHeight, blockSize = 32) {
   while (parent.childElementCount > count) parent.lastElementChild.remove();
 }
 
-// A distant jump can reach a skipped subtree before the browser's automatic
-// visibility check. Eagerly activate intersecting blocks in the scroll event
-// so the new viewport is already hit-testable at the next animation callback.
 export function bindFixedRows(port, parent, rowHeight, blockSize = 32) {
   let active = new Set();
   function refresh() {
@@ -119,10 +108,6 @@ export function bindFixedRows(port, parent, rowHeight, blockSize = 32) {
   };
 }
 
-// One immutable, ordered source per binding. The port owns its scroll axis.
-// The optional mount is its final in-flow child, after a scrolling header.
-// Native text layout supplies measurements, MoonBit owns prefix sums, anchor
-// restoration and physical scrollbar compression. Rows must have no margins.
 export function bindMeasuredRows(port, {
   index, count, read, render, estimate = 80, gap = 0, overscan = 4, extentLimit = 8000000, initialAnchor,
   mount = port, initialHeaderScroll,
@@ -138,9 +123,6 @@ export function bindMeasuredRows(port, {
   const doc = port.ownerDocument;
   const surface = doc.createElement('div'), block = doc.createElement('div');
   surface.style.cssText = 'position:relative;overflow:clip;overflow-anchor:none';
-  // A sheet capped by max-height has no intrinsic height until its first
-  // measurement. Seed only the scroll extent. The first refresh replaces
-  // the estimate with the index's actual (possibly compressed) extent.
   if (mount === port && Number.isFinite(estimate) && estimate > 0) {
     surface.style.height = Math.min(extentLimit, count * (estimate + gap)) + 'px';
   }
@@ -154,8 +136,6 @@ export function bindMeasuredRows(port, {
   function scheduleMeasure() {
     if (!disposed && !pending) pending = requestAnimationFrame(() => { pending = 0; refresh(true); });
   }
-  // A resize may add observed rows. Do this outside observer delivery so the
-  // new observations do not create a ResizeObserver notification loop.
   const observer = new ResizeObserver(scheduleMeasure);
 
   function fill(w, replacing) {
@@ -189,14 +169,11 @@ export function bindMeasuredRows(port, {
     } else if (kept !== next.size || kept !== mounted.size) {
       reconcile(block,Array.from(next.values()));
     }
-    // Measure the same box as getBoundingClientRect, including padding.
     for (const [id,row] of next) if (mounted.get(id) !== row) observer.observe(row,{box:'border-box'});
     mounted = next;
   }
 
   function capture() {
-    // At the physical end the browser can round scrollTop to a device
-    // pixel while the measured extent still has a fraction of a CSS pixel.
     const y = Math.max(0, port.scrollTop - origin);
     const end = current && current.extent - height;
     const atEnd = y > 0 && end > 0 && Math.abs(y-end) <= 1;
@@ -214,16 +191,8 @@ export function bindMeasuredRows(port, {
       origin = Math.max(0, mount.getBoundingClientRect().top - port.getBoundingClientRect().top
         + top - port.clientTop - parseFloat(style.paddingTop));
     }
-    // At multi-million-pixel scroll offsets getBoundingClientRect can
-    // lose fractions of a pixel. A changing origin is not a port resize.
-    // Never restore a previous anchor over an explicit scrollbar jump.
     const resized = width !== surface.clientWidth || height !== viewport;
-    // A scrollbar can appear on initial fill. If the first scroll arrives
-    // before ResizeObserver, capture that new position against the old
-    // index before replacing it with estimates for the new width.
     const requested = !remeasure && resized && rows && top !== settledTop ? capture() : undefined;
-    // Preserve the physical position within a visible header. Once the
-    // header scrolls away, preserve the logical row even if the grid reflows.
     const headerTop = mount === port || target ? undefined
       : settledTop === undefined ? (initialHeaderScroll ?? (initialAnchor ? undefined : top))
       : top < (top === settledTop ? previousOrigin : origin) ? top : undefined;
@@ -235,16 +204,9 @@ export function bindMeasuredRows(port, {
       width = nextWidth;
     }
     height = viewport;
-    // The browser rounds scrollTop to a device pixel. With compression this
-    // can represent many logical pixels. Keep the exact anchor through our
-    // own scroll events and ResizeObserver callbacks until the user moves.
     const pinned = target ?? requested ?? (anchor && (resized || top === settledTop) ? anchor : capture());
     let scroll = index.restore(rows,pinned,height,extentLimit);
-    // Fit again if the initial estimate left room for more items. Yield for
-    // hostile estimates instead of blocking the main thread indefinitely.
     for (let pass=0; pass<8; pass++) {
-      // For a replacement the previous window already contains fresh
-      // rows. Measure these before asking the index for the exact range.
       const seed = pass === 0 && previous;
       const w = seed ? previous : JSON.parse(index.windowFor(rows,scroll,height,overscan,extentLimit));
       const changed = !current || current.start !== w.start || current.end !== w.end;
@@ -270,21 +232,14 @@ export function bindMeasuredRows(port, {
     anchor = index.anchor(rows,scroll,height,extentLimit,gap);
   }
   function onScroll() { refresh(); }
-  // Always reread the visible window and reset the height index. The new
-  // renderer can keep a previous element at the same index after checking
-  // the fresh data. Rows outside the window have no retained DOM or data.
   function replaceData(nextRead, nextRender) {
     if (disposed) throw new Error('List has been destroyed');
     read = nextRead;
     render = nextRender;
     const previous = current;
-    // Stage row changes alongside any header changes before a layout
-    // read. Otherwise a single step can force two synchronous layouts.
     if (previous) fill(previous, true);
     current = undefined;
     refresh(true, undefined, previous);
-    // A hidden port cannot measure. Never leave stale controls attached
-    // until the observer reports its next nonempty size.
     if (!current) {
       width = undefined;
       for (const row of mounted.values()) observer.unobserve(row);

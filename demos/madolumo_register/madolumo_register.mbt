@@ -1,12 +1,4 @@
 ///|
-/// Pure MoonBit Application Core reproducing Madolumo's iOS registration and
-/// companion creation flow (`EntryView` -> `SignInSheet` -> `CompanionCreationView`).
-///
-/// Zero UI framework or platform runtime assumptions live here: email syntax
-/// validation, locale-aware domain chips, 6-digit OTP auto-submit, wrong-code
-/// retention & try limits, keyed 15s network deadlines, 1s resend countdown,
-/// 2.2s companion generation floor, and smooth cross-dissolve triggers all run
-/// deterministically through `@core.Core`.
 
 ///|
 #derive(Eq, Debug)
@@ -213,7 +205,6 @@ pub fn is_email_shape_valid(raw : String) -> Bool {
   for i = at_idx + 1; i < chars.length(); i = i + 1 {
     let c = chars[i]
     if c == '.' {
-      // Domain cannot start with '.', end with '.', or contain '..'
       if i == at_idx + 1 || i == chars.length() - 1 || prev_dot {
         return false
       }
@@ -826,7 +817,6 @@ pub fn register_update(
               _ => ServiceUnavailable
             }
         }
-        // Keep the 6 entered digits on failure (exact Madolumo behavior).
         @core.with_effect(
           {
             ..model,

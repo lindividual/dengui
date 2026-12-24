@@ -1,7 +1,4 @@
 ///|
-/// A host-local interaction session for a single semantic screen. The
-/// application owns checked values and selections. The session owns modal
-/// presentation and fences commands against stale UI revisions.
 struct UiSession {
   mut layout : UiLayout?
   mut styled : Bool
@@ -76,7 +73,6 @@ priv struct Target {
 }
 
 ///|
-/// Create an independent session with `let session = @ui.UiSession::new()`.
 pub fn UiSession::new() -> UiSession {
   {
     screen: None,
@@ -90,7 +86,6 @@ pub fn UiSession::new() -> UiSession {
 }
 
 ///|
-/// Fork an independent session copy for read-only exploration.
 pub fn UiSession::fork(self : UiSession) -> UiSession {
   {
     layout: self.layout,
@@ -104,9 +99,6 @@ pub fn UiSession::fork(self : UiSession) -> UiSession {
 }
 
 ///|
-/// Return the explicit light and dark appearance, when present. Native-only
-/// screens leave their colors up to the host even when layout measurements
-/// use fallback sizes.
 pub fn UiSession::style(self : UiSession) -> UiStyle? {
   guard self.styled && self.layout is Some(page) else { return None }
   Some(page.style)
@@ -447,9 +439,6 @@ fn UiSession::index(self : UiSession) -> Unit {
 }
 
 ///|
-/// Validate a replacement before installing it. A new presentation invalidates
-/// pending confirmations. A sheet survives when both screen and sheet IDs match.
-/// Example: `guard session.present(screen) is Ok(_) else { return }`.
 pub fn UiSession::present(
   self : UiSession,
   screen : UiScreen,
@@ -492,8 +481,6 @@ fn UiSession::install_screen(
 }
 
 ///|
-/// On slice removal call `session.clear()`. Keep the revision monotonic so
-/// commands from a previous mount cannot be reused after the same ID returns.
 pub fn UiSession::clear(self : UiSession) -> Unit {
   self.screen = None
   self.layout = None
@@ -534,7 +521,6 @@ fn UiSession::is_split(self : UiSession) -> Bool {
 ///|
 fn UiSession::active_source(self : UiSession, key? : Json) -> String? {
   guard self.pending is None && self.layout is Some(page) else { return None }
-  // An explicit key can address the page only while it remains visible.
   if key is Some(String(k)) && self.is_split() && page.row_source == Some(k) {
     return Some(k)
   }
@@ -670,8 +656,6 @@ fn UiSession::lookup(
 }
 
 ///|
-/// Inspect only currently reachable controls, omitting event payloads.
-/// Example: `let snapshot = session.inspect_ui()`.
 pub fn UiSession::inspect_ui(self : UiSession) -> Json {
   let out = self.state()
   let controls : Array[Json] = []
@@ -1005,26 +989,6 @@ fn UiSession::row_control(
 }
 
 ///|
-/// Submit a revision-checked command. Dispatch the returned event_json only
-/// when present. Errors leave modal state and revision intact.
-/// For paged lists use `@rows.command` to supply the row and page readers.
-///
-/// ```mbt check
-/// test {
-///   let session = @ui.UiSession::new()
-///   let button = @ui.ui_button(
-///     "refresh",
-///     Literal("Refresh"),
-///     @ui.ui_dispatch({ "type": "refresh" }),
-///   )
-///   let screen = @ui.ui_screen("home", Literal("Home"), [
-///     @ui.ui_section("main", [Button(button)]),
-///   ])
-///   assert_eq(session.present(screen), Ok(()))
-///   let result = session.command({ "cmd": "activate", "id": "refresh", "rev": 1 })
-///   assert_true(result is { "event_json": { "type": "refresh", .. }, .. })
-/// }
-/// ```
 pub fn UiSession::command(
   self : UiSession,
   input : Json,

@@ -50,7 +50,6 @@ async fn run_todo_smoke(client : AgentClient) -> Unit {
   })
   require(bool_field(wait_added, "matched"), "added item missing in view_model")
 
-  // Locate the newly added item's ID and toggle it
   let items = array_field(
     field(client.cmd({ "cmd": "view_model" }), "view_model"),
     "items",
@@ -90,7 +89,6 @@ async fn run_todo_smoke(client : AgentClient) -> Unit {
     client.cmd({ "cmd": "dispatch", "event": { "type": "clear_completed" } }),
   )
 
-  // Wait for toast timer + storage.set effects to settle
   let settled1 = client.cmd({ "cmd": "wait_settle", "timeout_ms": 6000 })
   require(
     bool_field(settled1, "settled"),

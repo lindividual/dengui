@@ -163,11 +163,9 @@ final class SemanticConformanceTests: XCTestCase {
       XCTAssertEqual(screen.sections[1], baseScreen.sections[1], context)
     }
 
-    // 1. In-memory DengUiScreen struct patch path
     let patchedStruct = baseScreen.applyingValuesPatch(patchValues)
     assertPatchedScreen(patchedStruct, context: "applyingValuesPatch")
 
-    // 2. Merged JSON snapshot patch path
     let patchedJSON = DengCore<JSONValue>.applyingValuesPatchJSON(
       patchValues,
       to: fixture.values_patch.base_screen
@@ -175,7 +173,6 @@ final class SemanticConformanceTests: XCTestCase {
     let patchedFromJSON = try decoder.decode(DengUiScreen.self, from: encoder.encode(patchedJSON))
     assertPatchedScreen(patchedFromJSON, context: "applyingValuesPatchJSON")
 
-    // 3. DengScreenBox + DengSlotStore path
     let box = DengScreenBox(initial: baseScreen)
     box.apply(rawSlice: fixture.values_patch.patch)
     assertPatchedScreen(box.currentScreen, context: "DengScreenBox.apply(rawSlice:)")

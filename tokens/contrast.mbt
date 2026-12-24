@@ -1,5 +1,4 @@
 ///|
-/// WCAG 2.1 contrast auditing and sRGB alpha compositing for design tokens.
 #derive(Eq, Debug)
 pub(all) struct ContrastResult {
   fg : String
@@ -30,7 +29,6 @@ fn blend_channel(fg : Int32, bg : Int32, alpha : Double) -> Int32 {
 }
 
 ///|
-/// Composite foreground `fg` over opaque background `bg` in sRGB space.
 pub fn composite_over(fg : Rgba, bg : Rgba) -> Rgba {
   if fg.a >= 255 {
     return {
@@ -60,7 +58,6 @@ fn srgb_channel_to_linear(byte : Int32) -> Double {
 }
 
 ///|
-/// Compute WCAG 2.1 relative luminance in `[0.0, 1.0]`.
 pub fn relative_luminance(color : Rgba) -> Double {
   let r = srgb_channel_to_linear(color.r)
   let g = srgb_channel_to_linear(color.g)
@@ -69,7 +66,6 @@ pub fn relative_luminance(color : Rgba) -> Double {
 }
 
 ///|
-/// Compute WCAG 2.1 contrast ratio between `fg` (composited over `bg`) and `bg`.
 pub fn contrast_ratio(fg : Rgba, bg : Rgba) -> Double {
   let eff_fg = composite_over(fg, bg)
   let l_fg = relative_luminance(eff_fg)
@@ -101,7 +97,6 @@ fn format_ratio_2dp(v : Double) -> String {
 }
 
 ///|
-/// Audit all declared `contrast_checks` in `spec`.
 pub fn audit_tokens(
   spec : TokenSpec,
 ) -> Result[Array[ContrastResult], Array[String]] {
@@ -196,10 +191,6 @@ fn surface_check_coverage(spec : TokenSpec, fg_name : String) -> (Bool, Bool) {
 }
 
 ///|
-/// Return non-fatal WCAG audit warnings for `ink.*` tokens missing a
-/// `contrast_checks` entry against `surface.*` backgrounds, and for audited
-/// or `ink.*` tokens carrying platform system overrides (`ios: "system:..."`,
-/// `android: "m3:..."`) that cannot be verified from hex values alone.
 pub fn audit_token_warnings(spec : TokenSpec) -> Array[String] {
   let warnings : Array[String] = []
   let checked_names = collect_checked_color_names(spec)

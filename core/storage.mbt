@@ -1,6 +1,4 @@
 ///|
-/// Status of an opt-in local record. No storage key, raw data or host
-/// error message is included in this value.
 #derive(Eq, Debug)
 pub(all) enum StorageStatus {
   Restoring
@@ -14,17 +12,12 @@ pub(all) enum StorageStatus {
 }
 
 ///|
-/// Retry a failed operation. ReplaceInvalid explicitly discards an
-/// unreadable record. It cannot overwrite a different schema version.
 pub(all) enum StorageAction {
   Retry
   ReplaceInvalid
 }
 
 ///|
-/// Select the immutable part of the model to keep in one versioned record.
-/// Use a distinct key for each independent owner. Restore receives the
-/// latest model, including transient state changed during the read.
 struct Storage[Model, Data] {
   key : String
   version : Int32
@@ -35,9 +28,6 @@ struct Storage[Model, Data] {
 }
 
 ///|
-/// Store a typed projection. A migration gets the older version and its
-/// original data. If an edit raced the initial read, `merge` receives
-/// (initial, saved, local). Without it, the local projection wins.
 pub fn[Model, Data] storage(
   key : String,
   select~ : (Model) -> Data,
@@ -50,7 +40,6 @@ pub fn[Model, Data] storage(
 }
 
 ///|
-/// Store the entire model when all of it is suitable for local storage.
 pub fn[Model] local_state(
   key : String,
   version~ : Int32 = 1,
@@ -68,8 +57,6 @@ pub fn[Model] local_state(
 }
 
 ///|
-/// A reducer's current model and persistence status. The checkpoint holds
-/// the initial value during a read and the last submitted value thereafter.
 pub struct Stored[Model, Data] {
   model : Model
   status : StorageStatus
@@ -78,9 +65,6 @@ pub struct Stored[Model, Data] {
 }
 
 ///|
-/// Host acknowledgements travel through correlated effect callbacks.
-/// Dispatch an application event with `StoredEvent::send`. JSON input
-/// continues to use only the original application's event decoder.
 pub enum StoredEvent[Event] {
   UserEvent(Event)
   DidRead(Json)
@@ -239,11 +223,6 @@ fn[Model, Data : Eq + ToJson, Event] Storage::changed(
 }
 
 ///|
-/// Wrap a pure app specification in a local storage protocol. The ordinary
-/// reducer, subscriptions and event wire format stay unchanged. Override
-/// `storage_action` to route explicit recovery events instead of passing
-/// them to the reducer. Writes are serialized and intermediate edits are
-/// coalesced before encoding. Use one writer per storage key.
 pub fn[Model, Event, Data : Eq + FromJson + ToJson] AppSpec::with_storage(
   self : AppSpec[Model, Event],
   store : Storage[Model, Data],
@@ -287,8 +266,6 @@ pub fn[Model, Event, Data : Eq + FromJson + ToJson] AppSpec::with_storage(
           } else if !ok {
             pure({ ..state, status: WriteFailed, })
           } else {
-            // A second write can start only after the previous host call
-            // completed, even if multiple edits arrived in the meantime.
             store.changed({ ..state, status: Ready, })
           }
       }

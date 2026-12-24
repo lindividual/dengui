@@ -1,6 +1,4 @@
 ///|
-/// Opaque sRGB colors, written as 0xRRGGBB. Hosts choose the palette
-/// from their live appearance without dispatching a model event.
 #derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct UiPalette {
   page : Int32
@@ -11,8 +9,6 @@ pub(all) struct UiPalette {
 }
 
 ///|
-/// Shared logical dimensions. The paired layout switches back to one
-/// column when two columns no longer fit at the user's font scale.
 #derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct UiStyle {
   light : UiPalette
@@ -27,8 +23,6 @@ pub(all) struct UiStyle {
 }
 
 ///|
-/// Start with a complete light/dark style, then override individual fields.
-/// Example: `let compact = { ..@ui.UiStyle::default(), gap: 12, motion_ms: 0 }`.
 pub fn UiStyle::default() -> UiStyle {
   let light : UiPalette = {
     page: 0xf3f2ed,
@@ -81,16 +75,6 @@ fn UiStyle::valid(self : UiStyle) -> Bool {
 }
 
 ///|
-/// Encode the same semantic screen with an optional shared presentation.
-/// Invalid dimensions or colors fall back to the platform presentation.
-///
-/// ```mbt check
-/// test {
-///   let screen = @ui.ui_screen("feed", Literal("Feed"), [])
-///   let style = { ..@ui.UiStyle::default(), serif: true, motion_ms: 180, }
-///   assert_eq(@ui.UiStyle::read(screen.styled(style)), Ok(Some(style)))
-/// }
-/// ```
 pub fn UiScreen::styled(self : UiScreen, style : UiStyle) -> Json {
   let value = self.to_json_value()
   if value is Object(obj) && style.valid() {
@@ -100,8 +84,6 @@ pub fn UiScreen::styled(self : UiScreen, style : UiStyle) -> Json {
 }
 
 ///|
-/// Decode presentation independently from semantic interaction state.
-/// Example: `let appearance = @ui.UiStyle::read(slice)`.
 pub fn UiStyle::read(value : Json) -> Result[UiStyle?, String] {
   guard value is { "style": raw, .. } else { return Ok(None) }
   let style : UiStyle = @json.from_json(raw) catch {

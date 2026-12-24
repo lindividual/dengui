@@ -1,10 +1,6 @@
 ///|
-/// Pure MoonBit composition helpers replacing legacy template items (`Hero`,
-/// `MetricStrip`, `EmptyState`). They compile down to standard `UiNode` trees
-/// with zero dedicated wire item kinds.
 
 ///|
-/// Highlight card with a heading, optional subtitle/mono detail, and up to two actions.
 pub fn hero(
   id : String,
   title : UiText,
@@ -65,7 +61,6 @@ pub fn hero(
 }
 
 ///|
-/// Responsive strip of labeled key metrics.
 pub fn metric_strip(id : String, items : Array[UiMetric]) -> UiNode {
   let cells : Array[UiNode] = []
   for i, metric in items {
@@ -101,7 +96,6 @@ pub fn metric_strip(id : String, items : Array[UiMetric]) -> UiNode {
 }
 
 ///|
-/// Centered placeholder state with a heading, body copy, and optional action.
 pub fn empty_state(
   id : String,
   title : UiText,

@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// 登录入口那一屏的夜景底：一张静帧 + 底部淡出。
 struct CityBand: View {
   let height: CGFloat
 

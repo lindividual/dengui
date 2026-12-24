@@ -6,7 +6,6 @@ test "chat_realtime sign-in hydrates sqlite, runs ws/net subs, and scopes slices
   assert_eq(s0.effects[0].kind, "storage.get")
   assert_eq(s0.sub_ops.length(), 0)
 
-  // Empty storage marks hydrated while staying signed out
   ignore(
     core.resolve(
       s0.effects[0].id,
@@ -16,7 +15,6 @@ test "chat_realtime sign-in hydrates sqlite, runs ws/net subs, and scopes slices
   assert_true(core.model().hydrated)
   assert_eq(core.model().auth.phase, @chat_realtime.AuthPhase::SignedOut)
 
-  // Sign-in emits storage.set, haptic, and db.migrate (never db.query before migration finishes) AND starts net + ws subs
   let s_in = core.dispatch(
     @chat_realtime.ChatRealtimeEvent::Auth(SignIn("me@madolumo.com")),
   )
@@ -25,7 +23,6 @@ test "chat_realtime sign-in hydrates sqlite, runs ws/net subs, and scopes slices
   assert_true(s_in.changed_slices.contains("session"))
   assert_false(s_in.changed_slices.contains("messages"))
 
-  // Verify db.migrate is emitted first and db.query is NOT emitted concurrently
   let mut migrate_id = -1
   let mut query_id = -1
   for eff in s_in.effects {
@@ -38,7 +35,6 @@ test "chat_realtime sign-in hydrates sqlite, runs ws/net subs, and scopes slices
   assert_true(migrate_id > 0)
   assert_eq(query_id, -1)
 
-  // Resolving db.migrate triggers db.query sequentially
   let s_migrated = core.resolve(
     migrate_id, "{\"ok\":true,\"from_version\":0,\"to_version\":1,\"applied\":1}",
   )
@@ -54,7 +50,6 @@ test "chat_realtime sign-in hydrates sqlite, runs ws/net subs, and scopes slices
   assert_eq(hydrated.changed_slices, ["messages"])
   assert_eq(core.model().messages.length(), 1)
 
-  // Find active ws & net subscription IDs
   let subs = core.active_subscriptions()
   let mut ws_id = -1
   let mut net_id = -1
@@ -67,7 +62,6 @@ test "chat_realtime sign-in hydrates sqlite, runs ws/net subs, and scopes slices
   }
   assert_true(ws_id > 0 && net_id > 0)
 
-  // WS open + incoming DM + duplicate DM suppression
   ignore(core.resolve(ws_id, "{\"type\":\"open\"}"))
   assert_true(core.model().ws_connected)
   let dm = core.resolve(
@@ -80,13 +74,11 @@ test "chat_realtime sign-in hydrates sqlite, runs ws/net subs, and scopes slices
   )
   assert_false(dup.changed)
 
-  // Typing draft ONLY dirties composer slice
   let typed = core.dispatch(
     @chat_realtime.ChatRealtimeEvent::EditDraft("reply"),
   )
   assert_eq(typed.changed_slices, ["composer"])
 
-  // Optimistic send emits db.exec + ws.send + haptic, then ack marks Sent
   let sent = core.dispatch(@chat_realtime.ChatRealtimeEvent::Send)
   assert_eq(sent.effects.length(), 3)
   assert_eq(sent.effects[0].kind, "db.exec")
@@ -101,7 +93,6 @@ test "chat_realtime sign-in hydrates sqlite, runs ws/net subs, and scopes slices
   assert_eq(acked.changed_slices, ["messages"])
   assert_eq(core.model().messages[2].status, @chat_realtime.MessageStatus::Sent)
 
-  // Network offline updates session slice and drops ws:main; online restores it
   let net = core.resolve(net_id, "{\"online\":false}")
   assert_false(core.model().online)
   assert_eq(net.changed_slices, ["session"])
@@ -113,7 +104,6 @@ test "chat_realtime sign-in hydrates sqlite, runs ws/net subs, and scopes slices
     .active_subscriptions()
     .filter(fn(s) { s.key == "ws:main" })[0].id
 
-  // Backgrounding stops ws:main while keeping net:path, and drops stale ws frames
   let bg = core.set_env_json("{\"lifecycle\":\"background\"}")
   assert_eq(bg.sub_ops.length(), 1)
   assert_eq(bg.active_subscriptions, 1)
@@ -122,12 +112,10 @@ test "chat_realtime sign-in hydrates sqlite, runs ws/net subs, and scopes slices
   )
   assert_false(stale.changed)
 
-  // Foregrounding restarts ws:main
   let fg = core.set_env_json("{\"lifecycle\":\"active\"}")
   assert_eq(fg.sub_ops.length(), 1)
   assert_eq(fg.active_subscriptions, 2)
 
-  // Session expiry stops all subscriptions and sets notice
   let new_ws_id = core
     .active_subscriptions()
     .filter(fn(s) { s.key == "ws:main" })[0].id
@@ -170,7 +158,6 @@ test "chat_realtime v0.6 plugins, migrations, peer switching, and realtime recon
   app.resolve_storage_get(None)
   app.assert_settled()
 
-  // Apple Sign-In plugin flow triggers db.migrate + db.query
   app.dispatch_json("{\"type\":\"sign_in_apple\"}")
   app.assert_emitted("auth.apple_signin")
   app.resolve_effect(
@@ -190,7 +177,6 @@ test "chat_realtime v0.6 plugins, migrations, peer switching, and realtime recon
     @chat_realtime.AuthPhase::SignedIn("apple@madolumo.com"),
   )
 
-  // Peer switching + PhotosPicker -> http.upload -> banner auto-dismiss
   app.dispatch_json("{\"type\":\"select_peer\",\"peer\":\"kai@madolumo.com\"}")
   assert_eq(app.model().peer, "kai@madolumo.com")
   app.dispatch_json("{\"type\":\"pick_photo\"}")
@@ -214,7 +200,6 @@ test "chat_realtime v0.6 plugins, migrations, peer switching, and realtime recon
   app.advance_ms(2600)
   assert_eq(app.model().banner, None)
 
-  // StoreKit IAP plugin upgrade
   app.dispatch_json("{\"type\":\"upgrade_pro\"}")
   app.resolve_effect(
     "iap.purchase",
@@ -224,19 +209,16 @@ test "chat_realtime v0.6 plugins, migrations, peer switching, and realtime recon
   app.advance_ms(2600)
   assert_eq(app.model().banner, None)
 
-  // Realtime heartbeat -> pong, then liveness timeout -> backoff reconnect
   app.emit_sub("ws:main", Json::object({ "type": Json::string("open") }))
   app.assert_active_sub("ws:main:hb")
   app.emit_sub("ws:main:hb", Json::object({ "tick": Json::number(1.0) }))
   app.emit_sub("ws:main", Json::object({ "type": Json::string("pong") }))
   assert_false(app.model().realtime.awaiting_pong)
 
-  // Second heartbeat without pong -> liveness timeout -> reconnect backoff timer -> connecting
   app.emit_sub("ws:main:hb", Json::object({ "tick": Json::number(2.0) }))
   app.advance_ms(11000)
   assert_eq(app.model().realtime.status, @realtime.RealtimeStatus::Connecting)
 
-  // Google Sign-In after sign-out
   app.dispatch_json("{\"type\":\"sign_out\"}")
   app.dispatch_json("{\"type\":\"sign_in_google\"}")
   app.resolve_effect(
@@ -269,9 +251,6 @@ test "chat_realtime failed migration marks hydrated without issuing db.query" {
 }
 
 ///|
-/// Roadmap state-correctness check:
-/// Reorder replies, replace a timed request (keyed debounce), background & reconnect
-/// while dropping stale frames, and verify deterministic replay produces identical state.
 fn run_state_correctness_scenario() -> (Json, Int, Int, String?) raise {
   let app = @testing.TestApp::from_core(@chat_realtime.runtime())
   app.resolve_storage_get(None)
@@ -282,7 +261,6 @@ fn run_state_correctness_scenario() -> (Json, Int, Int, String?) raise {
   app.resolve_db_query([])
   app.emit_sub("ws:main", Json::object({ "type": Json::string("open") }))
 
-  // 1. Send two optimistic messages and resolve ACKs OUT OF ORDER (local-2 before local-1)
   app.dispatch(@chat_realtime.ChatRealtimeEvent::EditDraft("first"))
   app.dispatch(@chat_realtime.ChatRealtimeEvent::Send)
   app.dispatch(@chat_realtime.ChatRealtimeEvent::EditDraft("second"))
@@ -307,23 +285,18 @@ fn run_state_correctness_scenario() -> (Json, Int, Int, String?) raise {
   assert_eq(app.model().messages[0].status, @chat_realtime.MessageStatus::Sent)
   assert_eq(app.model().messages[1].status, @chat_realtime.MessageStatus::Sent)
 
-  // 2. Replace a timed request (keyed debounce "chat.banner", 2500ms)
   app.dispatch_json("{\"type\":\"upgrade_pro\"}")
   app.resolve_effect("iap.purchase", Json::object({ "ok": Json::boolean(true) }))
   assert_eq(app.model().banner, Some("Madolumo Pro unlocked"))
   app.advance_ms(1500)
   assert_eq(app.model().banner, Some("Madolumo Pro unlocked"))
-  // Second banner replaces the pending 2500ms debounce timer
   app.dispatch(@chat_realtime.ChatRealtimeEvent::PhotoUploaded(true, "https://cdn.example/a.jpg"))
   assert_eq(app.model().banner, Some("Photo sent"))
-  // Advancing 1500ms more (3000ms after first banner, 1500ms after second) must NOT dismiss!
   app.advance_ms(1500)
   assert_eq(app.model().banner, Some("Photo sent"))
-  // Advancing 1100ms more (2600ms after second banner) dismisses cleanly
   app.advance_ms(1100)
   assert_eq(app.model().banner, None)
 
-  // 3. Background, drop stale frames from old ws:main, foreground & reconnect
   let old_ws_id = app
     .core()
     .active_subscriptions()

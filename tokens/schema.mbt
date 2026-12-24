@@ -1,5 +1,4 @@
 ///|
-/// Pure design-token schema model, validator, and JSON parser (`dengui/tokens`).
 #derive(Eq, Debug)
 pub(all) struct Rgba {
   r : Int32
@@ -249,7 +248,6 @@ fn byte_to_hex(v : Int32) -> String {
 }
 
 ///|
-/// Parse `#RRGGBB` or `#RRGGBBAA` into an `Rgba` struct.
 pub fn parse_hex_color(s : String) -> Result[Rgba, String] {
   let trimmed = s.trim().to_owned()
   if !trimmed.has_prefix("#") {
@@ -734,7 +732,6 @@ fn parse_contrast_checks(
 }
 
 ///|
-/// Parse and validate a design-token JSON specification.
 pub fn parse_tokens(raw : String) -> Result[TokenSpec, String] {
   let parsed = @json.parse(raw) catch {
     err => return Err("invalid tokens JSON: \{err}")
@@ -774,7 +771,6 @@ pub fn parse_tokens(raw : String) -> Result[TokenSpec, String] {
 }
 
 ///|
-/// Look up a color token by qualified name `"group.token"`.
 pub fn TokenSpec::find_color(
   self : TokenSpec,
   qualified_name : String,

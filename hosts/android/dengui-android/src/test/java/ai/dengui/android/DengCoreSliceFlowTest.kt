@@ -278,13 +278,11 @@ class DengCoreSliceFlowTest {
     val core = newCore()
     val kept = core.sliceFlow("inbox", 0) { obj -> obj.getInt("unread") }
 
-    // Simulate 50 screen recreations / unremembered recompositions creating transient flows.
     repeat(50) { idx ->
       val transient = core.sliceFlow("inbox", 0) { obj -> obj.getInt("unread") + idx }
       assertEquals(0, transient.value)
     }
 
-    // Trigger GC and apply a step update so dead WeakReferences are pruned during dispatch too.
     awaitGcCleanup {
       core.applyStepJson("""{"rev":1,"changed":false,"slices":{"inbox":{"unread":7}},"effects":[]}""")
       core.activeTypedSliceObserverCount("inbox") == 1
@@ -297,8 +295,6 @@ class DengCoreSliceFlowTest {
     val core = newCore()
     val seen = mutableListOf<String>()
 
-    // Note: caller does not store the returned StateFlow in a local variable;
-    // only the active collect coroutine holds it until cancellation.
     var job: Job? = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
       core.sliceFlow("chat", "empty") { obj -> obj.getString("draft") }
         .collect { seen.add(it) }
@@ -351,12 +347,10 @@ class DengCoreSliceFlowTest {
     assertEquals(1, rawEvents.size)
     assertEquals(60, telemetry.value)
 
-    // Telemetry-only update does not touch "main" raw listeners
     core.applyStepJson("""{"rev":2,"changed_slices":["telemetry"],"slices":{"telemetry":{"fps":120}}}""")
     assertEquals(1, rawEvents.size)
     assertEquals(120, telemetry.value)
 
-    // $values step emits raw patch to observeRawSlice while keeping sliceFlow("main") & late subscribers merged
     var during: String? = null
     var atRevision: String? = null
     val revision = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {

@@ -1,23 +1,12 @@
 ///|
-/// Compose-style first-class Slot API for `Button`, `Row`, `Menu`, and `Table` cells.
-///
-/// Every slot preserves the underlying semantic item (`label`, `title`,
-/// `actions`, `cells`) so `UiSession`, `dengui inspect`, and screen readers
-/// remain 100% discoverable while native hosts render the custom passive
-/// `UiNode` subtree.
 
 ///|
-/// Validated passive `UiNode` subtree attached as a first-class slot on a
-/// `UiButton`, `UiItem::Row`, `UiItem::Menu`, or `UiTableRow` cell.
 #derive(Eq, Debug)
 struct UiSlot {
   tree : NodeSpec
 }
 
 ///|
-/// Validate and flatten a passive `UiNode` into a `UiSlot`.
-/// Returns `None` if the subtree contains interactive controls, gestures, or
-/// exceeds passive slot bounds.
 pub fn ui_slot(content : UiNode) -> UiSlot? {
   let tree = content.flatten_passive()
   guard tree.valid_passive() else { return None }
@@ -25,8 +14,6 @@ pub fn ui_slot(content : UiNode) -> UiSlot? {
 }
 
 ///|
-/// Validate and flatten a `UiNode` into an interactive `UiSlot` (for `TableCell` slots).
-/// Allows `on_tap` and `context_menu` modifiers in addition to passive layout/visual nodes.
 pub fn ui_interactive_slot(content : UiNode) -> UiSlot? {
   let tree = content.flatten_passive()
   guard tree.valid_passive(allow_interactive_slot=true) else { return None }
@@ -69,7 +56,6 @@ fn UiSlot::from_json_value_interactive(json : Json) -> Result[UiSlot, String] {
 }
 
 ///|
-/// Attach a custom passive `UiNode` slot to this `UiButton`.
 pub fn UiButton::with_content(self : UiButton, content : UiNode) -> UiButton {
   match ui_slot(content) {
     Some(slot) => { ..self, content: Some(slot) }
@@ -78,9 +64,6 @@ pub fn UiButton::with_content(self : UiButton, content : UiNode) -> UiButton {
 }
 
 ///|
-/// Attach a custom passive `UiNode` slot to a specific 0-based `col_index` cell
-/// on this `UiTableRow`. The row's `UiText` cell value remains the semantic and
-/// accessibility fallback.
 pub fn UiTableRow::with_cell_content(
   self : UiTableRow,
   col_index : Int,
@@ -94,8 +77,6 @@ pub fn UiTableRow::with_cell_content(
 }
 
 ///|
-/// Attach an interactive `UiNode` slot (allowing `on_tap` and `context_menu`)
-/// to a specific 0-based `col_index` cell on this `UiTableRow`.
 pub fn UiTableRow::with_interactive_cell_content(
   self : UiTableRow,
   col_index : Int,
@@ -109,8 +90,6 @@ pub fn UiTableRow::with_interactive_cell_content(
 }
 
 ///|
-/// Build a `UiNode` interactive `Button` whose visible content is a custom
-/// passive `UiNode` subtree, while `label` stays semantic/accessible.
 pub fn button_slot(
   id : String,
   label : UiText,
@@ -127,8 +106,6 @@ pub fn button_slot(
 }
 
 ///|
-/// Build a `UiNode` semantic `Row` (tappable or informational) whose visible
-/// content is a custom passive `UiNode` subtree.
 pub fn row_slot(
   id : String,
   title : UiText,
@@ -162,8 +139,6 @@ pub fn row_slot(
 }
 
 ///|
-/// Build a `UiNode` semantic `Menu` whose trigger surface is a custom passive
-/// `UiNode` subtree while `title` and `actions` remain natively accessible.
 pub fn menu_slot(
   id : String,
   title : UiText,

@@ -1,6 +1,4 @@
 ///|
-/// Shared coordinates for irregularly spaced observations. Column zero is
-/// the measurement time. All subsequent series use the same vertical scale.
 #derive(ToJson)
 pub struct Series {
   points : Array[Array[Double]]
@@ -9,8 +7,6 @@ pub struct Series {
 }
 
 ///|
-/// Break before a row whose timestamp gap exceeds the allowed interval.
-/// Only actual observations can be selected, including after a gap.
 pub fn series(
   rows : Array[Array[Double]],
   left~ : Double,
@@ -82,7 +78,6 @@ pub fn series(
 }
 
 ///|
-/// Nearest data point, preferring the earlier observation at a tie.
 pub fn nearest(xs : Array[Double], x : Double) -> Int32? {
   guard !xs.is_empty() && x.is_finite() else { return None }
   let mut best = 0

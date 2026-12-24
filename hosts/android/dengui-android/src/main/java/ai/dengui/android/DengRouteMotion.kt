@@ -83,7 +83,6 @@ private fun Modifier.mark(id: String, artwork: Boolean): Modifier {
     mark.box = Rect(it.positionInRoot(), it.size.toSize())
   }
   if (layer == null) return placed
-  // Draw the artwork in place at rest and record offscreen only for matched IDs during transitions.
   return placed.drawWithContent {
     if (id in targets.activeShared) {
       layer.record { this@drawWithContent.drawContent() }
@@ -99,7 +98,6 @@ fun Modifier.dengCardSource(id: String) = mark(id, false)
 @Composable
 fun Modifier.dengSharedElement(id: String) = mark(id, true)
 
-/** Scope matching to this viewport. No retained coordinates across private surfaces. */
 @Composable
 fun DengRouteViewport(
   path: DengRoutePath, surface: Color, modifier: Modifier = Modifier,
@@ -111,7 +109,6 @@ fun DengRouteViewport(
   val targets = if (enabled) remember(path.tab, path.path, step) { Targets() } else null
   CompositionLocalProvider(LocalTargets provides targets) {
     Box(modifier.dengRouteTransition(path, surface, step, allowsExit, card)) {
-      // A reused scrolling RenderNode would also redraw inside the outgoing layer.
       key(path.tab, path.path, step) { content() }
     }
   }
@@ -206,11 +203,6 @@ private class RouteLayers(first: GraphicsLayer) {
   var rect: Rect? = null
 }
 
-/**
- * A pair of render layers, with only one live composition. Apply outside the
- * scrolling viewport. Set allowsExit only for public content. Private screens
- * draw directly and never become an outgoing render layer.
- */
 @Composable
 fun Modifier.dengRouteTransition(
   navigation: DengRoutePath, background: Color, step: Int = 0, allowsExit: Boolean = false, card: String? = null
@@ -225,7 +217,6 @@ fun Modifier.dengRouteTransition(
   val last = remember { LastRoute(key, eligible) }
   val reveal = remember(key) { key != last.key && (!eligible || !last.eligible) }
   SideEffect { last.key = key; last.eligible = eligible }
-  // Leaving the public drawing group drops both previous render layers.
   if (!motion || navigation.presented) return located
   val opacity = remember(key) { Animatable(if (reveal) .36f else 1f) }
   LaunchedEffect(key) {

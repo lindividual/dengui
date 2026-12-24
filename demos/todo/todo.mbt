@@ -1,6 +1,4 @@
 ///|
-/// Reference v2 application: Todos with persistent host storage, timed toast
-/// notifications, responsive `Environment` layout hints, and zero UI op code.
 let storage_key : String = "dengui.todo.items"
 
 ///|

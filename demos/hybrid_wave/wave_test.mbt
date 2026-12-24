@@ -6,12 +6,10 @@ test "hybrid_wave isolates high-frequency wave slice updates and preserves $valu
   assert_true(snap.contains("\"id\":\"oscilloscope\""))
   assert_true(snap.contains("\"slice\":\"wave\""))
 
-  // Scrubbing phase from native canvas ONLY updates the "wave" slice, leaving "main" untouched!
   let phase_step = rt.host_step(Dispatch("{\"event\":[\"SetPhase\",1.57]}"))
   assert_true(phase_step.contains("\"wave\""))
   assert_true(!phase_step.contains("\"main\""))
 
-  // Moving semantic freq slider emits a compact $values delta on "main" AND updates "wave".
   let freq_step = rt.host_step(
     Dispatch(
       "{\"$dengui_input\":{\"id\":\"freq\",\"kind\":\"slider\",\"value\":6.0}}",

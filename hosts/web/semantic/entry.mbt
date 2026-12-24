@@ -1,6 +1,4 @@
 ///|
-/// A JS mount owns the returned opaque handle. Each screen has an independent
-/// revision, modal state and lifetime.
 #export_name("createSession")
 pub fn create_session() -> @ui.UiSession {
   @ui.UiSession::new()
@@ -39,7 +37,6 @@ pub fn ui_command(session : @ui.UiSession, raw : String) -> String {
 }
 
 ///|
-/// The host supplies a fresh page from the core, separately from agent input.
 #export_name("uiRowCommand")
 pub fn ui_row_command(
   session : @ui.UiSession,
@@ -56,8 +53,6 @@ pub fn ui_row_command(
 }
 
 ///|
-// Validate the command and derive the source inside the session before
-// asking the host for any data. Zero means the current generation.
 #export_name("uiRowsCommand")
 pub fn ui_rows_command(
   session : @ui.UiSession,

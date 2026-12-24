@@ -1,5 +1,4 @@
 ///|
-/// Emit Web ES module and TypeScript definitions from a ProtocolSchema.
 fn js_key_expr(suffix : String) -> String {
   if suffix == "" {
     "id"

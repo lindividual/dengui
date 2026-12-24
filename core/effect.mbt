@@ -1,9 +1,4 @@
 ///|
-/// Outbound effect descriptor emitted by `init` or `update`.
-///
-/// The core never runs side effects directly; instead it emits typed
-/// requests with an optional callback that maps the host's JSON result back
-/// into an application event.
 pub(all) struct Effect[Event] {
   kind : String
   payload : Json
@@ -14,8 +9,6 @@ pub(all) struct Effect[Event] {
 }
 
 ///|
-/// Transform the event emitted by an effect's result callback (for composing
-/// sub-feature updates into a parent application).
 pub fn[A, B] Effect::map(self : Effect[A], f : (A) -> B) -> Effect[B] {
   let on_result = match self.on_result {
     Some(mapper) =>
@@ -63,9 +56,6 @@ pub fn[A, B] Effect::map(self : Effect[A], f : (A) -> B) -> Effect[B] {
 }
 
 ///|
-/// Attach a semantic cancellation/replacement key to an effect.
-/// Scheduling a new pending effect with the same key automatically cancels the
-/// previous in-flight one.
 pub fn[Event] Effect::with_key(
   self : Effect[Event],
   key : String,
@@ -74,9 +64,6 @@ pub fn[Event] Effect::with_key(
 }
 
 ///|
-/// Attach an automatic timeout (`timer.after`) linked to this effect.
-/// Resolving the effect automatically cancels the timer, and firing the timer
-/// automatically cancels the parent effect so `Core.is_settled()` stays accurate.
 pub fn[Event] Effect::with_timeout(
   self : Effect[Event],
   ms : Int32,
@@ -86,8 +73,6 @@ pub fn[Event] Effect::with_timeout(
 }
 
 ///|
-/// Chain a follow-up effect to run sequentially after this effect resolves.
-/// If this effect is cancelled or times out before resolving, follow-ups never run.
 pub fn[Event] Effect::then_effect(
   self : Effect[Event],
   next : (Json) -> Effect[Event]?,
@@ -108,8 +93,6 @@ pub fn[Event] Effect::then_effect(
 }
 
 ///|
-/// Compose an array of effects into a strict sequential chain (`[a, b, c]`).
-/// When `stop_on_error` is true, resolving `{"ok":false,...}` halts the chain.
 pub fn[Event] effect_sequence(
   effects : Array[Effect[Event]],
   stop_on_error~ : Bool = true,
@@ -141,8 +124,6 @@ pub fn[Event] effect_sequence(
 }
 
 ///|
-/// Prefix an effect's semantic key (or `effect_cancel_key` target) for
-/// namespace isolation when composing child features.
 pub fn[Event] Effect::prefix_key(
   self : Effect[Event],
   prefix : String,
@@ -179,7 +160,6 @@ pub fn[Event] Effect::prefix_key(
 }
 
 ///|
-/// Wire representation of a newly emitted effect assigned a correlation `id`.
 pub(all) struct EffectRequest {
   id : Int32
   kind : String
@@ -188,7 +168,6 @@ pub(all) struct EffectRequest {
 }
 
 ///|
-/// Diagnostic snapshot of an effect currently awaiting `resolve`.
 pub(all) struct PendingEffectInfo {
   id : Int32
   kind : String
@@ -196,8 +175,6 @@ pub(all) struct PendingEffectInfo {
 }
 
 ///|
-/// Pure return value of `init` and `update`: the next model plus any
-/// outbound effects for the host shell to execute.
 pub(all) struct UpdateResult[Model, Event] {
   model : Model
   effects : Array[Effect[Event]]
@@ -289,8 +266,6 @@ pub fn[Model, E1, E2] UpdateResult::map_event(
 }
 
 ///|
-/// Lift a child feature's update function into a parent `Model`/`Event` with
-/// optional semantic key isolation (`prefix:key`).
 pub fn[Parent, Child, ParentEvent, ChildEvent] scope_update(
   parent : Parent,
   get_child : (Parent) -> Child,
@@ -701,7 +676,6 @@ pub fn[Event] effect_haptic(style : String) -> Effect[Event] {
 }
 
 ///|
-/// Cancel an in-flight one-shot effect by its correlation `id`.
 pub fn[Event] effect_cancel(effect_id : Int32) -> Effect[Event] {
   {
     kind: "effect.cancel",
@@ -714,7 +688,6 @@ pub fn[Event] effect_cancel(effect_id : Int32) -> Effect[Event] {
 }
 
 ///|
-/// Cancel whichever pending effect currently holds semantic `key`.
 pub fn[Event] effect_cancel_key(key : String) -> Effect[Event] {
   {
     kind: "effect.cancel_key",
@@ -727,8 +700,6 @@ pub fn[Event] effect_cancel_key(key : String) -> Effect[Event] {
 }
 
 ///|
-/// Schedule a debounced callback under semantic `key`, cancelling any prior
-/// pending timer/effect with the same key.
 pub fn[Event] effect_debounce(
   key : String,
   ms : Int32,

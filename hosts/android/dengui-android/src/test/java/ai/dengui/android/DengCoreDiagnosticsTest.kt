@@ -96,7 +96,6 @@ class DengCoreDiagnosticsTest {
     )
 
     core.includeDecodePayloads = true
-    // 1. Malformed step JSON
     core.applyStepJson("{bad-json")
     val stepErr = core.lastDecodeError.value
     assertNotNull(stepErr)
@@ -104,7 +103,6 @@ class DengCoreDiagnosticsTest {
     assertTrue(stepErr.contains("{bad-json"))
     assertEquals(1, logs.size)
 
-    // 2. ViewModel decode failure
     core.applyStepJson("""{"rev":1,"changed":true,"view_model":{"wrong_key":42},"effects":[]}""")
     val vmErr = core.lastDecodeError.value
     assertNotNull(vmErr)
@@ -113,7 +111,6 @@ class DengCoreDiagnosticsTest {
     assertEquals("init", core.viewModel.value)
     assertEquals(2, logs.size)
 
-    // 3. Slice observer decode failure
     val routeFlow = core.sliceFlow("route", "home") { obj ->
       if (!obj.has("screen")) throw JSONException("missing 'screen'")
       obj.getString("screen")
@@ -142,7 +139,6 @@ class DengCoreDiagnosticsTest {
     core.applyStepJson("{bad-json")
     core.applyStepJson("""{"rev":1,"changed":true,"view_model":{},"effects":[]}""")
 
-    // Note: in release variant BuildConfig.DEBUG is false; in debug unit test BuildConfig.DEBUG is true.
     if (!BuildConfig.DEBUG) {
       assertNull(core.lastDecodeError.value)
       assertEquals(0, logs.size)

@@ -19,7 +19,6 @@ fn composer_regression_app(broken~ : Bool) -> @core.Core[ComposerModel, Json] {
           } else {
             let next_sent = model.sent.copy()
             next_sent.push(body)
-            // Regression: broken version forgets to clear draft after sending.
             let next_draft = if broken { model.draft } else { "" }
             @core.pure({ ..model, draft: next_draft, sent: next_sent })
           }
@@ -43,7 +42,6 @@ fn composer_regression_app(broken~ : Bool) -> @core.Core[ComposerModel, Json] {
       for i, msg in model.sent {
         rows.push(@ui.ui_row("msg-\{i}", Literal(msg)))
       }
-      // Regression: broken composer mistakenly keeps Send disabled even with non-empty draft.
       let send_disabled = if broken {
         true
       } else {
@@ -73,9 +71,6 @@ fn composer_regression_app(broken~ : Bool) -> @core.Core[ComposerModel, Json] {
 
 ///|
 test "roadmap check 3: headless driver diagnoses broken composer state and proves patch" {
-  // 1. Reproduce the broken composer regression headlessly:
-  // typing into "composer" succeeds, but activating "send" fails at step 2
-  // because the button remains disabled in the broken build.
   let diagnosis_steps : Array[Json] = [
     {
       "cmd": "edit",
@@ -114,11 +109,9 @@ test "roadmap check 3: headless driver diagnoses broken composer state and prove
       "expected broken composer to fail at step 2: " + broken_report.stringify(),
     )
   }
-  // Message was never sent because the disabled button blocked activation.
   assert_eq(broken_app.model().sent.length(), 1)
   assert_eq(broken_app.model().draft, "Hello roadmap")
 
-  // 2. Prove the patched composer passes the exact same headless trace and explore check.
   let fixed_app = composer_regression_app(broken=false)
   let fixed_report = @driver.run(fixed_app, diagnosis_steps)
   assert_true(fixed_report is { "ok": true, .. }, msg=fixed_report.stringify())
@@ -375,7 +368,6 @@ test "roadmap check 4: chat, localized settings form, modal confirmation, a11y a
   let report = @driver.run(
     app,
     [
-      // 1. Default English chat: verify localized title, send a message.
       {
         "cmd": "content",
         "expect": { "title": { "key": "chat.title", "text": "Team Chat" } },
@@ -387,8 +379,6 @@ test "roadmap check 4: chat, localized settings form, modal confirmation, a11y a
         "value": "Ship v1.0",
       },
       { "cmd": "activate", "rev": "current", "id": "send" },
-      // 2. Switch to Settings tab and switch viewport to large text (1.6x),
-      // reduce_motion, dark mode, and zh-Hans locale.
       { "cmd": "activate", "rev": "current", "id": "nav_settings" },
       {
         "cmd": "viewport",
@@ -400,7 +390,6 @@ test "roadmap check 4: chat, localized settings form, modal confirmation, a11y a
         "locale": "zh_Hans_CN",
         "color_scheme": "dark",
       },
-      // 3. Verify localized settings screen & large-text compact layout with reduced motion.
       {
         "cmd": "content",
         "expect": { "title": { "key": "settings.title", "text": "偏好设置" } },
@@ -409,7 +398,6 @@ test "roadmap check 4: chat, localized settings form, modal confirmation, a11y a
         "cmd": "layout",
         "expect": { "groups": [{ "columns": 1, "motion": { "ms": 0 } }] },
       },
-      // 4. Interact with localized settings form controls.
       {
         "cmd": "edit",
         "rev": "current",
@@ -418,7 +406,6 @@ test "roadmap check 4: chat, localized settings form, modal confirmation, a11y a
       },
       { "cmd": "activate", "rev": "current", "id": "notifications" },
       { "cmd": "edit", "rev": "current", "id": "reading_scale", "value": 1.5 },
-      // 5. Trigger destructive modal confirmation, verify localized dialog, cancel then confirm.
       {
         "cmd": "activate",
         "rev": "current",
@@ -434,7 +421,6 @@ test "roadmap check 4: chat, localized settings form, modal confirmation, a11y a
       { "cmd": "cancel", "rev": "current" },
       { "cmd": "activate", "rev": "current", "id": "clear_history" },
       { "cmd": "confirm", "rev": "current" },
-      // 6. Accessibility & contrast & audit checks.
       {
         "cmd": "contrast",
         "minimum": 4.5,

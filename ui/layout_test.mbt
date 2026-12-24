@@ -453,7 +453,6 @@ test "ui_page carries validated route projection and portable motion theme" (
   let raw = page.to_json_value()
   assert_eq(session.present_json(raw), Ok(()))
 
-  // Misconfigured typed layout without route
   assert_true(
     session.present_layout(
       @ui.ui_page("bad", Literal("Bad"), [], allows_exit=true),
@@ -461,7 +460,6 @@ test "ui_page carries validated route projection and portable motion theme" (
     is Err(_),
   )
 
-  // Invalid JSON variants must be rejected atomically
   for
     mutate in [
       fn(obj : Map[String, Json]) {

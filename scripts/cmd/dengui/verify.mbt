@@ -1,6 +1,4 @@
 ///|
-// The same screen, actions and visibility checks can be reused by every
-// host. Width-specific checks describe relative placement in logical units.
 priv enum WindowCheck {
   Screen(String)
   Sheet(Json)
@@ -269,7 +267,6 @@ fn check_window(
         let second = unique(b)
         if first is Some(x) && second is Some(y) {
           let delta = (x.coordinate(axis) - y.coordinate(axis)).abs()
-          // Widths can differ by one logical unit after pixel rounding.
           if delta > 1 {
             issues.push(
               "expected aligned \{axis} for \{a} and \{b}, difference \{delta}",
@@ -318,13 +315,9 @@ fn select_windows(
 }
 
 ///|
-// Never publish the external process's command line or its stderr. The
-// path, test devices and the payload of a failed command can be private.
 fn render_issue(raw : String) -> String {
   let line = raw.split("\n").next().unwrap_or("")
   let reason = line.split("FAILED: ").to_array().last().unwrap_or(line)
-  // Identify common native failures without copying a device log, app
-  // content or a machine-local file path into a portable gallery.
   if reason == "iOS capture failed" {
     if raw.contains("DecodingError.") {
       return "iOS capture could not decode its request"

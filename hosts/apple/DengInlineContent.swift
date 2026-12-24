@@ -1,8 +1,6 @@
 import Foundation
 import SwiftUI
 
-/// Payload-free projection of dengui/navigation. A SwiftUI stack omits the
-/// root from its binding. The reducer owns pushes and validates every pop.
 public struct DengRoutePath: Equatable, Codable, Sendable {
   public let version: Int
   public let tab: Int
@@ -54,7 +52,6 @@ public struct DengRoutePath: Equatable, Codable, Sendable {
   }
 }
 
-// Embedded surfaces share the device preference, even inside native sheets.
 private enum DengMotionPreference: EnvironmentKey {
   static let defaultValue = true
 }
@@ -66,7 +63,6 @@ extension EnvironmentValues {
   }
 }
 
-/// A press never delays activation, changes layout or replaces the button's action.
 public struct DengPressStyle: ButtonStyle {
   @Environment(\.dengMotionEnabled) private var enabled
   @Environment(\.dengMotionTheme) private var theme
@@ -87,8 +83,6 @@ public struct DengPressStyle: ButtonStyle {
   }
 }
 
-/// Animate the new content in place. No outgoing action, focus target or
-/// accessibility subtree is retained, and the trigger is not a view identity.
 public enum DengArrival: Sendable {
   case page, detail, returning, reply
 
@@ -167,7 +161,6 @@ private struct DengEdgeBack: ViewModifier {
 }
 
 extension View {
-  /// Reserve only the host's empty leading gutter. Keep a visible back control.
   public func dengEdgeBack(enabled: Bool, inset: CGFloat = 18,
                            perform back: @escaping () -> Void) -> some View {
     modifier(DengEdgeBack(enabled: enabled, inset: inset, back: back))
@@ -178,8 +171,6 @@ extension View {
   }
 }
 
-/// A non-scrolling screen inside a host view. The optional names refer
-/// exclusively to local styles. All controls come from the semantic screen.
 public struct DengInlinePage: Decodable, Equatable, Sendable {
   let screen: DengUiScreen
   let names: Names
@@ -204,8 +195,6 @@ public struct DengInlinePage: Decodable, Equatable, Sendable {
   }
 }
 
-/// Resolved control information for an optional local component. A theme
-/// receives an invocation, never the raw event or its confirmation envelope.
 @MainActor
 public struct DengInlineControl {
   public struct Option: Identifiable {
@@ -305,8 +294,6 @@ public struct DengInlineControl {
   }
 }
 
-/// Embed a Dengui screen without installing navigation, padding, scrolling or
-/// a second runtime. Return nil from control to use the normal semantic row.
 public struct DengInlineContent: View {
   private let page: DengInlinePage
   private let spacing: CGFloat

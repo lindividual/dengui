@@ -1,6 +1,4 @@
 ///|
-/// Shared foreign-library entrypoint for Madolumo Chat Realtime vertical slice
-/// across iOS (`DenguiCore.xcframework`) and Web JS ESM (`dist/web/chat`).
 let initialized : Ref[Bool] = { val: false, }
 
 ///|

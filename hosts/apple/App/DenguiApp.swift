@@ -39,15 +39,12 @@ struct DenguiApp: App {
 }
 
 #if DENGUI_IOS_CAPTURE && targetEnvironment(simulator)
-// Dynamic Type has discrete steps. Choose by the system's real body metrics
-// and verify the applied category inside the SwiftUI tree.
 @MainActor private func closestTextSize(_ requested: Double) -> DynamicTypeSize? {
   DynamicTypeSize.allCases.min {
     abs(DengFontScale.ratio(for: $0) - requested) < abs(DengFontScale.ratio(for: $1) - requested)
   }
 }
 
-// Report what SwiftUI actually applied, including an appearance override.
 private struct CaptureScene: View {
   let app: DenguiApplication
   let requestedSize: DynamicTypeSize?

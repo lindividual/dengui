@@ -3,10 +3,6 @@ import SwiftUI
 import Combine
 import Observation
 
-// MARK: - SwiftUI Renderers
-
-// Every control (including a picker option, toggle or retry) enters here.
-// Only the explicit confirm path can release a staged action.
 struct DengActionGate {
   private(set) var pending: DengUiAction?
   private(set) var row: DengPendingRow?
@@ -61,13 +57,11 @@ extension DengCore: DengRowProvider {
   }
 }
 
-// Bound retained data even if a user scrolls through every page.
 @MainActor
 final class DengRowCache {
   private let key: String
   init(key: String) { self.key = key }
 
-  // Paged controls may only dispatch the reference for their own slot.
   private func accepts(_ item: DengUiItem, index: Int, generation: Int32) -> Bool {
     switch item {
     case .row(let id, _, _, _, _, let tone, _, _, let action, _, _):
@@ -100,7 +94,6 @@ final class DengRowCache {
       descriptor = source
       pages.removeAll(keepingCapacity: true)
     }
-    // A confirmation must check exactly one current row, even on a cache hit.
     let offset = fresh ? index : index / 16 * 16
     if !fresh, let page = pages.first(where: { $0.offset == offset }) { return page.rows[index - offset] }
     let size = fresh ? 1 : min(16, Int(source.count) - offset)
@@ -124,9 +117,6 @@ private struct DengRowRequest: Equatable {
   let provider: ObjectIdentifier
 }
 
-// A dismissed native List can retain cells, including their captured view
-// state. Keep the subscription and cached pages outside those cells so that
-// the presenter can release both as soon as the sheet stops being current.
 @MainActor
 final class DengPagedSource: ObservableObject {
   @Published private(set) var descriptor = DengRowDescriptor(count: 0, generation: 0)
@@ -183,8 +173,6 @@ private struct DengPagedRows: View {
   var body: some View {
     let source = rows.descriptor
     ForEach(0..<max(0, Int(source.count)), id: \.self) { index in
-      // A concrete container gives List a fixed one-view count. With a
-      // conditional at the root SwiftUI evaluates every row to count it.
       HStack {
         DengDeferredRow(resolveText: resolveText, avatarView: avatarView, palette: palette,
           cardRadius: cardRadius, selectedRow: selectedRow,
@@ -208,8 +196,6 @@ private struct DengPagedRows: View {
   }
 }
 
-// Keep the ForEach body a single view. List can enumerate identities without
-// evaluating the row loader for offscreen cells.
 private struct DengDeferredRow: View {
   let resolveText: (String, [String: String]) -> String
   let avatarView: ((String, DengUiIcon?) -> AnyView)?
@@ -253,8 +239,6 @@ private struct DengDeferredRow: View {
   }
 }
 
-/// The linked MoonBit application has one process-wide bridge. Keep a
-/// single host for all views that consume its semantic screen.
 @MainActor
 public final class DenguiApplication {
   let core: DengCore<JSONValue>
@@ -281,24 +265,17 @@ public final class DenguiApplication {
     )
   }
 
-  /// Optional at app launch. Populate the first page before SwiftUI creates
-  /// the window. Calling this again or mounting the root is idempotent.
   public func start() { core.start() }
 
-  /// Subscribe to an auxiliary `view_slices` entry (e.g. a small telemetry or canvas slice)
-  /// independently from the structural semantic screen slice.
   public func slice<T: Decodable & Equatable & Sendable>(_ key: String, initial: T) -> SliceBox<T> {
     core.slice(key, initial: initial)
   }
 
-  /// Dispatch a JSON-encoded domain event directly to MoonBit Core.
   public func dispatchJSON(_ json: String) {
     core.dispatchJSON(json)
   }
 }
 
-/// A SwiftUI root for a semantic application. Native text input, sheets,
-/// paged rows and the live SwiftUI environment are bound automatically.
 @MainActor
 public struct DenguiView: View {
   private let core: DengCore<JSONValue>
@@ -393,8 +370,6 @@ struct DengSemanticListView: View {
   var onOpenSheet: ((String) -> Void)? = nil
   var rowProvider: (any DengRowProvider)? = nil
   var listRows: DengPagedSource? = nil
-  // A native modal supplies its own navigation bar. The content uses
-  // the same cards, list and palette as the inline detail.
   var isModalSheet = false
 
   @State var activeSheetId: String?
@@ -429,10 +404,7 @@ struct DengSemanticListView: View {
   }
 
   private func dismissSheet(_ id: String?, hasEvent: Bool = false) {
-    // A late binding write from a modal that moved inline isn't a user close.
     guard let id, activeSheetId == id, currentPresentation == screen.presentation else { return }
-    // Clear first. A second binding write after a toolbar dismissal must
-    // not send a second event or clear a replacement detail.
     activeSheetId = nil
     if !hasEvent, let json = screen.dismissalEvent(for: id) { dispatchJSON(json) }
   }
@@ -448,8 +420,6 @@ struct DengSemanticListView: View {
     return DengRowRequest(key: key, owner: sheet.id, provider: ObjectIdentifier(rowProvider))
   }
 
-  // A compact native confirmation popover can omit the cancel button.
-  // Use an alert when the app supplies a meaningful alternative label.
   private func confirmationPresented(alert: Bool) -> Binding<Bool> {
     Binding(
       get: {
@@ -804,8 +774,6 @@ struct DengSemanticListView: View {
     }
   }
 
-
-
   @ViewBuilder
   private func styledBody(_ style: DengUiStyle, _ palette: DengUiPalette) -> some View {
     let panes = HStack(alignment: .top, spacing: CGFloat(style.gap)) {
@@ -823,7 +791,6 @@ struct DengSemanticListView: View {
         resolveText: resolveText, onTrigger: handleAction,
         accessory: { item in AnyView(semanticRow(item, palette: palette, motion: nil)) }
       )
-      // The same page subtree stays mounted through bar/rail changes.
       VStack(spacing: 0) {
         if routes.top { controls }
         HStack(spacing: 0) {
@@ -942,8 +909,6 @@ struct DengSemanticListView: View {
             }
           }
         }
-        // The grid and all indexed rows share the native scroll view.
-        // Preserve a stable hierarchy while the first descriptor arrives.
         Group {
           if screen.rowSource != nil || listRows != nil {
             LazyVStack(alignment: .leading, spacing: gap) {
@@ -1045,8 +1010,6 @@ struct DengSemanticListView: View {
         }
         .background(Color(rgb: palette.surface))
         .clipShape(RoundedRectangle(cornerRadius: CGFloat(style.radius), style: .continuous))
-        // Only animate structural changes here. Live text has an independent
-        // timeline and must not animate the surrounding button layout.
         .modifier(DengRowMotion(ids: rows.map(\.key), motion: motion))
       }
       if let footer = section.footer {

@@ -196,8 +196,6 @@ test "WCAG contrast ratio, alpha compositing, and audit failure detection" {
   let self_r = @tokens.contrast_ratio(white, white)
   assert_true(self_r > 0.999 && self_r < 1.001)
 
-  // Real Madolumo bug: white on dark-mode bright green (#78E5A4) fails (~1.61:1),
-  // whereas night-panel (#17171A) on #78E5A4 passes comfortably (> 11:1).
   let bad_spec_raw =
     #|{
     #|  "name": "Madolumo",
@@ -227,13 +225,11 @@ test "WCAG contrast ratio, alpha compositing, and audit failure detection" {
     }
   }
 
-  // Alpha compositing over white vs black
   let semi_black : @tokens.Rgba = { r: 0, g: 0, b: 0, a: 128, }
   let comp = @tokens.composite_over(semi_black, white)
   inspect(comp.a, content="255")
   assert_true(comp.r >= 126 && comp.r <= 129)
 
-  // Missing color or translucent background should error cleanly
   let broken_raw =
     #|{
     #|  "name": "Broken",
@@ -295,7 +291,6 @@ test "emit_kotlin prioritizes explicit m3:primary over accent.primary fallback a
 
 ///|
 test "audit_token_warnings flags unchecked ink tokens, partial modes, and platform overrides" {
-  // 1. Clean spec: all ink.* tokens checked against surface.* in both modes, no platform overrides.
   let clean_raw =
     #|{
     #|  "name": "Clean",
@@ -333,7 +328,6 @@ test "audit_token_warnings flags unchecked ink tokens, partial modes, and platfo
   assert_true(@tokens.audit_tokens(clean_spec) is Ok(_))
   inspect(@tokens.audit_token_warnings(clean_spec).length(), content="0")
 
-  // 2. Round 2 regression pattern + missing/partial checks.
   let warn_raw =
     #|{
     #|  "name": "Warn",

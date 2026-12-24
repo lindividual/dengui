@@ -54,7 +54,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// DengUiNavigation is generated in DengSemanticProtocol.generated.kt.
 internal val DengUiNavigation.valid get() = when (style) {
   null -> railWidth == 0 || railWidth in 208..320
   "rail" -> railWidth in 80..128
@@ -71,7 +70,6 @@ internal data class DengDestinations(
   val top get() = spec.style in listOf("top", "tabs", "menu")
 }
 
-// An older or invalid extension leaves the original section visible.
 internal fun DengUiScreen.destinations(): DengDestinations? {
   val spec = navigation ?: return null
   val first = layout?.firstOrNull() ?: return null
@@ -117,8 +115,6 @@ internal fun DengStyledWindow(
     return
   }
   val title = destinations.title.resolve(resolveText)
-  // Keep the editable pane and scroll state at the same composition slot
-  // when changing placement. Reset the pane only on a real route change.
   Column(modifier) {
     if (destinations.top) {
       DengNavigation(destinations, title, style, resolveText, activate, accessory)

@@ -39,7 +39,6 @@ class PersistentCookieJarTest {
     assertEquals("tok1", loaded.first { it.name == "auth" }.value)
     assertEquals("xyz", loaded.first { it.name == "csrf" }.value)
 
-    // Updating existing cookie replaces only that cookie name/domain/path.
     val c1Updated = Cookie.parse(url, "auth=tok2; Max-Age=3600; Path=/; HttpOnly")!!
     jar.saveFromResponse(url, listOf(c1Updated))
     val reloaded = jar.loadForRequest(url)
@@ -62,7 +61,6 @@ class PersistentCookieJarTest {
       assertEquals(2, jar1.loadForRequest(url).size)
     }
 
-    // Restart with same CookieStore: persistent cookie survives, session cookie does not.
     val jar2 = PersistentCookieJar(store = store, clockMs = { now })
     val restored = jar2.loadForRequest(url)
     assertEquals(1, restored.size)
@@ -71,7 +69,6 @@ class PersistentCookieJarTest {
     assertTrue(restored[0].httpOnly)
     assertTrue(restored[0].secure)
 
-    // Max-Age=0 deletes the cookie both in memory and in persisted storage.
     val deleteCookie = Cookie.parse(url, "auth=; Max-Age=0; Path=/")!!
     jar2.saveFromResponse(url, listOf(deleteCookie))
     assertEquals(0, jar2.loadForRequest(url).size)
@@ -79,7 +76,6 @@ class PersistentCookieJarTest {
     val jar3 = PersistentCookieJar(store = store, clockMs = { now })
     assertEquals(0, jar3.loadForRequest(url).size)
 
-    // Expiry clock pruning drops cookies once past expiresAt.
     val shortLived = Cookie.parse(url, "short=1; Max-Age=5; Path=/")!!
     jar3.saveFromResponse(url, listOf(shortLived))
     assertEquals(1, jar3.loadForRequest(url).size)

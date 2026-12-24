@@ -1,5 +1,4 @@
 ///|
-/// Emit Swift 6 protocol enums, validators, and `$values` patcher from a ProtocolSchema.
 fn swift_escape_case_ident(ident : String) -> String {
   match ident {
     "default"

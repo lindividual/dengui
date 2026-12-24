@@ -179,7 +179,6 @@ test "strings resolves UiText::Key across content, actions, control, inspect, an
     strings~,
   )
   assert_true(report is { "ok": true, .. }, msg=report.stringify())
-  // Without strings, UiText::Key keeps its existing raw shape without "text".
   let raw_driver = @driver.Driver::new(localized_app()).unwrap()
   let raw_content = raw_driver.command({ "cmd": "content" })
   assert_true(

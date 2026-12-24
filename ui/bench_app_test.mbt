@@ -1,6 +1,4 @@
 ///|
-// Same update, same output, different dependency boundary. A background
-// tick changes the model and a foreground event updates the visible count.
 #derive(Eq)
 priv struct ViewState {
   foreground : Int32

@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-/** A single elevated surface around platform buttons. The caller owns safe insets. */
 @Composable
 fun DengFloatingToolbar(
   modifier: Modifier = Modifier,
@@ -40,7 +39,6 @@ fun DengFloatingToolbar(
   }
 }
 
-/** A selectable group of peer destinations. Use one selected state from the model. */
 @Composable
 fun DengFloatingNavigationBar(
   modifier: Modifier = Modifier,
@@ -51,15 +49,11 @@ fun DengFloatingNavigationBar(
   DengFloatingToolbar(modifier.selectableGroup(), surface, outline, content)
 }
 
-// DengUiFloatingBars is generated in DengSemanticProtocol.generated.kt.
-
 internal data class DengBarPlacement(
   val toolbar: DengUiSection?,
   val commands: List<DengUiButton>,
 )
 
-// Consume only well-formed groups in their original order. A bad reference
-// leaves the controls available in the normal page and navigation renderers.
 internal fun DengUiScreen.barPlacement(): DengBarPlacement? {
   val hint = floatingBars ?: return null
   if (style == null || layout == null) return null

@@ -297,7 +297,6 @@ fn[Model, Event] Driver::explore(
 
     states.push(Json::object(state_summary))
 
-    // Collect candidate commands for BFS expansion.
     let candidates : Array[Json] = []
     for item in action_items {
       guard item is Object(entry) else { continue }

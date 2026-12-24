@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// Thin alias over tokens generated from `demos/madolumo_register/tokens.json`.
 typealias Tokens = MadolumoTokens
 
 extension UIColor {

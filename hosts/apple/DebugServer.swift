@@ -1,13 +1,5 @@
 import Foundation
 
-// Shared loopback debug transport. The socket layer is deliberately dumb:
-// it owns byte framing and bounded waiting, while the host-supplied handler
-// marshals each synchronous command onto the correct owner thread.
-//
-// Security contract: loopback only, explicit opt-in through DENGUI_DEBUG_PORT.
-// Anyone who can reach the port can drive the app, so production hosts should
-// leave the variable unset.
-
 final class DebugServer {
   typealias Handler = @Sendable (String) -> String
 

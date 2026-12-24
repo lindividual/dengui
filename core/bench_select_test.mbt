@@ -1,6 +1,4 @@
 ///|
-// Independent counters. Every selector runs and at most one key changes.
-// Snapshot once per run, then measure dispatch including delta generation.
 test "bench small updates with many selected slices" (b : @bench.T) {
   let spec : @core.AppSpec[Int32, Bool] = @core.AppSpec::new(
     init=() => @core.pure(0),

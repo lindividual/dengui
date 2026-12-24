@@ -1,7 +1,4 @@
 ///|
-/// A database operation issued while a schema migration was active, or
-/// already active when the migration started. Only request IDs, operation
-/// kinds and the core revision are recorded.
 #derive(Eq, ToJson)
 pub struct DbConflict {
   core_rev : Int32
@@ -16,10 +13,6 @@ fn database_work(kind : String) -> Bool {
 }
 
 ///|
-/// Inspect a step immediately after applying it to the same core. Attribute
-/// each conflicting operation once per step, including a request with no
-/// result handler issued in this step. Cross-step checks require tracked
-/// effects, since a host never reports completion of untracked writes.
 pub fn[Model, Event] db_conflicts(
   core : @core.Core[Model, Event],
   step : @core.StepResult,
@@ -33,8 +26,6 @@ pub fn[Model, Event] db_conflicts(
       work = true
     }
   }
-  // Most UI steps do no database work. Avoid scanning the pending table
-  // unless this step can introduce a new conflict.
   guard migration is Some(_) || work else { return [] }
   let pending = core.pending_effects()
   let started = migration is Some(_)
@@ -49,8 +40,6 @@ pub fn[Model, Event] db_conflicts(
   guard migration is Some(migration_id) else { return [] }
   let conflicts : Array[DbConflict] = []
   if started {
-    // Pending is the post-step set. It already includes new tracked
-    // requests and excludes resolved, cancelled and timed-out requests.
     for request in pending {
       if database_work(request.kind) {
         conflicts.push({

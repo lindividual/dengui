@@ -1,5 +1,4 @@
 ///|
-/// Open, high, low, close and volume for one ordered observation.
 pub(all) struct Bar {
   open : Double
   high : Double
@@ -30,9 +29,6 @@ pub struct Candles {
 }
 
 ///|
-/// Equally spaced OHLC bars and an optional line on the same price scale.
-/// The overlay preserves indices so a host can break at missing values.
-/// Volume is returned as height measured from a separate baseline.
 pub fn candles(
   bars : Array[Bar],
   left~ : Double,

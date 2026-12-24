@@ -1,5 +1,4 @@
 ///|
-/// Emit TypeScript typed locale union, i18n key union, translation table, and safe interpolation helper.
 fn escape_ts_string_literal(s : String) -> String {
   let buf = StringBuilder()
   for ch in s {
@@ -16,7 +15,6 @@ fn escape_ts_string_literal(s : String) -> String {
 }
 
 ///|
-/// Emit TypeScript typed localization tables and safe single-pass `translate` helper.
 pub fn emit_ts(spec : StringSpec) -> String {
   let base = to_pascal_case(spec.name)
   let buf = StringBuilder()

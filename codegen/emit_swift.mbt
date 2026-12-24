@@ -1,5 +1,4 @@
 ///|
-/// Emit Swift 6 (`Sendable`, `Codable`, `Identifiable`) ViewModel & Event bindings.
 fn swift_type(ty : FieldType) -> String {
   match ty {
     TString => "String"
@@ -184,8 +183,6 @@ pub fn emit_swift(schema : AppSchema) -> String {
 }
 
 ///|
-/// Emit an optional `@MainActor final class <Name>Store: ObservableObject` wrapper
-/// owning `DengCore<<Name>ViewModel>` and typed `SliceBox` properties for every `view_model` field.
 pub fn emit_swift_store(schema : AppSchema) -> String {
   let vm_name = schema.name + "ViewModel"
   let store_name = schema.name + "Store"

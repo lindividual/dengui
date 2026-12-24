@@ -25,7 +25,6 @@ extern const uint16_t *deng_resolve(int32_t effect_id, const uint16_t *result_js
 extern const uint16_t *deng_set_env(const uint16_t *env_json);
 extern const uint16_t *deng_debug(const uint16_t *command_json);
 
-// Additive DGW1 binary wire symbols (weak-linked so v1.0 6-symbol cores still link).
 extern const uint8_t *deng_snapshot_bin(void) __attribute__((weak));
 extern const uint8_t *deng_dispatch_bin(const uint8_t *event_utf8) __attribute__((weak));
 extern const uint8_t *deng_resolve_bin(int32_t effect_id, const uint8_t *result_utf8) __attribute__((weak));

@@ -79,16 +79,13 @@ test "explore discovers tabs, sheets, and confirmation without running destructi
     },
   })
   assert_true(report is { "ok": true, .. }, msg=report.stringify())
-  // Must discover: inbox, inbox+help, inbox+confirm, settings, settings+help, settings+confirm -> 6 states
   assert_true(report is { "visited": 6, .. }, msg=report.stringify())
   let serialized = report.stringify()
   assert_false(serialized.contains("private_field_value"))
   assert_false(serialized.contains("private_reset_event"))
   assert_false(serialized.contains("event_json"))
-  // Live driver state and revision remain untouched.
   assert_eq(driver.command({ "cmd": "state" }), before_rev)
   assert_eq(app.model(), "inbox")
-  // Check multi-width layout predictions appear on non-confirm states.
   assert_true(
     report
     is {

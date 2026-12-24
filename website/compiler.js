@@ -1,7 +1,5 @@
 import compiler from '@moonbit/moonc-worker';
 
-// The editor supplies view(Int32). The only host import in compiled code
-// is print_char. All application state travels through integer UI events.
 export function compile(source, libs, layout = false) {
   const program = source + `
 pub fn render(model : Int32) -> Unit {

@@ -1,5 +1,3 @@
-///| JSON serialization and deserialization for `dengui/ui` types.
-
 ///|
 fn opt_to_json(v : String?) -> Json {
   match v {
@@ -701,7 +699,6 @@ pub fn UiSubmitLabel::from_wire(s : String) -> UiSubmitLabel? {
 }
 
 ///|
-/// Choices omit `detail` / `icon` when absent to keep long lists compact.
 pub fn UiChoice::to_json_value(self : UiChoice) -> Json {
   let obj : Map[String, Json] = {
     "value": Json::string(self.value),

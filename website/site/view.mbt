@@ -238,7 +238,6 @@ fn example(i : Int32, title : String, chart : @ui.UiItem) -> @ui.UiSection {
 }
 
 ///|
-/// Gallery geometry stays constant as the user types in the editor.
 let gallery : @ui.UiGroup = {
   let orange = @ui.paint(0xd94e26, dark=0xff9766)
   let jade = @ui.paint(0x237c75, dark=0x6bd1bd)

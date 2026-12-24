@@ -1,6 +1,4 @@
 ///|
-/// A single state-changing host call. Payloads use the same JSON dialect
-/// as the bridge, including batched dispatch and row actions.
 pub(all) enum HostRequest {
   Snapshot
   Dispatch(String)
@@ -22,9 +20,6 @@ fn write_json_string(buf : StringBuilder, s : String) -> Unit {
 }
 
 ///|
-/// Run a request and encode the v2 reply before another step can advance
-/// the core. This reuses the exact JSON retained for change detection.
-/// Use the typed methods and StepResult::to_json_string for detached steps.
 pub fn[Model, Event] Core::host_step(
   self : Core[Model, Event],
   request : HostRequest,
@@ -49,9 +44,6 @@ pub fn[Model, Event] Core::host_step(
     SetEnvironment(env) => self.set_env_json(env)
   }
   self.wire_only = prev_wire_only
-  // Keep fields and order identical to StepResult::to_json_value. Only
-  // generated JSON fragments can be inserted directly. Arbitrary input,
-  // including slice names, always goes through the JSON encoder.
   let buf = StringBuilder(capacity=256)
   buf.write_string("{\"version\":2,\"rev\":")
   buf.write_string(step.rev.to_string())
@@ -148,8 +140,6 @@ fn[Model, Event] Core::append_slices(
     }
     write_json_string(buf, key)
     buf.write_char(':')
-    // Removed keys are absent from the cache and encoded as JSON null.
-    // A mirrored view_model is always a snapshot, even on a patch step.
     let encoded = if delta && self.step_wire.get(key) is Some(wire) {
       wire
     } else {

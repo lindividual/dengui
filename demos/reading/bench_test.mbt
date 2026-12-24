@@ -1,6 +1,4 @@
 ///|
-// Match the live probe's 40 single dispatches. Keep the history closed.
-// The native bridge transports UTF-16, so count code units before host decoding.
 fn live_steps() -> (Int32, Int32) {
   let c = @reading.runtime()
   ignore(c.snapshot())

@@ -1,6 +1,4 @@
 ///|
-/// Zero-JSON `DGW2` binary wire format (Little-Endian, frame-level UTF-8 string table).
-/// The single production binary wire protocol; `deng_debug` / `dengui inspect` remain JSON.
 pub let dgw2_version : Byte = b'\x02'
 
 ///|
@@ -85,7 +83,6 @@ pub let bval_array : Byte = b'\x07'
 pub let bval_object : Byte = b'\x08'
 
 ///|
-/// Frame-local deduplicated UTF-8 string table for `DGW2`.
 pub struct Dgw2StringTable {
   strings : Array[String]
   index : Map[String, Int32]
@@ -127,7 +124,6 @@ pub fn Dgw2StringTable::encode(self : Dgw2StringTable) -> Bytes {
 }
 
 ///|
-/// Little-endian binary writer for `DGW2` payloads.
 pub struct Dgw2Writer {
   buf : Array[Byte]
 }
@@ -238,7 +234,6 @@ pub fn Dgw2Writer::to_bytes(self : Dgw2Writer) -> Bytes {
 }
 
 ///|
-/// Little-endian binary reader for `DGW2` payloads.
 pub struct Dgw2Reader {
   data : Bytes
   mut pos : Int32
@@ -486,9 +481,6 @@ fn write_dgw2_header(out : Array[Byte], kind : Byte, flags : Int32) -> Unit {
 }
 
 ///|
-/// Execute a host step and encode the reply as a zero-JSON `DGW2` binary frame
-/// with a deduplicated frame-level UTF-8 string table and binary `UiScreen` /
-/// `$values`+`$lists` patches when available.
 pub fn[Model, Event] Core::host_step_binary(
   self : Core[Model, Event],
   request : HostRequest,

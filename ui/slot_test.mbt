@@ -69,7 +69,6 @@ test "Slot API: first-class slots on Button, Row, Menu, TableRow round-trip JSON
     ),
   ])
 
-  // 1. JSON & streaming wire round-trip
   let json = sec.to_json_value()
   assert_eq(@ui.UiSection::from_json_value(json), Ok(sec))
   let page = @ui.ui_page("home", Literal("Home"), [@ui.stack([sec])])
@@ -79,7 +78,6 @@ test "Slot API: first-class slots on Button, Row, Menu, TableRow round-trip JSON
   assert_true(wire.contains("\"content\""))
   assert_true(wire.contains("\"cell_contents\""))
 
-  // 2. DGW2 binary round-trip
   let rt : @core.Core[Bool, String] = @ui.app(
     init=() => @core.pure(false),
     update=(_, st) => @core.pure(st),
@@ -93,7 +91,6 @@ test "Slot API: first-class slots on Button, Row, Menu, TableRow round-trip JSON
     frame.ok && frame.slices.length() == 1 && frame.slices[0] is Screen("main", _),
   )
 
-  // 3. Agent-Native Session still discovers Button, Row, and Menu actions
   let session = @ui.UiSession::new()
   assert_eq(session.present_layout(page), Ok(()))
   let r1 = session.command({ "cmd": "activate", "id": "upgrade", "rev": 1 })

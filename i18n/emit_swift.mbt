@@ -1,6 +1,4 @@
 ///|
-/// Emit Swift 6 (`Sendable`-safe) `L10n` namespace using `Bundle.main.localizedString(forKey:value:table:)`
-/// and single-pass named placeholder interpolation.
 priv struct SwiftNsNode {
   name : String
   children : Array[SwiftNsNode]
@@ -140,8 +138,6 @@ fn has_any_params(spec : StringSpec) -> Bool {
 }
 
 ///|
-/// Emit Swift 6 `L10n` enum using `Bundle.main.localizedString(forKey:value:table:)`
-/// and safe single-pass named placeholder replacement.
 pub fn emit_swift(spec : StringSpec) -> String {
   let root : SwiftNsNode = { name: "L10n", children: [], entries: [], }
   for entry in spec.entries {

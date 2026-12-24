@@ -6,8 +6,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 
-// An event contains the generation of the entire data source. It can change
-// without changing any of the text, state or accessibility of this row.
 @Immutable
 internal data class DengRowLabel(
   val id: String,
@@ -29,9 +27,6 @@ private class RowClick : () -> Unit {
   override fun invoke() { target?.invoke() }
 }
 
-// Only a committed composition may publish a new event. If the control,
-// source, slot or confirmation changes, invalidate the previous callback.
-// The caller also checks the live cache before opening a dialog or dispatching.
 @Composable
 internal fun rememberRowClick(
   owner: Any,

@@ -45,7 +45,6 @@ final class FrameCoalescerTests: XCTestCase {
       },
       onFlush: { batch in
         flushed.append(batch)
-        // Re-entrant flush must be a safe no-op.
         ref?.flush()
       }
     )

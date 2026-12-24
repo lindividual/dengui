@@ -1454,8 +1454,6 @@ private fun NodeScope.NodeContent(n: DengNode, initialBox: Modifier, night: Bool
       }
     }
     "column" -> NodeColumn(n, n.align, box)
-    // A nested row with no growing children uses its intrinsic width.
-    // This leaves room for siblings such as a trailing theme control.
     "row" -> BoxWithConstraints(box) {
       if (maxWidth < n.below.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) {
         NodeColumn(n, "stretch", Modifier.fillMaxWidth())
@@ -1476,8 +1474,6 @@ private fun NodeScope.NodeContent(n: DengNode, initialBox: Modifier, night: Bool
   }
 }
 
-// A same-axis scroll ancestor measures children with an infinite maximum.
-// Keep explicit sizes and use the window only when there is no finite limit.
 @Composable
 private fun Modifier.viewportBound(vertical: Boolean): Modifier {
   val window = LocalWindowInfo.current
@@ -1494,8 +1490,6 @@ private fun Modifier.viewportBound(vertical: Boolean): Modifier {
   }
 }
 
-// The inner pull modifier has already consumed its portion. In particular,
-// a busy refresh box must not start a second refresh on the enclosing page.
 internal object RefreshBoundary : NestedScrollConnection {
   override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
     Offset(0f, available.y.coerceAtLeast(0f))

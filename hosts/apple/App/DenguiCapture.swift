@@ -2,8 +2,6 @@
 import AppKit
 import SwiftUI
 
-// Built only for local captures. A production application has neither
-// control markers nor a command channel. Only our content views are read.
 @main
 @MainActor
 struct DenguiCapture {

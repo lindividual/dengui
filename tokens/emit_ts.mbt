@@ -1,5 +1,4 @@
 ///|
-/// Emit TypeScript typed token identifiers and CSS variable / dimension lookup tables.
 fn format_ts_num(v : Double) -> String {
   let as_int = v.to_int()
   if as_int.to_double() == v {

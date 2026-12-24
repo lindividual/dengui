@@ -365,8 +365,6 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertEqual(box.value.title, .literal("Journal 2"))
     guard ProcessInfo.processInfo.environment["DENGUI_MEASURE_READER"] == "1" else { return }
 
-    // Rotate the starting position, then compare the same steps with and
-    // without the large-snapshot optimization. No bridge, UI or timed IO.
     var snapshot: DengUiScreen?
     func batch(_ observe: Bool, bridge: Bool) -> Double {
       let core = observe ? subscribed : snapshots
@@ -406,7 +404,6 @@ final class DengSemanticUITests: XCTestCase {
     let clock = DengRowChanges()
     var previous: [String]?
     for sample in timeline.samples {
-      // SwiftUI transaction(value:) fires only for a change after mount.
       let changed = previous != nil && previous != sample.ids
       XCTAssertEqual(changed, sample.changed)
       let animate = changed && clock.shouldAnimate(sample.ids, motion: timeline.motion, now: sample.time)
@@ -421,7 +418,6 @@ final class DengSemanticUITests: XCTestCase {
     let changes = DengRowChanges()
     XCTAssertTrue(changes.shouldAnimate(["one"], motion: motion, now: 0))
     XCTAssertFalse(changes.shouldAnimate(["two", "one"], motion: motion, now: 100))
-    // Re-evaluating one transaction must neither restart it nor extend the burst.
     XCTAssertFalse(changes.shouldAnimate(["two", "one"], motion: motion, now: 190))
     XCTAssertTrue(changes.shouldAnimate(["one", "two"], motion: motion, now: 280))
     XCTAssertFalse(changes.shouldAnimate(["two"], motion: motion, now: 459))
@@ -493,7 +489,6 @@ final class DengSemanticUITests: XCTestCase {
     let next = DengRowDescriptor(count: 3000, generation: 3)
     XCTAssertNil(cache.row(0, in: next, load: load))
     page["generation"] = 3
-    // Outer metadata changed but the action references are stale.
     XCTAssertNil(cache.row(0, in: next, load: load))
     let rows = try XCTUnwrap(page["items"] as? [[String: Any]])
     let plain = rows.map { item in
@@ -876,7 +871,6 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertEqual(box.slots.titleCell.title, .literal("Home"))
     XCTAssertEqual(box.slots.cell(for: "vol").numberValue, 0.25)
 
-    // Value-only patch updates leaf Observable cells without firing DengScreenBox.objectWillChange
     let patch: JSONValue = .object([
       "$values": .object([
         "$title": .string("Home *"),
@@ -907,7 +901,6 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertEqual(box.slots.cell(for: "sync").progressLabel, .literal("50%"))
     XCTAssertEqual(box.currentScreen.title, .literal("Home *"))
 
-    // Structural change fires objectWillChange and updates screen
     box.apply(rawSlice: makePatchTestScreenJSON(extra: true))
     XCTAssertEqual(screenChanges, 2)
     XCTAssertEqual(box.screen.sections[0].items.count, 7)
@@ -918,7 +911,6 @@ final class DengSemanticUITests: XCTestCase {
     let box = DengScreenBox()
     box.apply(rawSlice: makePatchTestScreenJSON())
 
-    // Synced screen rows/controls record explicit slot presence.
     let syncedRow = box.slots.cell(for: "status")
     XCTAssertTrue(syncedRow.hasSubtitle)
     XCTAssertTrue(syncedRow.hasValueText)
@@ -927,14 +919,12 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertTrue(box.slots.cell(for: "vol").hasLabelText)
     XCTAssertTrue(box.slots.cell(for: "sync").hasProgressCompleted)
 
-    // Unsynced IDs (e.g. paged rows like entry-2997) must leave has* false so fallback text renders.
     let pagedCell = box.slots.cell(for: "entry-2997")
     XCTAssertFalse(pagedCell.hasSubtitle)
     XCTAssertFalse(pagedCell.hasValueText)
     XCTAssertFalse(pagedCell.hasLabelText)
     XCTAssertFalse(pagedCell.hasProgressCompleted)
 
-    // Explicit null $values patches keep has* true so cleared optional fields override fallbacks.
     box.apply(rawSlice: .object([
       "$values": .object([
         "status.$subtitle": .null,
@@ -1064,14 +1054,12 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertEqual(screenChanges, 1)
     XCTAssertEqual(telemetry.value, TelemetrySlice(fps: 60))
 
-    // Telemetry-only step does not touch main screen box
     core.applyStepJSON("""
     {"rev":2,"changed":false,"pending_effects":0,"changed_slices":["telemetry"],"slices":{"telemetry":{"fps":120}},"effects":[]}
     """)
     XCTAssertEqual(screenChanges, 1)
     XCTAssertEqual(telemetry.value, TelemetrySlice(fps: 120))
 
-    // $values step on main merges into core.slices["main"] for late observers while keeping screenChanges == 1
     var during: SliceBox<DengUiScreen>?
     let revision = core.$rev.dropFirst().sink { _ in
       during = core.slice("main", initial: DengUiScreen.empty)
@@ -1214,18 +1202,15 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertEqual(screen.shortcuts[0].modifiers, [.primary])
     XCTAssertEqual(screen.shortcuts[1].key, "slash")
 
-    // $values patch preserves search, focus, and shortcuts.
     let patched = screen.applyingValuesPatch(["$title": .string("Studio *")])
     XCTAssertEqual(patched.search, screen.search)
     XCTAssertEqual(patched.focus, screen.focus)
     XCTAssertEqual(patched.shortcuts, screen.shortcuts)
 
-    // DengUiSearch.edit accepts single-line and rejects multiline.
     let editAct = screen.search?.edit("audio")
     XCTAssertNotNil(editAct)
     XCTAssertNil(screen.search?.edit("line1\nline2"))
 
-    // Reject invalid search, focus, and shortcuts payloads.
     XCTAssertThrowsError(
       try JSONDecoder().decode(DengUiSearch.self, from: Data("""
       {"id":"$bad","value":"","placeholder":null,"disabled":false,"on_submit":null}
@@ -1247,7 +1232,6 @@ final class DengSemanticUITests: XCTestCase {
       """.utf8))
     )
 
-    // DengFocusRelay triggers once per (id, seq), skips re-renders, and re-triggers on incremented seq.
     let relay = DengFocusRelay()
     relay.request(DengUiFocus(id: "channel-search", seq: 1))
     XCTAssertTrue(relay.consumeIfMatching("channel-search"))
@@ -1384,7 +1368,6 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertTrue(box.slots.cell(for: "country").hasChoiceValue)
     XCTAssertNil(box.slots.cell(for: "country").choiceValue)
 
-    // Reject empty options, duplicate values, and unknown selected value.
     XCTAssertThrowsError(
       try JSONDecoder().decode(DengUiItem.self, from: Data("""
       {"kind":"search_picker","id":"p","title":{"kind":"literal","text":"P"},"selected":null,"options":[]}
@@ -1474,7 +1457,6 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertNotNil(tableItem.sortEdit(column: "name", direction: .desc))
     XCTAssertNil(tableItem.sortEdit(column: "missing", direction: .asc))
 
-    // Reject invalid width, cell mismatch, and unsortable sort column.
     XCTAssertThrowsError(
       try JSONDecoder().decode(DengUiItem.self, from: Data("""
       {"kind":"table","id":"t","title":{"kind":"literal","text":"T"},"columns":[{"id":"c","title":{"kind":"literal","text":"C"},"width":10}],"rows":[]}
@@ -1944,4 +1926,3 @@ final class DengSemanticUITests: XCTestCase {
     XCTAssertTrue(interactiveCell.validInteractiveSlot)
   }
 }
-

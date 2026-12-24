@@ -2,8 +2,6 @@ import Foundation
 import XCTest
 @testable import DenguiApple
 
-/// Microbenchmark suite for Apple host decode and `$values` patch hot paths.
-/// Run with: `swift test --package-path hosts/apple --filter DecodeBenchTests`
 final class DecodeBenchTests: XCTestCase {
   private struct BenchVM: Decodable, Equatable, Sendable {
     let step: Int
@@ -38,7 +36,6 @@ final class DecodeBenchTests: XCTestCase {
     {"version":2,"ok":true,"rev":\(rev),"changed":true,"view_model":{"step":\(rev)},"effects":[],"pending_effects":0,"sub_ops":[],"active_subscriptions":0,"changed_slices":["main"],"slices":{"main":\(sliceJSON)}}
     """
   }
-
 
   private func makeDgw2ScreenFrame(rev: Int32, itemCount: Int) -> Data {
     var strings: [String] = []
@@ -83,7 +80,6 @@ final class DecodeBenchTests: XCTestCase {
     body.append(0) // Large
     writeU16(&body, 0) // flags
     writeVarint(&body, 2) // 2 sections
-    // section 0
     writeVarint(&body, intern("orders")); body.append(0)
     writeVarint(&body, itemCount)
     body.append(1); body.append(1) // slider with label
@@ -99,7 +95,6 @@ final class DecodeBenchTests: XCTestCase {
       body.append(0); writeVarint(&body, intern("Desk \(i % 8)"))
       body.append(0); writeVarint(&body, intern("$\(100 + i)"))
     }
-    // section 1
     writeVarint(&body, intern("untouched")); body.append(0)
     writeVarint(&body, 1)
     body.append(0); body.append(2) // row with value
@@ -184,7 +179,6 @@ final class DecodeBenchTests: XCTestCase {
       applyBinaryPatch: { [weak box] patch in box?.apply(binaryPatch: patch) }
     )
 
-    // Warmup + measure 500-item full screen decode (single-pass JSON)
     core.applyBridgeStepJSON(fullStepJSON)
     XCTAssertEqual(box.currentScreen.sections.first?.items.count, 500)
 
@@ -196,7 +190,6 @@ final class DecodeBenchTests: XCTestCase {
     }
     let fullAvgMs = ((CFAbsoluteTimeGetCurrent() - fullStart) * 1000.0) / Double(fullIters)
 
-    // Measure 500-item full screen decode (zero-JSON DGW2)
     let dgw2Frames = (0..<fullIters).map { i in makeDgw2ScreenFrame(rev: Int32(50 + i), itemCount: 500) }
     core.applyBinaryStep(dgw2Frames[0])
     XCTAssertEqual(box.currentScreen.sections.first?.items.count, 500)
@@ -206,7 +199,6 @@ final class DecodeBenchTests: XCTestCase {
     }
     let dgw2FullAvgMs = ((CFAbsoluteTimeGetCurrent() - dgw2FullStart) * 1000.0) / Double(fullIters)
 
-    // Measure JSON $values leaf patch on 500-item screen
     let patchIters = 100
     let jsonPatchStart = CFAbsoluteTimeGetCurrent()
     for i in 0..<patchIters {
@@ -217,7 +209,6 @@ final class DecodeBenchTests: XCTestCase {
     let jsonPatchAvgMs = ((CFAbsoluteTimeGetCurrent() - jsonPatchStart) * 1000.0) / Double(patchIters)
     XCTAssertEqual(box.slots.cell(for: "volume").numberValue, 100.0)
 
-    // Measure DGW2 zero-JSON $values leaf patch on 500-item screen
     let dgw2PatchFrames = (0..<patchIters).map { i in
       let v = Double((i % 100) + 1)
       return makeDgw2PatchFrame(rev: Int32(500 + i), volume: v, label: "\(Int(v))%")

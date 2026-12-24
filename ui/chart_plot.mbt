@@ -21,8 +21,6 @@ priv struct ChartLayer {
 }
 
 ///|
-// Scale cumulative endpoints, but keep the original measurements for
-// labels, tips and semantic reads.
 fn chart_bounds(
   layers : Array[ChartLayer],
   right : Bool,
@@ -73,8 +71,6 @@ priv struct ChartPlot {
 }
 
 ///|
-// Reserve half a bin at either end for bars. Use the smallest interval
-// for irregular X data so columns cannot overlap neighbouring samples.
 fn ChartPlot::new(
   shapes : Array[UiShape],
   info : ChartInfo,
@@ -241,8 +237,6 @@ fn ChartPlot::guides(
 }
 
 ///|
-// Monotone cubic Hermite segments, flattened once in the shared coordinate
-// system. At extrema use zero tangents, elsewhere use the lesser slope.
 fn chart_path(
   points : Array[(Int32, Int32)],
   curve : UiChartCurve,

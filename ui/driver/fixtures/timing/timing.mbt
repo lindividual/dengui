@@ -1,6 +1,4 @@
 ///|
-/// A deadline and the last interval tick coincide. The earlier request
-/// wins, stops the subscription and removes the queued tick.
 #derive(Eq)
 pub struct Countdown {
   seconds : Int32

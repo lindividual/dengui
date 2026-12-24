@@ -73,7 +73,6 @@ test "debug commands cover view_model, diff, settle, wait_for, trace and replay"
   assert_eq(ping.get("ok"), Some(Json::boolean(true)))
   assert_eq(ping.get("pong"), Some(Json::boolean(true)))
 
-  // Initial diff sees whole view_model as added
   let diff1 = parse_obj(core.debug_command("{\"cmd\":\"view_model_diff\"}"))
   assert_eq(diff1.get("ok"), Some(Json::boolean(true)))
 
@@ -90,7 +89,6 @@ test "debug commands cover view_model, diff, settle, wait_for, trace and replay"
   assert_true(diff2_str.contains("items.1"))
   assert_true(diff2_str.contains("beta"))
 
-  // Dispatch Fetch -> pending effect keeps settle false until resolved
   ignore(
     core.debug_command("{\"cmd\":\"dispatch\",\"event\":{\"type\":\"fetch\"}}"),
   )
@@ -147,7 +145,6 @@ test "mid-session trace_start checkpoints state and replay detects rev mismatche
   let core = @core.Core::new(debug_test_spec())
   ignore(core.snapshot())
 
-  // Pre-trace mutations + pending effect created BEFORE trace_start
   ignore(
     core.debug_command(
       "{\"cmd\":\"dispatch\",\"event\":{\"type\":\"add\",\"text\":\"pre\"}}",
@@ -164,7 +161,6 @@ test "mid-session trace_start checkpoints state and replay detects rev mismatche
     Some(Json::number(core.rev().to_double())),
   )
 
-  // Resolve pre-existing effect id=1 and add one more item during trace
   ignore(
     core.debug_command("{\"cmd\":\"resolve\",\"id\":1,\"result\":\"mid\"}"),
   )
@@ -185,7 +181,6 @@ test "mid-session trace_start checkpoints state and replay detects rev mismatche
   assert_true(replay_str.contains("post"))
   assert_true(replay_str.contains("done:mid"))
 
-  // Tampered rev_after and stale effect id fail verification and aren't counted
   let tampered = parse_obj(
     core.debug_command(
       "{\"cmd\":\"trace_replay\",\"entries\":[{\"op\":\"dispatch\",\"event\":{\"type\":\"add\",\"text\":\"x\"},\"rev_after\":999},{\"op\":\"resolve\",\"id\":42,\"result\":{},\"rev_after\":2}]}",

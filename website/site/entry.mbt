@@ -1,5 +1,4 @@
 ///|
-/// The same sample sources drive the build-time Wasm previews and the editor.
 #export_name("configure")
 pub fn configure(raw : String, preference : String) -> Unit {
   let samples : Array[Sample] = @json.from_json(

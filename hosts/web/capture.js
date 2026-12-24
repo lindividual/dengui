@@ -1,4 +1,3 @@
-// Appended only to the isolated, offline capture module by the CLI.
 function visibleControls() {
   const visible = [];
   const clips = new Map();
@@ -26,7 +25,6 @@ function visibleControls() {
   }
   const pickers = new Map();
   const owner = document.querySelector('.du-confirm[open]') ?? document.querySelector('.du-sheet:modal') ?? document;
-  // Composed text has a slot ID for incremental updates but no hit target.
   for (const element of owner.querySelectorAll('[data-du-id]:not([data-du-node="text"])')) {
     const rect = element.getBoundingClientRect();
     const port = clip(element.parentElement);
@@ -40,7 +38,6 @@ function visibleControls() {
     const enabled = !element.matches(':disabled');
     const picker = element.closest('.du-segments');
     if (picker) {
-      // A single semantic picker has several native option buttons.
       const prior = pickers.get(picker);
       if (prior) {
         const right = Math.max(prior.x + prior.width, x + width);
@@ -73,7 +70,6 @@ function captureReport() {
     matches[0].element.click();
     if (screen.inspect().rev === before) throw new Error('No activation for '+id);
     for (const animation of document.getAnimations()) {
-      // Keep indeterminate indicators running. Infinite animations have no finish time.
       if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish();
     }
   }

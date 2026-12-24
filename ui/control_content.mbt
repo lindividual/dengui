@@ -1,6 +1,4 @@
 ///|
-/// Appearance for interactive items inside a composition. Automatic with no
-/// custom content keeps the host's existing native control.
 pub(all) enum UiControlStyle {
   Automatic
   Plain
@@ -9,7 +7,6 @@ pub(all) enum UiControlStyle {
 }
 
 ///|
-/// The semantic target of a label, independent of the chosen preset.
 #derive(Eq, Debug)
 pub(all) enum UiControlKind {
   Button
@@ -21,8 +18,6 @@ pub(all) enum UiControlKind {
 }
 
 ///|
-/// Read-only input to the content builder. A picker invokes the builder
-/// once per option. Only the original semantic item supplies actions.
 pub struct UiControlLabel {
   kind : UiControlKind
   subtitle : UiText?
@@ -35,7 +30,6 @@ pub struct UiControlLabel {
 }
 
 ///|
-/// Reuse the localized name. Label contents are scoped to their control.
 pub fn UiControlLabel::label(self : UiControlLabel) -> UiNode {
   text(self.id, self.title, weight=if self.selected { 650 } else { 500 })
 }
@@ -132,16 +126,11 @@ fn UiItem::control_labels(
 }
 
 ///|
-/// Set a preset for a control or a row, column or overlay of controls.
-/// The nearest preset wins. Automatic cancels an inherited preset.
 pub fn UiNode::style(self : UiNode, style : UiControlStyle) -> UiNode {
   { ..self, preset: Some(style), }
 }
 
 ///|
-/// Replace visible labels on a control or a subtree. The nearest builder
-/// wins independently of style. Only passive label content is allowed.
-/// Pickers visit each option in order, horizontally by default.
 pub fn UiNode::content(
   self : UiNode,
   build : (UiControlLabel) -> UiNode,
@@ -165,8 +154,6 @@ fn UiControlStyle::wire(self : UiControlStyle) -> String {
 }
 
 ///|
-/// Resolve inherited presentation once, before encoding. Hosts only see
-/// ordinary per-control nodes. No callback or scope enters the wire format.
 fn UiNode::resolve_control(
   self : UiNode,
   preset : UiControlStyle,
@@ -179,7 +166,6 @@ fn UiNode::resolve_control(
   guard self.spec.kind == "item" &&
     self.leaf is Some(item) &&
     item is (Button(_) | Toggle(..) | Picker(..) | Row(..) | Menu(..)) else {
-    // Inheritance skips unrelated leaves. Direct misuse remains invalid.
     if self.labels is Some(_) || self.preset is Some(Plain | Outlined | Filled) {
       return { ..self, spec: { ..self.spec, kind: "invalid", }, }
     }
@@ -192,7 +178,6 @@ fn UiNode::resolve_control(
   }
   let spec = { ..self.spec, control: Some(control), }
   guard labels is Some(content) else {
-    // A shared preset should not hide the value or secondary text of a row.
     if item is Row(id~, title~, subtitle~, value~, accessory~, action=Some(_), ..) {
       let lines = [text(id, title, weight=500)]
       if subtitle is Some(caption) {

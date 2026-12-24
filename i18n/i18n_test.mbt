@@ -69,7 +69,6 @@ test "parse_strings and audit_strings succeed on multi-locale spec and emit all 
   inspect(summary.entry_count, content="3")
   inspect(summary.locale_count, content="4")
 
-  // Apple .lproj
   let lproj = @i18n.emit_apple_lproj(spec)
   inspect(lproj.length(), content="4")
   let en_strings = find_pair(lproj, "en").unwrap()
@@ -87,13 +86,11 @@ test "parse_strings and audit_strings succeed on multi-locale spec and emit all 
   let zh_strings = find_pair(lproj, "zh-Hans").unwrap()
   assert_true(zh_strings.contains("\"app.title\" = \"马多卢莫\";"))
 
-  // Apple .xcstrings
   let xcstrings = @i18n.emit_xcstrings(spec)
   assert_true(xcstrings.contains("\"sourceLanguage\": \"en\""))
   assert_true(xcstrings.contains("\"version\": \"1.0\""))
   assert_true(xcstrings.contains("\"comment\": \"App title\""))
 
-  // Swift L10n
   let swift = @i18n.emit_swift(spec)
   assert_true(swift.contains("enum L10n {"))
   assert_true(swift.contains("typealias MadolumoL10n = L10n"))
@@ -116,7 +113,6 @@ test "parse_strings and audit_strings succeed on multi-locale spec and emit all 
   )
   assert_true(swift.contains("private func denguiInterpolate("))
 
-  // Android res/values*
   let android_res = @i18n.emit_android_res(spec)
   inspect(android_res.length(), content="4")
   let default_xml = find_pair(android_res, "values").unwrap()
@@ -137,7 +133,6 @@ test "parse_strings and audit_strings succeed on multi-locale spec and emit all 
   assert_true(find_pair(android_res, "values-ja") is Some(_))
   assert_true(find_pair(android_res, "values-ar") is Some(_))
 
-  // Kotlin L10n
   let kt = @i18n.emit_kotlin(spec, package_name="com.madolumo.mobile.generated")
   assert_true(kt.contains("package com.madolumo.mobile.generated"))
   assert_true(kt.contains("import com.madolumo.mobile.R"))
@@ -164,7 +159,6 @@ test "parse_strings and audit_strings succeed on multi-locale spec and emit all 
     ),
   )
 
-  // MoonBit & TypeScript
   let mbt = @i18n.emit_moonbit(spec)
   assert_true(mbt.contains("pub(all) enum MadolumoLocale"))
   assert_true(mbt.contains("pub(all) enum MadolumoI18nKey"))
@@ -177,7 +171,6 @@ test "parse_strings and audit_strings succeed on multi-locale spec and emit all 
 
 ///|
 test "audit_strings rejects missing locales, empty translations, invalid/duplicate keys, and placeholder mismatches" {
-  // 1. Missing locale translation + empty string
   let missing_raw =
     #|{
     #|  "name": "Bad",
@@ -205,7 +198,6 @@ test "audit_strings rejects missing locales, empty translations, invalid/duplica
     }
   }
 
-  // 2. Invalid and duplicate keys
   let dup_raw =
     #|{
     #|  "name": "BadKeys",
@@ -230,7 +222,6 @@ test "audit_strings rejects missing locales, empty translations, invalid/duplica
     }
   }
 
-  // 3. Placeholder mismatches across locales
   let mismatch_raw =
     #|{
     #|  "name": "BadParams",

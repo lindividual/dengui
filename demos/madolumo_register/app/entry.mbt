@@ -1,5 +1,4 @@
 ///|
-/// Shared foreign-library entrypoint for Madolumo Register flow on iOS / Web.
 let initialized : Ref[Bool] = { val: false, }
 
 ///|

@@ -1,6 +1,4 @@
 ///|
-// Flush is explicit. A restart with unflushed writes models interruption.
-// Neither command accesses the machine's local storage.
 fn[Model, Event] Driver::flush_storage(
   self : Driver[Model, Event],
   input : Json,
@@ -24,9 +22,6 @@ fn[Model, Event] Driver::flush_storage(
 }
 
 ///|
-// Keep the environment, historical audit and committed records. Reuse the
-// session counter so stale UI actions cannot target a fresh request with
-// the same numeric ID. Validate the new mount before discarding the old one.
 fn[Model, Event] Driver::restart(self : Driver[Model, Event]) -> Json {
   guard self.factory is Some(create) else {
     return self.error("restart requires a fresh core factory")

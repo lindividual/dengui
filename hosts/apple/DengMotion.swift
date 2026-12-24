@@ -3,8 +3,6 @@ import SwiftUI
 import AppKit
 #endif
 
-/// Tracks vertical scroll offsets per retained route `entry_id` so push/pop and
-/// tab switches preserve each visit's scroll position without retaining dead entries.
 public struct DengRouteScrollMemory: Equatable, Sendable {
   public private(set) var offsets: [Int: CGFloat] = [:]
   public private(set) var activeEntry: Int?
@@ -20,9 +18,6 @@ public struct DengRouteScrollMemory: Equatable, Sendable {
     recordScroll(offset, for: activeEntry)
   }
 
-  /// Switch active route, pruning entries absent from `retained`.
-  /// Returns the vertical offset to restore when entering a different route entry,
-  /// or `nil` when staying on the same active entry.
   public mutating func transition(path: [Int], retained: [Int]) -> CGFloat? {
     let retainedSet = Set(retained)
     offsets = offsets.filter { retainedSet.contains($0.key) }
@@ -43,7 +38,6 @@ public struct DengRouteScrollMemory: Equatable, Sendable {
   }
 }
 
-/// Portable tokens from dengui/motion.MotionTheme. Unknown keys are ignored.
 public struct DengMotionTheme: Codable, Equatable, Sendable {
   public let route, tab, card, fade, press, release: Double
   public let pressScale, parallax, corner: CGFloat
@@ -105,7 +99,6 @@ extension EnvironmentValues {
   }
 }
 
-/// A stable route identity. Version and presentation changes alone don't move pages.
 public struct DengRouteFrame: Equatable, Sendable {
   let tab: Int
   let path: [Int]
@@ -134,8 +127,6 @@ public struct DengRouteFrame: Equatable, Sendable {
       lhs.allowsExit == rhs.allowsExit
   }
 
-  /// Resolve geometry on the parent side of a direct push/pop. Never
-  /// reuse a rectangle for a different visit or across a sheet.
   func cardRect(from old: Self, previous: [String: CGRect], current: [String: CGRect],
                 viewport: CGRect) -> CGRect? {
     guard allowsExit, old.allowsExit, tab == old.tab else { return nil }
@@ -151,13 +142,11 @@ public struct DengRouteFrame: Equatable, Sendable {
     return visible.width >= 8 && visible.height >= 8 ? visible : nil
   }
 
-  /// Keep start and end path topologies identical even when corner is 0 or a card is small.
   static func cardCornerRadius(_ corner: CGFloat, for rect: CGRect) -> CGFloat {
     let limit = max(0.1, min(rect.width, rect.height) / 2 - 0.1)
     return max(0.1, min(corner, limit))
   }
 
-  /// Match unique, visible shared artwork within the same public tab transition.
   func matchedSharedRects(
     from old: Self, previous: [String: CGRect], current: [String: CGRect], viewport: CGRect
   ) -> [String: (from: CGRect, to: CGRect)] {
@@ -235,7 +224,6 @@ private struct DengSharedArtwork<Artwork: View>: View {
 }
 
 extension View {
-  /// The parent card's local identity, also supplied by its child route.
   public func dengCardSource(_ id: String) -> some View {
     transformAnchorPreference(key: DengMarks.self, value: .bounds) { marks, anchor in
       if !id.isEmpty {
@@ -244,7 +232,6 @@ extension View {
     }
   }
 
-  /// Apply to a decorative, resizable view with no controls or side effects.
   public func dengSharedElement(_ id: String) -> some View {
     DengSharedArtwork(id: id, artwork: self)
   }
@@ -284,9 +271,6 @@ private struct DengFlightView: View {
   }
 }
 
-
-/// Only offsets survive a tab change. A retiring page cannot transfer
-/// an image, an input or an in-flight gesture to the next destination.
 @MainActor final class DengTabScrollPositions {
   var memory = DengRouteScrollMemory()
 
@@ -307,8 +291,6 @@ extension EnvironmentValues {
   }
 }
 
-/// A transient, inert copy of the previously committed scroll surface.
-/// Capture only the enclosing scroll view, never the window or sheet.
 @MainActor private final class DengExitPlane: UIView {
   weak var source: UIScrollView?
   var previous: DengRouteFrame?
@@ -425,8 +407,6 @@ extension EnvironmentValues {
       if let target = pendingScrollRestore { scheduleRestoreScroll(target) }
       return
     }
-    // An opt-out on either side keeps any pixels from a private visit out
-    // of the transition. The new content can still animate in place.
     guard old.allowsExit, next.allowsExit,
           abs(source.bounds.width - bounds.width) < 2,
           abs(source.bounds.height - bounds.height) < 2,
@@ -485,8 +465,6 @@ extension EnvironmentValues {
     }
   }
 
-  /// Open a window through the old surface on push. On pop the same
-  /// rounded window clips the old detail to the new card's live bounds.
   private func animateCard(_ plane: UIView, rect: CGRect, opening: Bool, theme: DengMotionTheme) {
     let bounds = plane.bounds
     func outline(_ box: CGRect, radius: CGFloat) -> CGPath {
@@ -563,7 +541,6 @@ private struct DengExitOverlay: UIViewRepresentable {
   static func dismantleUIView(_ view: DengExitPlane, coordinator: ()) { view.clear() }
 }
 
-/// Keep one live semantic tree. Opt in to exits only for public viewports.
 public struct DengRouteScrollView<Content: View>: View {
   @Environment(\.dengMotionEnabled) private var motion
   @Environment(\.scenePhase) private var phase
@@ -703,10 +680,8 @@ public struct DengRouteScrollView<Content: View>: View {
 }
 #else
 extension View {
-  /// The parent card's local identity, also supplied by its child route.
   public func dengCardSource(_ id: String) -> some View { self }
 
-  /// Apply to a decorative, resizable view with no controls or side effects.
   public func dengSharedElement(_ id: String) -> some View { self }
 }
 
@@ -914,7 +889,6 @@ private struct DengMacScrollProbe: NSViewRepresentable {
   }
 }
 
-/// Keep one live semantic tree. On macOS, animate route transitions natively inside SwiftUI.
 public struct DengRouteScrollView<Content: View>: View {
   private let frame: DengRouteFrame
   private let content: Content

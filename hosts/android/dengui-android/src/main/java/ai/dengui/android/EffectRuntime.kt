@@ -33,8 +33,6 @@ import java.util.concurrent.ConcurrentHashMap
 
 typealias EffectHandler = suspend (JSONObject) -> JSONObject
 
-// Queue on the calling thread before switching to IO. A subsequent read must
-// observe an earlier write even when both arrived in a single core step.
 internal class StorageEffects(
   private val read: (String) -> String?,
   private val commit: (String, String?) -> Boolean,
@@ -299,8 +297,6 @@ class EffectRuntime(
   cookiePrefs: SharedPreferences? = null,
 ) {
   internal val appContext: Context = context.applicationContext ?: context
-  // The UI can start without storage or networking. Default lazy is
-  // synchronized because several effects can arrive on IO workers at once.
   private val prefs by lazy { appContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE) }
   val cookieJar: PersistentCookieJar by lazy {
     val store = cookiePrefs

@@ -4,7 +4,6 @@ import SwiftUI
 
 @MainActor
 enum ReadingWindowTests {
-  // Use the same MoonBit page that runs in the generated mobile apps.
   private struct FormProbe: View {
     @State var screen: DengUiScreen
     let data: Data
@@ -205,7 +204,6 @@ enum ReadingWindowTests {
     let revision = core.rev
     NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     window.setContentSize(NSSize(width: width, height: 740))
-    // AppKit may deliver appearance and size changes in different run loops.
     let scheme = JSONValue.string(dark ? "dark" : "light")
     var reply = ""
     for _ in 0..<30 {

@@ -26,9 +26,6 @@ fn locale_tag_matches(locales : Array[String]) -> Map[String, String] {
 }
 
 ///|
-/// Resolve a host locale tag against the catalog's declared locales, respecting
-/// parent fallbacks and Chinese script/region aliases before falling back to
-/// `self.default_locale`.
 pub fn StringSpec::resolve_locale(self : StringSpec, tag : String) -> String {
   let matches = locale_tag_matches(self.locales)
   let mut candidate = tag
@@ -47,9 +44,6 @@ pub fn StringSpec::resolve_locale(self : StringSpec, tag : String) -> String {
 }
 
 ///|
-/// Render a localized catalog entry with single-pass placeholder substitution.
-/// User-provided argument values containing `{other}` are never re-interpolated.
-/// Returns `None` if `key` is not in the catalog.
 pub fn StringSpec::format(
   self : StringSpec,
   key : String,

@@ -1,8 +1,3 @@
-// mimalloc API shim over the system allocator. The moonbit codegen
-// emits mi_* allocation calls; on platforms where we do not ship
-// mimalloc, plain malloc is a perfectly correct allocator — slower
-// in theory, irrelevant at demo scale. Every allocation family flows
-// through the same libc pair, so mixing is safe by construction.
 #include <stdlib.h>
 #include <string.h>
 

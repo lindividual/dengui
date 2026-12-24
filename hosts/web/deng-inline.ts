@@ -1,5 +1,3 @@
-// Adapter for trusted literal sections emitted by a local MoonBit UiSection.
-// Remote input and controls needing a confirmation must use a UiSession.
 type Literal = { kind: "literal"; text: string };
 type Action<E> = {
   event_json: E;
@@ -103,8 +101,6 @@ export type InlineScreen<E> = {
   };
 };
 
-// Only local, audited UiScreen::inline_content projections are supported.
-// Reject unsupported structures before invoking any host renderer.
 export function inlineScreen<E, N extends Element = HTMLElement>(
   screen: InlineScreen<E>,
   send: (event: E) => void,
@@ -146,8 +142,6 @@ export function inlineScreen<E, N extends Element = HTMLElement>(
   };
 }
 
-// Literal local drafts have no submit action of their own. The enclosing
-// form owns commit, validation and reset. Never downgrade secure controls.
 type DraftField = {
   kind: "text_field";
   id: string;
@@ -209,8 +203,6 @@ export function draftFields<T>(
   return fields.map(render);
 }
 
-// Local drafts use native range events. Session-managed sliders still
-// go through the semantic renderer and its input envelope.
 export function draftSlider(
   input: HTMLInputElement,
   item: {

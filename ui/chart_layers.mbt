@@ -1,7 +1,4 @@
 ///|
-/// Paint order for chart geometry. AllSeries draws every remaining series
-/// in declaration order. Data uses the zero-based series index. Labels
-/// occupy the foreground. Draw receives the shared data coordinate system.
 pub(all) enum UiChartLayer {
   Grid
   Axes
@@ -14,7 +11,6 @@ pub(all) enum UiChartLayer {
 }
 
 ///|
-/// The drawable bounds and converters for a custom chart layer.
 pub struct UiChartPlane {
   left : Int32
   right : Int32
@@ -26,8 +22,6 @@ pub struct UiChartPlane {
 }
 
 ///|
-/// Map a data point into the same coordinate space as the series. Out-of-range
-/// values clamp to the plot edge. The secondary axis defaults to the primary.
 pub fn UiChartPlane::point(
   self : UiChartPlane,
   x : Double,
@@ -45,8 +39,6 @@ pub fn UiChartPlane::point(
 }
 
 ///|
-// Bit 0 follows horizontal movement and bit 1 follows vertical movement.
-// The frame stays fixed, while the tick marks move along their own axis.
 #derive(Eq, Debug, FromJson, ToJson)
 priv struct ChartViewport {
   left : Int32
@@ -173,8 +165,6 @@ fn ChartPlot::compose(
             color,
           ),
         )
-        // A partially visible band must be clipped as a polygon, even
-        // when both of its horizontal edges are outside the viewport.
       }
       Rule(value, color) => {
         guard self.low <= value && value <= self.high else {

@@ -223,10 +223,6 @@ sealed interface DengUiAccessory {
   }
 }
 
-// DengUiConfirm is generated in DengSemanticProtocol.generated.kt.
-
-// JSON containers use referential equality. Compare decoded event values
-// without serializing them or coercing numbers, strings and JSON null.
 private fun sameEvent(a: Any?, b: Any?): Boolean {
   if (a === b) return true
   if (a === null || b === null) return false
@@ -246,7 +242,6 @@ private fun sameEvent(a: Any?, b: Any?): Boolean {
 
 private fun eventHash(value: Any?): Int = when (value) {
   is JSONObject -> {
-    // Object order is insignificant. Arrays below retain element order.
     var hash = 0
     for (key in value.keys()) hash += key.hashCode() xor eventHash(value.opt(key))
     hash
@@ -255,7 +250,6 @@ private fun eventHash(value: Any?): Int = when (value) {
   else -> value.hashCode()
 }
 
-/** Treat the event payload as read-only, like the rest of the screen snapshot. */
 @Immutable
 data class DengUiAction(
   val eventJson: JSONObject?,
@@ -354,9 +348,6 @@ data class DengUiTableRow(
   }
 }
 
-// DengUiBanner, DengUiTableColumn, DengUiTableSort, DengUiChoice,
-// DengUiRefresh, DengUiToast, DengUiSearch, and DengUiFocus are generated in
-// DengSemanticProtocol.generated.kt.
 @Immutable
 data class DengCustomSlot(
   val id: String,
@@ -420,8 +411,6 @@ data class DengUiShortcut(
     }
   }
 }
-
-// DengUiOption is generated in DengSemanticProtocol.generated.kt.
 
 internal fun inputEventAction(id: String, kind: String, value: Any): DengUiAction {
   val payload = JSONObject().put("id", id).put("kind", kind).put("value", value)
@@ -823,8 +812,6 @@ internal fun DengUiItem.rawItemId(): String? = when (this) {
   DengUiItem.Divider -> null
 }
 
-// DengUiSheet is generated in DengSemanticProtocol.generated.kt.
-
 @Immutable
 data class DengUiPalette(
   val page: Color, val surface: Color, val ink: Color, val muted: Color, val accent: Color,
@@ -899,8 +886,6 @@ internal data class DengUiSectionGroup(
   val sections: List<DengUiSection>, val columns: Int, val motion: DengUiMotion?,
 )
 
-// The enclosing section scopes IDs. Keep positional keys for dividers and
-// legacy unnamed items, separate from string IDs such as "0".
 internal fun DengUiItem.slotKey(index: Int): Any = rawItemId()?.takeIf { it.isNotEmpty() } ?: index
 
 @Composable
@@ -914,9 +899,6 @@ internal val LocalStyle = staticCompositionLocalOf<DengUiStyle?> { null }
 internal val LocalLabels = staticCompositionLocalOf<DengUiLabels?> { null }
 internal val LocalPalette = staticCompositionLocalOf<DengUiPalette?> { null }
 
-// Track only the last committed order. Recomposition can be abandoned, so
-// publishing the clock inside remember rather than SideEffect would drop an
-// insertion when the same order is retried.
 internal class DengRowOrder(
   val keys: List<Any>,
   val changedAt: Long? = null,
@@ -947,7 +929,6 @@ internal fun rememberRowOrder(
 
 @Composable
 internal fun DengRowOrder?.entering(): Boolean {
-  // Inside WithItemKey, only newly inserted items acquire this timestamp.
   val insertedAt = remember { this?.changedAt }
   return this?.reveal == true && insertedAt == changedAt
 }
@@ -977,8 +958,6 @@ private class CommittedValue<T>(var value: T) {
   var changedAt: Long? = null
 }
 
-// Only launch an animation when the committed value actually needs one.
-// An interrupted reveal leaves composition and cancels its effect immediately.
 @Composable
 internal fun <T> rememberValueReveal(
   text: T, motion: DengUiMotion, scale: Float,
@@ -996,7 +975,6 @@ internal fun <T> rememberValueReveal(
   return reveal
 }
 
-// Animate one layer, never a stack of old and new accessible text nodes.
 @Composable
 private fun DengValueText(text: String, style: TextStyle, color: Color = Color.Unspecified) {
   val motion = LocalMotion.current
@@ -1030,8 +1008,6 @@ data class DengUiPresentation(
     }
   }
 }
-
-// DengUiNavEntry, DengUiNavStack, DengUiPopover, and DengUiLabels are generated in DengSemanticProtocol.generated.kt.
 
 @Immutable
 data class DengUiScreen(
@@ -1905,8 +1881,6 @@ internal class DengSliderThrottle(
   }
 }
 
-// JSONObject.getInt/optInt accept strings, truncate fractions and wrap
-// large longs. Use the same integer domain as the MoonBit wire decoder.
 private fun JSONObject.exactInt(key: String): Int? {
   val number = opt(key) as? Number ?: return null
   val integer = number.toInt()
@@ -1933,7 +1907,6 @@ internal fun DengUiTone.color(): Color = when (this) {
   DengUiTone.Warning -> Color(0xFFD97706)
 }
 
-// Each paged action must refer to the current source, generation, slot and ID.
 internal class DengRowCache(
   private val key: String,
   val count: Int,
@@ -2005,8 +1978,6 @@ internal class DengRowCache(
   }
 }
 
-// Each dialog captures its own request. Replacing a page invalidates only
-// confirmations from that page, leaving unrelated sheet controls alone.
 internal class DengPendingAction(
   val action: DengUiAction,
   val rows: DengRowCache? = null,
@@ -2016,7 +1987,6 @@ internal class DengPendingAction(
     val source = rows ?: return true
     val item = source.row(index, fresh = true) as? DengUiItem.Row ?: return false
     val rowAction = item.action ?: return false
-    // The cache checks key, generation, index and ID on every read.
     return !item.disabled && rowAction.confirm == action.confirm &&
       item.id == action.eventJson?.optJSONObject("\$dengui_row")?.opt("id")
   }

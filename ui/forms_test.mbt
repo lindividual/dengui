@@ -202,7 +202,6 @@ test "value, error and selection changes ship as $values slots" {
     fail("apply failed")
   }
   assert_eq(applied.screen, typed.screen)
-  // Clearing the error and selection also patches in place.
   let cleared = forms_page("ab", None, "", None)
   guard typed.diff_values_patch(cleared) is Some((patch2, _)) else {
     fail("expected clear patch")
@@ -211,12 +210,10 @@ test "value, error and selection changes ship as $values slots" {
     patch2 is { "$values": { "email.$error": Null, "country": Null, .. }, .. },
     msg=patch2.stringify(),
   )
-  // Changing the choice list is structural.
   let reshaped = forms_page("a", None, "", Some("cn"), countries=[
     @ui.choice("cn", Literal("China")),
   ])
   assert_true(before.diff_values_patch(reshaped) is None)
-  // Patches naming an unknown choice are rejected.
   assert_true(
     before.apply_values_patch({ "country": Json::string("zz") }) is Err(_),
   )

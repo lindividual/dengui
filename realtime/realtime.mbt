@@ -1,8 +1,4 @@
 ///|
-/// Reusable pure MoonBit realtime connection state machine:
-/// - Declarative WebSocket, interval heartbeat, and network subscriptions
-/// - Keyed liveness timeout and bounded exponential reconnect backoff
-/// - Background/offline pause with immediate foreground/online recovery
 pub(all) struct RealtimeConfig {
   sub_key : String
   url : String
@@ -109,8 +105,6 @@ pub(all) enum RealtimeEvent {
 }
 
 ///|
-/// Compute deterministic capped exponential backoff in milliseconds.
-/// Overflow-safe for arbitrary `Int32` inputs; result is always within `[safe_base, safe_max]`.
 pub fn compute_backoff_ms(
   attempt : Int32,
   base_ms : Int32,
@@ -141,7 +135,6 @@ pub fn compute_backoff_ms(
     }
     i = i + 1
   }
-  // Deterministic decorrelated jitter up to +15% of base, clamped to safe_max
   let jitter_span = safe_base / 6
   let jitter = if jitter_span > 0 { exp * 37 % jitter_span } else { 0 }
   let with_jitter = if delay > safe_max - jitter {
@@ -451,7 +444,6 @@ pub fn realtime_update(
 }
 
 ///|
-/// Declarative subscriptions required by the current `RealtimeModel` + `Environment`.
 pub fn realtime_subscriptions(
   m : RealtimeModel,
   env : @core.Environment,

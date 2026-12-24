@@ -1,7 +1,3 @@
-// libbacktrace stubs for platforms where we do not ship the library.
-// Symbolication is a debugging luxury, not a runtime necessity: these
-// no-op implementations keep the contract (error callbacks, zero
-// returns) so panics still crash correctly, just without frames.
 #include <stdint.h>
 
 typedef void (*backtrace_error_callback)(void *data, const char *msg, int errnum);

@@ -21,9 +21,6 @@ final class DetailUITests: XCTestCase {
     XCTAssertTrue(first.waitForExistence(timeout: 5))
     first.tap()
     XCTAssertTrue(app.staticTexts["Part 1 of message 4"].firstMatch.waitForExistence(timeout: 5))
-    // A short velocity-based swipe may snap back on a busy simulator.
-    // Pull beyond the middle of the window and assert the physical close
-    // separately from delivery of the event to the reducer.
     let bar = app.navigationBars.firstMatch
     let start = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
     let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))

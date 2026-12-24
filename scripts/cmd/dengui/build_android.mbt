@@ -1,6 +1,4 @@
 ///|
-// Read the final column of each wide program header. Host llvm-readelf
-// uses hex values. A missing table must not count as an aligned binary.
 fn android_loads_aligned(headers : String) -> Bool {
   let mut seen = false
   for row in headers.split("\n") {
@@ -62,8 +60,6 @@ async fn gradle_executable(
   if @fs.exists(bin) {
     return bin
   }
-  // Hosted runners may set GRADLE_HOME to an incompatible system Gradle.
-  // Match the distribution pinned by the Android host before using it.
   if home is Some(path) &&
     path != "" &&
     @fs.exists(path + "/lib/gradle-launcher-8.13.jar") &&
@@ -163,12 +159,8 @@ async fn AppBuild::android(
   @fs.mkdir(self.out, recursive=true, allow_existing=true)
   @fs.write_binary(path, @fs.read_binary(src))
   if symbols is Some(dir) {
-    // A --source project is ephemeral. Publish the exact R8 mapping
-    // alongside its APK before disposing of the Gradle build directory.
     let map = build + "/outputs/mapping/" + mode + "/mapping.txt"
     @fs.write_binary(path + ".mapping.txt", @fs.read_binary(map))
-    // Enumerate only the requested ABIs. A previous build may have
-    // produced additional libraries in the same project.
     ignore(
       run_cmd_checked(
         "zip",

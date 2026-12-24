@@ -158,7 +158,6 @@ test "declarative gesture bindings and spring snap validate and round trip" {
     ),
     Ok(()),
   )
-  // Duplicate property rejected
   assert_true(
     present(
       label.gestures(
@@ -172,7 +171,6 @@ test "declarative gesture bindings and spring snap validate and round trip" {
     )
       is Err(_),
   )
-  // Binding source must be included in kinds
   assert_true(
     present(
       label.gestures(
@@ -183,7 +181,6 @@ test "declarative gesture bindings and spring snap validate and round trip" {
     )
       is Err(_),
   )
-  // Discrete gesture source rejected
   assert_true(
     present(
       label.gestures(
@@ -194,7 +191,6 @@ test "declarative gesture bindings and spring snap validate and round trip" {
     )
       is Err(_),
   )
-  // Scale min <= 0 rejected
   assert_true(
     present(
       label.gestures(
@@ -205,7 +201,6 @@ test "declarative gesture bindings and spring snap validate and round trip" {
     )
       is Err(_),
   )
-  // Opacity outside 0..1 rejected
   assert_true(
     present(
       label.gestures(
@@ -216,7 +211,6 @@ test "declarative gesture bindings and spring snap validate and round trip" {
     )
       is Err(_),
   )
-  // Invalid snap rejected
   assert_true(
     present(
       label.gestures("card", [Drag], snap=@ui.ui_spring_snap(threshold=0.0)),

@@ -25,7 +25,6 @@ test "studio tabs, sheet, and slider edit work through headless driver" {
   let content = driver.command({ "cmd": "content" })
   assert_true(content is { "title": { "text": "Studio · 80%", .. }, .. })
 
-  // Applying a preset triggers a toast without breaking subsequent slider $values patches.
   let rt = @studio.runtime()
   ignore(rt.host_step(Snapshot))
   let preset_step = rt.host_step(
@@ -49,11 +48,9 @@ test "studio search bar filters channels, shortcuts focus and refresh, and slide
   assert_true(snap0.contains("\"shortcuts\":"))
   assert_true(snap0.contains("\"ch-16\""))
 
-  // Shortcut FocusSearch sets focus.seq == 1 for channel-search.
   let focus1 = rt.host_step(Dispatch("{\"event\":\"FocusSearch\"}"))
   assert_true(focus1.contains("\"$focus\":{\"id\":\"channel-search\",\"seq\":1}"))
 
-  // Editing channel-search filters the telemetry list to channel 12.
   let filtered = rt.host_step(
     Dispatch(
       "{\"$dengui_input\":{\"id\":\"channel-search\",\"kind\":\"text\",\"value\":\"12\"}}",
@@ -62,11 +59,9 @@ test "studio search bar filters channels, shortcuts focus and refresh, and slide
   assert_true(filtered.contains("\"ch-12\""))
   assert_true(!filtered.contains("\"ch-8\""))
 
-  // Submitting search emits a match count toast.
   let submit = rt.host_step(Dispatch("{\"event\":\"SubmitSearch\"}"))
   assert_true(submit.contains("Matched 1/16 channels"))
 
-  // Refresh shortcut increments counter & triggers toast without breaking slider $values patching.
   let refreshed = rt.host_step(Dispatch("{\"event\":\"Refresh\"}"))
   assert_true(refreshed.contains("Refreshed telemetry (#1)"))
   let drag = rt.host_step(

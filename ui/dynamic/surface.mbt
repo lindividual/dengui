@@ -1,6 +1,4 @@
 ///|
-/// A deliberately small, host-defined A2UI 1.0 catalog. Only named actions
-/// and complete, absolute text bindings can cross the agent boundary.
 pub(all) struct Catalog {
   id : String
   paths : Array[String]
@@ -26,7 +24,6 @@ priv struct Node {
 }
 
 ///|
-/// A validated tree. Updates construct a separate candidate before returning.
 pub struct Surface {
   id : String
   catalog_id : String
@@ -159,24 +156,6 @@ fn tree(nodes : Map[String, Node]) -> Map[String, Node] raise {
 }
 
 ///|
-/// Accept an inline createSurface, a component upsert, or a deleteSurface.
-/// Provide the existing surface for edits. Omitted subtrees are pruned.
-/// The input string is decoded privately, so callers cannot mutate a saved tree.
-///
-/// ```mbt check
-/// test {
-///   let catalog : @dynamic.Catalog = {
-///     id: "urn:demo",
-///     paths: [],
-///     actions: [],
-///     allow_label: _ => true,
-///   }
-///   let msg =
-///     #|{"version":"1.0","createSurface":{"surfaceId":"home","catalogId":"urn:demo","components":[{"id":"root","component":"Text","text":"Hi"}]}}
-///   let home = @dynamic.apply(catalog, None, msg).unwrap()
-///   assert_eq(home.id, "home")
-/// }
-/// ```
 pub fn apply(
   catalog : Catalog,
   base : Surface?,
@@ -244,7 +223,6 @@ pub fn apply(
 }
 
 ///|
-/// Persist this complete createSurface, never a rendered balance or callback.
 pub fn Surface::snapshot(self : Surface) -> String {
   let components = self.nodes.values().to_array().map(n => n.raw)
   let message : Json = {

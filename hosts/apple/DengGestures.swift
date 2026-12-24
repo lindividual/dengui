@@ -279,8 +279,6 @@ private struct DengGestureSurface {
       cancel()
     }
 
-    // Only cards containing buttons need an ancestor recognizer. All other
-    // surfaces handle their own touches without registering on a shared view.
     func install(on view: GestureMarker) {
       detach()
       guard view.window != nil else { return }
@@ -358,8 +356,6 @@ private struct DengGestureSurface {
 
     func gestureRecognizer(_ recognizer: DengRecognizer,
                            shouldBeRequiredToFailBy other: DengRecognizer) -> Bool {
-      // Resolve the card's axis first. A perpendicular pan fails immediately
-      // in shouldBegin, leaving the ancestor scroll or pager free to proceed.
       guard recognizer is Pan, let scroll = other.view as? UIScrollView,
             other === scroll.panGestureRecognizer, let marker else { return false }
       return marker.isDescendant(of: scroll)
@@ -410,8 +406,6 @@ private struct DengGestureSurface {
       }
       let kind = recognizer is Pan ? "Drag" : recognizer is Pinch ? "Pinch" : "Rotate"
       #if os(iOS)
-      // Very close fingers have no stable heading. Establish a baseline
-      // once the pair separates, and keep the last sample through lift-off.
       if let turn = recognizer as? Rotate {
         if turn.state == .began {
           rotationOrigin = nil

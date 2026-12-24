@@ -29,8 +29,6 @@ fn safe_duration_ms(payload : Json) -> Double? {
 }
 
 ///|
-// Merge the two ID-sorted streams. Never expose payloads, subscription
-// keys or result handlers to the UI inspector.
 fn[Model, Event] Driver::requests(
   self : Driver[Model, Event],
   input : Json,
@@ -120,7 +118,6 @@ fn[Model, Event] Driver::requests(
 
 ///|
 // Settled describes outstanding work, not historical safety. A conflict
-// stays visible even after the requests finish.
 fn[Model, Event] Driver::audit_fields(
   self : Driver[Model, Event],
   out : Map[String, Json],

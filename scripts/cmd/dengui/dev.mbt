@@ -485,7 +485,6 @@ async fn handle_dev_request(
         "event: " + event_name + "\ndata: " + payload.stringify() + "\n\n",
       )
     }
-    // Capture the sequence before writing: a build can finish during flush.
     let mut seen_seq = -1
     let mut seen_rev = state.rev
     while true {
@@ -537,8 +536,6 @@ async fn perform_dev_build(
   state : DevState,
   slots_only~ : Bool = false,
 ) -> Unit {
-  // A slot edit cannot repair a failed MoonBit build. Retry the full build
-  // before marking the preview healthy again.
   let fast = slots_only && state.rev > 0 && state.error is None
   state.mark_building()
   let result = builder.rebuild(slots_only=fast) catch {

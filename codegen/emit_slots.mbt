@@ -1,7 +1,4 @@
 ///|
-/// Emit typed CustomSlot ViewModel & Trigger bindings (MoonBit, Swift, Kotlin, JS, .d.ts)
-/// reusing AppSchema's existing FieldType / EnumDef / EventDef model.
-/// First-version `$values` incremental patches cover flat scalars and enums.
 fn is_slot_patchable_type(schema : AppSchema, ty : FieldType) -> Bool {
   match ty {
     TString | TInt | TDouble | TBool => true

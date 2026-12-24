@@ -88,7 +88,6 @@ export const samples = {
   ]
 }`],
   reading: ['阅读进度', `fn view(state : Int32) -> @ui.UiLayout {
-  // Playground 用一个整数保存页数和收藏标记。
   let pages = state / 2
   let saved = state % 2
   let done = pages == 100
@@ -126,7 +125,6 @@ export const samples = {
     picker,
     @ui.item(Button(next)).style(Filled),
   ], gap=16).padding(x=12, y=12)
-    // 整组共享标签和描边样式，收藏与翻页按钮各自覆盖样式。
     .style(Outlined)
     .content(c => {
       if c.kind is Toggle {

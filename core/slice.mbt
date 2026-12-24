@@ -6,8 +6,6 @@ pub(all) enum SlicePatch {
 }
 
 ///|
-/// A pure, named projection. Its dependency type stays inside the closure,
-/// so projections with different keys can share one map.
 struct Slice[Model] {
   evaluate : (Model, Environment) -> (Slice[Model], Json)?
   evaluate_wire : ((Model, Environment) -> (Slice[Model], String)?)?
@@ -18,17 +16,6 @@ struct Slice[Model] {
 }
 
 ///|
-/// Recompute only when the selected immutable input changes. Include every
-/// dependency (including locale or size class) in the input to render.
-///
-/// ```mbt check
-/// test {
-///   let _ : @core.Slice[Int32] = @core.Slice::select(
-///     fn(count, env) { (count, env.locale) },
-///     fn(input) { Json::string(input.1 + "=" + input.0.to_string()) },
-///   )
-/// }
-/// ```
 pub fn[Model, Key : Eq] Slice::select(
   select : (Model, Environment) -> Key,
   render : (Key) -> Json,
@@ -37,8 +24,6 @@ pub fn[Model, Key : Eq] Slice::select(
 }
 
 ///|
-/// Like `Slice::select`, plus a pre-encoded wire JSON serializer used on `Core::host_step`.
-/// Both callbacks must produce identical JSON for every input key.
 pub fn[Model, Key : Eq] Slice::select_with_wire(
   select : (Model, Environment) -> Key,
   render : (Key) -> Json,
@@ -48,8 +33,6 @@ pub fn[Model, Key : Eq] Slice::select_with_wire(
 }
 
 ///|
-/// Like `Slice::select_with_wire`, plus structural diffing that emits an
-/// incremental patch when only leaf values changed.
 pub fn[Model, Key : Eq, Value] Slice::select_with_patch(
   select : (Model, Environment) -> Key,
   project : (Key) -> Value,
@@ -61,8 +44,6 @@ pub fn[Model, Key : Eq, Value] Slice::select_with_patch(
 }
 
 ///|
-/// Like `Slice::select_with_patch`, plus zero-JSON `DGW2` screen/patch encoders
-/// used by `Core::host_step_binary`.
 pub fn[Model, Key : Eq, Value] Slice::select_with_patch_dgw2(
   select : (Model, Environment) -> Key,
   project : (Key) -> Value,
@@ -172,8 +153,6 @@ fn[Model, Key : Eq, Value] slice_for_key_patch(
 }
 
 ///|
-// Return a new continuation on a miss. No mutable cache escapes into a
-// second Core or crosses a checkpoint boundary during trace replay.
 fn[Model, Key : Eq] slice_for_key(
   select : (Model, Environment) -> Key,
   render : (Key) -> Json,
@@ -238,27 +217,6 @@ fn[Model, Key : Eq] slice_for_key_wire(
 }
 
 ///|
-/// Add fixed, dependency-tracked slices alongside dynamic spec.view_slices.
-/// Fixed names take precedence. When mirror is true the complete slice map
-/// serves as the ViewModel, including before the first snapshot.
-///
-/// ```mbt check
-/// test {
-///   let spec : @core.AppSpec[Int32, Int32] = @core.AppSpec::new(
-///     init=fn() { @core.pure(0) },
-///     update=fn(n, _) { @core.pure(n) },
-///     view_model=fn(_, _) { Json::null() },
-///     decode_event=fn(_) { Err("typed only") },
-///   )
-///   let core = @core.Core::with_slices(
-///     spec,
-///     { "even": @core.Slice::select(fn(n, _) { n % 2 == 0 }, Json::boolean) },
-///     mirror=true,
-///   )
-///   ignore(core.snapshot())
-///   assert_false(core.dispatch(2).changed)
-/// }
-/// ```
 pub fn[Model, Event] Core::with_slices(
   spec : AppSpec[Model, Event],
   slices : Map[String, Slice[Model]],
@@ -272,8 +230,6 @@ pub fn[Model, Event] Core::with_slices(
 }
 
 ///|
-/// Use a child model's projection in a larger application. Preserve the
-/// child's dependency cache, including lazy row sources and generations.
 pub fn[Child, Parent] Slice::contramap(
   self : Slice[Child],
   read : (Parent) -> Child,

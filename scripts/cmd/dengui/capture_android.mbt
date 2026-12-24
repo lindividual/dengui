@@ -54,8 +54,6 @@ async fn AppBuild::capture_android(
       !installed.contains(bundle),
       "temporary emulator bundle ID already exists",
     )
-    // Register cleanup before the install. A timeout can race a successful
-    // commit by the emulator's package manager.
     defer @async.protect_from_cancel(() => {
       @async.with_timeout(20000, () => {
         let packages = serial + ["shell", "pm", "list", "packages", bundle]
@@ -77,9 +75,6 @@ async fn AppBuild::capture_android(
       result.contains("Success"),
       "could not install emulator capture package",
     )
-    // The app's private directory is empty after a fresh install. Send
-    // only this case, including arbitrary Unicode IDs, on binary stdin.
-    // No user text is ever interpreted as an adb shell argument.
     let transfer = @process.run(
       adb,
       serial + ["shell", "-T", "run-as", bundle, "tee", "dengui-capture.json"],

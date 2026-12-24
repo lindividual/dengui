@@ -364,8 +364,6 @@ test "bench agent row lookup and serialized activation" (b : @bench.T) {
       guard result is { "ok": true, .. } else { abort("page lookup failed") }
       b.keep(result.stringify())
     })
-    // Alternate two positions. Every accepted event changes the key,
-    // invalidating the previous generation. One application update per sample.
     let mut generation = 1
     b.bench(name="activate_\{count}", fn() {
       let index = if generation % 2 == 1 { i } else { i - 1 }

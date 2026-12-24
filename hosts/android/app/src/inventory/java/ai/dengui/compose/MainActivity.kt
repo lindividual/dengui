@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
-// Conformance host. No app reducer, JNI bridge or activity-specific row UI.
 private class FixtureRows(private val page: JSONObject) : DengRowProvider {
   private val descriptor = MutableStateFlow<Any?>(JSONObject()
     .put("count", page.getInt("total")).put("generation", page.getInt("generation")))

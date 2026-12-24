@@ -449,7 +449,6 @@ fn export_sheet(m : Model) -> @ui.UiSheet {
 }
 
 ///|
-/// Render the responsive semantic layout with unified navigation route and motion tokens.
 pub fn layout(m : Model, env : @core.Environment) -> @ui.UiLayout {
   let selected_tab = m.nav.selected()
   let active_tab_id = tab_id(selected_tab)
@@ -509,7 +508,6 @@ pub fn layout(m : Model, env : @core.Environment) -> @ui.UiLayout {
 }
 
 ///|
-/// Build the shared Pulse runtime for native, Web, and headless driver hosts.
 pub fn runtime() -> @core.Core[Model, Event] {
   @ui.app(
     init=() => @core.pure(initial_model()),

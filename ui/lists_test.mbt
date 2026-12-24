@@ -104,7 +104,6 @@ test "session validates reorder permutations, table sort edits, and row activati
     msg=inspected.stringify(),
   )
 
-  // Valid reorder permutation
   let ok_reorder = session.command({
     "cmd": "edit",
     "rev": 1,
@@ -129,7 +128,6 @@ test "session validates reorder permutations, table sort edits, and row activati
     msg=ok_reorder.stringify(),
   )
 
-  // Invalid permutations (missing or duplicate ID)
   assert_true(
     session.command({
       "cmd": "edit",
@@ -149,7 +147,6 @@ test "session validates reorder permutations, table sort edits, and row activati
     is { "ok": false, .. },
   )
 
-  // Valid sort edit
   let ok_sort = session.command({
     "cmd": "edit",
     "rev": 2,
@@ -174,7 +171,6 @@ test "session validates reorder permutations, table sort edits, and row activati
     msg=ok_sort.stringify(),
   )
 
-  // Non-sortable column rejected
   assert_true(
     session.command({
       "cmd": "edit",
@@ -185,13 +181,11 @@ test "session validates reorder permutations, table sort edits, and row activati
     is { "ok": false, .. },
   )
 
-  // Interactive table row activation
   assert_true(
     session.command({ "cmd": "activate", "rev": 3, "id": "svc-api" })
     is { "event_json": { "event": "OpenApi", .. }, "rev": 4, .. },
   )
 
-  // decode_input_event decodes both Reorder and Sort
   let decoded_reorder : Result[Array[String], String] = @ui.decode_input_event(
     {
       "$dengui_input": {
@@ -313,7 +307,6 @@ test "audit rejects invalid reorderable sections and tables, collects i18n keys,
   )
   assert_eq(keys, ["tbl.title", "tbl.col.a", "tbl.r1.a"])
 
-  // Changing sticky_header or reorderable bails out of $values patch
   let p1 = @ui.ui_page("p", Literal("P"), [
     @ui.stack([
       @ui.ui_section(

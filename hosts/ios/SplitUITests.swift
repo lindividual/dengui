@@ -1,12 +1,8 @@
 import XCTest
 
-// Run on an iPad mini at the default text size. Its safe width crosses
-// the two-pane threshold when rotated in a full-screen scene.
 final class SplitUITests: XCTestCase {
   @MainActor
   private func record(_ name: String) {
-    // Capture the display. App-relative crops can retain the portrait
-    // coordinate space after a rotation on Simulator.
     let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
     image.name = name
     image.lifetime = .keepAlways

@@ -1,8 +1,4 @@
 ///|
-/// Matched Chat Workload (Roadmap Check #1):
-/// 5,000 messages seeded across 100 conversations (50 messages each).
-/// Single-file DengUI application buildable via:
-///   dengui build web --source benchmarks/web-chat/chat_workload.mbt
 pub struct Model {
   conversations : Array[Array[String]]
   active_conv : Int32
@@ -186,7 +182,6 @@ fn page(key : ViewKey) -> @ui.UiLayout {
 ///|
 fn message_row(slice : RowSlice, index : Int32) -> @ui.UiItem {
   let msgs = slice.messages
-  // Show newest messages first so edits and bursts are immediately visible at top.
   let pos = msgs.length() - 1 - index
   let body = if pos >= 0 && pos < msgs.length() { msgs[pos] } else { "" }
   @ui.ui_row(

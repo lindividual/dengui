@@ -1,5 +1,4 @@
 ///|
-/// Emit Apple `<locale>.lproj/Localizable.strings` (UTF-8) and optional `.xcstrings` String Catalog.
 fn escape_apple_strings_literal(s : String) -> String {
   let buf = StringBuilder()
   for ch in s {
@@ -77,8 +76,6 @@ fn apple_value_for_entry(entry : StringEntry, locale : String) -> String {
 }
 
 ///|
-/// Emit `(locale, content)` pairs for `<locale>.lproj/Localizable.strings` in UTF-8.
-/// Directly usable in `swiftc`-built simulator `.app` bundles without `actool`.
 pub fn emit_apple_lproj(spec : StringSpec) -> Array[(String, String)] {
   let out : Array[(String, String)] = []
   for locale in spec.locales {
@@ -103,7 +100,6 @@ pub fn emit_apple_lproj(spec : StringSpec) -> Array[(String, String)] {
 }
 
 ///|
-/// Emit an Apple String Catalog (`.xcstrings` v1.0) JSON document.
 pub fn emit_xcstrings(spec : StringSpec) -> String {
   let strings_obj : Map[String, Json] = Map([])
   for entry in spec.entries {

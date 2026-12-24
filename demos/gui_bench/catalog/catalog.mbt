@@ -1,5 +1,4 @@
 ///|
-/// This entire file can also run through dengui inspect/build --source.
 #derive(Eq)
 pub struct Model {
   count : Int32
@@ -95,7 +94,6 @@ fn page(model : Model, _ : @core.Environment) -> @ui.UiLayout {
 }
 
 ///|
-// Keep the GUI Bench amount sequence without allocating a record array.
 fn amount(i : Int32) -> String {
   let cents = (i.reinterpret_as_uint() % 500000U * 7919U % 500000U).reinterpret_as_int() +
     1000

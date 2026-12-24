@@ -52,7 +52,6 @@ class DengFrameCoalescerTest {
       },
       onFlush = { batch ->
         flushed.add(batch)
-        // Re-entrant flush must be a safe no-op.
         coalescer.flush()
       },
     )

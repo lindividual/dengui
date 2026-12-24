@@ -119,26 +119,22 @@ test "correlated effect resolution, stale ids, and chained effects" {
   let boot = core.snapshot()
   let boot_id = boot.effects[0].id
 
-  // Resolve startup effect
   let res1 = core.resolve(boot_id, "\"hello\"")
   assert_true(res1.changed)
   assert_eq(core.model().last_loaded, "hello")
   assert_eq(core.pending_effects().length(), 0)
   assert_true(core.is_settled())
 
-  // Stale ID is a safe no-op
   let stale = core.resolve(boot_id, "\"ignored\"")
   assert_false(stale.changed)
   assert_eq(stale.effects.length(), 0)
 
-  // Load emits one tracked get + one fire-and-forget set
   let load_step = core.dispatch(Load)
   assert_eq(load_step.effects.length(), 2)
   assert_true(load_step.effects[0].expects_result)
   assert_false(load_step.effects[1].expects_result)
   assert_eq(load_step.pending_effects, 1)
 
-  // ChainA -> resolve -> ChainB + fire-and-forget clipboard write
   let chain_step = core.dispatch(ChainA)
   let timer_id = chain_step.effects[0].id
   let resolved_chain = core.resolve(timer_id, "{}")
@@ -183,7 +179,6 @@ test "set_env updates view_model only when relevant" {
   assert_true(step1.changed)
   assert_eq(step1.rev, 2)
 
-  // Same environment again -> unchanged
   let step2 = core.set_env_json("{\"viewport_width\":400}")
   assert_false(step2.changed)
   assert_eq(step2.rev, 2)
@@ -340,7 +335,6 @@ test "Effect::with_timeout auto-cancels timer on resolve, auto-cancels parent on
     decode_event=fn(_) { Err("unused") },
   )
 
-  // 1. Normal resolution cancels linked timer
   let c1 = @core.Core::new(spec)
   ignore(c1.snapshot())
   let s1 = c1.dispatch(StartTimeout("req"))
@@ -354,7 +348,6 @@ test "Effect::with_timeout auto-cancels timer on resolve, auto-cancels parent on
   assert_true(c1.is_settled())
   assert_eq(c1.model(), "done:ok")
 
-  // 2. Timeout firing cancels parent request and settles cleanly
   let c2 = @core.Core::new(spec)
   ignore(c2.snapshot())
   let s2 = c2.dispatch(StartTimeout("req"))
@@ -363,7 +356,6 @@ test "Effect::with_timeout auto-cancels timer on resolve, auto-cancels parent on
   assert_true(c2.is_settled())
   assert_eq(c2.model(), "timed_out")
 
-  // 3. Keyed replacement cancels BOTH old parent and old linked timer
   let c3 = @core.Core::new(spec)
   ignore(c3.snapshot())
   let s3a = c3.dispatch(StartTimeout("req"))
@@ -371,7 +363,6 @@ test "Effect::with_timeout auto-cancels timer on resolve, auto-cancels parent on
   assert_eq(s3b.cancelled_effects, [s3a.effects[0].id, s3a.effects[1].id])
   assert_eq(c3.pending_effects().length(), 2)
 
-  // 4. effect_cancel_key cancels BOTH parent and linked timer
   let s3c = c3.dispatch(CancelReq)
   assert_eq(s3c.cancelled_effects, [s3b.effects[0].id, s3b.effects[1].id])
   assert_true(c3.is_settled())
@@ -414,7 +405,6 @@ test "Effect::then_effect, effect_sequence, map, and prefix_key enforce strict s
     decode_event=fn(_) { Err("unused") },
   )
 
-  // Happy sequential execution: e1 -> e2 -> e3
   let c1 = @core.Core::new(spec)
   ignore(c1.snapshot())
   let s1 = c1.dispatch(RunSeq(true))
@@ -430,7 +420,6 @@ test "Effect::then_effect, effect_sequence, map, and prefix_key enforce strict s
   assert_true(c1.is_settled())
   assert_eq(c1.model(), ["migrated", "queried", "saved"])
 
-  // stop_on_error=true halts chain on {"ok":false}
   let c2 = @core.Core::new(spec)
   ignore(c2.snapshot())
   let b1 = c2.dispatch(RunSeq(true))
@@ -438,7 +427,6 @@ test "Effect::then_effect, effect_sequence, map, and prefix_key enforce strict s
   assert_eq(b2.effects.length(), 0)
   assert_true(c2.is_settled())
 
-  // stop_on_error=false continues despite {"ok":false}
   let c3 = @core.Core::new(spec)
   ignore(c3.snapshot())
   let f1 = c3.dispatch(RunSeq(false))
@@ -446,7 +434,6 @@ test "Effect::then_effect, effect_sequence, map, and prefix_key enforce strict s
   assert_eq(f2.effects.length(), 1)
   assert_eq(f2.effects[0].kind, "db.query")
 
-  // Empty sequence returns None; map + prefix_key preserve timeout & next_effect
   assert_true(
     (@core.effect_sequence([]) : @core.Effect[SeqTimeoutEvent]?) is None,
   )

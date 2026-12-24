@@ -1,5 +1,4 @@
 ///|
-// Shared native, browser and headless conformance input.
 #derive(FromJson, ToJson)
 pub(all) enum Event {
   SwitchPeriod

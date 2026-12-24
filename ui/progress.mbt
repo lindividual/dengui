@@ -1,6 +1,4 @@
 ///|
-/// A read-only, named progress indicator. A missing count means work is
-/// underway but the amount completed is unknown.
 #derive(Eq, Debug)
 pub struct UiProgress {
   id : String
@@ -11,12 +9,6 @@ pub struct UiProgress {
 }
 
 ///|
-/// Set completed to display a fraction, or omit it for indeterminate work.
-/// The count is clamped to 0..total and the minimum total is 1. Pass a
-/// localized label for units or status. The visible and spoken values are
-/// computed once here. The group controls the timing of changes in the bar.
-///
-/// `@ui.progress("pages", Literal("Reading"), completed=12, total=30)`
 pub fn progress(
   id : String,
   title : UiText,

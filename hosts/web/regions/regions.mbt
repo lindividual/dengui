@@ -1,5 +1,4 @@
 ///|
-/// Detached browser data for locally authored, literal command regions.
 #external
 pub type RegionScreen
 
@@ -26,8 +25,6 @@ extern "js" fn button(
   #|}
 
 ///|
-/// Compile a local command screen without linking the full wire codec.
-/// Reject unsupported controls and actions rather than dropping confirmation.
 pub fn project(
   screen : @ui.UiScreen,
   slots~ : Array[String] = [],

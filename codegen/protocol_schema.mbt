@@ -1,5 +1,4 @@
 ///|
-/// Declarative cross-host Semantic UI protocol schema model and JSON parser.
 #derive(Eq, Debug)
 pub(all) struct ProtocolEnumDef {
   name : String

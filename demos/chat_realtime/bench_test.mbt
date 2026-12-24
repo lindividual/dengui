@@ -71,7 +71,6 @@ test "roadmap matched chat workload: 5k messages / 100 convs switch + 100-msg bu
   let seq_core = hydrated_chat(selected=true)
   let batch_core = hydrated_chat(selected=true)
 
-  // 1. Draft edit + switch across conversations
   let edit_step = seq_core.dispatch(EditDraft("roadmap-draft"))
   assert_eq(edit_step.changed_slices, ["composer"])
   ignore(batch_core.dispatch(EditDraft("roadmap-draft")))
@@ -80,7 +79,6 @@ test "roadmap matched chat workload: 5k messages / 100 convs switch + 100-msg bu
   assert_true(switch_step.changed)
   ignore(batch_core.dispatch(SelectPeer("peer-42")))
 
-  // 2. Append a 100-message burst sequentially vs batched
   let burst : Array[@chat_realtime.ChatRealtimeEvent] = Array::makei(100, fn(i) {
     @chat_realtime.ChatRealtimeEvent::IncomingDm(
       id="burst-" + i.to_string(),

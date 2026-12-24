@@ -1,6 +1,4 @@
 ///|
-// Serialize the visible presentation only. Never walk into an action's
-// event payload. A field value requires an explicit control lookup.
 fn visible_content(raw : Json) -> Json {
   match raw {
     Object(obj) => {

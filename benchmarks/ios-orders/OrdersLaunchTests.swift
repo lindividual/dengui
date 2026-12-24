@@ -1,7 +1,5 @@
 import XCTest
 
-// Launch the two unmodified, installed applications. The UI test target
-// links neither framework and starts no app automatically.
 final class OrdersLaunchTests: XCTestCase {
   private let dengui = "org.dengui.preview.pcatalog"
   private let nsh = "org.dengui.peer.orders"

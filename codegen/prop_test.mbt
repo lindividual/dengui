@@ -134,11 +134,9 @@ fn prop_kotlin_companion_enum_never_collides(seed : (String, String)) -> Bool {
   if !kt.contains("  Companion(\"companion\")") {
     return false
   }
-  // Enum must not declare an unnamed companion object when Companion is a case
   if kt.contains("  companion object {\n    fun fromWire") {
     return false
   }
-  // Chosen companion object name must not collide with any enum entry
   for entry_pascal, _ in seen {
     if kt.contains("  companion object " + entry_pascal + " {") {
       return false

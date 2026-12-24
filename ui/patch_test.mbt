@@ -121,7 +121,6 @@ test "UiLayout::diff_values_patch emits compact patches and falls back on struct
     values.get("sync"),
     Some(Json::object({ "completed": Json(5), "label": Json::string("50%") })),
   )
-  // Round-trip via UiScreen::apply_values_patch and UiSession::present_json
   assert_eq(p1.screen.apply_values_patch(values), Ok(p2.screen))
   let session = @ui.UiSession::new()
   assert_eq(session.present_json(p1.to_json_value()), Ok(()))
@@ -134,7 +133,6 @@ test "UiLayout::diff_values_patch emits compact patches and falls back on struct
     session.command({ "cmd": "content" })
     is { "title": { "text": String("Home *"), .. }, .. },
   )
-  // Structural or non-value property changes fall back to None (full render).
   assert_true(
     @ui.UiLayout::diff_values_patch(
       p1,
@@ -142,7 +140,6 @@ test "UiLayout::diff_values_patch emits compact patches and falls back on struct
     )
     is None,
   )
-  // Adding a row emits a keyed $lists insert patch instead of full-screen bailout.
   guard @ui.UiLayout::diff_values_patch(
       p1,
       build_patch_page({ ..base, show_extra: true }),
@@ -203,14 +200,11 @@ test "core emits $values on value-only steps and still materializes full slice a
   )
   let first = runtime.host_step(Snapshot)
   assert_true(first.contains("\"sections\""))
-  // Custom telemetry-only update leaves "main" untouched and avoids re-rendering page.
   let tick_wire = runtime.host_step(Dispatch("{\"event\":\"tick_telemetry\"}"))
   assert_true(tick_wire.contains("\"changed_slices\":[\"telemetry\"]"))
-  // Value-only update on main emits only $values patch.
   let patch_wire = runtime.host_step(Dispatch("{\"event\":\"slide\"}"))
   assert_true(patch_wire.contains("\"$values\":"))
   assert_true(!patch_wire.contains("\"sections\":"))
-  // Debug slice query & slice_raw materialize the complete full screen JSON.
   let debug_slice = runtime.debug_command("{\"cmd\":\"slice\",\"key\":\"main\"}")
   assert_true(debug_slice.contains("\"sections\"") && debug_slice.contains("0.8"))
   assert_true(
@@ -218,7 +212,6 @@ test "core emits $values on value-only steps and still materializes full slice a
     full_raw.contains("\"sections\"") &&
     full_raw.contains("0.8"),
   )
-  // Trace checkpoint / replay also preserves complete materialized state.
   let _ = runtime.debug_command("{\"cmd\":\"trace_start\"}")
   let _ = runtime.host_step(Dispatch("{\"event\":\"slide\"}"))
   let add_wire = runtime.host_step(Dispatch("{\"event\":\"add_row\"}"))
@@ -283,7 +276,6 @@ test "UiLayout::diff_values_patch emits $selected_row, $toast, and $focus withou
     fail("expected apply_values_patch to set transient fields")
   }
   assert_eq(patched_transient.to_json_value(), with_transient.to_json_value())
-  // Clearing transient fields also patches cleanly via null values.
   guard @ui.UiLayout::diff_values_patch(with_transient, base_layout)
     is Some((clear_json, clear_wire)) else {
     fail("expected transient clear patch")
@@ -299,7 +291,6 @@ test "UiLayout::diff_values_patch emits $selected_row, $toast, and $focus withou
     fail("expected apply_values_patch to clear transient fields")
   }
   assert_eq(cleared.to_json_value(), base_layout.to_json_value())
-  // Session round-trip indexes $toast_dismiss on patch arrival and clears it on null.
   let session = @ui.UiSession::new()
   assert_eq(session.present_json(base_layout.to_json_value()), Ok(()))
   assert_eq(session.present_json(patch_json), Ok(()))
@@ -316,7 +307,6 @@ test "UiLayout::diff_values_patch emits $selected_row, $toast, and $focus withou
 
 ///|
 test "UiLayout::diff_values_patch emits minimal LIS $lists ops, handles sheets, sessions, bailouts, and validation" {
-  // 1) Moving 1 item in a 10-item list produces exactly 1 move op.
   let rows10 : Array[@ui.UiItem] = []
   for i = 0; i < 10; i = i + 1 {
     rows10.push(@ui.ui_row("r-\{i}", Literal("Row \{i}")))
@@ -346,7 +336,6 @@ test "UiLayout::diff_values_patch emits minimal LIS $lists ops, handles sheets, 
   guard move_json is { "$values": Object(move_vals), .. } else { fail("shape") }
   assert_eq(list_p1.screen.apply_values_patch(move_vals), Ok(list_p2.screen))
 
-  // 2) Combined remove + move + insert (head/mid/tail) + leaf edit across main + sheet.
   let main_before : Array[@ui.UiItem] = [
     @ui.ui_row("t-1", Literal("One")),
     @ui.ui_row("t-2", Literal("Two")),
@@ -407,7 +396,6 @@ test "UiLayout::diff_values_patch emits minimal LIS $lists ops, handles sheets, 
   guard combo_json is { "$values": Object(combo_vals), .. } else { fail("shape") }
   assert_eq(combo_p1.screen.apply_values_patch(combo_vals), Ok(combo_p2.screen))
 
-  // 3) UiSession round-trip: inserted button is activatable, removed row gone, reorder ids updated.
   let session = @ui.UiSession::new()
   assert_eq(session.present_json(combo_p1.to_json_value()), Ok(()))
   assert_eq(session.present_json(combo_json), Ok(()))
@@ -434,7 +422,6 @@ test "UiLayout::diff_values_patch emits minimal LIS $lists ops, handles sheets, 
     },
   )
 
-  // 4) Bailout checks: Divider, composition, surviving non-leaf change, 100% sole-section replace.
   let with_div = @ui.ui_page("b", Literal("B"), [
     @ui.stack([@ui.ui_section("sec", [@ui.ui_row("a", Literal("A")), Divider])]),
   ])
@@ -484,7 +471,6 @@ test "UiLayout::diff_values_patch emits minimal LIS $lists ops, handles sheets, 
     @ui.UiLayout::diff_values_patch(comp_before, non_leaf_before) is None,
   )
 
-  // 5) Validation rejections in apply_values_patch.
   let bad_cases : Array[Map[String, Json]] = [
     { "$lists": Json::array([]) },
     { "$lists": [{ "section": "missing", "ops": [{ "op": "remove", "id": "t-1" }] }] },
@@ -624,7 +610,6 @@ test "scroll_to emits $scroll_to values patch on set, update, and clear" {
   assert_true(p3.contains("\"$scroll_to\":null"))
   assert_true(!p3.contains("\"sections\":"))
 
-  // Validation: invalid id or seq < 1 rejected.
   assert_true(
     @ui.UiScrollTarget::from_json_value(
       Json::object({ "id": Json::string("$bad"), "seq": Json::number(1.0) }),
@@ -653,14 +638,12 @@ test "UiText::Rich round-trips JSON, validates links, and patches via $values" {
   let json = rich.to_json_value()
   assert_eq(@ui.UiText::from_json_value(json), Ok(rich))
 
-  // Unsafe link scheme rejected.
   let bad_span = Json::object({
     "text": Json::string("xss"),
     "link": Json::string("javascript:alert(1)"),
   })
   assert_true(@ui.UiTextSpan::from_json_value(bad_span) is Err(_))
 
-  // $values patch carries UiText::Rich without full-screen bailout.
   let rt : @core.Core[Bool, String] = @ui.app(
     init=() => @core.pure(false),
     update=(ev, st) => if ev == "enrich" { @core.pure(true) } else { @core.pure(st) },
@@ -708,11 +691,9 @@ test "ui_lazy_grid round-trips JSON, preserves wire parity, and patches items vi
     Ok(sec_adaptive),
   )
 
-  // Invalid grid (missing both columns and min_width) rejected.
   let bad = Json::object({ "spacing": Json::number(12.0) })
   assert_true(@ui.UiGridLayout::from_json_value(bad) is Err(_))
 
-  // Item value updates inside LazyGrid stay on the $values fast path.
   let rt : @core.Core[(Int, Int), String] = @ui.app(
     init=() => @core.pure((2, 1)),
     update=(ev, st) =>
@@ -746,7 +727,6 @@ test "ui_lazy_grid round-trips JSON, preserves wire parity, and patches items vi
   assert_true(patched.contains("Count 2"))
   assert_true(!patched.contains("\"sections\":"))
 
-  // Changing column count bails out cleanly to a full screen snapshot.
   let resized = rt.host_step(Dispatch("{\"event\":\"cols\"}"))
   assert_true(resized.contains("\"grid\":{\"spacing\":12,\"columns\":3}"))
   assert_true(resized.contains("\"sections\":"))

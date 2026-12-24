@@ -1,6 +1,4 @@
 ///|
-/// Unified host-side reactive variable sources evaluated at 120 Hz on the host
-/// UI thread without synchronous per-frame FFI round-trips.
 #derive(Eq, Debug)
 pub(all) enum UiHostVarSource {
   Gesture(id~ : String, channel~ : String)
@@ -11,7 +9,6 @@ pub(all) enum UiHostVarSource {
 }
 
 ///|
-/// Bounded, statically validated host expression (zero scripting runtime).
 #derive(Eq, Debug)
 pub(all) enum UiHostExpr {
   Clamp(scale~ : Double, offset~ : Double, min~ : Double, max~ : Double)
@@ -20,7 +17,6 @@ pub(all) enum UiHostExpr {
 }
 
 ///|
-/// Host-local visual property or shader uniform driven by a `UiHostBinding`.
 #derive(Eq, Debug)
 pub(all) enum UiHostVarTarget {
   OffsetX
@@ -34,8 +30,6 @@ pub(all) enum UiHostVarTarget {
 }
 
 ///|
-/// Declarative binding from a host reactive variable source to a target
-/// visual property or shader uniform.
 #derive(Eq, Debug)
 pub(all) struct UiHostBinding {
   source : UiHostVarSource
@@ -44,7 +38,6 @@ pub(all) struct UiHostBinding {
 }
 
 ///|
-/// Typed static uniform value passed into `UiModifier::Effect`.
 #derive(Eq, Debug)
 pub(all) enum UiShaderUniform {
   Float(name~ : String, value~ : Double)
@@ -309,7 +302,6 @@ fn HostExprSpec::eval(self : HostExprSpec, input : Double) -> Double {
 }
 
 ///|
-/// Evaluate a `UiHostExpr` against a scalar input value.
 pub fn UiHostExpr::eval(self : UiHostExpr, input : Double) -> Double {
   HostExprSpec::from_ui(self).eval(input)
 }

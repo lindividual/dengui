@@ -5,10 +5,6 @@ priv enum Alarm {
 }
 
 ///|
-/// Virtual host for timer effects and interval subscriptions. A clock
-/// belongs to one core. Feed it the initial snapshot and every later
-/// external step using `record`. The clock tracks its own deliveries.
-/// It stores only deadlines and IDs, never application data.
 struct VirtualClock {
   mut now : Int64
   intervals : Bool
@@ -18,7 +14,6 @@ struct VirtualClock {
 }
 
 ///|
-/// Start at time zero. With `intervals=false`, stream events are manual.
 pub fn VirtualClock::new(intervals~ : Bool = true) -> VirtualClock {
   {
     now: 0L,
@@ -30,20 +25,16 @@ pub fn VirtualClock::new(intervals~ : Bool = true) -> VirtualClock {
 }
 
 ///|
-/// Elapsed virtual milliseconds, independent of the environment's wall time.
 pub fn VirtualClock::now_ms(self : VirtualClock) -> Int64 {
   self.now
 }
 
 ///|
-/// Absolute deadline of the next callback, including any due now.
 pub fn VirtualClock::next_ms(self : VirtualClock) -> Int64? {
   self.queue.first().map(entry => entry.0.0)
 }
 
 ///|
-/// Number of active timers and scheduled intervals. A recurring interval
-/// occupies one slot regardless of the number of ticks already delivered.
 pub fn VirtualClock::scheduled(self : VirtualClock) -> Int32 {
   self.deadlines.length()
 }
@@ -71,8 +62,6 @@ fn VirtualClock::schedule(
   due : Int64,
   alarm : Alarm,
 ) -> Unit {
-  // Do not postpone a timer when a custom test host observes the same
-  // request twice. An interval is removed before re-arming.
   if self.deadlines.contains(id) {
     return
   }
@@ -81,8 +70,6 @@ fn VirtualClock::schedule(
 }
 
 ///|
-/// Supply `resolved` for a manually delivered result. Resolving a timer
-/// removes it. Delivering a subscription event leaves its cadence intact.
 pub fn VirtualClock::record(
   self : VirtualClock,
   step : @core.StepResult,
@@ -105,7 +92,6 @@ pub fn VirtualClock::record(
     for op in step.sub_ops {
       match op {
         Start(id~, kind="interval", payload~, ..) => {
-          // All three host implementations use a 10 ms minimum.
           let period = delay_ms(payload, 1000).max(10L)
           self.schedule(id, self.now + period, Interval(period~, tick=0L))
         }
@@ -117,11 +103,6 @@ pub fn VirtualClock::record(
 }
 
 ///|
-/// Deliver due callbacks in deadline and request ID order. A callback may
-/// schedule or cancel other work before the next deadline. The optional
-/// observer receives each step after the schedule has been updated.
-/// If a limit or observer stops the run, earlier deliveries remain applied.
-/// The clock stays at the last delivery so callers can inspect or resume.
 pub fn[Model, Event] VirtualClock::advance(
   self : VirtualClock,
   core : @core.Core[Model, Event],
@@ -148,8 +129,6 @@ pub fn[Model, Event] VirtualClock::advance(
     let (kind, result) : (String, Json) = match alarm {
       Once => ("timer.after", { "ok": true })
       Interval(period~, tick~) => {
-        // Queue the next tick first. A Stop from this very callback can
-        // then remove it or replace the subscription with a fresh ID.
         self.schedule(id, due + period, Interval(period~, tick=tick + 1L))
         ("interval", { "tick": Json((tick + 1L).to_double()) })
       }

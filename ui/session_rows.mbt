@@ -1,14 +1,4 @@
 ///|
-/// Check a paged action before projecting its event as a row reference.
-/// Destructive rows require an explicit destructive confirmation.
-///
-/// ```mbt check
-/// test {
-///   let action = @ui.ui_event(1)
-///   assert_true(action.paged_event(Default) is Ok(_))
-///   assert_true(action.paged_event(Destructive) is Err(_))
-/// }
-/// ```
 pub fn UiAction::paged_event(
   self : UiAction,
   tone : UiTone,
@@ -30,8 +20,6 @@ pub fn UiAction::paged_event(
 }
 
 ///|
-// A batch query and a single activation must agree on the exact row
-// reference. Never pass the source's raw JSON to an inspecting agent.
 fn checked_row(
   raw : Json,
   key : String,

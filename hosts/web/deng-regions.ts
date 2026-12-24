@@ -1,5 +1,3 @@
-// Incremental host for trusted, app-compiled UiScreen projections. Custom
-// regions own their DOM. No wire input or server-supplied actions are accepted.
 import { reconcile } from './deng-keyed.js';
 
 type Command = {
@@ -81,7 +79,6 @@ export function createRegions() {
     bindings.set(node, { id, paint });
     return node;
   }
-  // Require an exact match so a missing binding cannot silently hide content.
   function compose(parts: Record<string, HTMLElement | null | false | HTMLElement[]>) {
     if (Object.keys(parts).length !== slots.length) throw new Error('Unexpected region count for ' + active);
     return slots.flatMap((key) => {
@@ -101,8 +98,6 @@ export function createRegions() {
   };
 }
 
-// Native leaves (including SVG, text and form controls) can share the same
-// region. Keep connected element identities when siblings change.
 export function mount(parent: Element, ...children: (Node | string)[]) {
   if (children.some((child) => !(child instanceof Element)) || new Set(children).size !== children.length) {
     parent.replaceChildren(...children);

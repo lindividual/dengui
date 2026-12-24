@@ -1,6 +1,4 @@
 ///|
-/// Paging and refresh dispatch plain application events. Sheet operations and
-/// confirmations belong to the controls in the page.
 #derive(Eq, Debug, ToJson, FromJson)
 priv struct PagerSpec {
   id : String
@@ -30,17 +28,6 @@ fn container_action_valid(raw : Json) -> Bool {
 }
 
 ///|
-/// A bounded horizontal viewport. Each page has its own subtree. Update
-/// selected in your reducer when the user settles on a different page.
-///
-/// ```mbt check
-/// test {
-///   let pages = [@ui.text("a", Literal("A")), @ui.text("b", Literal("B"))]
-///   ignore(
-///     @ui.pager("gallery", pages, selected=0, on_change=i => @ui.ui_event(i)),
-///   )
-/// }
-/// ```
 pub fn pager(
   id : String,
   pages : Array[UiNode],
@@ -58,15 +45,6 @@ pub fn pager(
 }
 
 ///|
-/// Refresh a vertically scrolling subtree independently of page refresh.
-/// Set refreshing while the request is in flight.
-///
-/// ```mbt check
-/// test {
-///   let feed = @ui.text("title", Literal("News"))
-///   ignore(@ui.refresh_container("feed", feed, on_refresh=@ui.ui_event("load")))
-/// }
-/// ```
 pub fn refresh_container(
   id : String,
   child : UiNode,

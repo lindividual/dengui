@@ -474,7 +474,6 @@ private fun SignInSheetContent(
       .imePadding()
       .navigationBarsPadding(),
   ) {
-    // Top-right close pill matching SignInSheet toolbar xmark
     Row(
       modifier = Modifier
         .fillMaxWidth()
@@ -575,7 +574,6 @@ private fun SignInSheetContent(
       }
     }
 
-    // Bottom sticky chips + prominent brand-green Continue / Retry button
     Column(modifier = Modifier.padding(bottom = 16.dp)) {
       if (!isCodeStep && signin.domainChips.isNotEmpty()) {
         Row(
@@ -748,7 +746,6 @@ private fun SixBoxOtpEntry(
       }
     }
 
-    // Transparent BasicTextField overlay handling system keyboard & paste
     BasicTextField(
       value = code,
       onValueChange = onCodeChange,
@@ -853,7 +850,6 @@ private fun CompanionCreationScreen(
 
     Spacer(modifier = Modifier.weight(1f))
 
-    // Fixed bottom action area matching iOS CompanionCreationView
     Box(
       contentAlignment = Alignment.BottomCenter,
       modifier = Modifier

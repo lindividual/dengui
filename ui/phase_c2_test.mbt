@@ -38,17 +38,14 @@ test "Phase C-2: Multi-level NavigationStack round-trips JSON, wire, and Agent-N
     ),
   )
 
-  // Canonical wire JSON string matches to_json_value().stringify() byte-for-byte.
   let wire = page.to_json_string()
   assert_eq(wire, page.to_json_value().stringify())
   assert_true(wire.contains("\"nav_stack\":"))
 
-  // DGW2 binary encoding succeeds cleanly.
   let st = @core.Dgw2StringTable::new()
   let bin = page.encode_dgw2_screen(st)
   assert_true(bin.length() > 0)
 
-  // UiSession indexes top-of-stack controls and exposes pop command.
   let session = @ui.UiSession::new()
   assert_eq(session.present_json(page.to_json_value()), Ok(()))
   let snap = session.inspect_ui()
@@ -59,7 +56,6 @@ test "Phase C-2: Multi-level NavigationStack round-trips JSON, wire, and Agent-N
   assert_true(actions_str.contains("\"role\":\"pop\""))
   assert_false(actions_str.contains("\"id\":\"open-detail\""))
 
-  // Headless pop dispatches on_pop event.
   let popped = session.command({ "cmd": "pop", "rev": 1 })
   assert_true(
     popped is { "ok": true, "event_json": { "type": "pop_nav", .. }, .. },
@@ -116,7 +112,6 @@ test "Phase C-2: Anchored Popover and FullScreenCover round-trip and expose sess
     is { "ok": true, "event_json": { "type": "close_popover", .. }, .. },
   )
 
-  // FullScreenCover placement on sheet presentation.
   let cover : @ui.UiSheet = {
     id: "onboarding",
     title: Literal("Welcome"),
@@ -171,18 +166,15 @@ test "Phase C-2: Declarative Draggable and DropTarget modifiers validate, round-
   assert_true(page.to_json_string().contains("\"kind\":\"draggable\""))
   assert_true(page.to_json_string().contains("\"kind\":\"drop_target\""))
 
-  // Passive slots reject draggable and drop_target modifiers.
   assert_true(@ui.ui_slot(card) is None)
   assert_true(@ui.ui_slot(done_col) is None)
 
-  // Agent-Native Session discovers draggable/drop_target and dispatches drop.
   let session = @ui.UiSession::new()
   assert_eq(session.present_json(page.to_json_value()), Ok(()))
   let actions_str = session.command({ "cmd": "actions" }).stringify()
   assert_true(actions_str.contains("\"role\":\"draggable\""))
   assert_true(actions_str.contains("\"role\":\"drop_target\""))
 
-  // Accepted drop emits $dengui_input decoded as UiInput::Drop.
   let dropped = session.command({
     "cmd": "drop",
     "source_id": "card-1",
@@ -211,7 +203,6 @@ test "Phase C-2: Declarative Draggable and DropTarget modifiers validate, round-
   })
   assert_eq(decoded, Ok("col-done:task:task-42:card-1"))
 
-  // Mismatched drag_type is rejected cleanly.
   let bad_drop = session.command({
     "cmd": "drop",
     "source_id": "card-1",

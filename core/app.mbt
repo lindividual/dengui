@@ -1,7 +1,4 @@
 ///|
-/// Pure application runtime: owns `Model`, `Environment`, revision tracking,
-/// correlated outbound effects, declarative subscriptions, ViewModel slices,
-/// and deterministic trace recording.
 pub(all) struct StepResult {
   rev : Int32
   changed : Bool
@@ -43,7 +40,6 @@ pub fn StepResult::to_json_string(self : StepResult) -> String {
 }
 
 ///|
-/// Declarative specification of a MoonBit-core application.
 pub(all) struct AppSpec[Model, Event] {
   init : () -> UpdateResult[Model, Event]
   update : (Event, Model) -> UpdateResult[Model, Event]
@@ -185,7 +181,6 @@ struct Core[Model, Event] {
   mut trace_start_rev : Int32
   mut trace_from_initial : Bool
   mut last_diff_vm : Json?
-  // One decoded array for an ongoing debug read. Excluded from traces.
   mut page_cache : (String, String, Array[Json])?
 }
 
@@ -594,8 +589,6 @@ fn[Model, Event] Core::sync_subscriptions(
   if desired.is_empty() && self.active_subs.is_empty() {
     return []
   }
-  // Resolve duplicate keys before sending anything to a host. Only the
-  // final declaration can own a key, including its latest callback.
   let indices : Map[String, Int32] = Map([])
   for i, sub in desired {
     indices[sub.key] = i
@@ -619,8 +612,6 @@ fn[Model, Event] Core::sync_subscriptions(
       continue
     }
     if self.active_subs.get(sub.key) is Some(current) {
-      // Payloads are immutable JSON. Object field order does not change
-      // subscription identity or require a new serialized copy.
       if current.kind == sub.kind && current.payload == sub.payload {
         current.on_event = sub.on_event
         continue
@@ -648,15 +639,11 @@ fn[Model, Event] Core::recompute_slices(
 ) -> (Array[String], Map[String, Json]) {
   self.step_wire.clear()
   let slices = (self.spec.view_slices)(self.model, self.env)
-  // A fixed set of selectors can keep its encoded values in place. A
-  // dynamic slice can disappear, including when its last key is removed.
-  // Rebuild the map on those steps to retain removal and ordering semantics.
   let fixed = slices.is_empty() &&
     self.last_slices.length() <= self.selectors.length()
   let next_slices = if fixed { self.last_slices } else { Map([]) }
   let changed : Array[String] = []
   let delta : Map[String, Json] = Map([])
-  // Only replace values. The selector keys never change during iteration.
   for name, state in self.slice_state {
     if state.evaluate_patch is Some(eval_patch) {
       match eval_patch(self.model, self.env, self.wire_only) {
@@ -814,7 +801,6 @@ fn[Model, Event] Core::current_step(
   slices : Map[String, Json],
   cancelled_effects : Array[Int32],
 ) -> StepResult {
-  // All emission paths, including startup and subscriptions, converge here.
   let (effects, cancelled_effects) = prune_self_cancelled(
     effects, cancelled_effects,
   )
@@ -845,8 +831,6 @@ fn[Model, Event] Core::record_trace(
 }
 
 ///|
-/// Return the initial snapshot and emit `init()` effects + initial subscriptions
-/// on the first call. Subsequent calls are idempotent (`changed: false`).
 pub fn[Model, Event] Core::snapshot(self : Core[Model, Event]) -> StepResult {
   if !self.started {
     self.started = true
@@ -874,9 +858,6 @@ pub fn[Model, Event] Core::snapshot(self : Core[Model, Event]) -> StepResult {
 }
 
 ///|
-// Materialize init effects before the first reducer call so it can cancel
-// or replace them. Defer rendering and subscriptions until the final model
-// and environment are known. The host never observes a temporary mount.
 fn[Model, Event] Core::begin_update(
   self : Core[Model, Event],
 ) -> (Array[EffectRequest], Array[Int32])? {
@@ -901,10 +882,7 @@ fn[Model, Event] Core::finish_update(
   guard startup is Some((initial, stopped)) else {
     return self.current_step(changed, effects, sub_ops, keys, delta, cancelled)
   }
-  // Mirrored slices may have been read before the first host request.
-  // Include unchanged survivors too and omit any removed initial values.
   let (names, all) = if self.mirror && self.last_vm is Object(vm) {
-    // The first host reply has no base against which to apply a patch.
     self.step_wire.clear()
     let names = vm.keys().to_array()
     names.sort_by(fn(a, b) { a.lexical_compare(b) })
@@ -949,7 +927,6 @@ fn append_ids(dst : Array[Int32], src : Array[Int32]) -> Array[Int32] {
 }
 
 ///|
-/// Apply a typed application event and return the resulting ViewModel step.
 pub fn[Model, Event] Core::dispatch(
   self : Core[Model, Event],
   event : Event,
@@ -975,8 +952,6 @@ fn[Model, Event] Core::apply_event(
 }
 
 ///|
-/// Atomically apply a batch of events, materializing effects/cancellations in
-/// order and recomputing subscriptions, `view_model`, and `slices` only once.
 pub fn[Model, Event] Core::dispatch_batch(
   self : Core[Model, Event],
   events : Array[Event],
@@ -1008,7 +983,6 @@ fn[Model, Event] Core::apply_batch(
 }
 
 ///|
-/// Decode and dispatch a JSON-encoded event, recording it if tracing is active.
 pub fn[Model, Event] Core::dispatch_json(
   self : Core[Model, Event],
   event_json : String,
@@ -1071,8 +1045,6 @@ fn parse_result_payload(result_json : String) -> Json {
 }
 
 ///|
-/// Resolve either a pending one-shot effect OR deliver a stream event to an
-/// active subscription by `effect_id`. Stale or stopped IDs are safe no-ops.
 pub fn[Model, Event] Core::resolve(
   self : Core[Model, Event],
   effect_id : Int32,
@@ -1083,10 +1055,6 @@ pub fn[Model, Event] Core::resolve(
 }
 
 ///|
-/// Deliver an immutable result only to the identified live operation.
-/// Useful for typed hosts and deterministic tests. A mismatched kind or
-/// a cancelled, completed or unknown ID leaves the state and trace intact.
-/// Subscriptions can receive more than one result under the same ID.
 pub fn[Model, Event] Core::resolve_checked(
   self : Core[Model, Event],
   id : Int32,
@@ -1214,8 +1182,6 @@ fn[Model, Event] Core::resolve_json_value(
 }
 
 ///|
-/// Update typed platform environment facts, reconcile subscriptions, and
-/// recompute ViewModel + slices.
 pub fn[Model, Event] Core::set_env(
   self : Core[Model, Event],
   env : Environment,
@@ -1249,7 +1215,6 @@ fn[Model, Event] Core::apply_env(
 }
 
 ///|
-/// Parse and apply platform environment JSON.
 pub fn[Model, Event] Core::set_env_json(
   self : Core[Model, Event],
   env_json : String,
@@ -1263,7 +1228,6 @@ fn[Model, Event] Core::apply_env_json(
   self : Core[Model, Event],
   parsed : Json,
 ) -> StepResult {
-  // Platform updates cannot create, replace or clear application keys.
   let step = self.apply_env({
     ..environment_from_json(parsed),
     values: self.env.values,
@@ -1329,8 +1293,6 @@ pub fn[Model, Event] Core::is_settled(self : Core[Model, Event]) -> Bool {
 }
 
 ///|
-/// Fork an independent runtime copy from the current state for read-only
-/// exploration without mutating the active runtime.
 pub fn[Model, Event] Core::fork(
   self : Core[Model, Event],
 ) -> Core[Model, Event] {
@@ -1338,7 +1300,6 @@ pub fn[Model, Event] Core::fork(
 }
 
 ///|
-/// Return the linked timeout timer ID for a pending effect, if present.
 pub fn[Model, Event] Core::request_timeout_id(
   self : Core[Model, Event],
   id : Int32,
@@ -1347,7 +1308,6 @@ pub fn[Model, Event] Core::request_timeout_id(
 }
 
 ///|
-/// Return the linked parent effect ID for a pending timeout timer, if present.
 pub fn[Model, Event] Core::request_parent_id(
   self : Core[Model, Event],
   id : Int32,
@@ -1375,7 +1335,6 @@ fn[Model, Event] Core::materialize_slice(
 }
 
 ///|
-/// Read the cached raw encoded JSON for a slice key without advancing diffs.
 pub fn[Model, Event] Core::slice_raw(
   self : Core[Model, Event],
   key : String,

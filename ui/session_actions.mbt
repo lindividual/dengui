@@ -1,6 +1,4 @@
 ///|
-// Emit a command for the public session protocol. Never derive a command
-// from the application's event or copy a field's current value into it.
 fn action_entry(
   role : String,
   label : UiText?,
@@ -30,8 +28,6 @@ fn action_entry(
 }
 
 ///|
-// Discovery and execution use the same rule. A selected toggle or
-// destination can still act, while selecting the same option is a no-op.
 fn Target::unavailable(self : Target) -> String? {
   if self.disabled {
     Some("disabled control: ")
@@ -73,8 +69,6 @@ fn Target::entry(
 }
 
 ///|
-// Keep action discovery independent of the size of indexed data. Explicit
-// source requests take the bounded page path and retain source offsets.
 fn UiSession::actions(
   self : UiSession,
   input : Map[String, Json],

@@ -542,7 +542,6 @@ class DengSemanticUITest {
     val screen = DengUiScreen.fromJson(JSONObject(file.readText()))
     val row = screen.sections.last().items.single() as DengUiItem.Row
     val recomposer = Recomposer(Dispatchers.Unconfined)
-    // Real composition slots, without rendering any Android views.
     val composition = headlessComposition(recomposer)
     val seen = mutableMapOf<String, Int>()
     var starts = 0
@@ -925,7 +924,6 @@ class DengSemanticUITest {
       assertEquals("Wait", lastStatusSub)
       assertEquals(0.25, lastVol!!, 0.0001)
 
-      // Patch ONLY "vol": parent and sibling "status" leaf must stay at 1 recomposition
       store.applyPatch(JSONObject().put("vol", 0.75))
       Snapshot.sendApplyNotifications()
       clock.sendFrame(2L)
@@ -934,7 +932,6 @@ class DengSemanticUITest {
       assertEquals(2, volCount)
       assertEquals(0.75, lastVol!!, 0.0001)
 
-      // Patch ONLY "status.$subtitle": parent and "vol" leaf must stay untouched
       store.applyPatch(JSONObject().put("status.\$subtitle", JSONObject.NULL))
       Snapshot.sendApplyNotifications()
       clock.sendFrame(3L)
@@ -973,7 +970,6 @@ class DengSemanticUITest {
     """))
     store.syncFrom(screen)
 
-    // Synced screen rows/controls record explicit slot presence.
     val syncedRow = store.cell("status")
     assertTrue(syncedRow.hasSubtitle)
     assertTrue(syncedRow.hasValueText)
@@ -982,14 +978,12 @@ class DengSemanticUITest {
     assertTrue(store.cell("vol").hasLabelText)
     assertTrue(store.cell("sync").hasProgressCompleted)
 
-    // Unsynced IDs (e.g. paged rows like entry-2997) keep has* false so fallback text renders.
     val pagedCell = store.cell("entry-2997")
     assertFalse(pagedCell.hasSubtitle)
     assertFalse(pagedCell.hasValueText)
     assertFalse(pagedCell.hasLabelText)
     assertFalse(pagedCell.hasProgressCompleted)
 
-    // Explicit null $values patches keep has* true so cleared optional fields override fallbacks.
     store.applyPatch(JSONObject("""
       {
         "status.${'$'}subtitle": null,
@@ -1126,33 +1120,28 @@ class DengSemanticUITest {
       clock.sendFrame(1L)
       val rootTab1 = seenState!!
 
-      // Push child 10 onto tab 0: gets a fresh LazyListState
       activeRoute.value = DengRoutePath(version = 2, tab = 0, path = listOf(1, 10), retained = setOf(1, 2, 10), presented = false)
       Snapshot.sendApplyNotifications()
       clock.sendFrame(2L)
       val child10 = seenState!!
       assertTrue(child10 !== rootTab1)
 
-      // Switch to tab 1 (entry 2)
       activeRoute.value = DengRoutePath(version = 3, tab = 1, path = listOf(2), retained = setOf(1, 2, 10), presented = false)
       Snapshot.sendApplyNotifications()
       clock.sendFrame(3L)
       val rootTab2 = seenState!!
       assertTrue(rootTab2 !== rootTab1 && rootTab2 !== child10)
 
-      // Switch back to tab 0 (still on child10): same child10 instance preserved
       activeRoute.value = DengRoutePath(version = 4, tab = 0, path = listOf(1, 10), retained = setOf(1, 2, 10), presented = false)
       Snapshot.sendApplyNotifications()
       clock.sendFrame(4L)
       assertTrue(seenState === child10)
 
-      // Pop back to rootTab1 (10 evicted from retained): same rootTab1 instance restored
       activeRoute.value = DengRoutePath(version = 5, tab = 0, path = listOf(1), retained = setOf(1, 2), presented = false)
       Snapshot.sendApplyNotifications()
       clock.sendFrame(5L)
       assertTrue(seenState === rootTab1)
 
-      // Re-push entry 10 later: since 10 was evicted, creates a new LazyListState
       activeRoute.value = DengRoutePath(version = 6, tab = 0, path = listOf(1, 10), retained = setOf(1, 2, 10), presented = false)
       Snapshot.sendApplyNotifications()
       clock.sendFrame(6L)
@@ -1305,17 +1294,14 @@ class DengSemanticUITest {
     assertEquals(DengUiFocus("channel-search", 1), screen.focus)
     assertEquals(3, screen.shortcuts.size)
 
-    // $values patch preserves search, focus, and shortcuts.
     val patched = screen.applyValuesPatch(JSONObject("""{"${'$'}title":"Studio *"}"""))
     assertEquals(screen.search, patched.search)
     assertEquals(screen.focus, patched.focus)
     assertEquals(screen.shortcuts, patched.shortcuts)
 
-    // Search edit accepts single-line and rejects multiline.
     assertNotNull(screen.search?.edit("audio"))
     assertNull(screen.search?.edit("line1\nline2"))
 
-    // Reject malformed search, focus, and shortcuts.
     assertTrue(runCatching {
       DengUiSearch.fromJson(JSONObject("""{"id":"${'$'}bad","value":"","placeholder":null,"disabled":false,"on_submit":null}"""))
     }.isFailure)
@@ -1329,7 +1315,6 @@ class DengSemanticUITest {
       DengUiShortcut.fromJson(JSONObject("""{"id":"sc","key":"k","modifiers":["primary","primary"],"label":null,"action":{"event_json":{"event":"X"},"open_sheet":null,"dismiss_sheet":false,"confirm":null},"allow_in_input":false}"""))
     }.isFailure)
 
-    // matchesDengShortcut handles modifiers, named keys, and textInputFocused guard.
     val primaryK = screen.shortcuts[0]
     val bareSlash = screen.shortcuts[1]
     val shiftAltEnter = screen.shortcuts[2]
@@ -1979,4 +1964,3 @@ class DengSemanticUITest {
     assertEquals("on_tap", parsedInteractive.modifiers.first().kind)
   }
 }
-

@@ -14,8 +14,6 @@ import android.view.Choreographer
 import org.json.JSONObject
 import java.io.File
 
-// Only measurement builds have this entry point. Reader's normal Activity
-// owns the core and the complete Compose UI in every build.
 class ReadingFrames : MainActivity(), Choreographer.FrameCallback {
   private val handler = Handler(Looper.getMainLooper())
   private var origin = 0L
@@ -92,8 +90,6 @@ class ReadingFrames : MainActivity(), Choreographer.FrameCallback {
       .put("events", org.json.JSONArray(events)).put("ticks", org.json.JSONArray(ticks))
       .put("views", org.json.JSONArray(views))
       .put("reduceMotion", !android.animation.ValueAnimator.areAnimatorsEnabled())
-    // The non-debuggable app writes only timing data and the synthetic
-    // fixture counters to its own external directory, after timing stops.
     val dir = if (debuggable) filesDir else checkNotNull(getExternalFilesDir(null))
     val tmp = File(dir, "frames.tmp")
     tmp.writeText(report.toString())

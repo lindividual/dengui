@@ -61,8 +61,6 @@ test "a typed application skips equivalent updates and keeps selectors independe
 }
 
 ///|
-// Large application models can hold resources that should never be compared
-// or retained by a presentation cache. Only the page input derives Eq.
 priv struct BackgroundJob {
   label : String
   ticks : Int32

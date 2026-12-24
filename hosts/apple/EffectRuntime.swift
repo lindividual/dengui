@@ -15,8 +15,6 @@ enum JSONValue: Codable, Equatable, Sendable {
 
   init(from decoder: Decoder) throws {
     let container = try decoder.singleValueContainer()
-    // UI slices contain mostly labels, tags and nested objects. Each missed
-    // type probe throws, including the full coding path for deep items.
     if container.decodeNil() {
       self = .null
     } else if let s = try? container.decode(String.self) {
@@ -96,8 +94,6 @@ struct EffectRequestModel: Decodable, Sendable {
   }
 }
 
-// One instance per core, created on the first worker that needs it.
-// Swift's lazy var alone does not synchronize concurrent first accesses.
 final class DengResource<Value: Sendable>: @unchecked Sendable {
   private let lock = NSLock()
   private let create: @Sendable () -> Value

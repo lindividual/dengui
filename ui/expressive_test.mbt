@@ -1,6 +1,4 @@
 ///|
-/// Tests for SwiftUI-aligned layout primitives, semantic controls,
-/// row/page interaction modifiers, and pattern helpers.
 
 ///|
 #derive(FromJson, ToJson)
@@ -99,7 +97,6 @@ test "scroll, wrap, weight, padding_edges, elevation, and patterns compose clean
   let session = @ui.UiSession::new()
   assert_eq(session.present_layout(page), Ok(()))
   assert_eq(session.present_json(page.to_json_value()), Ok(()))
-  // Sheet composition validates cleanly and is accepted by UiScreen::from_json_value.
   assert_eq(
     @ui.UiScreen::from_json_value(page.screen.to_json_value()),
     Ok(page.screen),
@@ -218,7 +215,6 @@ test "slider, date_picker, menu, row actions, and refresh integrate with UiSessi
     session.command({ "cmd": "control", "id": "due" })
     is { "value": "2026-12-16", .. },
   )
-  // Out-of-bounds slider & date rejected
   assert_true(
     session.command({ "cmd": "edit", "rev": 1, "id": "volume", "value": 105 })
     is { "ok": false, .. },
@@ -241,7 +237,6 @@ test "slider, date_picker, menu, row actions, and refresh integrate with UiSessi
     })
     is { "ok": false, .. },
   )
-  // Valid slider edit
   guard session.command({
       "cmd": "edit",
       "rev": 1,
@@ -253,7 +248,6 @@ test "slider, date_picker, menu, row actions, and refresh integrate with UiSessi
   }
   assert_true(app.dispatch_json(slide_ev.stringify()) is Ok(_))
   assert_eq(app.model().0, 60.0)
-  // Valid date edit
   guard session.command({
       "cmd": "edit",
       "rev": 2,
@@ -265,7 +259,6 @@ test "slider, date_picker, menu, row actions, and refresh integrate with UiSessi
   }
   assert_true(app.dispatch_json(date_ev.stringify()) is Ok(_))
   assert_eq(app.model().1, "2026-06-15")
-  // Row secondary action & refresh activation
   guard session.command({ "cmd": "activate", "rev": 3, "id": "pin-btn" })
     is { "event_json": pin_ev, "rev": 4, .. } else {
     fail("expected row action event")
@@ -280,7 +273,6 @@ test "slider, date_picker, menu, row actions, and refresh integrate with UiSessi
     } else {
     fail("expected refresh event")
   }
-  // Destructive menu item triggers confirmation first
   assert_true(
     session.command({ "cmd": "activate", "rev": 5, "id": "delete_all" })
     is { "confirm": { "destructive": true, .. }, "rev": 6, .. },
@@ -356,7 +348,6 @@ test "gradients and materials encode, validate, and reject malformed wire specs"
     Ok(page.screen),
   )
 
-  // Reject < 2 stops
   let bad_stops : Json = {
     "id": "bad",
     "title": { "kind": "literal", "text": "Bad" },
@@ -396,7 +387,6 @@ test "gradients and materials encode, validate, and reject malformed wire specs"
   }
   assert_true(@ui.UiScreen::from_json_value(bad_stops) is Err(_))
 
-  // Reject out-of-range angle and unknown material
   let bad_material : Json = {
     "id": "bad",
     "title": { "kind": "literal", "text": "Bad" },
@@ -514,7 +504,6 @@ test "custom_slot and ui_toast encode, validate, and integrate with UiSession an
     is { "event_json": { "event": "Refresh", .. }, "rev": 4, .. },
   )
 
-  // Toast changes emit a $values patch with $toast instead of falling back to full UiLayout.
   let page2 = @ui.ui_page(
     "slot-toast",
     Literal("Slot & Toast"),
@@ -526,7 +515,6 @@ test "custom_slot and ui_toast encode, validate, and integrate with UiSession an
     wire.contains("\"$toast\":"),
   )
 
-  // Reject malformed custom slot identifier & invalid toast duration.
   let bad_custom : Json = {
     "id": "bad",
     "title": { "kind": "literal", "text": "Bad" },
@@ -726,7 +714,6 @@ test "page search, programmatic focus, and shortcuts wire parity and validation"
     is { "event_json": { "event": "FocusSearch", .. }, "rev": 5, .. },
   )
 
-  // Slider slot delta succeeds when search/focus/shortcuts remain unchanged.
   let sec_slid = @ui.ui_section("controls", [
     @ui.slider("gain", Literal("Gain"), 77.0),
     Divider,
@@ -741,7 +728,6 @@ test "page search, programmatic focus, and shortcuts wire parity and validation"
   )
   assert_true(page1.diff_values_patch(page_slid) is Some(_))
 
-  // Incrementing focus.seq emits a $values patch with $focus instead of falling back to full layout.
   let page_refocus = @ui.ui_page(
     "studio",
     Literal("Studio · 77%"),
@@ -755,7 +741,6 @@ test "page search, programmatic focus, and shortcuts wire parity and validation"
     wire.contains("\"$focus\":{\"id\":\"channel-search\",\"seq\":2}"),
   )
 
-  // Validation rejections.
   fn screen_with(key : String, val : Json) -> Json {
     let m : Map[String, Json] = {
       "id": "bad",

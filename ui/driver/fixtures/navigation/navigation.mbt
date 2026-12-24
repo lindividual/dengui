@@ -1,5 +1,4 @@
 ///|
-// One client for navigation, sheet, split view and resize conformance.
 #derive(Eq, FromJson, ToJson)
 pub(all) enum Route {
   Today

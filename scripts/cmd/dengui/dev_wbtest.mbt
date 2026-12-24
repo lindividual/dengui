@@ -144,11 +144,9 @@ async test "dengui dev serves app, catches compile errors in status, and hot-rel
       assert_eq(r_js.code, 200)
       assert_true(b_js.text().contains("Hello Dev v1"))
 
-      // Missing traversal asset must 404.
       let (r_bad, _) = @http.get(url + "/../secret.txt")
       assert_eq(r_bad.code, 404)
 
-      // Introduce a compile error -> dev server must stay alive and report ok: false.
       @fs.write_text(src_file, "///|\npub fn runtime() -> Int { \"broken\" }\n")
       let mut saw_error = false
       for _ in 0..<80 {
@@ -165,7 +163,6 @@ async test "dengui dev serves app, catches compile errors in status, and hot-rel
       assert_eq(preview.code, 200)
       assert_true(body.text().contains("data-dengui-rev=\"1\""))
 
-      // Fix the file -> dev server recovers cleanly and increments rev.
       let v2 = v1.replace(old="Hello Dev v1", new="Hello Dev v2")
       @fs.write_text(src_file, v2)
       let mut recovered = false
@@ -185,8 +182,6 @@ async test "dengui dev serves app, catches compile errors in status, and hot-rel
       assert_true(index.text().contains("data-dengui-rev=\"\{state.rev}\""))
     })
   })
-  // An editor can briefly remove the slot module during a full rebuild.
-  // Keep the last good bundle, then retry the full build on the slot edit.
   let hybrid = {
     ..builder,
     project: { ..project, web_slots: Some("slots.js"), },

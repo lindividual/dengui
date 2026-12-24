@@ -1,26 +1,4 @@
 ///|
-/// Embed a semantic screen in a host-owned scrolling surface. The extra
-/// metadata names local presentation variants. It cannot replace labels,
-/// event payloads, confirmation gates or the order of controls. Older hosts
-/// and UiSession can read the unmodified screen in the same value.
-///
-/// `sections` and `items` are keyed by the corresponding stable identifiers.
-/// Sections in `wrap` present their children side by side when they fit.
-/// A page with sheets needs the full screen renderer.
-///
-/// ```mbt check
-/// test {
-///   let screen = @ui.ui_screen("note", Literal("Note"), [
-///     @ui.ui_section("actions", [
-///       Button(@ui.ui_button("send", Literal("Send"), @ui.ui_event("send"))),
-///     ]),
-///   ])
-///   let value = screen
-///     .inline_content(items={ "send": "primary" }, wrap=["actions"])
-///     .unwrap()
-///   assert_eq(@ui.UiScreen::from_json_value(value), Ok(screen))
-/// }
-/// ```
 pub fn UiScreen::inline_content(
   self : UiScreen,
   sections~ : Map[String, String] = {},

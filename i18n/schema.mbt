@@ -1,5 +1,4 @@
 ///|
-/// Pure localization schema model, identifier helpers, and JSON parser (`dengui/i18n`).
 #derive(Eq, Debug)
 pub(all) enum ParamType {
   PString
@@ -226,7 +225,6 @@ pub fn to_snake_case(s : String) -> String {
 }
 
 ///|
-/// Convert a semantic dot-path key (e.g. `"auth.sign_in"`) into a valid Android `R.string.<id>`.
 pub fn android_res_id(key : String) -> String {
   let parts : Array[String] = []
   for seg in key_segments(key) {
@@ -239,7 +237,6 @@ pub fn android_res_id(key : String) -> String {
 }
 
 ///|
-/// Convert a semantic dot-path key into a canonical Swift/Kotlin namespace+member path.
 pub fn member_path(key : String) -> String {
   let segs = key_segments(key)
   let out : Array[String] = []
@@ -309,7 +306,6 @@ fn parse_entry(item : Json, index : Int32) -> Result[StringEntry, String] {
   }
   let values : Map[String, String] = Map([])
   vobj.each(fn(loc, v) {
-    // Validated below for non-string types
     match v {
       String(s) => values[loc] = s
       _ => ()
@@ -338,8 +334,6 @@ fn parse_entry(item : Json, index : Int32) -> Result[StringEntry, String] {
 }
 
 ///|
-/// Parse a localization `strings.json` specification into `StringSpec`.
-/// Run `audit_strings` on the parsed spec to verify completeness, key validity, and placeholder parity.
 pub fn parse_strings(raw : String) -> Result[StringSpec, String] {
   let parsed = @json.parse(raw) catch {
     err => return Err("invalid strings JSON: \{err}")
@@ -384,7 +378,6 @@ pub fn parse_strings(raw : String) -> Result[StringSpec, String] {
 }
 
 ///|
-/// Look up an entry by semantic dot-path key.
 pub fn StringSpec::find_entry(self : StringSpec, key : String) -> StringEntry? {
   for e in self.entries {
     if e.key == key {

@@ -1,6 +1,4 @@
 ///|
-/// Identity belongs to a visit, not to its route. Two occurrences of the
-/// same detail can therefore have different scroll positions.
 #derive(Eq, Debug)
 pub struct Entry[R] {
   id : Int32
@@ -21,8 +19,6 @@ pub enum Change {
 }
 
 ///|
-/// Persistent value. Paths include their permanent root. Treat T, R and S
-/// as immutable data. No route payload is sent to a host by default.
 #derive(Eq, Debug)
 pub struct Navigation[T, R, S] {
   priv tabs : Array[(T, Array[Entry[R]])]
@@ -33,7 +29,6 @@ pub struct Navigation[T, R, S] {
 }
 
 ///|
-/// Start a single stack. Add other roots before presenting it.
 pub fn[T, R, S] Navigation::new(
   tab : T,
   root : R,
@@ -85,7 +80,6 @@ pub fn[T, R, S] Navigation::current(self : Navigation[T, R, S]) -> Entry[R] {
 }
 
 ///|
-/// A defensive copy, including the selected root.
 pub fn[T, R, S] Navigation::path(self : Navigation[T, R, S]) -> Array[Entry[R]] {
   self.tabs[self.index].1.copy()
 }
@@ -113,7 +107,6 @@ fn[T, R, S] Navigation::store(
 }
 
 ///|
-/// Change page data in place without reissuing a navigation transition.
 pub fn[T, R, S] Navigation::update(
   self : Navigation[T, R, S],
   route : R,
@@ -135,7 +128,6 @@ pub fn[T, R, S] Navigation::push(
 }
 
 ///|
-/// A replacement is a new visit. A root cannot be replaced.
 pub fn[T, R, S] Navigation::replace(
   self : Navigation[T, R, S],
   route : R,
@@ -157,7 +149,6 @@ pub fn[T, R, S] Navigation::pop(
 }
 
 ///|
-/// Commit a host pop to an existing ancestor in the same rendered stack.
 pub fn[T, R, S] Navigation::pop_to(
   self : Navigation[T, R, S],
   id : Int32,
@@ -175,7 +166,6 @@ pub fn[T, R, S] Navigation::pop_to(
 }
 
 ///|
-/// Clear only the selected path, preserving other tabs.
 pub fn[T, R, S] Navigation::reset(
   self : Navigation[T, R, S],
 ) -> Navigation[T, R, S] {
@@ -214,7 +204,6 @@ pub fn[T, R, S] Navigation::dismiss(
 }
 
 ///|
-/// Use expected for callbacks from a rendered host or a delayed gesture.
 pub fn[T, R, S] Navigation::back(
   self : Navigation[T, R, S],
   expected? : Int32,
@@ -230,9 +219,6 @@ pub fn[T, R, S] Navigation::back(
 }
 
 ///|
-/// Restore, deep-link or propose a path above an existing tab root. Reject
-/// the entire intent if stale, blocked or denied. Validation sees each parent
-/// and child. Inputs do not include the root, a sheet or an executable action.
 pub fn[T : Eq, R, S] Navigation::open_path(
   self : Navigation[T, R, S],
   tab : T,
@@ -258,8 +244,6 @@ pub fn[T : Eq, R, S] Navigation::open_path(
 }
 
 ///|
-/// Structural host projection only. Do not serialize application routes into
-/// browser history, logs or native restoration bundles.
 #derive(Eq, Debug, ToJson, FromJson)
 pub struct Projection {
   version : Int32

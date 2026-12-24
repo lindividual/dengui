@@ -818,8 +818,6 @@ fn write_ui_style(buf : StringBuilder, style : UiStyle) -> Unit {
 }
 
 ///|
-/// Serialize a screen directly into its canonical wire JSON string.
-/// The output is byte-for-byte identical to `self.to_json_value().stringify()`.
 pub fn UiScreen::to_json_string(self : UiScreen) -> String {
   let buf = StringBuilder(capacity=512)
   buf.write_string("{\"id\":")
@@ -837,8 +835,6 @@ pub fn UiScreen::to_json_string(self : UiScreen) -> String {
 }
 
 ///|
-/// Serialize a layout directly into its canonical wire JSON string.
-/// The output is byte-for-byte identical to `self.to_json_value().stringify()`.
 pub fn UiLayout::to_json_string(self : UiLayout) -> String {
   let buf = StringBuilder(capacity=512)
   let screen = self.screen

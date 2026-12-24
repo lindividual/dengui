@@ -1,6 +1,4 @@
 ///|
-/// Two opaque sRGB swatches and an opacity percentage. Use the same paint
-/// across several shapes, for example `@ui.paint(0x126451, dark=0x91e5cd)`.
 #derive(Eq, Debug, FromJson, ToJson)
 pub struct UiPaint {
   light : Int32
@@ -28,8 +26,6 @@ fn UiPaint::valid(p : UiPaint) -> Bool {
 }
 
 ///|
-/// Coordinates range from 0 to 1000 on each axis, with (0, 0) at the
-/// top left. Strokes and dots keep their thickness in logical units.
 #derive(Eq, Debug, FromJson, ToJson)
 struct UiShape {
   kind : String
@@ -40,7 +36,6 @@ struct UiShape {
 }
 
 ///|
-/// A connected line. Use at least two points.
 pub fn stroke(
   points : Array[(Int32, Int32)],
   color : UiPaint,
@@ -56,13 +51,11 @@ pub fn stroke(
 }
 
 ///|
-/// A closed polygon with nonzero winding. Use at least three points.
 pub fn fill(points : Array[(Int32, Int32)], color : UiPaint) -> UiShape {
   { kind: "fill", paint: color, points: points.copy(), size: 0, square: None, }
 }
 
 ///|
-/// A circular marker.
 pub fn dot(
   x : Int32,
   y : Int32,
@@ -79,8 +72,6 @@ pub fn dot(
 }
 
 ///|
-/// A fixed-size square for a second data series. The optional flag
-/// preserves the same center and diameter in older dot renderers.
 pub fn square_marker(
   x : Int32,
   y : Int32,
@@ -110,7 +101,6 @@ fn UiShape::valid(self : UiShape) -> Bool {
 }
 
 ///|
-/// A drawing with localizable alternative text and optional chart data.
 #derive(Eq, Debug)
 pub struct UiGraphic {
   id : String
@@ -125,10 +115,6 @@ pub struct UiGraphic {
 }
 
 ///|
-/// Draw a responsive graphic without a host callback. The canvas stretches
-/// horizontally to the card's content width. Pass a logical height from
-/// 48 to 480 and up to 512 shapes with a total of at most 4096 points.
-/// The largest marker diameter must be smaller than the canvas height.
 pub fn graphic(
   id : String,
   title : UiText,
@@ -200,7 +186,6 @@ fn checked_graphic(
 }
 
 ///|
-// Agent reads do not need the renderer's drawing buffers.
 fn UiGraphic::content(self : UiGraphic) -> Json {
   let fields : Map[String, Json] = {
     "kind": "graphic",

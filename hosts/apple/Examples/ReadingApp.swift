@@ -25,7 +25,6 @@ struct ReadingApp: App {
 
   var body: some Scene {
     #if os(macOS)
-    // One bridge instance per process. Reopening this window keeps its journal.
     Window("Reading Journal", id: "journal") {
       content.frame(minWidth: 340, minHeight: 440)
     }

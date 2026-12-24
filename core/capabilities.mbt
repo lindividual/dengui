@@ -1,5 +1,4 @@
 ///|
-/// Standard error codes shared across all v1 host capabilities.
 #derive(Eq, Debug)
 pub(all) enum CapabilityErrorCode {
   Unsupported
@@ -56,9 +55,6 @@ pub fn CapabilityError::new(
 }
 
 ///|
-/// Parse a v1 host capability response envelope:
-/// - `{ "ok": true, "value": ... }`
-/// - `{ "ok": false, "error": { "code": "...", "message": "...", "retryable": false } }`
 pub fn parse_capability_result(raw : Json) -> Result[Json, CapabilityError] {
   match raw {
     { "ok": true, "value": value, .. } => Ok(value)
@@ -211,7 +207,6 @@ pub fn[Event] effect_permission_request(
 }
 
 ///|
-/// Declarative SSE / streaming HTTP subscription using the unified v1 envelope.
 pub fn[Event] sub_http_stream(
   key : String,
   url : String,

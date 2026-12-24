@@ -1,6 +1,5 @@
 import XCTest
 
-// Exercise the installed CLI artifact. No test view or mock row provider.
 final class CatalogUITests: XCTestCase {
   @MainActor
   func testPageSelectionAndReorder() {
@@ -13,7 +12,6 @@ final class CatalogUITests: XCTestCase {
     }
     let first = app.buttons["order-0"].firstMatch
     XCTAssertTrue(first.waitForExistence(timeout: 10))
-    // The blank strip above the title must also be a hit target.
     XCTAssertGreaterThanOrEqual(first.frame.height, 52)
     first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
     XCTAssertTrue(app.staticTexts["#1"].firstMatch.waitForExistence(timeout: 5))
@@ -30,9 +28,6 @@ final class CatalogUITests: XCTestCase {
     let size = app.buttons["size"].firstMatch
     let reverse = app.buttons["reverse"].firstMatch
     XCTAssertTrue(size.waitForExistence(timeout: 5))
-    // The grid receives the safe content width. Each control has two
-    // 16-point insets (page and card). A landscape phone may still be
-    // narrower than 2 × 360 + 2 × 16 + 20 after the sensor cutout.
     XCTAssertGreaterThan(app.frame.width, app.frame.height)
     let usable = app.frame.width - 2 * (size.frame.minX - 32)
     if usable >= 772 {

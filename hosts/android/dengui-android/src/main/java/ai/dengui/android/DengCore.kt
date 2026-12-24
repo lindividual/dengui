@@ -47,11 +47,6 @@ internal fun serializeJsonValue(value: Any?): String = when (value) {
   else -> JSONObject.quote(value.toString())
 }
 
-/**
- * Coalesces high-frequency events (sliders, gestures, scroll sync) into at most
- * one batch per frame. Entries with the same non-null [key] replace the prior entry
- * at the tail (last-wins), preserving causal order of last writes across keys.
- */
 class DengFrameCoalescer<T>(
   private val scheduleFrame: (callback: () -> Unit) -> () -> Unit = { callback ->
     val cancelled = AtomicBoolean(false)
@@ -116,8 +111,6 @@ class DengFrameCoalescer<T>(
   }
 }
 
-/** Source for a semantic list. Publish a new count/generation descriptor
- * whenever the displayed items, their actions or availability change. */
 interface DengRowProvider {
   fun sliceFlow(key: String): StateFlow<Any?>
   fun readRows(key: String, offset: Int, limit: Int, generation: Int): JSONObject
@@ -169,7 +162,6 @@ class DengCore<VM>(
     }
   }
 
-  /** Suspends until all queued off-main-thread Core operations and their main-thread commits finish. */
   suspend fun awaitCoreIdle() {
     if (!offMainThread) return
     pendingCoreOps.first { it == 0 }
@@ -202,7 +194,6 @@ class DengCore<VM>(
     }
   }
 
-  /** Test hook: runs a binary step producer + DGW2 decode on the serial core dispatcher and commits on main. */
   internal fun submitOffMainBinaryFrame(scheduleEffects: Boolean = true, produce: () -> ByteArray?) {
     if (offMainThread) {
       runCoreStepOffMain(scheduleEffects = scheduleEffects) {
@@ -237,7 +228,6 @@ class DengCore<VM>(
 
   private val _lastDecodeError = MutableStateFlow<String?>(null)
   val lastDecodeError: StateFlow<String?> = _lastDecodeError.asStateFlow()
-  /** Only for synthetic fixtures. View models and effects can include private data. */
   @Volatile var includeDecodePayloads: Boolean = false
 
   private val isDebugDiagnosticsEnabled: Boolean
@@ -266,8 +256,6 @@ class DengCore<VM>(
     }
   }
 
-  // A returned StateFlow (or a running collect) owns the mutable source.
-  // A screen that goes away must not leave a permanent entry for its key.
   private class RawFlow(
     val key: String,
     flow: MutableStateFlow<Any?>,
@@ -295,7 +283,6 @@ class DengCore<VM>(
   ) {
     if (!isDebugDiagnosticsEnabled) return
     if (!includeDecodePayloads) {
-      // Exception messages and causes may also contain source text.
       val category = error::class.java.simpleName
       val summary = "[DengCore] $contextLabel decode failed: $category"
       _lastDecodeError.value = summary
@@ -324,7 +311,6 @@ class DengCore<VM>(
   private fun reapRawFlows() {
     while (true) {
       val ref = releasedFlows.poll() as? RawFlow ?: return
-      // An old reference may be queued after the key has been reopened.
       sliceFlows.remove(ref.key, ref)
     }
   }
@@ -334,9 +320,6 @@ class DengCore<VM>(
     return sliceFlows.size
   }
 
-  // An immediate collector can subscribe inside another collector's callback.
-  // It may have missed this step's observer list, while the aggregate snapshot
-  // is published only after delivery. An explicit null is a deletion.
   private fun currentSlice(key: String): Any? = (delivering ?: _slices.value)[key]
 
   override fun sliceFlow(key: String): StateFlow<Any?> {
@@ -665,7 +648,6 @@ class DengCore<VM>(
     }
   }
 
-  // Read-only, synchronous query. Never drain the event queue during composition.
   override fun readRows(key: String, offset: Int, limit: Int, generation: Int): JSONObject {
     require(offset >= 0 && limit in 1..100 && generation > 0)
     val request = JSONObject().put("cmd", "slice_page").put("key", key)
@@ -741,7 +723,6 @@ class DengCore<VM>(
     }
   }
 
-  /** Zero-JSON `DGW2` binary step path (bypasses `JSONTokener` & `JSONObject`). */
   internal fun applyBinaryStep(frame: ByteArray, scheduleEffects: Boolean = true) {
     val decoded = try {
       DengBinaryWire.decodeStep(frame)
@@ -752,7 +733,6 @@ class DengCore<VM>(
     applyDecodedBinaryStep(decoded, scheduleEffects)
   }
 
-  /** Commits a pre-decoded `DengDgw2StepFrame` on the main thread. */
   internal fun applyDecodedBinaryStep(decoded: DengDgw2StepFrame, scheduleEffects: Boolean = true) {
     if (!decoded.ok) {
       recordDecodeError("dgw2_step", decoded.error ?: "unknown DGW2 error", IllegalStateException(decoded.error ?: "DGW2 error"))
@@ -812,10 +792,6 @@ class DengCore<VM>(
     }
   }
 
-  /**
-   * Decode a `DGW2` `RowPageReply` (or `ErrorReply`) frame into
-   * the `JSONObject` shape expected by `DengRowCache`.
-   */
   internal fun decodeBinaryRowPage(frame: ByteArray): JSONObject =
     DengBinaryWire.rowPageToJson(DengBinaryWire.decodeRowPage(frame))
 
@@ -941,15 +917,12 @@ class DengCore<VM>(
           resolve(id, result)
         }
       } catch (_: CancellationException) {
-        // A cancelled request has no callback.
       } catch (t: Throwable) {
         if (expectsResult) {
           resolve(id, JSONObject().put("ok", false).put("error", t.message ?: t.toString()))
         }
       }
     }
-    // Main.immediate may finish an effect before launch returns. Also cover
-    // cancellation before the job body starts and reuse of an old request id.
     if (id >= 0 && !job.isCompleted) {
       effectJobs[id] = job
       job.invokeOnCompletion { effectJobs.remove(id, job) }

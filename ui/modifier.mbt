@@ -1,6 +1,4 @@
 ///|
-/// Declarative animation timing curve for `UiModifier::Animate` and
-/// `UiModifier::Transition`.
 #derive(Eq, Debug)
 pub(all) enum UiAnimCurve {
   Linear
@@ -11,7 +9,6 @@ pub(all) enum UiAnimCurve {
 }
 
 ///|
-/// Semantic accessibility role for `UiModifier::Accessibility`.
 #derive(Eq, Debug)
 pub(all) enum UiA11yRole {
   Button
@@ -22,10 +19,6 @@ pub(all) enum UiA11yRole {
 }
 
 ///|
-/// Deterministic, outer-to-inner Compose-style modifiers for `UiNode`.
-/// All visual, sizing, spacing, transform, micro-interaction, and declarative
-/// animation modifiers flow through this single ordered chain across Apple
-/// (SwiftUI), Android (Jetpack Compose), and Web (DOM/CSS).
 #derive(Eq, Debug)
 pub(all) enum UiModifier {
   Padding(top~ : Int32, trailing~ : Int32, bottom~ : Int32, leading~ : Int32)
@@ -641,7 +634,6 @@ fn ModifierSpec::valid(
 }
 
 ///|
-/// Append one or more ordered `UiModifier` entries (applied outer-to-inner).
 pub fn UiNode::modify(self : UiNode, mods : Array[UiModifier]) -> UiNode {
   if mods.is_empty() {
     return self
@@ -657,13 +649,11 @@ pub fn UiNode::modify(self : UiNode, mods : Array[UiModifier]) -> UiNode {
 }
 
 ///|
-/// Append symmetric horizontal/vertical padding in modifier chain order.
 pub fn UiNode::padding(self : UiNode, x~ : Int32 = 0, y~ : Int32 = 0) -> UiNode {
   self.modify([Padding(top=y, trailing=x, bottom=y, leading=x)])
 }
 
 ///|
-/// Append logical edge padding (leading/trailing flip automatically in RTL).
 pub fn UiNode::padding_edges(
   self : UiNode,
   top~ : Int32 = 0,
@@ -675,13 +665,11 @@ pub fn UiNode::padding_edges(
 }
 
 ///|
-/// Append a solid background paint modifier.
 pub fn UiNode::background(self : UiNode, paint : UiPaint) -> UiNode {
   self.modify([Background(paint)])
 }
 
 ///|
-/// Append a linear or radial gradient background modifier.
 pub fn UiNode::background_gradient(
   self : UiNode,
   gradient : UiGradient,
@@ -690,13 +678,11 @@ pub fn UiNode::background_gradient(
 }
 
 ///|
-/// Append a semantic backdrop material modifier (`Thin`, `Regular`, `Thick`).
 pub fn UiNode::material(self : UiNode, material : UiMaterial) -> UiNode {
   self.modify([Material(material)])
 }
 
 ///|
-/// Append a border modifier with width (`1..16`) and corner radius (`0..512`).
 pub fn UiNode::border(
   self : UiNode,
   paint : UiPaint,
@@ -707,37 +693,31 @@ pub fn UiNode::border(
 }
 
 ///|
-/// Clip the node to a rounded rectangle (`0..512`).
 pub fn UiNode::clip_rounded(self : UiNode, radius : Int32) -> UiNode {
   self.modify([ClipRounded(radius)])
 }
 
 ///|
-/// Alias for `clip_rounded(radius)`.
 pub fn UiNode::radius(self : UiNode, radius : Int32) -> UiNode {
   self.clip_rounded(radius)
 }
 
 ///|
-/// Clip the node to a circle/capsule.
 pub fn UiNode::clip_circle(self : UiNode) -> UiNode {
   self.modify([ClipCircle])
 }
 
 ///|
-/// Apply a semantic elevation shadow (`0..3`) in modifier chain order.
 pub fn UiNode::shadow(self : UiNode, level : Int32) -> UiNode {
   self.modify([Shadow(level)])
 }
 
 ///|
-/// Alias for `shadow(level)`.
 pub fn UiNode::elevation(self : UiNode, level : Int32) -> UiNode {
   self.shadow(level)
 }
 
 ///|
-/// Apply explicit width and/or height (`0..8192`) in modifier chain order.
 pub fn UiNode::size(
   self : UiNode,
   width? : Int32,
@@ -747,19 +727,16 @@ pub fn UiNode::size(
 }
 
 ///|
-/// Apply explicit width (`0..8192`).
 pub fn UiNode::width(self : UiNode, width : Int32) -> UiNode {
   self.modify([Size(width=Some(width), height=None)])
 }
 
 ///|
-/// Apply explicit height (`0..8192`).
 pub fn UiNode::height(self : UiNode, height : Int32) -> UiNode {
   self.modify([Size(width=None, height=Some(height))])
 }
 
 ///|
-/// Apply minimum width/height constraints (`0..8192`).
 pub fn UiNode::min_size(
   self : UiNode,
   width? : Int32,
@@ -769,7 +746,6 @@ pub fn UiNode::min_size(
 }
 
 ///|
-/// Apply maximum width/height constraints (`0..8192`).
 pub fn UiNode::max_size(
   self : UiNode,
   width? : Int32,
@@ -779,45 +755,36 @@ pub fn UiNode::max_size(
 }
 
 ///|
-/// Constrain node aspect ratio (`width / height`, `0.05..20.0`).
 pub fn UiNode::aspect_ratio(self : UiNode, ratio : Double) -> UiNode {
   self.modify([AspectRatio(ratio)])
 }
 
 ///|
-/// Set node opacity (`0.0..1.0`).
 pub fn UiNode::opacity(self : UiNode, alpha : Double) -> UiNode {
   self.modify([Opacity(alpha)])
 }
 
 ///|
-/// Offset the node visually in logical units (`-2048..2048`).
 pub fn UiNode::offset(self : UiNode, x~ : Int32 = 0, y~ : Int32 = 0) -> UiNode {
   self.modify([Offset(x~, y~)])
 }
 
 ///|
-/// Scale the node uniformly (`0.01..10.0`).
 pub fn UiNode::scale(self : UiNode, factor : Double) -> UiNode {
   self.modify([Scale(factor)])
 }
 
 ///|
-/// Rotate the node in degrees (`-3600.0..3600.0`).
 pub fn UiNode::rotation(self : UiNode, degrees : Double) -> UiNode {
   self.modify([Rotation(degrees)])
 }
 
 ///|
-/// Make any `UiNode` subtree tappable with a semantic `id` discoverable by
-/// `UiSession` / `dengui inspect`.
 pub fn UiNode::on_tap(self : UiNode, id : String, action : UiAction) -> UiNode {
   self.modify([OnTap(id~, action~)])
 }
 
 ///|
-/// Attach a native context menu (long-press on mobile, right-click on desktop/web)
-/// whose actions are also discoverable and activatable via `UiSession`.
 pub fn UiNode::context_menu(self : UiNode, actions : Array[UiButton]) -> UiNode {
   if actions.is_empty() {
     return self
@@ -826,8 +793,6 @@ pub fn UiNode::context_menu(self : UiNode, actions : Array[UiButton]) -> UiNode 
 }
 
 ///|
-/// Attach native leading/trailing swipe action buttons to a `UiNode`.
-/// All swipe action buttons are discoverable and activatable via `UiSession`.
 pub fn UiNode::swipe_actions(
   self : UiNode,
   leading~ : Array[UiButton] = [],
@@ -840,9 +805,6 @@ pub fn UiNode::swipe_actions(
 }
 
 ///|
-/// Declaratively animate visual/layout property changes on this `UiNode`
-/// natively on the host (SwiftUI `.animation`, Compose animation specs, Web CSS
-/// `transition`).
 pub fn UiNode::animate(
   self : UiNode,
   ms~ : Int32 = 220,
@@ -852,7 +814,6 @@ pub fn UiNode::animate(
 }
 
 ///|
-/// Declaratively animate property changes using a spring curve (`stiffness`, `damping`).
 pub fn UiNode::animate_spring(
   self : UiNode,
   stiffness~ : Double = 300.0,
@@ -862,8 +823,6 @@ pub fn UiNode::animate_spring(
 }
 
 ///|
-/// Declaratively animate insertion/removal of this `UiNode` with fade, slide,
-/// and/or scale transitions.
 pub fn UiNode::transition(
   self : UiNode,
   fade~ : Bool = true,
@@ -877,8 +836,6 @@ pub fn UiNode::transition(
 }
 
 ///|
-/// Tag a `UiNode` with a shared-element transition identity (`matchedGeometryEffect`
-/// on Apple, shared-element key on Android, `view-transition-name` on Web).
 pub fn UiNode::matched_id(
   self : UiNode,
   id : String,
@@ -888,8 +845,6 @@ pub fn UiNode::matched_id(
 }
 
 ///|
-/// Make this `UiNode` a native drag source with semantic `id`, `payload`, and
-/// `drag_type` (default `"item"`). Discoverable by `UiSession` for headless drop.
 pub fn UiNode::draggable(
   self : UiNode,
   id : String,
@@ -900,9 +855,6 @@ pub fn UiNode::draggable(
 }
 
 ///|
-/// Make this `UiNode` a native drop target accepting one or more `drag_type`s.
-/// When `on_drop` is omitted, hosts emit `$dengui_input` (`kind: "drop"`)
-/// decoded as `UiInput::Drop(payload~, drag_type~, source_id~)`.
 pub fn UiNode::drop_target(
   self : UiNode,
   id : String,
@@ -913,8 +865,6 @@ pub fn UiNode::drop_target(
 }
 
 ///|
-/// Attach one or more host-local reactive variable bindings evaluated at 120 Hz
-/// on the host UI thread without synchronous FFI round-trips.
 pub fn UiNode::bind_host_vars(
   self : UiNode,
   bindings : Array[UiHostBinding],
@@ -926,7 +876,6 @@ pub fn UiNode::bind_host_vars(
 }
 
 ///|
-/// Convenience helper to attach a single `UiHostBinding`.
 pub fn UiNode::bind_host_var(
   self : UiNode,
   binding : UiHostBinding,
@@ -935,9 +884,6 @@ pub fn UiNode::bind_host_var(
 }
 
 ///|
-/// Wrap this `UiNode` subtree in a declarative native shader/filter effect
-/// (Apple Metal `ShaderLibrary`, Android AGSL `RuntimeShader`, Web CSS/SVG/WebGL
-/// effect hook) with optional static `uniforms` and reactive `bindings`.
 pub fn UiNode::effect(
   self : UiNode,
   id : String,
@@ -948,8 +894,6 @@ pub fn UiNode::effect(
 }
 
 ///|
-/// Add native system safe-area inset padding on the specified edges
-/// (defaults to all four edges).
 pub fn UiNode::safe_area_inset(
   self : UiNode,
   top~ : Bool = true,
@@ -964,8 +908,6 @@ pub fn UiNode::safe_area_inset(
 }
 
 ///|
-/// Apply declarative hover visual feedback (pointer/mouse devices) without
-/// round-tripping to the core.
 pub fn UiNode::hover_style(
   self : UiNode,
   background? : UiPaint,
@@ -979,8 +921,6 @@ pub fn UiNode::hover_style(
 }
 
 ///|
-/// Attach semantic accessibility metadata (`label`, `hint`, `role`) mapped
-/// to SwiftUI accessibility modifiers, Compose `semantics`, and Web ARIA.
 pub fn UiNode::accessibility(
   self : UiNode,
   label? : UiText,

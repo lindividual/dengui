@@ -1,5 +1,4 @@
 ///|
-/// Emit Swift 6 (`Sendable`) SwiftUI design tokens compatible with both iOS (UIKit) and macOS (AppKit).
 fn format_swift_num(v : Double) -> String {
   let as_int = v.to_int()
   if as_int.to_double() == v {

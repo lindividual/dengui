@@ -1,6 +1,4 @@
 ///|
-/// Native iOS XCFramework, iOS Simulator, and Android NDK builders supporting both
-/// in-repo demos and external MoonBit project directories (`--core`, `--entry`, `--out`, `--dengui-dir`).
 
 ///|
 async fn is_dengui_root(dir : String) -> Bool {

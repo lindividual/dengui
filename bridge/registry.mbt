@@ -1,7 +1,5 @@
 ///|
-/// Process-level type-erased registry connecting any `@core.AppSpec[Model, Event]`
 /// to the 6-function foreign ABI (`snapshot`, `dispatch`, `resolve`, `set_env`,
-/// `debug`, plus app-supplied `setup`). Target-independent: compiles identically
 /// for native C-ABI and JS ESM.
 priv struct Binding {
   snapshot : () -> String
@@ -35,8 +33,6 @@ fn unregistered_json() -> String {
 }
 
 ///|
-/// Register an application specification as the active process runtime.
-/// Returns the typed `@core.Core` handle for tests and embedders.
 pub fn[Model, Event] register(
   spec : @core.AppSpec[Model, Event],
 ) -> @core.Core[Model, Event] {
@@ -58,9 +54,6 @@ fn decode_bridge_utf8(bytes : Bytes) -> Result[String, Bytes] {
 }
 
 ///|
-/// Bind a fresh runtime before its first snapshot. For example, call
-/// `@bridge.register_core(@core.Core::with_slices(spec, selectors))`
-/// to use dependency-tracked projections through the same six exports.
 pub fn[Model, Event] register_core(core : @core.Core[Model, Event]) -> Unit {
   current.val = Some({
     snapshot: () => core.host_step(Snapshot),
@@ -100,8 +93,6 @@ pub fn[Model, Event] register_core(core : @core.Core[Model, Event]) -> Unit {
 }
 
 ///|
-/// Optional host binding for on-demand slices. Copy the generation from the
-/// current descriptor, for example `@bridge.read_rows("feed", 0, 10, 1)`.
 pub fn read_rows(
   key : String,
   offset : Int32,
@@ -112,8 +103,6 @@ pub fn read_rows(
 }
 
 ///|
-/// Same validated page for in-process renderers. Treat the result as
-/// immutable. Copy it at the boundary to another runtime.
 pub fn read_rows_value(
   key : String,
   offset : Int32,
@@ -167,7 +156,6 @@ pub fn debug(command_json : String) -> String {
 }
 
 ///|
-/// Zero-JSON `DGW2` binary production bridge functions.
 pub fn snapshot_bin() -> Bytes {
   match current.val {
     Some(b) => (b.snapshot_bin)()

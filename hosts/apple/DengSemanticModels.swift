@@ -4,8 +4,6 @@ import Combine
 import Observation
 
 #if (DENGUI_IOS_CAPTURE && targetEnvironment(simulator)) || (DENGUI_SEMANTIC_PROBE && os(macOS))
-// Read the active host state too. A local sheet can be opened or
-// dismissed without sending any event through the application core.
 struct DengCapturePresentation: Equatable {
   let sheet: String?
   let split: Bool
@@ -19,7 +17,6 @@ struct DengCapturePresentation: Equatable {
 )
 
 extension View {
-  // Only the temporary capture root sees these overrides.
   func dengCapturePreferences(_ tag: String, rtl: Bool, reduceMotion: Bool) -> some View {
     transformEnvironment(\.locale) { if !tag.isEmpty { $0 = Locale(identifier: tag) } }
       .transformEnvironment(\.layoutDirection) {
@@ -31,13 +28,10 @@ extension View {
 #endif
 
 #if DENGUI_IOS_CAPTURE && targetEnvironment(simulator)
-// Keep test-only counters out of production event handling.
 @MainActor let dengCapturedActions = CurrentValueSubject<Int, Never>(0)
 #endif
 
 #if DENGUI_SEMANTIC_PROBE
-// Optional test instrumentation. The host can inspect render work without
-// adding test callbacks to its screen or exposing a debug server.
 @MainActor
 enum DengSemanticProbe {
   static var rowBodies: [String: Int] = [:]
@@ -584,8 +578,6 @@ enum DengUiAccessory: Codable, Equatable, Sendable {
   }
 }
 
-// DengUiConfirm is generated in DengSemanticProtocol.generated.swift.
-
 struct DengUiAction: Codable, Equatable, Sendable {
   let eventJson: JSONValue?
   let openSheet: String?
@@ -701,9 +693,6 @@ struct DengUiTableRow: Codable, Equatable, Sendable, Identifiable {
   }
 }
 
-// DengUiBanner, DengUiTableColumn, DengUiTableSort, DengUiChoice,
-// DengUiRefresh, DengUiToast, DengUiSearch, and DengUiFocus are generated in
-// DengSemanticProtocol.generated.swift. Keep only Swift host convenience extensions here.
 extension DengUiTableColumn {
   var resolvedAlign: DengUiColumnAlign { align ?? .start }
   var isSortable: Bool { sortable ?? false }
@@ -1188,7 +1177,6 @@ struct DengBuiltInShaderModifier: ViewModifier {
   }
 }
 
-// DengUiOption is generated in DengSemanticProtocol.generated.swift.
 extension DengUiOption: Hashable {
   func hash(into hasher: inout Hasher) {
     hasher.combine(value)
@@ -1706,8 +1694,6 @@ enum DengUiItem: Codable, Equatable, Sendable {
   }
 }
 
-// The layout carries references to the existing section items. Reuse the
-// ordinary action renderer for every interactive leaf.
 struct DengNode: Codable, Equatable, Sendable {
   typealias Paint = DengUiGraphic.Paint
   struct GradientStop: Codable, Equatable, Sendable {
@@ -2068,7 +2054,6 @@ struct DengNode: Codable, Equatable, Sendable {
   }
 }
 
-// Keep the subviews mounted when crossing the local width threshold.
 private struct DengNodeLayout: Layout {
   let node: DengNode
   let scale: CGFloat
@@ -2112,7 +2097,6 @@ private struct DengNodeLayout: Layout {
     }
     let total = cells.reduce(gaps) { $0 + (row ? $1.width : $1.height) }
     let cross = cells.map { row ? $0.height : $0.width }.max() ?? 0
-    // A nested row of fixed controls must leave space for its siblings.
     let fit = row && totalWeight == 0 && node.below == 0
     let size = CGSize(width: fit ? total : (width ?? (row ? total : cross)), height: row ? cross : total)
     var cursor: CGFloat = 0
@@ -2416,7 +2400,6 @@ struct DengNodeView: View {
     }
   }
 
-
   private func gradientStyle(_ g: DengNode.Gradient) -> AnyShapeStyle {
     let stops = g.stops
       .sorted { $0.position < $1.position }
@@ -2549,8 +2532,6 @@ struct DengNodeView: View {
   }
 
   private func applyModifiers<V: View>(to base: V, modifiers: [DengNode.Modifier]) -> AnyView {
-    // Compose applies modifiers outer-to-inner; SwiftUI wraps inner-to-outer,
-    // so iterate in reverse to preserve identical outer-to-inner visual order.
     var current = AnyView(base)
     for m in modifiers.reversed() {
       switch m.kind {
@@ -2898,7 +2879,6 @@ struct DengUiSection: Codable, Equatable, Sendable, Identifiable {
   }
 }
 
-// DengUiSheet is generated in DengSemanticProtocol.generated.swift.
 extension DengUiSheet: Identifiable {}
 
 struct DengUiPresentation: Codable, Equatable, Sendable {
@@ -2913,7 +2893,6 @@ struct DengUiPresentation: Codable, Equatable, Sendable {
   }
 }
 
-// DengUiNavEntry, DengUiNavStack, and DengUiPopover are generated in DengSemanticProtocol.generated.swift.
 extension DengUiNavEntry: Identifiable {}
 extension DengUiPopover: Identifiable {}
 
@@ -2981,8 +2960,6 @@ struct DengUiMotion: Codable, Equatable, Sendable {
   }
 }
 
-// A section can receive a new ordering before its previous insertions and
-// removals have finished. Only a change of identity starts this clock.
 final class DengRowChanges {
   private var previous: [String]?
   private var changedAt: Double?
@@ -3034,8 +3011,6 @@ private struct DengValueText: View {
   }
 }
 
-// Text and drawings use the same reveal and interruption policy. The
-// accessible element keeps its identity while the presentation changes.
 struct DengValueReveal<Value: Equatable & Sendable>: ViewModifier {
   let value: Value
   let motion: DengUiMotion?
@@ -3092,7 +3067,6 @@ extension Color {
   }
 }
 
-// DengUiNavigation is generated in DengSemanticProtocol.generated.swift.
 extension DengUiNavigation {
   var validPlacement: Bool {
     switch style {
@@ -3113,8 +3087,6 @@ struct DengUiDestinations {
   var rail: Bool { spec.railWidth > 0 }
   var top: Bool { spec.style == "top" || spec.style == "tabs" || spec.style == "menu" }
 }
-
-// DengUiLabels is generated in DengSemanticProtocol.generated.swift.
 
 private struct DengButtonPaletteKey: EnvironmentKey {
   static let defaultValue: DengUiPalette? = nil
@@ -3584,8 +3556,6 @@ final class DengScreenBox: ObservableObject {
     apply(decoded: decoded)
   }
 
-  /// Fast path for full screen updates decoded directly from the incoming bridge
-  /// step bytes without re-encoding an intermediate JSONValue.
   func apply(decoded: DengUiScreen) {
     slots.sync(from: decoded)
     currentScreen = decoded
@@ -3594,7 +3564,6 @@ final class DengScreenBox: ObservableObject {
     }
   }
 
-  /// Zero-JSON fast path for `DGW2` binary `$values` + `$lists` patches.
   func apply(binaryPatch: DengBinaryValuesPatch) {
     guard !currentScreen.id.isEmpty else { return }
     currentScreen = currentScreen.applyingBinaryPatch(binaryPatch)
@@ -4196,8 +4165,6 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
     return String(data: data, encoding: .utf8)
   }
 
-  // Adopt the first group only if it is a complete navigation section.
-  // Otherwise keep rendering the original controls, once, as normal cards.
   var destinations: DengUiDestinations? {
     guard let nav = navigation, style != nil, let group = layout?.first,
           group.count == 1, group.columns == 1, group.valid,
@@ -4250,4 +4217,3 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
     return start == sections.count ? groups : fallback()
   }
 }
-

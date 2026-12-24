@@ -1,5 +1,3 @@
-// Semantic DOM host. All action lookup, revision checks and modal transitions
-// are shared with the headless MoonBit UiSession in dengui/ui.
 import { clearScreen, createSession, presentScreen, uiCommand, uiRowCommand, uiRowsCommand } from './semantic.js';
 import { reconcile, bindMeasuredRows } from './deng-keyed.js';
 import * as measured from './measured.js';
@@ -35,9 +33,6 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
   const session = createSession();
   const text = (label) => label?.kind === 'key' ? resolveText(label.key, label.args ?? {}) : label?.kind === 'rich' ? (label.spans ?? []).map((s) => s.text ?? '').join('') : label?.text ?? '';
   const main = node('div', 'du-screen');
-  // Modal top-layer nodes ignore their containing block. Center them over
-  // the visible part of an embedded application while retaining native
-  // keyboard focus, Escape handling, and the browser-provided backdrop.
   function positionDialogs() {
     const box = root.getBoundingClientRect();
     const width = document.documentElement.clientWidth;
@@ -352,8 +347,6 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
     if (!bindings) return;
     for (const entry of bindings) {
       registerScopeSlot(scope, entry.key, (rawVal, now) => {
-        // The DOM no longer matches the last full render, even if the
-        // next full screen restores exactly that original item.
         row.signature = null;
         return entry.apply(item, rawVal, motion, now);
       });
@@ -583,8 +576,6 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
     return el;
   }
 
-  // The policy is resolved once by MoonBit from the safe viewport.
-  // A pending confirmation hides both panes without changing their layout.
   const split = () => screen?.presentation?.split === true && state?.sheet === screen.presentation.id;
   const interactive = el => !confirm.open && main.contains(el) &&
     (split() || sheet.open === sheet.contains(el));
@@ -596,7 +587,6 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
     }, cls);
     return bind(el, id, option);
   }
-
 
   const {
     action,
@@ -760,8 +750,6 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
       if (tree) renderComposition(list, tree, section.items, [...rows.values()], compositionCtx, motion, now);
       else if (isReorderable) renderReorderableList(list, section, rows);
       else reconcile(list, Array.from(rows.values(), (r) => r.el));
-      // The clock follows structural changes, including removals and reorders.
-      // Settle retained rows without interrupting independent text effects.
       let changedAt = prev?.changedAt;
       let entering = prev?.entering;
       if (changed || !motion?.ms || reduced.matches) {
@@ -794,8 +782,6 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
     }
   }
 
-  // Keep editable page contents mounted when the same destinations move
-  // from a bottom bar to a rail. Selection always follows the reducer.
   function navigationKey(e) {
     if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing || e.defaultPrevented) return;
     const tools = navigation.getAttribute('role') === 'toolbar';
@@ -803,8 +789,6 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
       : '.du-destination:is(button:enabled,a[href])')];
     const index = enabled.indexOf(e.target);
     if (index < 0) return;
-    // Follow the actual axis of the destination group, including custom
-    // headers whose links stack only when the mobile menu opens.
     const group = e.target.closest('[data-du-node=row],[data-du-node=column]');
     const layout = group && navigation.contains(group) ? getComputedStyle(group) : null;
     const vertical = layout ? layout.display === 'block' || layout.flexDirection === 'column'
@@ -925,8 +909,6 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
     if (section.composition) collectControls(section.composition);
     const nodes = section.items.filter(item => !ids || ids.has(item.button?.id)).map(({button:b}) => {
       const label = text(b.label);
-      // Only local fragment links may bypass native button behavior. A
-      // confirmation must always complete before any navigation happens.
       const target = !b.disabled && !b.action.confirm && destinationHref?.(b.id);
       const href = typeof target === 'string' && target.startsWith('#') ? target : null;
       const signature = JSON.stringify([label, b.icon, b.disabled, b.action, href, customized.has(b.id)]);
@@ -979,8 +961,6 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
     seenCustomSlots = new Set();
     try {
       const { sections, style, navigation:nav } = screen;
-      // presentScreen validated both references before this render. A
-      // contextual toolbar occupies the same bottom slot as navigation.
       const bars = screen.floating_bars;
       const toolbar = bars?.toolbar ? sections[nav ? 1 : 0] : null;
       const first = (nav ? 1 : 0) + (toolbar ? 1 : 0);
@@ -1028,11 +1008,7 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
     }
   }
 
-  // Keep the page mounted under a native dialog. Dispatch and inspection
-  // always use the visible owner, even when both owners use the same key.
   const sources = new Map();
-  // Only the mounted window needs a selection update. Selection is page
-  // metadata and never invalidates the row descriptor or its height index.
   function markCurrent(el) {
     const id = el.dataset.duId ?? el.dataset.duRowId;
     if (id && screen.selected_row === id) el.setAttribute('aria-current', 'true');
@@ -1066,8 +1042,6 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
       const reflow = previous.gap !== gap || previous.inline !== inline;
       previous.gap = gap;
       previous.inline = inline;
-      // The page and a list can change together. Use the new generation
-      // even when the list's own notification has not yet arrived.
       const next = slices ? (Object.hasOwn(slices,source) ? slices[source] : null) : previous.descriptor;
       previous.refresh(next,reflow);
       return;
@@ -1085,11 +1059,6 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
     const binding = {key:source,port,gap,inline,refresh};
     const entries = new WeakMap();
     function rowNode(item, index, previous, action) {
-      // We have checked the complete address against this source and slot.
-      // A trailing checkmark is decoration. Keep keyboard focus and the
-      // accessible control when it changes. A new label, role, address,
-      // disabled state, confirmation or custom content needs a new control.
-      // A retained button dispatches only against the last verified version.
       const reusable = !action?.confirm && !avatar && resolveText === defaultText;
       const checked = !!action && item.accessory?.kind === 'checkmark';
       const accessory = checked || item.accessory?.kind === 'none' ? null : item.accessory;
@@ -1125,8 +1094,6 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
     }
     sources.set(owner,binding);
     binding.unsubscribe = core.subscribeSlice(source, (descriptor, meta) => {
-      // A pending screen notification owns layout and may remove this list.
-      // The ordinary independent subscription still works with custom cores.
       if (meta?.slices && meta.slices[key] !== screen) return;
       refresh(descriptor);
     });
@@ -1207,8 +1174,6 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
       slotScopes.delete('sheet');
     }
     if (next && (next !== activeSheet || moved)) {
-      // Respect split layouts. Sheet placement is independent of the
-      // semantic session and never changes confirmation dialog modality.
       const screenPlacement = screen.presentation?.id === next.id ? screen.presentation.placement : null;
       const placement = inline ? null : (screenPlacement && screenPlacement !== 'modal' ? screenPlacement : sheetPlacement?.(next.id));
       if (placement === 'bottom' || placement === 'fullscreen') sheet.dataset.placement = placement;
@@ -1232,8 +1197,6 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
       paintSections(sheetSections, next.sections, 'sheet', {
         ms: screen.style?.motion_ms, curve: 'EaseOut', fade: true, rise: 0, scale: 100,
       });
-      // Changing modality requires closing the native dialog. Keep the
-      // same nodes, subscriptions and scroll position for this selection.
       if (moved && sheet.open) sheet.close();
       if (!sheet.open) {
         if (inline) {
@@ -1393,7 +1356,6 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
     }
     let reply;
     if (pending || input.cmd === 'row_control' || input.cmd === 'activate_row') {
-      // A confirmation always targets the staged slot, regardless of caller fields.
       const {key,index,generation} = pending || input;
       if (!currentSource || (!pending && state.confirm) || key !== currentSource.key ||
           generation !== currentSource.descriptor?.generation || !Number.isInteger(index) ||
@@ -1591,7 +1553,6 @@ export function mountSemantic(root, core, key, { resolveText = defaultText, reso
     );
     startExitTransition(pendingMove, pendingSpec);
     const restoreScroll = nextRoute ? routeScroll.transition(activeRoute, nextRoute, pagePane.scrollTop) : null;
-    // Route memory reads the pane, including pages without tabs or a row source.
     pagePane.classList.toggle('du-routed', !!nextRoute);
     if (!nextRoute && screen?.navigation?.selected !== next.navigation?.selected) pagePane.scrollTop = 0;
     const selectionChanged = screen?.selected_row !== next.selected_row;

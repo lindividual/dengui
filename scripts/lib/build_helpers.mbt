@@ -1,9 +1,6 @@
 ///|
-/// Pure helpers for building MoonBit foreign_library packages into iOS XCFrameworks
-/// and Android NDK shared libraries (`dengui build ios-sim | xcframework | android-ndk`).
 
 ///|
-/// Strip trailing slashes (except root `"/"`) and leading `"./"` segments.
 pub fn normalize_path(path : String) -> String {
   let mut p = path.trim().to_owned()
   while p.has_prefix("./") && p.length() > 2 {
@@ -20,7 +17,6 @@ pub fn normalize_path(path : String) -> String {
 }
 
 ///|
-/// Join `base` and `child`, returning `child` unchanged when it is absolute.
 pub fn join_path(base : String, child : String) -> String {
   let c = normalize_path(child)
   if c.has_prefix("/") {
@@ -41,7 +37,6 @@ pub fn join_path(base : String, child : String) -> String {
 }
 
 ///|
-/// Resolve `path` against `cwd` when `path` is relative.
 pub fn resolve_path(cwd : String, path : String) -> String {
   let trimmed = path.trim().to_owned()
   if trimmed == "" {
@@ -55,7 +50,6 @@ pub fn resolve_path(cwd : String, path : String) -> String {
 }
 
 ///|
-/// Return the parent directory of `path`, or `"."` if none.
 pub fn dir_name(path : String) -> String {
   let p = normalize_path(path)
   if p == "/" {
@@ -69,7 +63,6 @@ pub fn dir_name(path : String) -> String {
 }
 
 ///|
-/// Return the final path component of `path`.
 pub fn base_name(path : String) -> String {
   let p = normalize_path(path)
   if p == "/" {
@@ -82,8 +75,6 @@ pub fn base_name(path : String) -> String {
 }
 
 ///|
-/// Compute `child` relative to `root` when `child` is strictly inside `root`,
-/// or `Some(".")` when they are equal.
 pub fn relative_subpath(root : String, child : String) -> String? {
   let r = normalize_path(root)
   let c = normalize_path(child)
@@ -107,9 +98,6 @@ fn strip_line_comment(line : String) -> String {
 }
 
 ///|
-/// Extract runtime imports for the temporary iOS package. Regular imports
-/// retain aliases. Keep conditional blocks intact so MoonBit can resolve the
-/// target predicate itself, including compound expressions and shared aliases.
 pub fn parse_moon_pkg_imports(pkg_text : String) -> Array[String] {
   let out : Array[String] = []
   let lines = pkg_text
@@ -172,8 +160,6 @@ pub fn parse_moon_pkg_imports(pkg_text : String) -> Array[String] {
 }
 
 ///|
-/// Generate the temporary `moon.pkg` used when cross-compiling a `foreign_library`
-/// entry package for an iOS Simulator or Device slice.
 pub fn render_ios_xcf_moon_pkg(
   imports : Array[String],
   target : String,
@@ -219,8 +205,6 @@ pub fn render_ios_xcf_moon_pkg(
 }
 
 ///|
-/// Parse newline-delimited JSON output from `moon build --output-json` and return
-/// the last native artifact archive path.
 pub fn parse_native_artifact_from_moon_log(log_text : String) -> String? {
   let mut path : String? = None
   for raw_line in log_text.split("\n") {
@@ -252,7 +236,6 @@ pub fn android_abi_triple(abi : String) -> String? {
 }
 
 ///|
-/// Parse a comma-separated list of Android ABIs (defaulting to `["arm64-v8a"]`).
 pub fn parse_abi_list(raw : String) -> Array[String] {
   let out : Array[String] = []
   for part in raw.split(",") {

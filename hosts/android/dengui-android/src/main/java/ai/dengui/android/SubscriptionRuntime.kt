@@ -135,7 +135,6 @@ class SubscriptionRuntime private constructor(
         val monitor = DefaultNetworkMonitor(context) { online ->
           emit(id, JSONObject().put("online", online))
         }
-        // A synchronous initial event may immediately stop or replace us.
         entries[key] = Entry(cancel = monitor::stop)
         monitor.start()
         return

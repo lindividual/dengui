@@ -1,6 +1,4 @@
 ///|
-/// Shared `DGW2` (Little-Endian) binary wire primitives, `ErrorReply`, and
-/// `RowPageReply` framing. `StepReply` zero-JSON encoding lives in `core/wire_dgw2.mbt`.
 const DGW_TAG_ROW_META : Byte = b'\x10'
 const DGW_TAG_ROW_ITEM_JSON : Byte = b'\x11'
 
@@ -53,7 +51,6 @@ fn write_tlv_str(out : Array[Byte], tag : Byte, s : String) -> Unit {
 }
 
 ///|
-/// Encode a `DGW2` `ErrorReply` frame (used by `Core` and `bridge`).
 pub fn encode_binary_error(message : String) -> Bytes {
   let out : Array[Byte] = []
   write_dgw2_header(out, dgw2_kind_error, 0)
@@ -109,8 +106,6 @@ fn decode_utf8_str(data : Bytes, label : String) -> Result[String, String] {
 }
 
 ///|
-/// Read a bounded page from an on-demand row source and encode the reply as a
-/// `DGW2` `RowPageReply` (or `ErrorReply`) binary frame.
 pub fn[Model, Event] Core::read_rows_binary(
   self : Core[Model, Event],
   key : String,
@@ -143,7 +138,6 @@ pub fn[Model, Event] Core::read_rows_binary(
 }
 
 ///|
-/// Decode a `DGW2` `RowPageReply` or `ErrorReply` frame.
 pub fn decode_row_page_binary(
   frame : Bytes,
 ) -> Result[BinaryRowPageFrame, String] {

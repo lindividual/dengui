@@ -314,7 +314,6 @@ internal fun DengRowContent(
   }
 }
 
-// Measure from the original position so reversing a drag never accumulates rounding errors.
 internal fun reorderPreview(
   ids: List<String>, id: String, distance: Float, heights: Map<String, Int>,
 ): Pair<List<String>, Float> {
@@ -363,8 +362,6 @@ internal fun DengReorderableSection(
       modifier = Modifier
         .fillMaxWidth()
         .onGloballyPositioned { containerCoords = it }
-        // Track drags in fixed section coordinates so reordering rows and translating
-        // the dragged row never corrupt pointer deltas or lose progress across slow frames.
         .pointerInput(section.id, baseIds) {
           awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -390,7 +387,6 @@ internal fun DengReorderableSection(
                   draggingId = null
                   dragOffsetY = 0f
                   if (action != null) {
-                    // Hold finalOrder until baseIds updates to avoid a snap-back frame before dispatch commits.
                     order = finalOrder
                     committed = true
                     currentOnTrigger(action)
@@ -568,7 +564,6 @@ private fun DengDataTable(
   }
 }
 
-
 @Composable
 internal fun DengSemanticButtonRow(
   button: DengUiButton,
@@ -609,8 +604,6 @@ internal fun DengSemanticButtonRow(
     val filled = preset == "filled"
     Button(
       onClick = { onTrigger(button.action) }, enabled = !button.disabled,
-      // Constrain the Material button including content padding. Leave
-      // unspecified sizing to Material and allow wrapped labels to grow.
       modifier = tagged.fillMaxWidth()
         .then(look.minHeight?.let { Modifier.heightIn(min = maxOf(48, it).dp) } ?: Modifier)
         .then(if (customLabel != null) Modifier.semantics { contentDescription = label } else Modifier),
@@ -816,8 +809,6 @@ private fun DengProgress(item: DengUiItem.Progress, resolveText: (String, Map<St
       }
     }
     val bar = Modifier.fillMaxWidth()
-    // The shared palette also maps secondaryContainer to the accent. The
-    // Material default track would therefore look full at every value.
     val track = MaterialTheme.colorScheme.primary.copy(alpha = .18f)
     if (fraction == null) {
       if (scale == 0f || (LocalStyle.current != null && motion == null)) {

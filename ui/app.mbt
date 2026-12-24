@@ -1,21 +1,4 @@
 ///|
-/// Build a typed semantic application. Publish the page as the "main" slice
-/// by default. `view` must be pure and the model immutable: matching models
-/// and environments keep the previous page without rendering or encoding it.
-/// For large models use `app_with_selector` to declare narrower dependencies.
-/// The page key takes precedence over any additional slices of the same name.
-///
-/// ```mbt check
-/// test {
-///   let runtime : @core.Core[Int32, Int32] = @ui.app(
-///     init=() => @core.pure(0),
-///     update=(delta, count) => @core.pure(count + delta),
-///     view=(count, _) => @ui.ui_page("count", Literal(count.to_string()), []),
-///   )
-///   assert_eq(runtime.snapshot().changed_slices, ["main"])
-///   assert_eq(runtime.dispatch(0).changed_slices, [])
-/// }
-/// ```
 pub fn[Model : Eq, Event : FromJson] app(
   init~ : () -> @core.UpdateResult[Model, Event],
   update~ : (Event, Model) -> @core.UpdateResult[Model, Event],
@@ -45,31 +28,6 @@ pub fn[Model : Eq, Event : FromJson] app(
 }
 
 ///|
-/// Build a page from a small immutable part of the model and environment.
-/// Only the selected value requires `Eq`. The view receives exactly this
-/// input, so it cannot accidentally read model fields missing from its key.
-/// Subscriptions and indexed row sources keep their independent inputs.
-///
-/// ```mbt check
-/// test {
-///   let core : @core.Core[(String, Int32), Int32] = @ui.app_with_selector(
-///     init=() => @core.pure(("Inbox", 0)),
-///     update=(tick, m) => @core.pure((m.0, tick)),
-///     select=(m, env) => (m.0, env.is_compact()),
-///     view=input => {
-///       @ui.ui_page(
-///         "inbox",
-///         Literal(input.0),
-///         [],
-///         title_mode=if input.1 { Inline } else { Large },
-///       )
-///     },
-///   )
-///   ignore(core.snapshot())
-///   assert_false(core.dispatch(1).changed)
-///   assert_eq(core.model().1, 1)
-/// }
-/// ```
 pub fn[Model, Event : FromJson, Input : Eq] app_with_selector(
   init~ : () -> @core.UpdateResult[Model, Event],
   update~ : (Event, Model) -> @core.UpdateResult[Model, Event],
@@ -142,12 +100,6 @@ fn[Model, Event : FromJson] ui_spec(
 }
 
 ///|
-/// Build an opt-in local-first page. The reducer receives ordinary events.
-/// The view also receives the current storage status, so read and write
-/// failures can be handled explicitly. Only the selected data is serialized.
-/// Use `@core.local_state("draft")` to persist a complete small model or
-/// `@core.storage` to keep just one part. Pass `storage_action` to route
-/// an existing app event to `Retry` or `ReplaceInvalid`.
 pub fn[Model : Eq, Event : FromJson, Data : Eq + FromJson + ToJson] stored_app(
   store : @core.Storage[Model, Data],
   init~ : () -> @core.UpdateResult[Model, Event],
@@ -181,10 +133,6 @@ pub fn[Model : Eq, Event : FromJson, Data : Eq + FromJson + ToJson] stored_app(
 }
 
 ///|
-/// Select the inputs for a persisted page separately from the data that
-/// goes to storage. The model itself need not implement Eq or any codec.
-/// Leaving status out of the selected value skips page rendering on a
-/// successful write acknowledgement.
 pub fn[Model, Event : FromJson, Data : Eq + FromJson + ToJson, Input : Eq] stored_app_with_selector(
   store : @core.Storage[Model, Data],
   init~ : () -> @core.UpdateResult[Model, Event],

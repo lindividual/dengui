@@ -237,7 +237,6 @@ fn history_sheet(m : Model, paged : Bool) -> @ui.UiSheet {
 }
 
 ///|
-/// A shared responsive page. Use `layout(core.model()).to_json_value()` on the wire.
 pub fn layout(m : Model, paged~ : Bool = false) -> @ui.UiLayout {
   let goal = m.goal.count()
   let count = m.entries
@@ -344,8 +343,6 @@ pub fn layout(m : Model, paged~ : Bool = false) -> @ui.UiLayout {
       motion=@ui.motion(220, [Fade, Rise(6)]),
     ),
   ]
-  // Even a short list belongs to the sheet. The root only needs the latest
-  // three entries. Never ship a second copy of them while history is closed.
   let lazy_history = paged && count > 0
   let history = history_sheet(m, paged)
   if count > 0 {
@@ -374,13 +371,11 @@ pub fn layout(m : Model, paged~ : Bool = false) -> @ui.UiLayout {
 }
 
 ///|
-/// Access the semantic controls alone, for example `screen(core.model())`.
 pub fn screen(m : Model) -> @ui.UiScreen {
   layout(m).screen
 }
 
 ///|
-/// Shared palette and typography for `@reading.layout(model)`.
 pub let style : @ui.UiStyle = {
   ..@ui.UiStyle::default(),
   serif: true,
@@ -388,7 +383,6 @@ pub let style : @ui.UiStyle = {
 }
 
 ///|
-/// Build the shared app with `@core.Core::new(@reading.spec())`.
 pub fn spec() -> @core.AppSpec[Model, Event] {
   {
     ..journal_spec(),
@@ -397,8 +391,6 @@ pub fn spec() -> @core.AppSpec[Model, Event] {
 }
 
 ///|
-/// Build the full journal, including history pages for native and Web hosts.
-/// Call `@reading.runtime().snapshot()` to get the initial step.
 pub fn runtime() -> @core.Core[Model, Event] {
   @core.Core::with_slices(journal_spec(), {
     "journal": @core.Slice::select_with_wire(

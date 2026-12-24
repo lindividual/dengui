@@ -19,7 +19,6 @@ static inline int32_t deng_moonbit_bytes_len(const uint8_t *b) {
 }
 
 // dengui v2 minimal 6-symbol ABI.
-// Returned strings are refcounted MoonBit UTF-16 objects: copy and decref immediately.
 void deng_setup(void);
 const uint16_t *deng_snapshot(void);
 const uint16_t *deng_dispatch(const uint16_t *event_json);
@@ -28,7 +27,6 @@ const uint16_t *deng_set_env(const uint16_t *env_json);
 const uint16_t *deng_debug(const uint16_t *command_json);
 
 // Additive DGW2 binary wire ABI resolved dynamically so v1.0 6-symbol archives
-// still link cleanly and fall back to JSON at runtime.
 typedef const uint8_t *(*deng_snapshot_bin_fn)(void);
 typedef const uint8_t *(*deng_bytes_bin_fn)(const uint8_t *);
 typedef const uint8_t *(*deng_resolve_bin_fn)(int32_t, const uint8_t *);

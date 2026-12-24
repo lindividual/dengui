@@ -1,5 +1,4 @@
 ///|
-/// Declarative cross-host Capability / Plugin schema model and JSON parser.
 #derive(Eq, Debug)
 pub(all) struct CapabilityParamDef {
   name : String

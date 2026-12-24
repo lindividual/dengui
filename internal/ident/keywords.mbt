@@ -1,6 +1,3 @@
-// Escape target-language keywords *after* normalising the full identifier.
-// Keep wire keys, CSS properties and translation keys unchanged.
-
 ///|
 pub fn swift(ident : String) -> String {
   match ident {

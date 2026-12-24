@@ -1,5 +1,4 @@
 ///|
-// A fresh build ID keeps an installed project's data and identity untouched.
 fn capture_id(dir : String) -> String {
   "org.dengui.capture.p\{@env.now()}" + preview_slug(@lib.base_name(dir))
 }
@@ -18,8 +17,6 @@ priv struct CaptureOptions {
 }
 
 ///|
-// Native decoders expect scalar values. Omit unset fields entirely so
-// the device's own text preference survives an ordinary capture.
 fn CaptureOptions::native_request(
   self : CaptureOptions,
   bundle? : String,
@@ -174,8 +171,6 @@ priv enum CaptureArtifact {
 }
 
 ///|
-// Cases run sequentially. Cache only successful builds, so --keep-going
-// can retry a failed build and never attempts to install a partial file.
 async fn build_once(
   artifacts : Map[CaptureArtifact, String],
   key : CaptureArtifact,
@@ -190,8 +185,6 @@ async fn build_once(
 }
 
 ///|
-// One invocation owns the compiled apps. Never cache a running host,
-// user data or a request. Each mobile case still installs from scratch.
 priv struct CaptureRun {
   input : ProjectInput
   sdk : String
@@ -223,8 +216,6 @@ async fn CaptureRun::web(
     let script = @fs.read_text(self.sdk + "/hosts/web/capture.js")
     escape_markup(@fs.read_text(build.web(capture=script)))
   })
-  // Apply overrides before the first module runs. Only validated numbers
-  // enter the style, and the production page keeps its system defaults.
   let e = options.safe_area
   let (left, right) = if options.rtl { (e[3], e[1]) } else { (e[1], e[3]) }
   let css = "html:root{font-size:\{options.font_scale.unwrap_or(1.0) * 16}px;--du-safe-top:\{e[0]}px;--du-safe-left:\{left}px;--du-safe-bottom:\{e[2]}px;--du-safe-right:\{right}px}"
@@ -241,8 +232,6 @@ async fn CaptureRun::web(
       old="&lt;/head&gt;",
       new="&lt;style&gt;" + css + "&lt;/style&gt;&lt;/head&gt;",
     )
-  // Desktop Chrome clamps its outer window on phones. Use a real child
-  // viewport so vw, media queries and the reported environment all agree.
   let frame =
     #|<!doctype html>
     #|<style>body{margin:0;overflow:hidden}iframe{border:none;display:block}</style>
@@ -280,8 +269,6 @@ async fn CaptureRun::web(
 }
 
 ///|
-// Check the signature, IHDR pixel dimensions and terminal IEND before
-// publishing a renderer output. Mobile logical sizes can be rounded.
 fn capture_png_matches(
   png : Bytes,
   width : Double,
@@ -318,7 +305,6 @@ priv struct ControlFrame {
 
 ///|
 fn ControlFrame::within(self : ControlFrame, w : Double, h : Double) -> Bool {
-  // A rounded device window can differ from the last edge by one unit.
   self.id != "" &&
   self.width > 0 &&
   self.height > 0 &&
@@ -427,7 +413,6 @@ async fn CaptureRun::render(self : CaptureRun, spec : CaptureSpec) -> Captured {
 }
 
 ///|
-// Check what the renderer observed before publishing its image.
 fn CaptureSpec::check_preferences(
   self : CaptureSpec,
   fields : Map[String, Json],
@@ -458,7 +443,6 @@ fn CaptureSpec::check_preferences(
   }
   if options.font_scale is Some(requested) {
     if target == "ios" {
-      // The probe verifies the closest native category before reporting.
       guard fields.get("dynamic_type") is Some(String(name)) && name != "" else {
         fail("missing iOS Dynamic Type category")
       }

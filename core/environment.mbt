@@ -1,9 +1,4 @@
 ///|
-/// Typed platform facts available to application `view_model` policy.
-///
-/// Hosts push environment facts as JSON. `parse_environment` normalizes
-/// both flat Apple/Web-style keys and nested Android-style objects into
-/// one pure MoonBit struct. Missing facts keep conservative defaults.
 #derive(Eq, Debug)
 pub(all) struct Environment {
   values : EnvironmentValues
@@ -77,8 +72,6 @@ pub fn Environment::safe_height(self : Environment) -> Double {
 }
 
 ///|
-/// True when the host requests compact layout or a measured viewport
-/// has less than 600 logical units between its safe edges.
 pub fn Environment::is_compact(self : Environment) -> Bool {
   self.horizontal_size_class == "compact" ||
   (self.viewport_width > 0.0 && self.safe_width() < 600.0)
@@ -156,8 +149,6 @@ fn env_first_number(
 }
 
 ///|
-/// Parse flat or nested platform environment JSON into a typed `Environment`.
-/// Unknown or malformed facts fall back to conservative defaults.
 pub fn parse_environment(json : String) -> Environment {
   let parsed = @json.parse(json) catch { _ => return Environment::default() }
   environment_from_json(parsed)

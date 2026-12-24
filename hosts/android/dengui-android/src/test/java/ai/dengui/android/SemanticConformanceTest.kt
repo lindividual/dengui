@@ -68,7 +68,6 @@ class SemanticConformanceTest {
     val baseScreen = DengUiScreen.fromJson(baseJson)
     val patchedJson = applyValuesPatchJson(baseJson, patchValues)
 
-    // Structural CoW & immutability assertions
     assertNotSame(baseJson, patchedJson)
     assertSame(
       baseJson.getJSONArray("sections").getJSONObject(1),
@@ -98,7 +97,6 @@ class SemanticConformanceTest {
     assertTrue(expected.getBoolean("untouched_section_preserved"))
     assertEquals(baseScreen.sections[1], patchedScreen.sections[1])
 
-    // DengSlotStore assertions
     val store = DengSlotStore()
     store.syncFrom(baseScreen)
     store.applyPatch(patchValues)
@@ -119,7 +117,6 @@ class SemanticConformanceTest {
     val baseScreen = DengUiScreen.fromJson(baseJson)
     val patchedJson = applyValuesPatchJson(baseJson, patchValues)
 
-    // Untouched section preserves reference under structural CoW.
     assertNotSame(baseJson, patchedJson)
     assertSame(
       baseJson.getJSONArray("sections").getJSONObject(1),

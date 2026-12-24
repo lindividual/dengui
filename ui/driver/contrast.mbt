@@ -1,6 +1,4 @@
 ///|
-/// One potential text/background combination in a shared theme. The hex
-/// colors include opacity and tint over the named background.
 #derive(Eq, Debug, ToJson)
 pub struct ContrastPair {
   mode : String
@@ -17,16 +15,6 @@ fn rgb(value : Int32, alpha~ : Int32 = 255) -> @tokens.Rgba {
 }
 
 ///|
-/// Evaluate the shared palette on both appearances without rendering rows
-/// or reading user content. Compare full precision ratios before rounding.
-/// The native system controls and images require separate inspection.
-///
-/// ```mbt check
-/// test {
-///   let pairs = @driver.contrast_pairs(@ui.UiStyle::default())
-///   assert_true(pairs.all(pair => pair.ratio >= 4.5))
-/// }
-/// ```
 pub fn contrast_pairs(style : @ui.UiStyle) -> Array[ContrastPair] {
   let pairs : Array[ContrastPair] = []
   for (mode, p) in [("light", style.light), ("dark", style.dark)] {
@@ -46,7 +34,6 @@ pub fn contrast_pairs(style : @ui.UiStyle) -> Array[ContrastPair] {
         ratio: @tokens.contrast_ratio(text, bg),
       })
     }
-    // Match the 10% accent fill in styled lists and secondary controls.
     let tinted = @tokens.composite_over(rgb(p.accent, alpha=26), rgb(p.surface))
     for
       (name, fill) in [

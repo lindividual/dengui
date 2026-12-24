@@ -1,6 +1,4 @@
 ///|
-/// A grid's horizontal tracks. Source order is preserved across reflow.
-/// The last row keeps the same column widths even if it is incomplete.
 #derive(Eq, Debug, ToJson)
 pub struct UiGridMetrics {
   sections : Array[String]
@@ -11,9 +9,6 @@ pub struct UiGridMetrics {
 }
 
 ///|
-/// Available space in logical units. A pane includes its outer margins.
-/// Leading offsets start at the safe edge, so they work in either text
-/// direction. The host measures text and determines actual row heights.
 #derive(Eq, Debug, ToJson)
 pub struct UiLayoutMetrics {
   safe_width : Double
@@ -27,7 +22,6 @@ pub struct UiLayoutMetrics {
 }
 
 ///|
-/// Zero-based group, row and column of one section on the page.
 #derive(Eq, Debug, ToJson)
 pub struct UiSectionPlacement {
   group : Int32
@@ -38,8 +32,6 @@ pub struct UiSectionPlacement {
 }
 
 ///|
-/// Find one section in a measured page. Use the stable section ID from
-/// the page definition. A modal's contents are a separate screen.
 pub fn UiLayoutMetrics::section(
   self : UiLayoutMetrics,
   id : String,
@@ -63,8 +55,6 @@ pub fn UiLayoutMetrics::section(
 }
 
 ///|
-// Rejecting a column at an exact fit because of division roundoff causes
-// a one-pixel discrepancy between a host and its headless UI test.
 fn fitting_columns(
   available : Double,
   minimum : Double,
@@ -80,10 +70,6 @@ fn fitting_columns(
 }
 
 ///|
-/// Query the same fit policy as a full-width grid before creating a page.
-/// For a page that includes a split detail, use the page's measure method.
-///
-/// `let count = @ui.UiStyle::default().columns(env, limit=3)`
 pub fn UiStyle::columns(
   self : UiStyle,
   env : @core.Environment,
@@ -103,11 +89,6 @@ pub fn UiStyle::columns(
 }
 
 ///|
-/// Resolve a page built for this environment. This is pure and does not
-/// render the screen, serialize it or read any paged rows. Rebuild a
-/// model-driven detail with the new environment before measuring a resize.
-///
-/// `let track = page.measure(env).map(plan => plan.section("summary"))`
 pub fn UiLayout::measure(
   self : UiLayout,
   env : @core.Environment,

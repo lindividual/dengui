@@ -1,5 +1,3 @@
-// Semantic DOM leaf controls and reorderable list rendering, extracted from
-// deng-semantic.js to mirror DengSemanticControls on Apple and Android.
 import { reconcile } from './deng-keyed.js';
 import { symbol, checkmark } from './deng-icons.js';
 import { renderGraphic } from './deng-graphic.js';
@@ -50,9 +48,6 @@ export function createSemanticControls({
     if (item.icon) el.append(symbol(item.icon));
   }
 
-  // A controlled field keeps the same DOM node while its slice is replaced.
-  // Do not overwrite marked text, move the caret on echo or dispatch both
-  // compositionend and the browser's final input event.
   const edits = new WeakMap();
   function applyFieldError(row, input, errEl, errVal) {
     const msg = errVal ? text(errVal) : '';
@@ -631,8 +626,6 @@ export function createSemanticControls({
     }
   }
 
-  // Keep the accessible state current even while the visual fill is
-  // catching up. Transform transitions retarget from the displayed width.
   function progress(item, previous, motion) {
     const el = previous ?? node('div', 'du-progress');
     if (!previous) {
@@ -748,8 +741,6 @@ export function createSemanticControls({
     return wrap;
   }
 
-  // Keep drag controls outside buttons, labels and editors. Reuse wrappers by
-  // row identity, but detach them entirely when the section stops reordering.
   const reorderRows = new WeakMap();
   const reorderState = new WeakMap();
   function renderReorderableList(list, section, rows) {
@@ -779,7 +770,6 @@ export function createSemanticControls({
           press('edit', { id: state.sectionId, value: next });
         };
 
-        // Smooth pointer-driven live drag-to-reorder with lifted card & real-time sibling displacement.
         const startPointerDrag = (e) => {
           if (e.button != null && e.button !== 0) return;
           if (!interactive(wrap) || state.pointerDrag) return;
@@ -873,7 +863,6 @@ export function createSemanticControls({
         };
         wrap.addEventListener('pointerdown', startPointerDrag);
 
-        // Keep HTML5 DnD fallback for assistive tech and synthetic DnD tests.
         handle.addEventListener('dragstart', e => {
           if (state.pointerDrag) {
             e.preventDefault();

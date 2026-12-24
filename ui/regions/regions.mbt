@@ -1,6 +1,4 @@
 ///|
-/// Resolve named content in presentation order. Validate the whole binding
-/// before invoking any renderer so incomplete screens cannot partly dispatch.
 pub fn[T] bind(
   order : Array[String],
   bindings : Map[String, () -> T],

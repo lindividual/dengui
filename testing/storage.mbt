@@ -1,6 +1,4 @@
 ///|
-/// A private, in-memory replacement for the host's string records. Share this
-/// object between fresh TestApps to simulate a restart. Seeds are copied.
 struct MemoryStorage {
   values : Map[String, String]
 }
@@ -11,15 +9,11 @@ pub fn MemoryStorage::new(initial~ : Map[String, String] = {}) -> MemoryStorage 
 }
 
 ///|
-/// Read a committed value in a MoonBit test. The headless protocol never
-/// exports this map, storage keys or raw request payloads.
 pub fn MemoryStorage::get(self : MemoryStorage, key : String) -> String? {
   self.values.get(key)
 }
 
 ///|
-/// Outstanding requests for one core, including untracked set/remove
-/// effects. Drop the queue at restart and keep only MemoryStorage.
 struct StorageQueue {
   pending : @sorted_map.SortedMap[Int32, @core.EffectRequest]
   mut flushing : Bool
@@ -38,8 +32,6 @@ pub fn StorageQueue::new() -> StorageQueue {
 }
 
 ///|
-/// Queue a snapshot or subsequent step exactly once. A manually supplied
-/// result overrides the fake host and never modifies its stored data.
 pub fn StorageQueue::record(
   self : StorageQueue,
   step : @core.StepResult,
@@ -57,7 +49,6 @@ pub fn StorageQueue::record(
   for request in step.effects {
     match request.kind {
       "storage.get" | "storage.set" | "storage.remove" => {
-        // Bound retained fire-and-forget requests in long inspector sessions.
         if self.pending.length() >= 10000 {
           self.pending.clear()
           self.overflow = true
@@ -71,8 +62,6 @@ pub fn StorageQueue::record(
 }
 
 ///|
-/// Number of operations delivered by the most recent flush, including
-/// successful deliveries before a step limit or observer error.
 pub fn StorageQueue::processed(self : StorageQueue) -> Int32 {
   self.processed
 }
@@ -98,9 +87,6 @@ fn MemoryStorage::reply(
 }
 
 ///|
-/// Simulate only storage operations, in request order. Each step may add
-/// work or cancel a queued request. The caller observes every callback
-/// after the commit and after the queue has recorded its follow-up work.
 pub fn[Model, Event] StorageQueue::flush(
   self : StorageQueue,
   core : @core.Core[Model, Event],

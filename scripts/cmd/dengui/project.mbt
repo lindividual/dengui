@@ -1,6 +1,4 @@
 ///|
-// Keep executable paths in the framework. App metadata selects the MoonBit
-// package and the screen slice, never a platform-specific build command.
 #derive(FromJson, ToJson)
 priv struct Project {
   name : String
@@ -148,8 +146,6 @@ async fn new_project(matches : @argparse.Matches) -> Unit {
 }
 
 ///|
-// Both standalone projects and file previews use the same host and agent
-// entries. A preview is built in a private temporary workspace.
 async fn write_project(
   dir : String,
   sdk : String,
@@ -269,9 +265,6 @@ async fn ProjectInput::close(self : ProjectInput) -> Unit {
 }
 
 ///|
-// Reserve distinct prefixes for plain, escaped and long preview stems.
-// A literal "u2d" must never overwrite the build of "-". Bound the ID
-// so the package, APK, mapping file and app bundle fit one path component.
 fn preview_slug(name : String) -> String {
   let bytes = @utf8.encode(name)
   if bytes.length() <= 96 &&
@@ -289,7 +282,6 @@ fn preview_slug(name : String) -> String {
     }
     return text.to_string()
   }
-  // A stable FNV-1a suffix keeps very long Unicode filenames usable.
   let mut hash = 0xcbf29ce484222325UL
   for b in bytes {
     hash = (hash ^ b.to_int().to_uint64()) * 0x100000001b3UL
@@ -387,9 +379,6 @@ async fn check_empty_project(dir : String) -> Unit {
 }
 
 ///|
-// Moon builds packages relative to the current directory. A workspace may
-// keep several apps below the same module while each app owns its manifest,
-// entry, agent and output directory.
 async fn in_moon_module(dir : String) -> Bool {
   let mut current = @fs.realpath(dir)
   while current != "" {
@@ -513,7 +502,6 @@ async fn run_project_build(cwd : String, matches : @argparse.Matches) -> Unit {
   }
   let build : AppBuild = { root, project, sdk, out: work + "/next", }
   errdefer @async.protect_from_cancel(() => {
-    // If a rollback itself failed, leave the previous files for recovery.
     if !@fs.exists(work + "/previous") {
       @fs.remove(work, recursive=true, allow_missing=true)
     }
@@ -545,8 +533,6 @@ async fn run_project_build(cwd : String, matches : @argparse.Matches) -> Unit {
 }
 
 ///|
-// Rename only the files this build produced. Unrelated output files survive
-// and a failed build never leaves a partially written bundle or Web module.
 async fn AppBuild::publish(
   self : AppBuild,
   dest : String,
@@ -571,8 +557,6 @@ async fn AppBuild::publish(
   } else {
     ""
   }
-  // Migrate older Android records without granting ownership of a
-  // pre-existing, caller-supplied mapping file or symbols archive.
   let previous_files = if prior == record {
     names.copy()
   } else if (variant == "android-release" || variant == "android-benchmark") &&

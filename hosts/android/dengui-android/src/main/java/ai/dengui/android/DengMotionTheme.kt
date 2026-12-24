@@ -4,7 +4,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import org.json.JSONObject
 
-/** Read the public, bounded tokens exported by dengui/motion. */
 @Immutable
 class DengMotionTheme(values: JSONObject = JSONObject()) {
   private fun ms(value: Int) = value.coerceIn(80, 800)

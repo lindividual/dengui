@@ -1,5 +1,4 @@
 ///|
-/// Emit Kotlin (Android / Compose) ViewModel data classes, enums, and JSON helpers.
 fn is_enum_name(schema : AppSchema, name : String) -> Bool {
   for e in schema.enums {
     if e.name == name {
@@ -326,8 +325,6 @@ pub fn emit_kotlin(
 }
 
 ///|
-/// Emit an `@Immutable` slice snapshot class and `@Composable remember<Name>Slices(core)`
-/// helper subscribing to all struct-typed `view_model` slices in Jetpack Compose.
 pub fn emit_kotlin_compose(
   schema : AppSchema,
   package_name~ : String = "ai.dengui.generated",
