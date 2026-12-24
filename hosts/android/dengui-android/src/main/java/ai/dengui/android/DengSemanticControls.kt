@@ -383,12 +383,15 @@ internal fun DengReorderableSection(
                 val event = awaitPointerEvent()
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                 if (!change.pressed) {
-                  val finalOrder = order
+                  if (change.isConsumed) break
+                  change.consume()
+                  val (finalOrder, _) = reorderPreview(baseIds, id, change.position.y - startY, heights)
                   val action = if (finalOrder != baseIds) currentSection.reorderAction(finalOrder) else null
                   draggingId = null
                   dragOffsetY = 0f
                   if (action != null) {
                     // Hold finalOrder until baseIds updates to avoid a snap-back frame before dispatch commits.
+                    order = finalOrder
                     committed = true
                     currentOnTrigger(action)
                   } else {
