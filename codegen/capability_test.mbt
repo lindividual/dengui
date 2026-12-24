@@ -24,8 +24,16 @@ let sample_capability_schema_json : String =
   #|          "name": "purchase",
   #|          "kind": "iap.purchase",
   #|          "params": [
-  #|            { "name": "productId", "wire": "product_id", "type": "string", "required": true }
+  #|            { "name": "productId", "wire": "product_id", "type": "string", "required": true },
+  #|            { "name": "quantity", "type": "int" },
+  #|            { "name": "sandbox", "type": "bool", "required": false },
+  #|            { "name": "metadata", "type": "string_map", "required": false },
+  #|            { "name": "extra", "type": "json", "required": false }
   #|          ]
+  #|        },
+  #|        {
+  #|          "name": "restore",
+  #|          "kind": "iap.restore"
   #|        }
   #|      ]
   #|    }
@@ -38,6 +46,10 @@ let sample_capability_schema_json : String =
   #|        { "name": "url", "wire": "url", "type": "string", "required": true },
   #|        { "name": "headers", "wire": "headers", "type": "string_map", "required": false }
   #|      ]
+  #|    },
+  #|    {
+  #|      "name": "PingStream",
+  #|      "kind": "ping.stream"
   #|    }
   #|  ]
   #|}
@@ -52,36 +64,59 @@ test "parse_capability_schema parses plugins and streams" {
   assert_eq(schema.name, "host_capabilities_v1")
   assert_eq(schema.error_codes.length(), 4)
   assert_eq(schema.plugins.length(), 2)
-  assert_eq(schema.streams.length(), 1)
+  assert_eq(schema.streams.length(), 2)
   assert_eq(schema.plugins[0].methods[0].kind, "secure_storage.get")
+  assert_eq(schema.plugins[1].methods[0].params.length(), 5)
+  assert_eq(schema.plugins[1].methods[0].params[1].wire, "quantity")
+  assert_eq(schema.plugins[1].methods[0].params[1].required, true)
+  assert_eq(schema.plugins[1].methods[1].params.length(), 0)
   assert_eq(schema.streams[0].kind, "http.stream")
+  assert_eq(schema.streams[1].params.length(), 0)
 }
 
 ///|
-test "parse_capability_schema rejects duplicate capability kinds" {
-  let dup_json =
-    #|{
-    #|  "version": 1,
-    #|  "name": "dup",
-    #|  "error_codes": ["unsupported"],
-    #|  "plugins": [
-    #|    {
-    #|      "name": "A",
-    #|      "methods": [
-    #|        { "name": "one", "kind": "dup.kind", "params": [] },
-    #|        { "name": "two", "kind": "dup.kind", "params": [] }
-    #|      ]
-    #|    }
-    #|  ]
-    #|}
-  match @codegen.parse_capability_schema(dup_json) {
-    Err(msg) => assert_true(msg.contains("duplicate capability kind"))
-    Ok(_) => fail("expected duplicate kind error")
+test "parse_capability_schema rejects duplicate capability kinds and malformed inputs" {
+  let bad_inputs : Array[(String, String)] = [
+    ("not json", "invalid JSON"),
+    ("[]", "must be a JSON object"),
+    ("{\"name\":\"x\"}", "missing 'version'"),
+    ("{\"version\":0,\"name\":\"x\"}", "'version' must be >= 1"),
+    ("{\"version\":\"1\",\"name\":\"x\"}", "version"),
+    ("{\"version\":1,\"name\":\"\"}", "missing non-empty 'name'"),
+    ("{\"version\":1,\"name\":\"x\"}", "missing 'error_codes'"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":\"bad\"}", "'error_codes' must be an array"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":[\"\"]}", "error_codes"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":[\"e\"],\"plugins\":[]}", "'plugins' must be a non-empty array"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":[\"e\"],\"plugins\":[1]}", "plugin entry must be an object"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":[\"e\"],\"plugins\":[{\"name\":\"\"}]}", "plugin missing non-empty 'name'"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":[\"e\"],\"plugins\":[{\"name\":\"P\",\"methods\":[]}]}", "'methods' must be a non-empty array"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":[\"e\"],\"plugins\":[{\"name\":\"P\",\"methods\":[1]}]}", "method must be an object"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":[\"e\"],\"plugins\":[{\"name\":\"P\",\"methods\":[{\"name\":\"\"}]}]}", "method missing non-empty 'name'"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":[\"e\"],\"plugins\":[{\"name\":\"P\",\"methods\":[{\"name\":\"m\",\"kind\":\"\"}]}]}", "method missing non-empty 'kind'"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":[\"e\"],\"plugins\":[{\"name\":\"P\",\"methods\":[{\"name\":\"m\",\"kind\":\"a.b\",\"params\":\"bad\"}]}]}", "'params' must be an array"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":[\"e\"],\"plugins\":[{\"name\":\"P\",\"methods\":[{\"name\":\"m\",\"kind\":\"a.b\",\"params\":[1]}]}]}", "param must be an object"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":[\"e\"],\"plugins\":[{\"name\":\"P\",\"methods\":[{\"name\":\"m\",\"kind\":\"a.b\",\"params\":[{\"name\":\"\"}]}]}]}", "param missing non-empty 'name'"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":[\"e\"],\"plugins\":[{\"name\":\"P\",\"methods\":[{\"name\":\"m\",\"kind\":\"a.b\",\"params\":[{\"name\":\"k\",\"wire\":1,\"type\":\"string\"}]}]}]}", "invalid 'wire'"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":[\"e\"],\"plugins\":[{\"name\":\"P\",\"methods\":[{\"name\":\"m\",\"kind\":\"a.b\",\"params\":[{\"name\":\"k\",\"type\":\"float\"}]}]}]}", "unsupported 'type'"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":[\"e\"],\"plugins\":[{\"name\":\"P\",\"methods\":[{\"name\":\"m\",\"kind\":\"a.b\",\"params\":[{\"name\":\"k\",\"type\":\"string\",\"required\":1}]}]}]}", "required must be a boolean"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":[\"e\"],\"plugins\":[{\"name\":\"P\",\"methods\":[{\"name\":\"one\",\"kind\":\"dup.k\"},{\"name\":\"two\",\"kind\":\"dup.k\"}]}]}", "duplicate capability kind"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":[\"e\"],\"plugins\":[{\"name\":\"P\",\"methods\":[{\"name\":\"m\",\"kind\":\"a.b\"}]}],\"streams\":\"bad\"}", "'streams' must be an array"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":[\"e\"],\"plugins\":[{\"name\":\"P\",\"methods\":[{\"name\":\"m\",\"kind\":\"a.b\"}]}],\"streams\":[1]}", "stream entry must be an object"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":[\"e\"],\"plugins\":[{\"name\":\"P\",\"methods\":[{\"name\":\"m\",\"kind\":\"a.b\"}]}],\"streams\":[{\"name\":\"\"}]}", "stream missing non-empty 'name'"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":[\"e\"],\"plugins\":[{\"name\":\"P\",\"methods\":[{\"name\":\"m\",\"kind\":\"a.b\"}]}],\"streams\":[{\"name\":\"S\",\"kind\":\"\"}]}", "missing non-empty 'kind'"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":[\"e\"],\"plugins\":[{\"name\":\"P\",\"methods\":[{\"name\":\"m\",\"kind\":\"a.b\"}]}],\"streams\":[{\"name\":\"S\",\"kind\":\"a.b\"}]}", "duplicate capability kind"),
+    ("{\"version\":1,\"name\":\"x\",\"error_codes\":[\"e\"],\"plugins\":[{\"name\":\"P\",\"methods\":[{\"name\":\"m\",\"kind\":\"a.b\"}]}],\"streams\":[{\"name\":\"S\",\"kind\":\"s.k\",\"params\":\"bad\"}]}", "'params' must be an array"),
+  ]
+  for pair in bad_inputs {
+    match @codegen.parse_capability_schema(pair.0) {
+      Err(msg) => assert_true(msg.contains(pair.1), msg="expected '\{pair.1}' in '\{msg}'")
+      Ok(_) => fail("expected error '\{pair.1}' for input: \{pair.0}")
+    }
   }
 }
 
 ///|
-test "emit_capabilities emits Swift, Kotlin, and TypeScript contracts" {
+test "emit_capabilities emits Swift, Kotlin, and TypeScript contracts for all param types" {
   let schema = match @codegen.parse_capability_schema(sample_capability_schema_json) {
     Ok(s) => s
     Err(e) => fail("unexpected parse error: \{e}")
@@ -93,7 +128,11 @@ test "emit_capabilities emits Swift, Kotlin, and TypeScript contracts" {
   assert_true(swift.contains("static let httpStream = \"http.stream\""))
   assert_true(swift.contains("protocol DengSecureStoragePlugin: Sendable"))
   assert_true(swift.contains("func get(key: String) async -> JSONValue"))
-  assert_true(swift.contains("func purchase(productId: String) async -> JSONValue"))
+  assert_true(
+    swift.contains(
+      "func purchase(productId: String, quantity: Int, sandbox: Bool?, metadata: [String: String]?, extra: JSONValue?) async -> JSONValue",
+    ),
+  )
 
   let kt = @codegen.emit_capabilities_kotlin(schema)
   assert_true(kt.contains("enum class DengCapabilityErrorCode(val wire: String)"))
@@ -101,7 +140,11 @@ test "emit_capabilities emits Swift, Kotlin, and TypeScript contracts" {
   assert_true(kt.contains("const val HTTP_STREAM = \"http.stream\""))
   assert_true(kt.contains("interface DengSecureStoragePlugin"))
   assert_true(kt.contains("suspend fun get(key: String): JSONObject"))
-  assert_true(kt.contains("suspend fun purchase(productId: String): JSONObject"))
+  assert_true(
+    kt.contains(
+      "suspend fun purchase(productId: String, quantity: Int, sandbox: Boolean? = null, metadata: Map<String, String>? = null, extra: Any? = null): JSONObject",
+    ),
+  )
 
   let ts = @codegen.emit_capabilities_ts(schema)
   assert_true(ts.contains("export const DENG_CAPABILITY_ERROR_CODES"))
@@ -110,4 +153,9 @@ test "emit_capabilities emits Swift, Kotlin, and TypeScript contracts" {
   assert_true(ts.contains("HTTP_STREAM: \"http.stream\""))
   assert_true(ts.contains("export interface DengSecureStoragePlugin"))
   assert_true(ts.contains("get(key: string): Promise<DengCapabilityEnvelope>;"))
+  assert_true(
+    ts.contains(
+      "purchase(productId: string, quantity: number, sandbox?: boolean, metadata?: Record<string, string>, extra?: unknown): Promise<DengCapabilityEnvelope>;",
+    ),
+  )
 }

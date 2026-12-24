@@ -156,3 +156,168 @@ test "quickcheck kotlin enum with companion case picks non-colliding companion o
     max_size=20,
   )
 }
+
+///|
+fn prop_capability_schema_and_emitters_deterministic(
+  seed : (String, String, Int32, Bool),
+) -> Bool {
+  let plugin = "Cap" + sanitize_ident(seed.0, "Device")
+  let method_name = sanitize_ident(seed.1, "invoke").to_lower()
+  let kind = plugin.to_lower() + "." + method_name
+  let stream_kind = plugin.to_lower() + ".stream"
+  let ptypes = ["string", "int", "bool", "string_map", "json"]
+  let idx = (seed.2 & 2147483647) % ptypes.length()
+  let param_type = ptypes[idx]
+  let required = seed.3
+  let raw = Json::object({
+    "version": Json(1),
+    "name": Json::string("qc_caps"),
+    "error_codes": Json::array([
+      Json::string("unsupported"),
+      Json::string("permission_denied"),
+    ]),
+    "plugins": Json::array([
+      Json::object({
+        "name": Json::string(plugin),
+        "methods": Json::array([
+          Json::object({
+            "name": Json::string(method_name),
+            "kind": Json::string(kind),
+            "params": Json::array([
+              Json::object({
+                "name": Json::string("arg"),
+                "type": Json::string(param_type),
+                "required": Json::boolean(required),
+              }),
+            ]),
+          }),
+        ]),
+      }),
+    ]),
+    "streams": Json::array([
+      Json::object({
+        "name": Json::string("Events"),
+        "kind": Json::string(stream_kind),
+        "params": Json::array([]),
+      }),
+    ]),
+  }).stringify()
+  guard @codegen.parse_capability_schema(raw) is Ok(schema) else {
+    return false
+  }
+  let sw1 = @codegen.emit_capabilities_swift(schema)
+  let sw2 = @codegen.emit_capabilities_swift(schema)
+  let kt1 = @codegen.emit_capabilities_kotlin(schema)
+  let kt2 = @codegen.emit_capabilities_kotlin(schema)
+  let ts1 = @codegen.emit_capabilities_ts(schema)
+  let ts2 = @codegen.emit_capabilities_ts(schema)
+  sw1 == sw2 &&
+  kt1 == kt2 &&
+  ts1 == ts2 &&
+  sw1.contains("protocol Deng" + plugin) &&
+  sw1.contains("\"" + kind + "\"") &&
+  sw1.contains("\"" + stream_kind + "\"") &&
+  kt1.contains("interface Deng" + plugin) &&
+  kt1.contains("\"" + kind + "\"") &&
+  ts1.contains("export interface Deng" + plugin) &&
+  ts1.contains("\"" + kind + "\"")
+}
+
+///|
+test "quickcheck capability schema parser and emitters are deterministic" {
+  @qc.quick_check_fn(
+    prop_capability_schema_and_emitters_deterministic,
+    max_success=100,
+    max_size=20,
+  )
+}
+
+///|
+fn prop_parse_capability_schema_never_panics(garbage : String) -> Bool {
+  if garbage.contains("\"plugins\"") {
+    return true
+  }
+  @codegen.parse_capability_schema(garbage) is Err(_)
+}
+
+///|
+test "quickcheck parse_capability_schema rejects arbitrary malformed input cleanly" {
+  @qc.quick_check_fn(
+    prop_parse_capability_schema_never_panics,
+    max_success=100,
+    max_size=30,
+  )
+}
+
+///|
+fn prop_slot_view_model_emitters_deterministic(
+  seed : (String, String, Bool),
+) -> Bool {
+  let slot_name = "Slot" + sanitize_ident(seed.0, "Wave")
+  let slot_id = sanitize_ident(seed.1, "canvas").to_lower()
+  let with_samples = seed.2
+  let fields : Array[Json] = [
+    Json::object({ "name": Json::string("level"), "type": Json::string("double") }),
+    Json::object({ "name": Json::string("active"), "type": Json::string("bool") }),
+    Json::object({ "name": Json::string("mode"), "type": Json::string("Mode") }),
+  ]
+  if with_samples {
+    fields.push(
+      Json::object({
+        "name": Json::string("samples"),
+        "type": Json::string("array<double>"),
+      }),
+    )
+  }
+  let raw = Json::object({
+    "name": Json::string("PropSlots"),
+    "enums": Json::array([
+      Json::object({
+        "name": Json::string("Mode"),
+        "cases": Json::array([Json::string("idle"), Json::string("live")]),
+      }),
+    ]),
+    "slot_view_models": Json::array([
+      Json::object({
+        "name": Json::string(slot_name),
+        "slot_id": Json::string(slot_id),
+        "slice": Json::string("s_" + slot_id),
+        "fields": Json::array(fields),
+        "triggers": Json::array([
+          Json::object({
+            "name": Json::string("Pulse"),
+            "fields": Json::array([
+              Json::object({
+                "name": Json::string("gain"),
+                "type": Json::string("double"),
+              }),
+            ]),
+          }),
+        ]),
+      }),
+    ]),
+  }).stringify()
+  guard @codegen.parse_schema(raw) is Ok(schema) else { return false }
+  let mbt = @codegen.emit_slots_moonbit(schema)
+  let sw = @codegen.emit_slots_swift(schema)
+  let kt = @codegen.emit_slots_kotlin(schema)
+  let js = @codegen.emit_slots_js(schema)
+  let dts = @codegen.emit_slots_dts(schema)
+  mbt.contains(slot_name + "ViewModel") &&
+  mbt.contains("diff_values_patch") &&
+  sw.contains("struct " + slot_name + "ViewModel") &&
+  sw.contains("applySliceJSON") &&
+  kt.contains("data class " + slot_name + "ViewModel") &&
+  kt.contains("applySliceJson") &&
+  js.contains("apply" + slot_name + "Slice") &&
+  dts.contains("export interface " + slot_name + "ViewModel")
+}
+
+///|
+test "quickcheck slot_view_models parse and emit deterministically across all 5 targets" {
+  @qc.quick_check_fn(
+    prop_slot_view_model_emitters_deterministic,
+    max_success=100,
+    max_size=20,
+  )
+}

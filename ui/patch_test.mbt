@@ -751,3 +751,86 @@ test "ui_lazy_grid round-trips JSON, preserves wire parity, and patches items vi
   assert_true(resized.contains("\"grid\":{\"spacing\":12,\"columns\":3}"))
   assert_true(resized.contains("\"sections\":"))
 }
+
+///|
+fn sanitize_patch_text(raw : String, fallback : String) -> String {
+  let buf = StringBuilder()
+  for ch in raw {
+    if (ch >= 'a' && ch <= 'z') ||
+      (ch >= 'A' && ch <= 'Z') ||
+      (ch >= '0' && ch <= '9') ||
+      ch == ' ' ||
+      ch == '-' ||
+      ch == '_' {
+      buf.write_char(ch)
+    }
+  }
+  let s = buf.to_string().trim().to_owned()
+  if s == "" { fallback } else { s }
+}
+
+///|
+test "quickcheck diff_values_patch and apply_values_patch round-trip for arbitrary value updates" {
+  @qc.quick_check_fn(
+    fn(seed : (String, Int32, Bool, Int32, String)) {
+      let base : PatchModel = {
+        title: "Panel",
+        count: 1,
+        subtitle: Some("Idle"),
+        slider: 0.25,
+        slider_label: Some("25%"),
+        query: "init",
+        note: "line1",
+        date: "2026-12-16",
+        checked: false,
+        completed: Some(2),
+        progress_label: "20%",
+        disabled: false,
+        show_extra: false,
+        telemetry: 10,
+      }
+      let next_title = sanitize_patch_text(seed.0, "Panel")
+      let next_count = seed.1 & 1023
+      let next_checked = seed.2
+      let step = (seed.3 & 2147483647) % 21
+      let next_slider = step.to_double() * 0.05
+      let next_query = sanitize_patch_text(seed.4, "init")
+      let next_completed = (seed.3 & 2147483647) % 11
+      let updated : PatchModel = {
+        ..base,
+        title: next_title,
+        count: next_count,
+        subtitle: if next_checked { Some(next_query) } else { None },
+        slider: next_slider,
+        slider_label: if next_checked { None } else { Some("\{step * 5}%") },
+        query: next_query,
+        checked: next_checked,
+        completed: Some(next_completed),
+        progress_label: "\{next_completed * 10}%",
+      }
+      let p1 = build_patch_page(base)
+      let p2 = build_patch_page(updated)
+      if p1.screen == p2.screen {
+        return @ui.UiLayout::diff_values_patch(p1, p2) is None
+      }
+      guard @ui.UiLayout::diff_values_patch(p1, p2)
+        is Some((patch_json, patch_wire)) else {
+        return false
+      }
+      if patch_json.stringify() != patch_wire {
+        return false
+      }
+      guard patch_json is { "$values": Object(values), .. } else {
+        return false
+      }
+      if p1.screen.apply_values_patch(values) != Ok(p2.screen) {
+        return false
+      }
+      let session = @ui.UiSession::new()
+      session.present_json(p1.to_json_value()) is Ok(_) &&
+      session.present_json(patch_json) is Ok(_)
+    },
+    max_success=100,
+    max_size=25,
+  )
+}

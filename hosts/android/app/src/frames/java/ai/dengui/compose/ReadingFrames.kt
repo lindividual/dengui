@@ -58,11 +58,11 @@ class ReadingFrames : MainActivity(), Choreographer.FrameCallback {
     if (origin == 0L) return
     val t = ms(System.nanoTime())
     val items = screen.sections.firstOrNull()?.items ?: return
-    val hero = (items.getOrNull(0) as? DengUiItem.Hero)?.hero ?: return
-    val stats = (items.getOrNull(1) as? DengUiItem.MetricStrip)?.items ?: return
-    val count = (stats.getOrNull(1)?.value as? DengUiText.Literal)?.text?.toIntOrNull() ?: return
-    if (count > 0 && views.lastOrNull()?.first() != count &&
-        (hero.title as? DengUiText.Literal)?.text == "${count * 10} pages") {
+    val reading = items.firstOrNull { it is DengUiItem.Row && it.id == "reading" } as? DengUiItem.Row ?: return
+    val label = (reading.title as? DengUiText.Literal)?.text ?: return
+    val stat = items.firstOrNull { it is DengUiItem.Row && it.id == "stats-value-1" } as? DengUiItem.Row ?: return
+    val count = (stat.title as? DengUiText.Literal)?.text?.toIntOrNull() ?: return
+    if (count > 0 && views.lastOrNull()?.first() != count && label == "${count * 10} pages") {
       views.add(listOf(count, t))
     }
   }

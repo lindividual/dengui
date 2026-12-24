@@ -152,41 +152,41 @@ priv struct TraceCheckpoint[Model, Event] {
 }
 
 ///|
-pub struct Core[Model, Event] {
-  priv spec : AppSpec[Model, Event]
-  priv mut model : Model
-  priv mut env : Environment
-  priv mut rev : Int32
-  priv mut started : Bool
-  priv mut last_vm : Json
-  priv mut last_vm_str : String
-  priv mut last_slices : Map[String, String]
-  priv step_wire : Map[String, String]
-  priv selectors : Map[String, Slice[Model]]
-  priv slice_state : Map[String, Slice[Model]]
-  priv mirror : Bool
-  priv mut wire_only : Bool
-  priv mut slice_hits : Int32
-  priv mut slice_misses : Int32
-  priv mut next_effect_id : Int32
-  priv pending : Map[Int32, PendingEffect[Event]]
-  priv pending_key_to_id : Map[String, Int32]
-  priv active_subs : Map[String, ActiveSub[Event]]
-  priv sub_id_to_key : Map[Int32, String]
-  priv mut startup_effects : Array[Effect[Event]]
-  priv mut dispatch_count : Int32
-  priv mut resolve_count : Int32
-  priv mut effects_emitted : Int32
-  priv mut tracing : Bool
-  priv trace : Array[TraceEntry[Event]]
-  priv mut trace_seq : Int32
-  priv mut trace_checkpoint : TraceCheckpoint[Model, Event]?
-  priv mut trace_outcome : Map[String, Json]?
-  priv mut trace_start_rev : Int32
-  priv mut trace_from_initial : Bool
-  priv mut last_diff_vm : Json?
+struct Core[Model, Event] {
+  spec : AppSpec[Model, Event]
+  mut model : Model
+  mut env : Environment
+  mut rev : Int32
+  mut started : Bool
+  mut last_vm : Json
+  mut last_vm_str : String
+  mut last_slices : Map[String, String]
+  step_wire : Map[String, String]
+  selectors : Map[String, Slice[Model]]
+  slice_state : Map[String, Slice[Model]]
+  mirror : Bool
+  mut wire_only : Bool
+  mut slice_hits : Int32
+  mut slice_misses : Int32
+  mut next_effect_id : Int32
+  pending : Map[Int32, PendingEffect[Event]]
+  pending_key_to_id : Map[String, Int32]
+  active_subs : Map[String, ActiveSub[Event]]
+  sub_id_to_key : Map[Int32, String]
+  mut startup_effects : Array[Effect[Event]]
+  mut dispatch_count : Int32
+  mut resolve_count : Int32
+  mut effects_emitted : Int32
+  mut tracing : Bool
+  trace : Array[TraceEntry[Event]]
+  mut trace_seq : Int32
+  mut trace_checkpoint : TraceCheckpoint[Model, Event]?
+  mut trace_outcome : Map[String, Json]?
+  mut trace_start_rev : Int32
+  mut trace_from_initial : Bool
+  mut last_diff_vm : Json?
   // One decoded array for an ongoing debug read. Excluded from traces.
-  priv mut page_cache : (String, String, Array[Json])?
+  mut page_cache : (String, String, Array[Json])?
 }
 
 ///|

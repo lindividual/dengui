@@ -27,6 +27,40 @@ let wave_slot_schema_json : String =
   #|}
 
 ///|
+let rich_slot_schema_json : String =
+  #|{
+  #|  "name": "RichSlots",
+  #|  "enums": [
+  #|    { "name": "ChartMode", "cases": ["line", "bar"] }
+  #|  ],
+  #|  "slot_view_models": [
+  #|    {
+  #|      "name": "ChartSlot",
+  #|      "slot_id": "chart_canvas",
+  #|      "slice": "chart",
+  #|      "fields": [
+  #|        { "name": "title", "type": "string" },
+  #|        { "name": "count", "type": "int" },
+  #|        { "name": "active", "type": "bool" },
+  #|        { "name": "mode", "type": "ChartMode" },
+  #|        { "name": "subtitle", "type": "optional<string>" },
+  #|        { "name": "labels", "type": "array<string>" },
+  #|        { "name": "buckets", "type": "array<int>" }
+  #|      ],
+  #|      "triggers": [
+  #|        {
+  #|          "name": "SelectPoint",
+  #|          "fields": [
+  #|            { "name": "index", "type": "int" },
+  #|            { "name": "label", "type": "string" }
+  #|          ]
+  #|        }
+  #|      ]
+  #|    }
+  #|  ]
+  #|}
+
+///|
 test "parse_schema parses slot_view_models reusing FieldType and EnumDef" {
   let schema = match @codegen.parse_schema(wave_slot_schema_json) {
     Ok(s) => s
@@ -43,18 +77,34 @@ test "parse_schema parses slot_view_models reusing FieldType and EnumDef" {
 }
 
 ///|
-test "parse_schema rejects duplicate slot_id" {
-  let dup_json =
-    #|{
-    #|  "name": "DupSlots",
-    #|  "slot_view_models": [
-    #|    { "name": "A", "slot_id": "same", "slice": "s1", "fields": [{ "name": "x", "type": "int" }] },
-    #|    { "name": "B", "slot_id": "same", "slice": "s2", "fields": [{ "name": "y", "type": "int" }] }
-    #|  ]
-    #|}
-  match @codegen.parse_schema(dup_json) {
-    Err(msg) => assert_true(msg.contains("duplicate slot_id"))
-    Ok(_) => fail("expected duplicate slot_id error")
+test "parse_schema rejects duplicate slot_id and malformed slot_view_models" {
+  let bad_inputs : Array[(String, String)] = [
+    (
+      "{\"name\":\"DupSlots\",\"slot_view_models\":[{\"name\":\"A\",\"slot_id\":\"same\",\"slice\":\"s1\",\"fields\":[{\"name\":\"x\",\"type\":\"int\"}]},{\"name\":\"B\",\"slot_id\":\"same\",\"slice\":\"s2\",\"fields\":[{\"name\":\"y\",\"type\":\"int\"}]}]}",
+      "duplicate slot_id",
+    ),
+    (
+      "{\"name\":\"Bad\",\"slot_view_models\":\"nope\"}",
+      "slot_view_models",
+    ),
+    (
+      "{\"name\":\"Bad\",\"slot_view_models\":[{\"name\":\"\",\"slot_id\":\"a\",\"slice\":\"s\",\"fields\":[]}]}",
+      "name",
+    ),
+    (
+      "{\"name\":\"Bad\",\"slot_view_models\":[{\"name\":\"A\",\"slot_id\":\"\",\"slice\":\"s\",\"fields\":[]}]}",
+      "slot_id",
+    ),
+    (
+      "{\"name\":\"Bad\",\"slot_view_models\":[{\"name\":\"A\",\"slot_id\":\"a\",\"slice\":\"\",\"fields\":[]}]}",
+      "slice",
+    ),
+  ]
+  for pair in bad_inputs {
+    match @codegen.parse_schema(pair.0) {
+      Err(msg) => assert_true(msg.contains(pair.1), msg="expected '\{pair.1}' in '\{msg}'")
+      Ok(_) => fail("expected error '\{pair.1}' for input: \{pair.0}")
+    }
   }
 }
 
@@ -93,4 +143,31 @@ test "emit_slots generates MoonBit, Swift, Kotlin, JS, and d.ts with $values pat
   assert_true(dts.contains("export type WaveKind = \"sine\" | \"square\" | \"sawtooth\";"))
   assert_true(dts.contains("export interface WaveSlotViewModel"))
   assert_true(dts.contains("emitSetPhase(phase: number): void;"))
+}
+
+///|
+test "emit_slots covers string, int, optional, and array fields across all emitters" {
+  let schema = match @codegen.parse_schema(rich_slot_schema_json) {
+    Ok(s) => s
+    Err(e) => fail("unexpected parse error: \{e}")
+  }
+  let mbt = @codegen.emit_slots_moonbit(schema)
+  assert_true(mbt.contains("pub(all) struct ChartSlotViewModel"))
+  assert_true(mbt.contains("SelectPoint(Int32, String)"))
+
+  let swift = @codegen.emit_slots_swift(schema)
+  assert_true(swift.contains("struct ChartSlotViewModel"))
+  assert_true(swift.contains("case selectPoint(index: Int32, label: String)"))
+
+  let kt = @codegen.emit_slots_kotlin(schema, package_name="org.dengui.rich")
+  assert_true(kt.contains("data class ChartSlotViewModel"))
+  assert_true(kt.contains("data class SelectPoint(val index: Int, val label: String)"))
+
+  let js = @codegen.emit_slots_js(schema)
+  assert_true(js.contains("export function applyChartSlotSlice"))
+  assert_true(js.contains("emitSelectPoint(index, label)"))
+
+  let dts = @codegen.emit_slots_dts(schema)
+  assert_true(dts.contains("export interface ChartSlotViewModel"))
+  assert_true(dts.contains("emitSelectPoint(index: number, label: string): void;"))
 }

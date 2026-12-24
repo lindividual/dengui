@@ -1,6 +1,6 @@
 ///|
-pub struct AgentClient {
-  priv sock : @socket.Tcp
+struct AgentClient {
+  sock : @socket.Tcp
 }
 
 ///|

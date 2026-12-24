@@ -75,6 +75,8 @@ pub let dgw2_version : Byte
 
 pub fn[Event] effect(String, @json.Json, on_result? : ((@json.Json) -> Event?)?) -> Effect[Event]
 
+pub fn[Event] effect_biometrics_authenticate(String, allow_fallback? : Bool, (Result[Bool, CapabilityError]) -> Event?) -> Effect[Event]
+
 pub fn[Event] effect_cancel(Int32) -> Effect[Event]
 
 pub fn[Event] effect_cancel_key(String) -> Effect[Event]
@@ -95,6 +97,8 @@ pub fn[Event] effect_file_copy(String, String, on_result? : ((@json.Json) -> Eve
 
 pub fn[Event] effect_file_delete(String, on_result? : ((@json.Json) -> Event?)?) -> Effect[Event]
 
+pub fn[Event] effect_file_picker_pick(mime_types? : String, multiple? : Bool, (Result[@json.Json, CapabilityError]) -> Event?) -> Effect[Event]
+
 pub fn[Event] effect_file_stat(String, (@json.Json) -> Event?) -> Effect[Event]
 
 pub fn[Event] effect_haptic(String) -> Effect[Event]
@@ -104,6 +108,10 @@ pub fn[Event] effect_http(String, String, headers? : Map[String, String], body? 
 pub fn[Event] effect_http_download(String, String, headers? : Map[String, String], (@json.Json) -> Event?) -> Effect[Event]
 
 pub fn[Event] effect_http_upload(String, String, http_method? : String, field_name? : String, headers? : Map[String, String], (@json.Json) -> Event?) -> Effect[Event]
+
+pub fn[Event] effect_notifications_cancel(String, (Result[Unit, CapabilityError]) -> Event?) -> Effect[Event]
+
+pub fn[Event] effect_notifications_schedule(String, String, body? : String, delay_ms? : Int32, (Result[Unit, CapabilityError]) -> Event?) -> Effect[Event]
 
 pub fn[Event] effect_permission_check(String, (Result[PermissionStatus, CapabilityError]) -> Event?) -> Effect[Event]
 
@@ -116,6 +124,8 @@ pub fn[Event] effect_secure_storage_remove(String, (Result[Unit, CapabilityError
 pub fn[Event] effect_secure_storage_set(String, String, (Result[Unit, CapabilityError]) -> Event?) -> Effect[Event]
 
 pub fn[Event] effect_sequence(Array[Effect[Event]], stop_on_error? : Bool) -> Effect[Event]?
+
+pub fn[Event] effect_share(text? : String, url? : String, title? : String, (Result[Bool, CapabilityError]) -> Event?) -> Effect[Event]
 
 pub fn[Event] effect_storage_get(String, (@json.Json) -> Event?) -> Effect[Event]
 
@@ -216,9 +226,7 @@ pub(all) enum CapabilityErrorCode {
 pub fn CapabilityErrorCode::as_wire(Self) -> String
 pub fn CapabilityErrorCode::from_wire(String) -> Self
 
-pub struct Core[Model, Event] {
-  // private fields
-}
+type Core[Model, Event]
 pub fn[Model, Event] Core::active_subscriptions(Self[Model, Event]) -> Array[ActiveSubInfo]
 pub fn[Model, Event] Core::debug_command(Self[Model, Event], String) -> String
 pub fn[Model, Event] Core::dispatch(Self[Model, Event], Event) -> StepResult
@@ -376,15 +384,11 @@ pub fn[T, R] Environment::scoped(Self, EnvironmentKey[T], T, (Self) -> R raise?)
 pub fn[T] Environment::setting(Self, EnvironmentKey[T], T) -> Self
 pub fn Environment::to_json_value(Self) -> @json.Json
 
-pub struct EnvironmentKey[T] {
-  // private fields
-}
+type EnvironmentKey[T]
 pub fn[T : Eq] EnvironmentKey::new(T) -> Self[T]
 pub fn[T] EnvironmentKey::service(T) -> Self[T]
 
-pub struct EnvironmentValues {
-  // private fields
-}
+type EnvironmentValues
 pub impl Eq for EnvironmentValues
 pub impl @debug.Debug for EnvironmentValues
 
@@ -433,9 +437,7 @@ pub struct RowPage {
 }
 pub fn RowPage::to_json_value(Self) -> @json.Json
 
-pub struct Slice[Model] {
-  // private fields
-}
+type Slice[Model]
 pub fn[Child, Parent] Slice::contramap(Self[Child], (Parent) -> Child) -> Self[Parent]
 pub fn[Model, Key : Eq] Slice::interactive_rows((Model, Environment) -> Key, count~ : (Key) -> Int32, item~ : (Key, RowAddress) -> Result[RowBinding, String]) -> Self[Model]
 pub fn[Model, Key : Eq] Slice::rows((Model, Environment) -> Key, count~ : (Key) -> Int32, item~ : (Key, Int32) -> @json.Json) -> Self[Model]
@@ -465,9 +467,7 @@ pub(all) struct StepResult {
 pub fn StepResult::to_json_string(Self) -> String
 pub fn StepResult::to_json_value(Self) -> @json.Json
 
-pub struct Storage[Model, Data] {
-  // private fields
-}
+type Storage[Model, Data]
 
 pub(all) enum StorageAction {
   Retry

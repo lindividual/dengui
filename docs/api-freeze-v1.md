@@ -80,6 +80,13 @@ omitted by default and changing its references requires a full screen update.
 - Device & Timing: `timer.after`, `clipboard.write`, `haptic.impact`
 - Cancellation (consumed in `Core`): `effect.cancel`, `effect.cancel_key`
 
+### Host Capabilities v1 (`core/capabilities.mbt`, `core/capabilities_v1.schema.json`)
+- Standard device/platform capabilities with typed codegen contracts (`DengCapabilities.generated.{swift,kt}`, `deng-capabilities.generated.d.ts`) and fail-closed `CAPABILITY_UNAVAILABLE` error semantics when unregistered:
+  - Secure storage: `secure_storage.get`, `secure_storage.set`, `secure_storage.remove`
+  - Permissions: `permission.check`, `permission.request` (bridged to native `AppleSystemPermissions` / `AndroidSystemPermissions`)
+  - Streaming HTTP: `http.stream` (SSE across Apple `URLSession.bytes`, Android OkHttp `readUtf8Line`, Web `fetch` + `AbortController`)
+  - Device & OS actions: `biometrics.authenticate`, `share.sheet`, `file_picker.pick`, `notifications.schedule`, `notifications.cancel`
+
 ### Subscriptions (`core/sub.mbt`)
 - `ws` (`sub_websocket`): bi-directional WebSocket frames (`open`, `close`, `error`, JSON frames) with `ws.send`
 - `interval` (`sub_interval`): periodic timer ticks (`{ "tick": n }`)
@@ -94,7 +101,7 @@ omitted by default and changing its references requires a full screen update.
 - `dengui/bridge`: `register`, `snapshot`, `dispatch`, `resolve`, `set_env`, `debug`
 - `dengui/realtime`: `RealtimeConfig`, `RealtimeModel`, `RealtimeEvent`, `realtime_init`, `realtime_update`, `realtime_subscriptions`, `compute_backoff_ms`
 - `dengui/testing`: `TestApp` virtual-clock test harness (`assert_settled`, `assert_timeout_settles`, `assert_replay_verified`)
-- `dengui/codegen`: `parse_schema`, `emit_swift`, `emit_ts`, `emit_moonbit`, `emit_kotlin`
+- `dengui/codegen`: `parse_schema`, `emit_swift`, `emit_ts`, `emit_moonbit`, `emit_kotlin`, `parse_capabilities`, `emit_capabilities_swift`, `emit_capabilities_kotlin`, `emit_capabilities_ts`, `SlotViewModelDef`, `emit_slots_moonbit`, `emit_slots_swift`, `emit_slots_kotlin`, `emit_slots_js`, `emit_slots_dts`
 
 ### Design Tokens & Localization
 - `dengui/tokens`: `parse_tokens`, `audit_tokens`, `audit_token_warnings`, `contrast_ratio`, `relative_luminance`, `composite_over`, `emit_css`, `emit_swift`, `emit_kotlin`, `emit_ts`, `emit_moonbit`
@@ -130,6 +137,8 @@ omitted by default and changing its references requires a full screen update.
 - `dengui drive --port <p> --script <file> [--platform] --out <dir>`: drive a running host `DebugServer`
 - `dengui smoke [--binary] [--port]`: run loopback debug server smoke check
 - `dengui codegen <schema> [--check] ...`: generate/verify typed event & ViewModel bindings
+- `dengui codegen --capabilities <schema> [--check] ...`: generate/verify Host Capabilities v1 Swift/Kotlin/TS contracts
+- `dengui codegen --slots <schema> [--check] ...`: generate/verify `CustomSlot` ViewModel (`$values` patch + trigger) MoonBit/Swift/Kotlin/JS/DTS bindings
 - `dengui tokens <tokens> [--check|--audit-only] ...`: audit WCAG contrast and emit design tokens
 - `dengui i18n <strings> [--check|--audit-only] ...`: audit localization catalogs and emit platform strings
 - `dengui link`: generate host bridge manifests/bindings
@@ -181,3 +190,4 @@ omitted by default and changing its references requires a full screen update.
 - Added developer-experience (DX) tooling and hybrid native-view parity: `dengui dev` live-reload Web dev server, optional `dengui.json` `"web_slots"` manifest field wired into `dengui build web` and `dengui dev`, Android `DenguiView(..., customSlot =)` parameter parity, multi-host `demos/hybrid_wave/` showcase, and `docs/hybrid-custom-slot.md`.
 - Added production form enhancements (`TextField` `secure`, `keyboard` / `UiKeyboard`, `submit_label` / `UiSubmitLabel`, `on_submit` / `<id>.$submit`, `error` / `<id>.$error`; `TextArea` `error`) and searchable picker (`SearchPicker`, `UiChoice`, `@ui.search_picker`, `@ui.choice`, `$dengui_input` `"choice"`, `$values` selection/error slot patching) across MoonBit Core, Web, Apple SwiftUI, and Android Jetpack Compose.
 - Added advanced list interactions: sticky section headers (`UiSection.sticky_header`), drag-to-reorder sections (`UiSection.reorderable`, `UiInput::Reorder`, `$dengui_input` `"reorder"`), and structured data tables (`UiItem::Table`, `@ui.data_table`, `UiTableColumn`, `UiTableRow`, `UiTableSort`, `UiColumnAlign`, `UiSortDirection`, `UiInput::Sort`, `$dengui_input` `"sort"`) across MoonBit Core, Web, Apple SwiftUI, and Android Jetpack Compose.
+- Added Host Capabilities v1 (`core/capabilities_v1.schema.json`, `dengui codegen --capabilities`, system permission bridges, SSE `http.stream`, biometrics/share/file_picker/notifications contracts) and `CustomSlot` ViewModel codegen (`SlotViewModelDef`, `dengui codegen --slots`, flat scalar/enum/trigger `$values` patching across Apple, Android, and Web).

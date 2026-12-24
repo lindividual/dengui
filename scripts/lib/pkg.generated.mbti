@@ -59,9 +59,7 @@ pub fn walk_nodes(@json.Json, Array[@json.Json]) -> Unit
 // Errors
 
 // Types and methods
-pub struct AgentClient {
-  // private fields
-}
+type AgentClient
 pub fn AgentClient::close(Self) -> Unit
 pub async fn AgentClient::cmd(Self, @json.Json) -> @json.Json
 pub async fn AgentClient::cmd_allow_failure(Self, @json.Json) -> @json.Json

@@ -8,13 +8,13 @@ pub(all) enum SlicePatch {
 ///|
 /// A pure, named projection. Its dependency type stays inside the closure,
 /// so projections with different keys can share one map.
-pub struct Slice[Model] {
-  priv evaluate : (Model, Environment) -> (Slice[Model], Json)?
-  priv evaluate_wire : ((Model, Environment) -> (Slice[Model], String)?)?
-  priv evaluate_patch : ((Model, Environment, Bool) -> (Slice[Model], SlicePatch)?)?
-  priv materialize_wire : (() -> String)?
-  priv encode_dgw2 : ((Dgw2StringTable) -> (Byte, Bytes)?)?
-  priv source : RowSource?
+struct Slice[Model] {
+  evaluate : (Model, Environment) -> (Slice[Model], Json)?
+  evaluate_wire : ((Model, Environment) -> (Slice[Model], String)?)?
+  evaluate_patch : ((Model, Environment, Bool) -> (Slice[Model], SlicePatch)?)?
+  materialize_wire : (() -> String)?
+  encode_dgw2 : ((Dgw2StringTable) -> (Byte, Bytes)?)?
+  source : RowSource?
 }
 
 ///|

@@ -1,11 +1,11 @@
 ///|
 /// A typed, process-local key. Declare it once at module scope and reuse it.
 /// Two separately created keys always refer to different values.
-pub struct EnvironmentKey[T] {
-  priv identity : @ref.Ref[Unit]
-  priv slot : @ref.Ref[T?]
-  priv fallback : T
-  priv equals : ((T, T) -> Bool)?
+struct EnvironmentKey[T] {
+  identity : @ref.Ref[Unit]
+  slot : @ref.Ref[T?]
+  fallback : T
+  equals : ((T, T) -> Bool)?
 }
 
 ///|
@@ -54,8 +54,8 @@ fn[T] EnvironmentKey::read(self : EnvironmentKey[T], binding : EnvBinding) -> T 
 
 ///|
 /// Immutable application bindings. Host JSON and diagnostics omit all values.
-pub struct EnvironmentValues {
-  priv bindings : Array[EnvBinding]
+struct EnvironmentValues {
+  bindings : Array[EnvBinding]
 }
 
 ///|

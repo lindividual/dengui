@@ -182,10 +182,116 @@ fn fmt_stat(label : String, values : Array[Double]) -> String {
 }
 
 ///|
+async fn verify_report(path : String) -> Unit {
+  let raw = @fs.read_text(path)
+  let doc = @json.parse(raw)
+  guard doc
+    is {
+      "workload": "matched-chat-5k-100",
+      "runs": Number(runs_num, ..),
+      "dropped_frames": Number(dropped_num, ..),
+      "peak_heap_mb": Number(heap_num, ..),
+      "summary": expected_summary,
+      "raw_runs": Array(raw_runs),
+      ..
+    } else {
+    fail("invalid matched-chat report schema in " + path)
+  }
+  let runs = runs_num.to_int()
+  guard runs > 0 && raw_runs.length() == runs else {
+    fail("run count mismatch in " + path)
+  }
+  let ready_ms : Array[Double] = []
+  let edit_draft_ms : Array[Double] = []
+  let send_ms : Array[Double] = []
+  let switch_conv_ms : Array[Double] = []
+  let burst_100_ms : Array[Double] = []
+  let frame_intervals_ms : Array[Double] = []
+  let mut dropped_total = 0
+  let mut peak_heap_mb = 0.0
+  for i, run in raw_runs {
+    guard run
+      is {
+        "ok": true,
+        "width": Number(w, ..),
+        "height": Number(h, ..),
+        "warmup": Number(warmup, ..),
+        "samples": Number(samples, ..),
+        "final_total_messages": Number(final_total, ..),
+        "ready_ms": Number(r, ..),
+        "dropped_frames": Number(d, ..),
+        "peak_heap_mb": Number(heap, ..),
+        ..
+      } else {
+      fail("invalid raw run #\{i} in " + path)
+    }
+    guard w == 390.0 && h == 820.0 else {
+      fail("unexpected viewport in run #\{i}")
+    }
+    let expected_total = 5000 + (warmup.to_int() + samples.to_int()) * 101
+    guard final_total.to_int() == expected_total else {
+      fail(
+        "final_total_messages mismatch in run #\{i}: expected \{expected_total}",
+      )
+    }
+    ready_ms.push(r)
+    dropped_total += d.to_int()
+    if heap > peak_heap_mb {
+      peak_heap_mb = heap
+    }
+    extract_doubles(run, "edit_draft_ms", edit_draft_ms)
+    extract_doubles(run, "send_ms", send_ms)
+    extract_doubles(run, "switch_conv_ms", switch_conv_ms)
+    extract_doubles(run, "burst_100_ms", burst_100_ms)
+    extract_doubles(run, "frame_intervals_ms", frame_intervals_ms)
+  }
+  guard dropped_total == dropped_num.to_int() else {
+    fail("dropped_frames mismatch in " + path)
+  }
+  guard round3(peak_heap_mb) == round3(heap_num) else {
+    fail("peak_heap_mb mismatch in " + path)
+  }
+  let recomputed = Json::object({
+    "cold_ready_ms": summarize(ready_ms),
+    "edit_draft_ms": summarize(edit_draft_ms),
+    "send_ms": summarize(send_ms),
+    "switch_conv_ms": summarize(switch_conv_ms),
+    "burst_100_ms": summarize(burst_100_ms),
+    "frame_interval_ms": summarize(frame_intervals_ms),
+  })
+  guard recomputed == expected_summary else {
+    fail(
+      "summary percentile mismatch in " +
+      path +
+      "\nexpected: " +
+      expected_summary.stringify() +
+      "\nrecomputed: " +
+      recomputed.stringify(),
+    )
+  }
+  println(
+    "Verified " +
+    path +
+    " (\{runs} runs, \{edit_draft_ms.length()} samples/action, \{dropped_total} dropped frames, \{round3(peak_heap_mb)} MB peak heap)",
+  )
+}
+
+///|
 async fn main {
   let args = @env.args()
   guard args.length() >= 2 else {
-    println("Usage: moon run benchmarks/web-chat/run.mbtx -- <web-dist-dir> [runs] [out.json]")
+    println(
+      "Usage: moon run benchmarks/web-chat/run.mbtx -- <web-dist-dir> [runs] [out.json] | verify <report.json>",
+    )
+    return
+  }
+  if args[1] == "verify" {
+    guard args.length() >= 3 else {
+      fail("Usage: moon run benchmarks/web-chat/run.mbtx -- verify <report.json>")
+    }
+    for i in 2..<args.length() {
+      verify_report(args[i])
+    }
     return
   }
   let dist_dir = args[1]

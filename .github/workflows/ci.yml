@@ -89,6 +89,11 @@ jobs:
           moon run benchmarks/web-orders/compare.mbtx verify docs/benchmarks/2026-12-13-web-focus.json
           moon run benchmarks/web-orders/compare.mbtx verify docs/benchmarks/2026-12-13-web-orders-focus.json
 
+      - name: Validate matched chat web benchmark protocol
+        run: |
+          moon check --deny-warn benchmarks/web-chat/run.mbtx
+          moon run benchmarks/web-chat/run.mbtx -- verify docs/benchmarks/2026-12-24-web-chat.json
+
       - name: Validate Android orders and startup measurement protocols
         run: |
           moon check --deny-warn benchmarks/android-orders/compare.mbtx

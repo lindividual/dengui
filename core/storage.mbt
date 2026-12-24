@@ -25,13 +25,13 @@ pub(all) enum StorageAction {
 /// Select the immutable part of the model to keep in one versioned record.
 /// Use a distinct key for each independent owner. Restore receives the
 /// latest model, including transient state changed during the read.
-pub struct Storage[Model, Data] {
-  priv key : String
-  priv version : Int32
-  priv select : (Model) -> Data
-  priv restore : (Model, Data) -> Model
-  priv migrate : ((Int32, Json) -> Result[Data, String])?
-  priv merge : ((Data, Data, Data) -> Data)?
+struct Storage[Model, Data] {
+  key : String
+  version : Int32
+  select : (Model) -> Data
+  restore : (Model, Data) -> Model
+  migrate : ((Int32, Json) -> Result[Data, String])?
+  merge : ((Data, Data, Data) -> Data)?
 }
 
 ///|
