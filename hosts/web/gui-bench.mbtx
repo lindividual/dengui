@@ -63,8 +63,11 @@ async fn dashboard() -> String {
   let proto_url = "'data:text/javascript;base64," +
     @base64.encode(@fs.read_binary("hosts/web/deng-semantic-protocol.generated.js")) +
     "'"
+  let bin_src = @fs.read_text("hosts/web/deng-wire-binary.js")
+    .replace(old="'./deng-semantic-protocol.generated.js'", new=proto_url)
+    .replace(old="\"./deng-semantic-protocol.generated.js\"", new=proto_url)
   let bin_url = "'data:text/javascript;base64," +
-    @base64.encode(@fs.read_binary("hosts/web/deng-wire-binary.js")) +
+    @base64.encode(@utf8.encode(bin_src)) +
     "'"
   for name in ["deng-core.js", "deng-keyed.js"] {
     let raw_bytes = if name == "deng-core.js" {
@@ -110,7 +113,15 @@ async fn measure(
 ) -> Json {
   let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
   defer server.close()
-  let chrome = @env.get_env_var("CHROME_BIN").unwrap_or("google-chrome")
+  let chrome = match @env.get_env_var("CHROME_BIN") {
+    Some(bin) => bin
+    None =>
+      if @fs.exists("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome") {
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+      } else {
+        "google-chrome"
+      }
+  }
   let route = if rows == 0 {
     "/?auto"
   } else {
@@ -288,6 +299,7 @@ async fn main {
     )
     let probe = @fs.read_text("hosts/web/reading.live.mjs")
     let entry = @fs.read_text("hosts/web/reading.js")
+      .replace(old="'./deng-core.js'", new="'dengui/deng-core.js'")
     let html = @fs.read_text("dist/web/reading.html")
     guard html.contains(entry) else { fail("Missing offline entry") }
     let page = html.replace(old=entry, new=entry + "\n" + probe)

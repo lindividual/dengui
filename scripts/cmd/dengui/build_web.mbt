@@ -224,6 +224,8 @@ async fn AppBuild::web(
     } else if name == "deng-core.js" {
       inline_dependency(source, "deng-semantic-protocol.generated")
       |> inline_dependency("deng-wire-binary")
+    } else if name == "deng-wire-binary.js" {
+      inline_dependency(source, "deng-semantic-protocol.generated")
     } else if name == "deng-icons.js" {
       inline_dependency(source, "deng-semantic-protocol.generated")
     } else if linked && (name == "semantic.js" || name == "measured.js") {

@@ -7,7 +7,7 @@ cd "$ROOT"
 
 echo "== [1/3] Apple decode & \$values patch microbenchmark =="
 if command -v swift >/dev/null 2>&1; then
-  swift test --package-path hosts/apple --filter DecodeBenchTests
+  swift test --build-system native --package-path hosts/apple --filter DecodeBenchTests
 else
   echo "skip: swift not found"
 fi

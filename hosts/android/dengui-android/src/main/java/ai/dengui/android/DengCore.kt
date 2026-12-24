@@ -722,6 +722,7 @@ class DengCore<VM>(
   )
 
   private val binaryScreenListeners = LinkedHashMap<String, MutableList<BinaryScreenObserver>>()
+  private val lastBinaryScreens = LinkedHashMap<String, DengUiScreen>()
 
   internal fun observeScreenBinary(
     key: String,
@@ -731,6 +732,7 @@ class DengCore<VM>(
   ): () -> Unit {
     val obs = BinaryScreenObserver(onScreen, onPatch, onClear)
     binaryScreenListeners.getOrPut(key) { mutableListOf() }.add(obs)
+    lastBinaryScreens[key]?.let(onScreen)
     return {
       binaryScreenListeners[key]?.remove(obs)
       if (binaryScreenListeners[key]?.isEmpty() == true) {
@@ -765,6 +767,7 @@ class DengCore<VM>(
     for (entry in decoded.slices) {
       when (entry) {
         is DengDgw2SliceEntry.Screen -> {
+          lastBinaryScreens[entry.key] = entry.screen
           binaryScreenListeners[entry.key]?.toList()?.forEach { it.onScreen(entry.screen) }
         }
         is DengDgw2SliceEntry.Patch -> {
@@ -774,6 +777,7 @@ class DengCore<VM>(
           val updated = _slices.value.toMutableMap()
           if (entry.value == null || entry.value === JSONObject.NULL) {
             updated.remove(entry.key)
+            lastBinaryScreens.remove(entry.key)
             binaryScreenListeners[entry.key]?.toList()?.forEach { it.onClear() }
           } else {
             updated[entry.key] = entry.value

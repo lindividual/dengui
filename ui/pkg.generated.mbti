@@ -72,6 +72,12 @@ pub fn item(UiItem) -> UiNode
 
 pub fn linear_gradient(Array[UiGradientStop], angle? : Int32) -> UiGradient
 
+pub fn memo(String, UInt64, () -> UiNode) -> UiNode
+
+pub fn memo_hash_combine(UInt64, UInt64) -> UInt64
+
+pub fn memo_hash_string(String) -> UInt64
+
 pub fn menu(String, UiText, Array[UiButton], icon? : UiIcon, disabled? : Bool, content? : UiNode) -> UiItem
 
 pub fn menu_slot(String, UiText, Array[UiButton], UiNode, icon? : UiIcon, disabled? : Bool, style? : UiControlStyle) -> UiNode
@@ -98,6 +104,8 @@ pub fn radial_gradient(Array[UiGradientStop], cx? : Int32, cy? : Int32) -> UiGra
 
 pub fn refresh_container(String, UiNode, on_refresh~ : UiAction, refreshing? : Bool, height? : Int32) -> UiNode
 
+pub fn reset_memo_cache() -> Unit
+
 pub fn[T] responsive(@core.Environment, compact~ : T, medium~ : T, expanded~ : T) -> T
 
 pub fn row(Array[UiNode], gap? : Int32, align? : UiAlign, collapse_below? : Int32) -> UiNode
@@ -106,7 +114,7 @@ pub fn row_slot(String, UiText, UiNode, subtitle? : UiText, value? : UiText, ico
 
 pub fn row_window(Int32, row_height~ : Int32, viewport~ : Int32, scroll~ : Double, overscan? : Int32, extent_limit? : Int32) -> RowWindow
 
-pub fn scroll(UiNode, axis? : UiScrollAxis) -> UiNode
+pub fn scroll(UiNode, axis? : UiScrollAxis, snap? : UiScrollSnap) -> UiNode
 
 pub fn search_picker(String, UiText, Array[UiChoice], selected? : String, placeholder? : UiText, clearable? : Bool, disabled? : Bool) -> UiItem
 
@@ -161,6 +169,8 @@ pub fn ui_host_clamp(scale? : Double, offset? : Double, min? : Double, max? : Do
 pub fn ui_host_interpolate(Array[(Double, Double)]) -> UiHostExpr
 
 pub fn ui_host_spring(scale? : Double, offset? : Double, stiffness? : Double, damping? : Double) -> UiHostExpr
+
+pub fn ui_interactive_slot(UiNode) -> UiSlot?
 
 pub fn ui_lazy_grid(String, Array[UiItem], columns? : Int32, min_width? : Int32, spacing? : Int32, header? : UiText?, footer? : UiText?, sticky_header? : Bool) -> UiSection
 
@@ -240,6 +250,15 @@ pub struct Series[T] {
   // private fields
 }
 pub fn[T] Series::Series((T) -> Double, name~ : String, kind? : UiChartKind, color? : UiPaint, defined? : (T) -> Bool, curve? : UiChartCurve, stack? : String, dashed? : Bool, markers? : Bool, right_axis? : Bool) -> Self[T]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UiA11yRole {
+  Button
+  Header
+  Link
+  Image
+  Summary
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum UiAccessory {
@@ -693,14 +712,6 @@ pub(all) enum UiKeyboard {
 pub fn UiKeyboard::from_wire(String) -> Self?
 pub fn UiKeyboard::to_wire(Self) -> String
 
-pub struct UiKeyedMemo[Key, Dep, Out] {
-  // private fields
-}
-pub fn[Key, Dep, Out] UiKeyedMemo::clear(Self[Key, Dep, Out]) -> Unit
-pub fn[Key : Eq + Hash, Dep : Eq, Out] UiKeyedMemo::get(Self[Key, Dep, Out], Key, Dep, () -> Out) -> Out
-pub fn[Key, Dep, Out] UiKeyedMemo::length(Self[Key, Dep, Out]) -> Int32
-pub fn[Key : Eq + Hash, Dep, Out] UiKeyedMemo::new(max_entries? : Int32) -> Self[Key, Dep, Out]
-
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct UiLabels {
   done : String
@@ -747,12 +758,17 @@ pub(all) enum UiMaterial {
   Thick
 }
 
-pub struct UiMemo[Dep, Out] {
+pub struct UiMemoCache {
   // private fields
 }
-pub fn[Dep : Eq, Out] UiMemo::get(Self[Dep, Out], Dep, () -> Out) -> Out
-pub fn[Dep, Out] UiMemo::invalidate(Self[Dep, Out]) -> Unit
-pub fn[Dep, Out] UiMemo::new() -> Self[Dep, Out]
+pub fn UiMemoCache::clear(Self) -> Unit
+pub fn UiMemoCache::evict(Self, String) -> Unit
+pub fn UiMemoCache::hits(Self) -> Int32
+pub fn UiMemoCache::memo(Self, String, UInt64, () -> UiNode) -> UiNode
+pub fn UiMemoCache::misses(Self) -> Int32
+pub fn UiMemoCache::new() -> Self
+pub fn UiMemoCache::prune(Self, Array[String]) -> Unit
+pub fn UiMemoCache::size(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub(all) struct UiMetric {
@@ -788,6 +804,9 @@ pub(all) enum UiModifier {
   DropTarget(id~ : String, accepts~ : Array[String], on_drop~ : UiAction?)
   HostBind(Array[UiHostBinding])
   Effect(id~ : String, uniforms~ : Array[UiShaderUniform], bindings~ : Array[UiHostBinding])
+  SafeAreaInset(top~ : Bool, trailing~ : Bool, bottom~ : Bool, leading~ : Bool)
+  HoverStyle(background~ : UiPaint?, scale~ : Double?, opacity~ : Double?)
+  Accessibility(label~ : UiText?, hint~ : UiText?, role~ : UiA11yRole?)
 }
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
@@ -846,6 +865,7 @@ pub(all) enum UiNavigationStyle {
 pub struct UiNode {
   // private fields
 }
+pub fn UiNode::accessibility(Self, label? : UiText, hint? : UiText, role? : UiA11yRole) -> Self
 pub fn UiNode::animate(Self, ms? : Int32, curve? : UiAnimCurve) -> Self
 pub fn UiNode::animate_spring(Self, stiffness? : Double, damping? : Double) -> Self
 pub fn UiNode::aspect_ratio(Self, Double) -> Self
@@ -866,6 +886,7 @@ pub fn UiNode::elevation(Self, Int32) -> Self
 pub fn UiNode::gestures(Self, String, Array[UiGesture], axis? : UiScrollAxis, live? : Bool, preview? : Bool, bindings? : Array[UiGestureBinding], snap? : UiSpringSnap) -> Self
 pub fn UiNode::grow(Self) -> Self
 pub fn UiNode::height(Self, Int32) -> Self
+pub fn UiNode::hover_style(Self, background? : UiPaint, scale? : Double, opacity? : Double) -> Self
 pub fn UiNode::matched_id(Self, String, group? : String) -> Self
 pub fn UiNode::material(Self, UiMaterial) -> Self
 pub fn UiNode::max_size(Self, width? : Int32, height? : Int32) -> Self
@@ -878,6 +899,7 @@ pub fn UiNode::padding(Self, x? : Int32, y? : Int32) -> Self
 pub fn UiNode::padding_edges(Self, top? : Int32, trailing? : Int32, bottom? : Int32, leading? : Int32) -> Self
 pub fn UiNode::radius(Self, Int32) -> Self
 pub fn UiNode::rotation(Self, Double) -> Self
+pub fn UiNode::safe_area_inset(Self, top? : Bool, trailing? : Bool, bottom? : Bool, leading? : Bool) -> Self
 pub fn UiNode::scale(Self, Double) -> Self
 pub fn UiNode::shadow(Self, Int32) -> Self
 pub fn UiNode::size(Self, width? : Int32, height? : Int32) -> Self
@@ -1000,6 +1022,12 @@ pub fn UiScrollAnchor::to_wire_string(Self) -> String
 pub(all) enum UiScrollAxis {
   Horizontal
   Vertical
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UiScrollSnap {
+  Page
+  Aligned
 }
 
 #derive(Eq, @debug.Debug)
@@ -1170,6 +1198,7 @@ pub(all) struct UiTableRow {
 pub fn UiTableRow::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiTableRow::to_json_value(Self) -> @json.Json
 pub fn UiTableRow::with_cell_content(Self, Int32, UiNode) -> Self
+pub fn UiTableRow::with_interactive_cell_content(Self, Int32, UiNode) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct UiTableSort {

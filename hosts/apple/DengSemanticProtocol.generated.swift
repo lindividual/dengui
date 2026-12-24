@@ -22,13 +22,13 @@ enum DengUiTone: String, Codable, Equatable, Sendable {
 
   static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
     switch ordinal {
-    case 0: return .`default`
-    case 1: return .secondary
-    case 2: return .accent
-    case 3: return .destructive
-    case 4: return .positive
-    case 5: return .warning
-    default: return .`default`
+    case 0: return Self.`default`
+    case 1: return Self.secondary
+    case 2: return Self.accent
+    case 3: return Self.destructive
+    case 4: return Self.positive
+    case 5: return Self.warning
+    default: return Self.`default`
     }
   }
 }
@@ -46,9 +46,9 @@ enum DengUiTitleMode: String, Codable, Equatable, Sendable {
 
   static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
     switch ordinal {
-    case 0: return .large
-    case 1: return .inline
-    default: return .large
+    case 0: return Self.large
+    case 1: return Self.inline
+    default: return Self.large
     }
   }
 }
@@ -70,11 +70,11 @@ enum DengUiButtonRole: String, Codable, Equatable, Sendable {
 
   static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
     switch ordinal {
-    case 0: return .primary
-    case 1: return .secondary
-    case 2: return .destructive
-    case 3: return .plain
-    default: return .secondary
+    case 0: return Self.primary
+    case 1: return Self.secondary
+    case 2: return Self.destructive
+    case 3: return Self.plain
+    default: return Self.secondary
     }
   }
 }
@@ -92,9 +92,9 @@ enum DengUiPickerStyle: String, Codable, Equatable, Sendable {
 
   static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
     switch ordinal {
-    case 0: return .segmented
-    case 1: return .menu
-    default: return .segmented
+    case 0: return Self.segmented
+    case 1: return Self.menu
+    default: return Self.segmented
     }
   }
 }
@@ -114,9 +114,9 @@ public enum DengUiDateMode: String, Codable, Equatable, Sendable {
 
   static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
     switch ordinal {
-    case 0: return .date
-    case 1: return .time
-    case 2: return .dateTime
+    case 0: return Self.date
+    case 1: return Self.time
+    case 2: return Self.dateTime
     default: return nil
     }
   }
@@ -143,12 +143,12 @@ enum DengUiKeyboard: String, Codable, Equatable, Sendable {
 
   static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
     switch ordinal {
-    case 0: return .`default`
-    case 1: return .email
-    case 2: return .number
-    case 3: return .decimal
-    case 4: return .phone
-    case 5: return .url
+    case 0: return Self.`default`
+    case 1: return Self.email
+    case 2: return Self.number
+    case 3: return Self.decimal
+    case 4: return Self.phone
+    case 5: return Self.url
     default: return nil
     }
   }
@@ -175,12 +175,12 @@ enum DengUiSubmitLabel: String, Codable, Equatable, Sendable {
 
   static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
     switch ordinal {
-    case 0: return .`default`
-    case 1: return .done
-    case 2: return .next
-    case 3: return .go
-    case 4: return .search
-    case 5: return .send
+    case 0: return Self.`default`
+    case 1: return Self.done
+    case 2: return Self.next
+    case 3: return Self.go
+    case 4: return Self.search
+    case 5: return Self.send
     default: return nil
     }
   }
@@ -201,9 +201,9 @@ enum DengUiColumnAlign: String, Codable, Equatable, Sendable {
 
   static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
     switch ordinal {
-    case 0: return .start
-    case 1: return .center
-    case 2: return .end
+    case 0: return Self.start
+    case 1: return Self.center
+    case 2: return Self.end
     default: return nil
     }
   }
@@ -222,8 +222,8 @@ enum DengUiSortDirection: String, Codable, Equatable, Sendable {
 
   static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
     switch ordinal {
-    case 0: return .asc
-    case 1: return .desc
+    case 0: return Self.asc
+    case 1: return Self.desc
     default: return nil
     }
   }
@@ -244,9 +244,9 @@ enum DengUiKeyModifier: String, Codable, Equatable, Hashable, Sendable {
 
   static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
     switch ordinal {
-    case 0: return .primary
-    case 1: return .shift
-    case 2: return .alt
+    case 0: return Self.primary
+    case 1: return Self.shift
+    case 2: return Self.alt
     default: return nil
     }
   }
@@ -267,9 +267,9 @@ enum DengUiScrollAnchor: String, Codable, Equatable, Sendable {
 
   static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
     switch ordinal {
-    case 0: return .start
-    case 1: return .center
-    case 2: return .end
+    case 0: return Self.start
+    case 1: return Self.center
+    case 2: return Self.end
     default: return nil
     }
   }
@@ -290,10 +290,10 @@ enum DengUiCurve: String, Codable, Equatable, Sendable {
 
   static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
     switch ordinal {
-    case 0: return .linear
-    case 1: return .easeOut
-    case 2: return .easeInOut
-    default: return .easeInOut
+    case 0: return Self.linear
+    case 1: return Self.easeOut
+    case 2: return Self.easeInOut
+    default: return Self.easeInOut
     }
   }
 }
@@ -313,10 +313,10 @@ enum DengUiSheetPlacement: String, Codable, Equatable, Sendable {
 
   static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
     switch ordinal {
-    case 0: return .modal
-    case 1: return .bottom
-    case 2: return .fullscreen
-    default: return .modal
+    case 0: return Self.modal
+    case 1: return Self.bottom
+    case 2: return Self.fullscreen
+    default: return Self.modal
     }
   }
 }
@@ -338,11 +338,11 @@ enum DengUiPopoverEdge: String, Codable, Equatable, Sendable {
 
   static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
     switch ordinal {
-    case 0: return .top
-    case 1: return .bottom
-    case 2: return .leading
-    case 3: return .trailing
-    default: return .bottom
+    case 0: return Self.top
+    case 1: return Self.bottom
+    case 2: return Self.leading
+    case 3: return Self.trailing
+    default: return Self.bottom
     }
   }
 }
@@ -380,19 +380,19 @@ enum DengUiNodeKind: String, Codable, Equatable, Sendable {
 
   static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
     switch ordinal {
-    case 0: return .column
-    case 1: return .row
-    case 2: return .overlay
-    case 3: return .wrap
-    case 4: return .scroll
-    case 5: return .pager
-    case 6: return .refresh
-    case 7: return .spacer
-    case 8: return .text
-    case 9: return .image
-    case 10: return .custom
-    case 11: return .item
-    default: return .item
+    case 0: return Self.column
+    case 1: return Self.row
+    case 2: return Self.overlay
+    case 3: return Self.wrap
+    case 4: return Self.scroll
+    case 5: return Self.pager
+    case 6: return Self.refresh
+    case 7: return Self.spacer
+    case 8: return Self.text
+    case 9: return Self.image
+    case 10: return Self.custom
+    case 11: return Self.item
+    default: return Self.item
     }
   }
 }
@@ -414,11 +414,11 @@ enum DengUiNodeAlign: String, Codable, Equatable, Sendable {
 
   static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
     switch ordinal {
-    case 0: return .start
-    case 1: return .center
-    case 2: return .end
-    case 3: return .stretch
-    default: return .stretch
+    case 0: return Self.start
+    case 1: return Self.center
+    case 2: return Self.end
+    case 3: return Self.stretch
+    default: return Self.stretch
     }
   }
 }
@@ -438,10 +438,10 @@ enum DengUiNodeAxis: String, Codable, Equatable, Sendable {
 
   static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
     switch ordinal {
-    case 0: return .none
-    case 1: return .horizontal
-    case 2: return .vertical
-    default: return .none
+    case 0: return Self.none
+    case 1: return Self.horizontal
+    case 2: return Self.vertical
+    default: return Self.none
     }
   }
 }
@@ -461,10 +461,10 @@ enum DengUiScrollSnap: String, Codable, Equatable, Sendable {
 
   static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
     switch ordinal {
-    case 0: return .none
-    case 1: return .page
-    case 2: return .aligned
-    default: return .none
+    case 0: return Self.none
+    case 1: return Self.page
+    case 2: return Self.aligned
+    default: return Self.none
     }
   }
 }
@@ -488,12 +488,12 @@ enum DengUiModifierCurve: String, Codable, Equatable, Sendable {
 
   static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
     switch ordinal {
-    case 0: return .linear
-    case 1: return .easeIn
-    case 2: return .easeOut
-    case 3: return .easeInOut
-    case 4: return .spring
-    default: return .spring
+    case 0: return Self.linear
+    case 1: return Self.easeIn
+    case 2: return Self.easeOut
+    case 3: return Self.easeInOut
+    case 4: return Self.spring
+    default: return Self.spring
     }
   }
 }
@@ -517,12 +517,12 @@ enum DengUiHostSourceKind: String, Codable, Equatable, Sendable {
 
   static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
     switch ordinal {
-    case 0: return .gesture
-    case 1: return .scroll
-    case 2: return .geometry
-    case 3: return .interaction
-    case 4: return .clock
-    default: return .clock
+    case 0: return Self.gesture
+    case 1: return Self.scroll
+    case 2: return Self.geometry
+    case 3: return Self.interaction
+    case 4: return Self.clock
+    default: return Self.clock
     }
   }
 }
@@ -546,12 +546,12 @@ enum DengUiA11yRole: String, Codable, Equatable, Sendable {
 
   static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
     switch ordinal {
-    case 0: return .button
-    case 1: return .header
-    case 2: return .link
-    case 3: return .image
-    case 4: return .summary
-    default: return .summary
+    case 0: return Self.button
+    case 1: return Self.header
+    case 2: return Self.link
+    case 3: return Self.image
+    case 4: return Self.summary
+    default: return Self.summary
     }
   }
 }

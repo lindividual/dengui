@@ -8,7 +8,6 @@ import {
 
 import {
   "moonbitlang/core/bench",
-  "moonbitlang/core/encoding/base64",
   "moonbitlang/quickcheck" @qc,
   "moonbitlang/quickcheck/modifiers" @qcm,
 } for "test"

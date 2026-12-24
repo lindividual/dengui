@@ -82,12 +82,12 @@ pub fn emit_protocol_swift(schema : ProtocolSchema) -> String {
     out = out + "  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {\n    switch ordinal {\n"
     for i, c in e.cases {
       let escaped = swift_escape_case_ident(to_camel_case(c))
-      out = out + "    case \{i}: return .\{escaped}\n"
+      out = out + "    case \{i}: return Self.\{escaped}\n"
     }
     match e.fallback {
       Some(fb) => {
         let escaped = swift_escape_case_ident(to_camel_case(fb))
-        out = out + "    default: return .\{escaped}\n"
+        out = out + "    default: return Self.\{escaped}\n"
       }
       None => out = out + "    default: return nil\n"
     }

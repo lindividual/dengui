@@ -407,6 +407,7 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
   private var effectTasks: [Int32: Task<Void, Never>] = [:]
   private var sliceObservers: [String: [SliceObserver]] = [:]
   private var screenObservers: [String: [WeakScreenObserver]] = [:]
+  private var lastBinaryScreens: [String: DengUiScreen] = [:]
 
   func observeScreen(key: String, owner: AnyObject, apply: @escaping @MainActor (JSONValue) -> Void) {
     screenObservers[key, default: []].append(WeakScreenObserver(owner: owner, prepare: nil, decodeData: nil, applyDecodedScreen: nil, applyBinaryPatch: nil, apply: apply))
@@ -449,6 +450,8 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     ))
     if let current = publishingSlices?[key] ?? slices[key] {
       applyRaw(current)
+    } else if let cached = lastBinaryScreens[key], let fn = applyTypedScreen {
+      fn(cached)
     }
   }
 
@@ -876,6 +879,11 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
       NSLog("DengRows offset=%ld limit=%ld generation=%ld", offset, limit, generation)
     }
     #endif
+    if isOffMainThread, let queue = coreQueue {
+      return queue.sync {
+        Data(takeMoonbitString(deng_debug(ptr)).utf8)
+      }
+    }
     return Data(takeMoonbitString(deng_debug(ptr)).utf8)
   }
 
@@ -1101,6 +1109,7 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
     for entry in frame.slices {
       switch entry {
       case .screen(let key, let decodedScreen):
+        lastBinaryScreens[key] = decodedScreen
         if let boxes = screenObservers[key] {
           for observer in boxes where observer.owner != nil {
             if let fn = observer.applyDecodedScreen {
@@ -1123,6 +1132,7 @@ public final class DengCore<VM: Decodable & Sendable>: ObservableObject {
       case .value(let key, let val):
         if val == .null {
           slices.removeValue(forKey: key)
+          lastBinaryScreens.removeValue(forKey: key)
         } else {
           slices[key] = val
         }
