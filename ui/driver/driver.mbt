@@ -2,19 +2,19 @@
 /// Drive a fresh core through the same semantic commands as an interactive
 /// host. The driver owns this core until the session ends. It never runs
 /// host effects, subscriptions, or arbitrary event JSON.
-pub struct Driver[Model, Event] {
-  priv mut core : @core.Core[Model, Event]
-  priv factory : (() -> @core.Core[Model, Event])?
-  priv strings : @i18n.StringSpec?
-  priv key : String
-  priv session : @ui.UiSession
-  priv mut clock : @testing.VirtualClock
-  priv records : @testing.MemoryStorage
-  priv mut storage : @testing.StorageQueue
-  priv conflicts : Array[@testing.DbConflict]
-  priv mut conflict_count : Int64
-  priv mut pending : Int32
-  priv mut subscriptions : Int32
+struct Driver[Model, Event] {
+  mut core : @core.Core[Model, Event]
+  factory : (() -> @core.Core[Model, Event])?
+  strings : @i18n.StringSpec?
+  key : String
+  session : @ui.UiSession
+  mut clock : @testing.VirtualClock
+  records : @testing.MemoryStorage
+  mut storage : @testing.StorageQueue
+  conflicts : Array[@testing.DbConflict]
+  mut conflict_count : Int64
+  mut pending : Int32
+  mut subscriptions : Int32
 }
 
 ///|

@@ -17,17 +17,17 @@ pub(all) enum UiChartLegend {
 
 ///|
 /// A field projection for `chart`. The projection is never called on gaps.
-pub struct Series[T] {
-  priv name : String
-  priv value : (T) -> Double
-  priv defined : (T) -> Bool
-  priv kind : UiChartKind
-  priv color : UiPaint?
-  priv curve : UiChartCurve
-  priv stack : String?
-  priv dashed : Bool
-  priv right_axis : Bool
-  priv markers : Bool
+struct Series[T] {
+  name : String
+  value : (T) -> Double
+  defined : (T) -> Bool
+  kind : UiChartKind
+  color : UiPaint?
+  curve : UiChartCurve
+  stack : String?
+  dashed : Bool
+  right_axis : Bool
+  markers : Bool
 }
 
 ///|

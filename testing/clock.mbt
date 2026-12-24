@@ -9,12 +9,12 @@ priv enum Alarm {
 /// belongs to one core. Feed it the initial snapshot and every later
 /// external step using `record`. The clock tracks its own deliveries.
 /// It stores only deadlines and IDs, never application data.
-pub struct VirtualClock {
-  priv mut now : Int64
-  priv intervals : Bool
-  priv queue : @sorted_map.SortedMap[(Int64, Int32), Alarm]
-  priv deadlines : Map[Int32, Int64]
-  priv mut advancing : Bool
+struct VirtualClock {
+  mut now : Int64
+  intervals : Bool
+  queue : @sorted_map.SortedMap[(Int64, Int32), Alarm]
+  deadlines : Map[Int32, Int64]
+  mut advancing : Bool
 }
 
 ///|

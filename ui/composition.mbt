@@ -133,13 +133,13 @@ fn GradientSpec::valid(self : GradientSpec) -> Bool {
 ///|
 /// An immutable layout description. Leaves still live in the section's
 /// ordinary item list so that sessions retain one source of actions and text.
-pub struct UiNode {
-  priv spec : NodeSpec
-  priv leaf : UiItem?
-  priv children : Array[UiNode]
-  priv preset : UiControlStyle?
-  priv buttons : UiButtonStyle?
-  priv labels : ControlContent?
+struct UiNode {
+  spec : NodeSpec
+  leaf : UiItem?
+  children : Array[UiNode]
+  preset : UiControlStyle?
+  buttons : UiButtonStyle?
+  labels : ControlContent?
 }
 
 ///|

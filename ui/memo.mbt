@@ -9,10 +9,10 @@ priv struct MemoEntry {
 /// Per-view memoization cache for skipping unchanged `UiNode` subtree builds.
 /// When `deps_hash` matches the cached value for `key`, the stored `UiNode` is
 /// returned without invoking `builder`.
-pub struct UiMemoCache {
-  priv entries : Map[String, MemoEntry]
-  priv mut hit_count : Int
-  priv mut miss_count : Int
+struct UiMemoCache {
+  entries : Map[String, MemoEntry]
+  mut hit_count : Int
+  mut miss_count : Int
 }
 
 ///|

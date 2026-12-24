@@ -1,8 +1,8 @@
 ///|
 /// A private, in-memory replacement for the host's string records. Share this
 /// object between fresh TestApps to simulate a restart. Seeds are copied.
-pub struct MemoryStorage {
-  priv values : Map[String, String]
+struct MemoryStorage {
+  values : Map[String, String]
 }
 
 ///|
@@ -20,11 +20,11 @@ pub fn MemoryStorage::get(self : MemoryStorage, key : String) -> String? {
 ///|
 /// Outstanding requests for one core, including untracked set/remove
 /// effects. Drop the queue at restart and keep only MemoryStorage.
-pub struct StorageQueue {
-  priv pending : @sorted_map.SortedMap[Int32, @core.EffectRequest]
-  priv mut flushing : Bool
-  priv mut overflow : Bool
-  priv mut processed : Int32
+struct StorageQueue {
+  pending : @sorted_map.SortedMap[Int32, @core.EffectRequest]
+  mut flushing : Bool
+  mut overflow : Bool
+  mut processed : Int32
 }
 
 ///|

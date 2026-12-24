@@ -10,8 +10,8 @@
 /// Validated passive `UiNode` subtree attached as a first-class slot on a
 /// `UiButton`, `UiItem::Row`, `UiItem::Menu`, or `UiTableRow` cell.
 #derive(Eq, Debug)
-pub struct UiSlot {
-  priv tree : NodeSpec
+struct UiSlot {
+  tree : NodeSpec
 }
 
 ///|

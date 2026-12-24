@@ -2,13 +2,13 @@
 /// Navigation destinations are ordinary buttons in a dedicated section.
 /// That keeps event validation, localized labels and non-adaptive hosts on
 /// the same path as any other action.
-pub struct UiNavigation {
-  priv title : UiText
-  priv buttons : Array[UiButton]
-  priv spec : NavigationSpec
-  priv env : @core.Environment
-  priv custom : UiSection?
-  priv floating : Bool
+struct UiNavigation {
+  title : UiText
+  buttons : Array[UiButton]
+  spec : NavigationSpec
+  env : @core.Environment
+  custom : UiSection?
+  floating : Bool
 }
 
 ///|

@@ -27,9 +27,7 @@ pub struct ContrastPair {
   ratio : Double
 }
 
-pub struct Driver[Model, Event] {
-  // private fields
-}
+type Driver[Model, Event]
 pub fn[Model, Event] Driver::command(Self[Model, Event], @json.Json) -> @json.Json
 pub fn[Model, Event] Driver::new(@core.Core[Model, Event], key? : String, restart? : () -> @core.Core[Model, Event], strings? : @i18n.StringSpec) -> Result[Self[Model, Event], String]
 

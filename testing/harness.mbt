@@ -1,13 +1,13 @@
 ///|
 /// Headless virtual-clock test harness for pure MoonBit `AppSpec` cores.
 /// Compiles on both native and JS targets without host shells.
-pub struct TestApp[Model, Event] {
-  priv core : @core.Core[Model, Event]
-  priv mut last_step : @core.StepResult
-  priv clock : VirtualClock
-  priv storage : (MemoryStorage, StorageQueue)?
-  priv emitted : Array[@core.EffectRequest]
-  priv violations : Array[String]
+struct TestApp[Model, Event] {
+  core : @core.Core[Model, Event]
+  mut last_step : @core.StepResult
+  clock : VirtualClock
+  storage : (MemoryStorage, StorageQueue)?
+  emitted : Array[@core.EffectRequest]
+  violations : Array[String]
 }
 
 ///|

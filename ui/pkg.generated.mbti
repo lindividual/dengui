@@ -246,9 +246,7 @@ pub struct RowWindow {
   extent : Double
 }
 
-pub struct Series[T] {
-  // private fields
-}
+type Series[T]
 pub fn[T] Series::Series((T) -> Double, name~ : String, kind? : UiChartKind, color? : UiPaint, defined? : (T) -> Bool, curve? : UiChartCurve, stack? : String, dashed? : Bool, markers? : Bool, right_axis? : Bool) -> Self[T]
 
 #derive(Eq, @debug.Debug)
@@ -341,9 +339,7 @@ pub fn UiButtonRole::to_json_value(Self) -> @json.Json
 pub fn UiButtonRole::to_wire(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub struct UiButtonStyle {
-  // private fields
-}
+type UiButtonStyle
 pub fn UiButtonStyle::on(Self, UiPlatform, preset? : UiControlStyle, material? : UiButtonMaterial, radius? : Int32, min_height? : Int32, foreground? : UiPaint, background? : UiPaint) -> Self
 
 #derive(Eq, @debug.Debug)
@@ -480,9 +476,7 @@ pub(all) enum UiEffect {
   Scale(Int32)
 }
 
-pub struct UiFloatingToolbar {
-  // private fields
-}
+type UiFloatingToolbar
 
 #derive(Eq, @debug.Debug)
 pub struct UiFocus {
@@ -580,9 +574,7 @@ pub struct UiGridMetrics {
   motion : UiMotion
 }
 
-pub struct UiGroup {
-  // private fields
-}
+type UiGroup
 
 #derive(Eq, @debug.Debug)
 pub(all) struct UiHostBinding {
@@ -758,9 +750,7 @@ pub(all) enum UiMaterial {
   Thick
 }
 
-pub struct UiMemoCache {
-  // private fields
-}
+type UiMemoCache
 pub fn UiMemoCache::clear(Self) -> Unit
 pub fn UiMemoCache::evict(Self, String) -> Unit
 pub fn UiMemoCache::hits(Self) -> Int32
@@ -845,9 +835,7 @@ pub(all) struct UiNavStack {
 pub fn UiNavStack::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiNavStack::to_json_value(Self) -> @json.Json
 
-pub struct UiNavigation {
-  // private fields
-}
+type UiNavigation
 pub fn UiNavigation::content(Self, (Array[UiDestination]) -> UiNode) -> Self
 pub fn UiNavigation::floating(Self) -> Self
 pub fn UiNavigation::style(Self, UiNavigationStyle) -> Self
@@ -862,9 +850,7 @@ pub(all) enum UiNavigationStyle {
   Menu
 }
 
-pub struct UiNode {
-  // private fields
-}
+type UiNode
 pub fn UiNode::accessibility(Self, label? : UiText, hint? : UiText, role? : UiA11yRole) -> Self
 pub fn UiNode::animate(Self, ms? : Int32, curve? : UiAnimCurve) -> Self
 pub fn UiNode::animate_spring(Self, stiffness? : Double, damping? : Double) -> Self
@@ -953,9 +939,7 @@ pub(all) enum UiPlatform {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct UiPlatformStyle[T] {
-  // private fields
-}
+type UiPlatformStyle[T]
 pub fn[T] UiPlatformStyle::on(Self[T], UiPlatform, (T) -> T) -> Self[T]
 pub fn[T] UiPlatformStyle::resolve(Self[T], @core.Environment) -> T
 
@@ -1074,9 +1058,7 @@ pub struct UiSectionPlacement {
   width : Double
 }
 
-pub struct UiSession {
-  // private fields
-}
+type UiSession
 pub fn UiSession::clear(Self) -> Unit
 pub fn UiSession::command(Self, @json.Json, read_row? : (String, Int32, Int32) -> Result[@json.Json, String], read_page? : (String, Int32, Int32, Int32?) -> Result[@json.Json, String]) -> @json.Json
 pub fn UiSession::fork(Self) -> Self
@@ -1095,9 +1077,7 @@ pub(all) enum UiShaderUniform {
 }
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
-pub struct UiShape {
-  // private fields
-}
+type UiShape
 
 #derive(Eq, @debug.Debug)
 pub(all) struct UiSheet {
@@ -1128,9 +1108,7 @@ pub fn UiShortcut::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiShortcut::to_json_value(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug)
-pub struct UiSlot {
-  // private fields
-}
+type UiSlot
 
 #derive(Eq, @debug.Debug)
 pub(all) enum UiSortDirection {
@@ -1234,9 +1212,7 @@ pub fn UiTextSpan::from_json_value(@json.Json) -> Result[Self, String]
 pub fn UiTextSpan::to_json_value(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug)
-pub struct UiTheme {
-  // private fields
-}
+type UiTheme
 pub fn UiTheme::button(Self, UiButtonRole, UiButtonStyle) -> Self
 
 #derive(Eq, @debug.Debug)

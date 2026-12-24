@@ -20,23 +20,17 @@ pub struct DbConflict {
   kind : String
 }
 
-pub struct MemoryStorage {
-  // private fields
-}
+type MemoryStorage
 pub fn MemoryStorage::get(Self, String) -> String?
 pub fn MemoryStorage::new(initial? : Map[String, String]) -> Self
 
-pub struct StorageQueue {
-  // private fields
-}
+type StorageQueue
 pub fn[Model, Event] StorageQueue::flush(Self, @core.Core[Model, Event], MemoryStorage, max_steps? : Int32, on_step? : (@core.StepResult) -> Result[Unit, String]) -> Result[Int32, String]
 pub fn StorageQueue::new() -> Self
 pub fn StorageQueue::processed(Self) -> Int32
 pub fn StorageQueue::record(Self, @core.StepResult, resolved? : Int32) -> Unit
 
-pub struct TestApp[Model, Event] {
-  // private fields
-}
+type TestApp[Model, Event]
 pub fn[Model, Event] TestApp::advance_ms(Self[Model, Event], Int32) -> Unit
 pub fn[Model, Event] TestApp::assert_active_sub(Self[Model, Event], String) -> Unit raise
 pub fn[Model, Event] TestApp::assert_changed_slices(Self[Model, Event], Array[String]) -> Unit raise
@@ -76,9 +70,7 @@ pub fn[Model, Event] TestApp::try_advance_ms(Self[Model, Event], Int32, max_step
 pub fn[Model, Event] TestApp::view_model(Self[Model, Event]) -> @json.Json
 pub fn[Model, Event] TestApp::violations(Self[Model, Event]) -> Array[String]
 
-pub struct VirtualClock {
-  // private fields
-}
+type VirtualClock
 pub fn[Model, Event] VirtualClock::advance(Self, @core.Core[Model, Event], Int32, max_steps? : Int32, on_step? : (@core.StepResult) -> Result[Unit, String]) -> Result[Int32, String]
 pub fn VirtualClock::new(intervals? : Bool) -> Self
 pub fn VirtualClock::next_ms(Self) -> Int64?

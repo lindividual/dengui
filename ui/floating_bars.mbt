@@ -11,8 +11,8 @@ pub fn UiNavigation::floating(self : UiNavigation) -> UiNavigation {
 
 ///|
 /// Contextual commands for the bottom safe area of a page.
-pub struct UiFloatingToolbar {
-  priv section : UiSection
+struct UiFloatingToolbar {
+  section : UiSection
 }
 
 ///|

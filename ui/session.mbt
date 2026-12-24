@@ -2,14 +2,14 @@
 /// A host-local interaction session for a single semantic screen. The
 /// application owns checked values and selections. The session owns modal
 /// presentation and fences commands against stale UI revisions.
-pub struct UiSession {
-  priv mut layout : UiLayout?
-  priv mut styled : Bool
-  priv mut screen : UiScreen?
-  priv mut sheet : String?
-  priv mut pending : PendingConfirmation?
-  priv mut revision : Int64
-  priv targets : Map[(String, String?), Target]
+struct UiSession {
+  mut layout : UiLayout?
+  mut styled : Bool
+  mut screen : UiScreen?
+  mut sheet : String?
+  mut pending : PendingConfirmation?
+  mut revision : Int64
+  targets : Map[(String, String?), Target]
 }
 
 ///|

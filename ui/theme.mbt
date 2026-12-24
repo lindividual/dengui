@@ -12,8 +12,8 @@ pub(all) enum UiPlatform {
 /// Reusable platform variants for page styles, presets and other style values.
 /// Unknown and headless hosts use the base value.
 #derive(Eq, Debug)
-pub struct UiPlatformStyle[T] {
-  priv variants : Map[String, T]
+struct UiPlatformStyle[T] {
+  variants : Map[String, T]
 }
 
 ///|
@@ -134,8 +134,8 @@ fn ButtonLook::over(self : ButtonLook, base : ButtonLook) -> ButtonLook {
 /// Each target entry is already resolved. Hosts select a single record and
 /// do not have to reproduce the cascade or know which parent supplied a field.
 #derive(Eq, Debug)
-pub struct UiButtonStyle {
-  priv looks : UiPlatformStyle[ButtonLook]
+struct UiButtonStyle {
+  looks : UiPlatformStyle[ButtonLook]
 }
 
 ///|
@@ -209,8 +209,8 @@ fn read_button_style(raw : Json) -> UiButtonStyle? {
 /// Theme rules are defaults for semantic button items. Navigation choices,
 /// menu entries and row accessories retain their own presentation.
 #derive(Eq, Debug)
-pub struct UiTheme {
-  priv buttons : Map[String, UiButtonStyle]
+struct UiTheme {
+  buttons : Map[String, UiButtonStyle]
 }
 
 ///|

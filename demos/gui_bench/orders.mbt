@@ -8,9 +8,9 @@ pub fn cents(i : Int32) -> Int32 {
 
 ///|
 /// Only the ordering is retained. Row display data is created on demand.
-pub struct Orders {
-  priv indices : FixedArray[Int32]
-  priv mut sorted : Bool
+struct Orders {
+  indices : FixedArray[Int32]
+  mut sorted : Bool
 }
 
 ///|

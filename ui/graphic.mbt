@@ -31,12 +31,12 @@ fn UiPaint::valid(p : UiPaint) -> Bool {
 /// Coordinates range from 0 to 1000 on each axis, with (0, 0) at the
 /// top left. Strokes and dots keep their thickness in logical units.
 #derive(Eq, Debug, FromJson, ToJson)
-pub struct UiShape {
-  priv kind : String
-  priv paint : UiPaint
-  priv points : Array[(Int32, Int32)]
-  priv size : Int32
-  priv square : Bool?
+struct UiShape {
+  kind : String
+  paint : UiPaint
+  points : Array[(Int32, Int32)]
+  size : Int32
+  square : Bool?
 }
 
 ///|

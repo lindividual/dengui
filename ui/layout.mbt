@@ -49,11 +49,11 @@ pub fn motion(
 
 ///|
 /// An ordered group of sections. The controls stay in the semantic tree.
-pub struct UiGroup {
-  priv sections : Array[UiSection]
-  priv columns : Int32
-  priv minimum : Int32?
-  priv motion : UiMotion?
+struct UiGroup {
+  sections : Array[UiSection]
+  columns : Int32
+  minimum : Int32?
+  motion : UiMotion?
 }
 
 ///|
