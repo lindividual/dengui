@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Matched Chat host benchmark</title>
+<iframe width="390" height="820" title="Matched Chat"></iframe>
+<script>
+'use strict';
+const frame = document.querySelector('iframe');
+const doc = () => frame.contentDocument;
+const next = () => new Promise(resolve => requestAnimationFrame(resolve));
+const settle = async () => { await next(); await next(); };
+const control = key => doc().querySelector('[data-du-id="' + key + '"], [data-du-row-id="' + key + '"]');
+const rows = () => [...doc().querySelectorAll('[data-du-row-id^="msg-"], [data-du-id^="msg-"]')];
+
+function exposed(element) {
+  if (!element) return false;
+  const box = element.getBoundingClientRect();
+  if (!box.width || !box.height || box.top < 0 || box.bottom > 820) return false;
+  return element.contains(doc().elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+}
+
+function hasText(needle) {
+  return Boolean(doc()?.body?.innerText.includes(needle));
+}
+
+function fmt(n) {
+  return n.toLocaleString('en-US');
+}
+
+function scroller() {
+  for (let p = control('msg-0'); p; p = p.parentElement) {
+    if (p.scrollHeight > p.clientHeight + 40) return p;
+  }
+  return doc().scrollingElement || doc().documentElement;
+}
+
+function setInputValue(input, value) {
+  const proto = frame.contentWindow.HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+  if (setter) setter.call(input, value);
+  else input.value = value;
+  input.dispatchEvent(new frame.contentWindow.Event('input', { bubbles: true }));
+}
+
+async function waitUntil(ready, label) {
+  await Promise.resolve();
+  let frames = 0;
+  while (!ready()) {
+    if (++frames > 60) throw Error('timeout waiting for ' + label);
+    await next();
+  }
+}
+
+async function timeEdit(text) {
+  const input = control('composer');
+  const sendBtn = control('send');
+  if (!exposed(input) || !sendBtn) throw Error('missing composer/send');
+  const start = performance.now();
+  setInputValue(input, text);
+  await waitUntil(() => control('composer')?.value === text && !control('send')?.disabled, 'edit:' + text);
+  const ms = performance.now() - start;
+  await settle();
+  return ms;
+}
+
+async function timeClick(key, ready) {
+  const button = control(key);
+  if (!exposed(button) || button.disabled) throw Error('unavailable control: ' + key);
+  const start = performance.now();
+  button.click();
+  await waitUntil(ready, 'click:' + key);
+  const ms = performance.now() - start;
+  await settle();
+  return ms;
+}
+
+async function exercise() {
+  const navStart = performance.now();
+  frame.src = '/index.html';
+  while (!doc()?.body || !hasText('Conv #1') || !hasText('5,000') ||
+      !exposed(control('composer')) || !exposed(control('next_conv')) ||
+      !exposed(control('burst_100')) || !exposed(control('msg-0'))) {
+    if (performance.now() - navStart > 8000) throw Error('initial chat workload did not become ready');
+    await next();
+  }
+  const w = frame.contentWindow;
+  const ready_ms = w.performance.now();
+  await settle();
+
+  const edit_draft_ms = [];
+  const send_ms = [];
+  const switch_conv_ms = [];
+  const burst_100_ms = [];
+
+  let conv = 1;
+  let total = 5000;
+  let peak_heap_mb = 0;
+  const sampleHeap = () => {
+    const used = w.performance?.memory?.usedJSHeapSize || performance?.memory?.usedJSHeapSize || 0;
+    if (used > 0) peak_heap_mb = Math.max(peak_heap_mb, used / (1024 * 1024));
+  };
+  sampleHeap();
+
+  // 2 warmup iterations + 16 measured iterations
+  const WARMUP = 2;
+  const SAMPLES = 16;
+  for (let i = 0; i < WARMUP + SAMPLES; i++) {
+    const draft = 'Bench reply #' + (i + 1);
+    const tEdit = await timeEdit(draft);
+
+    total += 1;
+    const expectedTotalAfterSend = fmt(total);
+    const tSend = await timeClick('send', () =>
+      hasText(expectedTotalAfterSend) &&
+      control('composer')?.value === '' &&
+      control('msg-0')?.textContent.includes(draft)
+    );
+
+    conv = (conv % 100) + 1;
+    const expectedConv = 'Conv #' + conv;
+    const expectedPrefix = 'C' + conv + ' · ';
+    const tSwitch = await timeClick('next_conv', () =>
+      hasText(expectedConv) &&
+      control('msg-0')?.textContent.includes(expectedPrefix) &&
+      exposed(control('msg-0'))
+    );
+
+    total += 100;
+    const expectedTotalAfterBurst = fmt(total);
+    const tBurst = await timeClick('burst_100', () =>
+      hasText(expectedTotalAfterBurst) &&
+      control('msg-0')?.textContent.includes('Burst #') &&
+      exposed(control('msg-0'))
+    );
+
+    sampleHeap();
+    if (i >= WARMUP) {
+      edit_draft_ms.push(tEdit);
+      send_ms.push(tSend);
+      switch_conv_ms.push(tSwitch);
+      burst_100_ms.push(tBurst);
+    }
+  }
+
+  // Measure animation frame cadence during a 32-step scroll through the active burst conversation.
+  const port = scroller();
+  port.scrollTop = 0;
+  await settle();
+  const frame_intervals_ms = [];
+  let prev = await next();
+  for (let step = 1; step <= 32; step++) {
+    port.scrollTop = step * 48;
+    const now = await next();
+    frame_intervals_ms.push(now - prev);
+    prev = now;
+  }
+  sampleHeap();
+  const dropped_frames = frame_intervals_ms.filter(dt => dt > 20.0).length;
+
+  return {
+    ok: true,
+    version: navigator.userAgent,
+    width: w.innerWidth,
+    height: w.innerHeight,
+    scale: w.devicePixelRatio,
+    reduced: w.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    ready_ms,
+    warmup: WARMUP,
+    samples: SAMPLES,
+    active_rows_mounted: rows().length,
+    final_total_messages: total,
+    dropped_frames,
+    peak_heap_mb,
+    edit_draft_ms,
+    send_ms,
+    switch_conv_ms,
+    burst_100_ms,
+    frame_intervals_ms,
+  };
+}
+
+exercise().catch(error => ({
+  ok: false,
+  error: String(error),
+  text: doc()?.body?.innerText?.slice(0, 400) ?? '',
+})).then(data => fetch('/result', {
+  method: 'POST',
+  body: JSON.stringify(data, (_, v) => typeof v === 'number' ? Math.round(v * 1000) / 1000 : v),
+}));
+</script>
+</html>

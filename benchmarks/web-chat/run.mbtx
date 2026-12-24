@@ -1,0 +1,275 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+struct Asset {
+  mime : String
+  data : Bytes
+}
+
+///|
+fn content_type(name : String) -> String? {
+  if name == "index.html" {
+    Some("text/html; charset=utf-8")
+  } else if name.has_suffix(".js") || name.has_suffix(".mjs") {
+    Some("text/javascript; charset=utf-8")
+  } else if name.has_suffix(".css") {
+    Some("text/css; charset=utf-8")
+  } else if name.has_suffix(".wasm") {
+    Some("application/wasm")
+  } else if name.has_suffix(".bin") {
+    Some("application/octet-stream")
+  } else if name.has_suffix(".webmanifest") {
+    Some("application/manifest+json")
+  } else {
+    None
+  }
+}
+
+///|
+async fn load_site(
+  dir : String,
+  prefix : String,
+  assets : Map[String, Asset],
+) -> Unit {
+  for name in @fs.readdir(dir) {
+    let path = dir + "/" + name
+    let url = prefix + "/" + name
+    match @fs.kind(path, follow_symlink=false) {
+      Directory => load_site(path, url, assets)
+      Regular =>
+        if content_type(name) is Some(mime) {
+          assets[url] = { mime, data: @fs.read_binary(path) }
+        }
+      _ => ()
+    }
+  }
+}
+
+///|
+async fn find_chrome() -> String {
+  match @env.get_env_var("CHROME_BIN") {
+    Some(bin) if bin != "" => bin
+    _ =>
+      if @fs.exists(
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      ) {
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+      } else {
+        "google-chrome"
+      }
+  }
+}
+
+///|
+async fn measure(assets : Map[String, Asset], probe : String) -> Json {
+  let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let url = "http://" + server.local_addr().to_string() + "/"
+  let mut reply = Json::null()
+  let chrome = find_chrome()
+  @async.with_timeout(45000, () => {
+    @async.with_task_group(group => {
+      let args = [
+        "--headless",
+        "--disable-background-networking",
+        "--no-first-run",
+        "--force-device-scale-factor=1",
+        "--window-size=980,1060",
+        "--hide-scrollbars",
+        "--force-prefers-reduced-motion",
+        "--enable-precise-memory-info",
+        url,
+      ]
+      let browser = @process.Cmd(chrome, args).spawn(
+        group,
+        no_wait=true,
+        stderr=Discard,
+      )
+      defer browser.cancel()
+      server.run_forever((req, conn) => {
+        match (req.meth, req.path) {
+          (Get, "/") => {
+            conn.send_response(200, "OK", extra_headers={
+              "Content-Type": "text/html; charset=utf-8",
+            })
+            conn.text.write(probe)
+          }
+          (Get, path) if assets.get(path) is Some(asset) => {
+            conn.send_response(200, "OK", extra_headers={
+              "Content-Type": asset.mime,
+              "Cache-Control": "public, max-age=3600",
+            })
+            conn.write(asset.data[:])
+          }
+          (Post, "/result") => {
+            reply = @json.parse(@utf8.decode(conn.read_all()))
+            conn.send_response(200, "OK")
+            conn.end_response()
+            group.return_immediately()
+          }
+          (Get, "/favicon.ico") => conn.send_response(204, "No Content")
+          _ => conn.send_response(404, "Not Found")
+        }
+      })
+    })
+  })
+  reply
+}
+
+///|
+fn extract_doubles(obj : Json, key : String, out : Array[Double]) -> Unit {
+  if obj is Object(map) && map.get(key) is Some(Array(items)) {
+    for item in items {
+      if item is Number(n, ..) {
+        out.push(n)
+      }
+    }
+  }
+}
+
+///|
+fn nearest_rank(sorted : Array[Double], p : Double) -> Double {
+  if sorted.is_empty() {
+    return 0.0
+  }
+  let idx = ((p / 100.0) * sorted.length().to_double()).ceil().to_int() - 1
+  let clamped = if idx < 0 {
+    0
+  } else if idx >= sorted.length() {
+    sorted.length() - 1
+  } else {
+    idx
+  }
+  sorted[clamped]
+}
+
+///|
+fn round3(v : Double) -> Double {
+  (v * 1000.0).round() / 1000.0
+}
+
+///|
+fn summarize(values : Array[Double]) -> Json {
+  let sorted = values.copy()
+  sorted.sort()
+  Json::object({
+    "n": Json(sorted.length()),
+    "p50": Json(round3(nearest_rank(sorted, 50.0))),
+    "p95": Json(round3(nearest_rank(sorted, 95.0))),
+    "p99": Json(round3(nearest_rank(sorted, 99.0))),
+  })
+}
+
+///|
+fn fmt_stat(label : String, values : Array[Double]) -> String {
+  let sorted = values.copy()
+  sorted.sort()
+  let p50 = round3(nearest_rank(sorted, 50.0))
+  let p95 = round3(nearest_rank(sorted, 95.0))
+  let p99 = round3(nearest_rank(sorted, 99.0))
+  "| \{label} | \{sorted.length()} | \{p50} ms | \{p95} ms | \{p99} ms |"
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() >= 2 else {
+    println("Usage: moon run benchmarks/web-chat/run.mbtx -- <web-dist-dir> [runs] [out.json]")
+    return
+  }
+  let dist_dir = args[1]
+  let runs = if args.length() >= 3 {
+    match args[2] {
+      "1" => 1
+      "2" => 2
+      "4" => 4
+      "5" => 5
+      "8" => 8
+      _ => 3
+    }
+  } else {
+    3
+  }
+  let out_path : String? = if args.length() >= 4 { Some(args[3]) } else { None }
+
+  let assets : Map[String, Asset] = Map([])
+  load_site(dist_dir, "", assets)
+  guard assets.contains("/index.html") else {
+    fail("missing index.html in " + dist_dir)
+  }
+  let probe = @fs.read_text("benchmarks/web-chat/probe.html")
+
+  let raw_runs : Array[Json] = []
+  let ready_ms : Array[Double] = []
+  let edit_draft_ms : Array[Double] = []
+  let send_ms : Array[Double] = []
+  let switch_conv_ms : Array[Double] = []
+  let burst_100_ms : Array[Double] = []
+  let frame_intervals_ms : Array[Double] = []
+  let mut dropped_total = 0
+  let mut peak_heap_mb = 0.0
+
+  for i in 0..<runs {
+    let res = measure(assets, probe)
+    guard res is { "ok": true, .. } else {
+      fail("run \{i + 1} failed: " + res.stringify())
+    }
+    raw_runs.push(res)
+    if res is { "ready_ms": Number(r, ..), .. } {
+      ready_ms.push(r)
+    }
+    if res is { "dropped_frames": Number(d, ..), .. } {
+      dropped_total += d.to_int()
+    }
+    if res is { "peak_heap_mb": Number(h, ..), .. } && h > peak_heap_mb {
+      peak_heap_mb = h
+    }
+    extract_doubles(res, "edit_draft_ms", edit_draft_ms)
+    extract_doubles(res, "send_ms", send_ms)
+    extract_doubles(res, "switch_conv_ms", switch_conv_ms)
+    extract_doubles(res, "burst_100_ms", burst_100_ms)
+    extract_doubles(res, "frame_intervals_ms", frame_intervals_ms)
+  }
+
+  let report = Json::object({
+    "workload": "matched-chat-5k-100",
+    "runs": Json(runs),
+    "dropped_frames": Json(dropped_total),
+    "peak_heap_mb": Json(round3(peak_heap_mb)),
+    "summary": Json::object({
+      "cold_ready_ms": summarize(ready_ms),
+      "edit_draft_ms": summarize(edit_draft_ms),
+      "send_ms": summarize(send_ms),
+      "switch_conv_ms": summarize(switch_conv_ms),
+      "burst_100_ms": summarize(burst_100_ms),
+      "frame_interval_ms": summarize(frame_intervals_ms),
+    }),
+    "raw_runs": Json::array(raw_runs),
+  })
+
+  if out_path is Some(path) {
+    @fs.write_text(path, report.stringify(indent=2))
+  }
+
+  println("Matched Chat Web Benchmark (\{runs} fresh Chrome launches, 5k messages / 100 convs):")
+  println("| Metric | N | p50 | p95 | p99 |")
+  println("| --- | --- | --- | --- | --- |")
+  println(fmt_stat("Cold ready", ready_ms))
+  println(fmt_stat("Edit draft", edit_draft_ms))
+  println(fmt_stat("Send message", send_ms))
+  println(fmt_stat("Switch conversation", switch_conv_ms))
+  println(fmt_stat("Burst +100 messages", burst_100_ms))
+  println(fmt_stat("Scroll frame interval", frame_intervals_ms))
+  println("Dropped frames (>20ms): \{dropped_total} | Peak JS heap: \{round3(peak_heap_mb)} MB")
+}
