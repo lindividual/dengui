@@ -1,0 +1,96 @@
+///|
+let shared_app : Ref[@v3.App[@client.Model, @client.Event]?] = Ref(None)
+
+///|
+fn app_instance() -> @v3.App[@client.Model, @client.Event] {
+  match shared_app.val {
+    Some(existing) => existing
+    None => {
+      let created = @client.app()
+      shared_app.val = Some(created)
+      created
+    }
+  }
+}
+
+///|
+#export_name("v3_snapshot")
+pub fn v3_snapshot() -> String {
+  app_instance().snapshot().to_wire_json().stringify()
+}
+
+///|
+#export_name("v3_dispatch")
+pub fn v3_dispatch(event_json : String) -> String {
+  match app_instance().dispatch_json(event_json) {
+    Ok(frame) => frame.to_wire_json().stringify()
+    Err(msg) =>
+      @json.Json::object({ "error": @json.Json::string(msg) }).stringify()
+  }
+}
+
+///|
+#export_name("v3_resolve")
+pub fn v3_resolve(effect_id : Int32, result_json : String) -> String {
+  app_instance().resolve(effect_id, result_json).to_wire_json().stringify()
+}
+
+///|
+#export_name("v3_set_env")
+pub fn v3_set_env(env_json : String) -> String {
+  app_instance().set_env_json(env_json).to_wire_json().stringify()
+}
+
+///|
+#export_name("v3_reset")
+pub fn v3_reset() -> String {
+  app_instance().reset().to_wire_json().stringify()
+}
+
+///|
+#export_name("deng_setup")
+pub fn deng_setup() -> Unit {
+  ignore(app_instance())
+}
+
+///|
+#export_name("deng_snapshot")
+pub fn deng_snapshot() -> String {
+  v3_snapshot()
+}
+
+///|
+#export_name("deng_dispatch")
+pub fn deng_dispatch(event_json : String) -> String {
+  v3_dispatch(event_json)
+}
+
+///|
+#export_name("deng_resolve")
+pub fn deng_resolve(effect_id : Int32, result_json : String) -> String {
+  v3_resolve(effect_id, result_json)
+}
+
+///|
+#export_name("deng_set_env")
+pub fn deng_set_env(env_json : String) -> String {
+  v3_set_env(env_json)
+}
+
+///|
+#export_name("deng_debug")
+pub fn deng_debug(command_json : String) -> String {
+  let parsed : Result[@json.Json, @json.ParseError] = Ok(
+    @json.parse(command_json),
+  ) catch {
+    e => Err(e)
+  }
+  match parsed {
+    Ok(Object(obj)) =>
+      match obj.get("cmd") {
+        Some(String("reset")) => v3_reset()
+        _ => v3_snapshot()
+      }
+    _ => v3_snapshot()
+  }
+}

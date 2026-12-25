@@ -1,13 +1,13 @@
 #!/bin/bash
 # Build a reusable DenguiCore.xcframework from any MoonBit foreign_library package.
-# Usage: ./hosts/ios/build-xcframework.sh [--entry demos/todo/app] [--output dist/ios] [--device]
+# Usage: ./hosts/ios/build-xcframework.sh [--entry demos/music_player] [--output dist/ios] [--device]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 export PATH="$HOME/.moon/bin:$PATH"
 
-ENTRY="demos/todo/app"
+ENTRY="demos/music_player"
 OUTPUT="dist/ios"
 INCLUDE_DEVICE=0
 

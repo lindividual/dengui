@@ -33,6 +33,14 @@ pub fn emit_slots_moonbit(AppSchema) -> String
 
 pub fn emit_slots_swift(AppSchema) -> String
 
+pub fn emit_wire_v3_kotlin(WireV3Schema, package_name? : String) -> String
+
+pub fn emit_wire_v3_moonbit(WireV3Schema) -> String
+
+pub fn emit_wire_v3_swift(WireV3Schema) -> String
+
+pub fn emit_wire_v3_web(WireV3Schema) -> String
+
 pub fn parse_capability_schema(String) -> Result[CapabilitySchema, String]
 
 pub fn parse_field_type(String) -> Result[FieldType, String]
@@ -40,6 +48,8 @@ pub fn parse_field_type(String) -> Result[FieldType, String]
 pub fn parse_protocol_schema(String) -> Result[ProtocolSchema, String]
 
 pub fn parse_schema(String) -> Result[AppSchema, String]
+
+pub fn parse_wire_v3_schema(String) -> Result[WireV3Schema, String]
 
 pub fn to_camel_case(String) -> String
 
@@ -216,6 +226,22 @@ pub(all) struct SlotViewModelDef {
   slice : String
   fields : Array[FieldDef]
   triggers : Array[EventDef]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireV3EnumDef {
+  name : String
+  cases : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireV3Schema {
+  version : Int32
+  name : String
+  enums : Array[WireV3EnumDef]
+  primitives : Array[String]
+  modifiers : Array[String]
+  ops : Array[String]
 }
 
 // Type aliases

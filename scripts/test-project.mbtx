@@ -10,6 +10,21 @@ import {
 ----
 
 ///|
+async fn resolve_chrome() -> String {
+  match @env.get_env_var("CHROME_BIN") {
+    Some(bin) if bin != "" => bin
+    _ => {
+      let mac_chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+      if @fs.exists(mac_chrome) {
+        mac_chrome
+      } else {
+        "google-chrome"
+      }
+    }
+  }
+}
+
+///|
 async fn execute(
   cwd : String,
   program : String,
@@ -330,7 +345,7 @@ async fn test_preview(
   )
   let dump = execute(
     root,
-    @env.get_env_var("CHROME_BIN").unwrap_or("google-chrome"),
+    resolve_chrome(),
     [
       "--headless",
       "--no-first-run",
@@ -469,7 +484,7 @@ async fn test_offline(
     page,
     @fs.read_text(html).replace(old="</body>", new=checks + "</body>"),
   )
-  let chrome = @env.get_env_var("CHROME_BIN").unwrap_or("google-chrome")
+  let chrome = resolve_chrome()
   for appearance in ["--force-device-scale-factor=1", "--force-dark-mode"] {
     let dump = execute(dir, chrome, [
       "--headless",
@@ -995,7 +1010,7 @@ async fn main {
       "chart values, layout or compact inspection failed: " + report.stringify(),
     )
   }
-  let source = root + "/demos/gui_bench/catalog/catalog.mbt"
+  let source = root + "/ui/driver/fixtures/orders/orders.mbt"
   test_source(root, cli, temp, source)
   let targets = @env.args()
   if targets.length() == 1 {

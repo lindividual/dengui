@@ -1,7 +1,0 @@
-{
-  "name": "Hybrid Wave",
-  "id": "org.dengui.hybridwave",
-  "entry": "app",
-  "slice": "main",
-  "web_slots": "web/slots.js"
-}

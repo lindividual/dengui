@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Architecture v3 (North Star + Rune-Inspired Reboot)
+
+- Discarded the experimental Signal-graph v3 track (`signal/`, `signal_core/`, `demos/v3_counter/`, and Web `SignalStore`/`SignalTree`) and rebooted `wire_v3` around pure declarative `view(model, env) -> Node` trees with explicit `key` and `memo_hash` early-cutoff skipping.
+- Implemented the unified orthogonal primitive set (`Column`, `Row`, `Overlay`, `Wrap`, `Text`, `Button`, `Input`, `Scroll`, `Image`, `Path`, `Modal`, `CustomSlot`), algebraic `enum Modifier` (including first-class `Semantics` accessibility and Rune-inspired target-state `SpringConfig` with deterministic closed-form evaluation for virtual-clock testing), flat-arena `RetainedTree` keyed diffing, and the 5-op Wire v3 protocol (`Mount`, `UpdateProps`, `Move`, `Remove`, `Reset`).
+- Added the `v3` package (`v3/runtime.mbt`, `v3/components.mbt`, `v3/session.mbt`, `v3/v3_test.mbt`) delivering the pure-functional `App[Model, Event]` runtime (`(Model, Env)` + `RetainedTree` + `slices` + `Reset` + `fork`), pure MoonBit composed components (`card`, `toast`, `banner`, `progress`, `metric`, `data_table`, `empty_state`), and the strong-AI headless `Session` verification loop (virtual clock, analytic spring sampling, semantic `click`/`type_text` guards, and configurable `AuditPolicy`).
+- Added the thin Web `PrimitiveTree` host (`hosts/web/deng-primitive-tree.js`, `.d.ts`) and zero-Node headless Chrome browser verification (`hosts/web/v3.test.html` + `hosts/web/test-v3.mbtx`) covering atomic preflight validation, in-place `UpdateProps`, IME composition protection, first-class ARIA semantics, `Reset` self-healing recovery, and real `getBoundingClientRect()` layout geometry checks.
+
 ## 0.9.0-rc.1 (2026-12-24)
 
 Pre-release milestone toward DengUI 1.0, consolidating the DGW2 native binary wire protocol, Compose-level expressiveness (P1–P4), Host Capabilities v1, typed `CustomSlot` ViewModel codegen, and CLI packaging UX.

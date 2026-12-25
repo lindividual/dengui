@@ -55,10 +55,56 @@ async fn run_codegen(matches : @argparse.Matches) -> Unit {
   let schema_path = opt_value(matches, "schema")
   require(schema_path != "", "missing schema path")
   let check_only = flag_set(matches, "check")
+  let wire_v3_mode = flag_set(matches, "wire-v3")
   let protocol_mode = flag_set(matches, "protocol")
   let capabilities_mode = flag_set(matches, "capabilities")
   let slots_mode = flag_set(matches, "slots")
   let raw = @fs.read_text(schema_path)
+  if wire_v3_mode {
+    let schema = match @codegen.parse_wire_v3_schema(raw) {
+      Ok(s) => s
+      Err(e) => fail("wire_v3 schema error in \{schema_path}: \{e}")
+    }
+    let mbt_out = opt_value(matches, "mbt")
+    let swift_out = opt_value(matches, "swift")
+    let kt_out = opt_value(matches, "kotlin")
+    let js_out = opt_value(matches, "js")
+    require(
+      mbt_out != "" || swift_out != "" || kt_out != "" || js_out != "",
+      "specify at least one of --mbt, --swift, --kotlin, or --js with --wire-v3",
+    )
+    if mbt_out != "" {
+      write_or_check_output(
+        mbt_out,
+        @codegen.emit_wire_v3_moonbit(schema),
+        check_only,
+      )
+    }
+    if swift_out != "" {
+      write_or_check_output(
+        swift_out,
+        @codegen.emit_wire_v3_swift(schema),
+        check_only,
+      )
+    }
+    if kt_out != "" {
+      let kt_pkg = opt_value(matches, "kotlin-package")
+      let content = if kt_pkg != "" {
+        @codegen.emit_wire_v3_kotlin(schema, package_name=kt_pkg)
+      } else {
+        @codegen.emit_wire_v3_kotlin(schema)
+      }
+      write_or_check_output(kt_out, content, check_only)
+    }
+    if js_out != "" {
+      write_or_check_output(
+        js_out,
+        @codegen.emit_wire_v3_web(schema),
+        check_only,
+      )
+    }
+    return
+  }
   if slots_mode {
     let schema = match @codegen.parse_schema(raw) {
       Ok(s) => s
@@ -622,6 +668,7 @@ async fn main {
     "codegen",
     flags=[
       @argparse.FlagArg("check", long="check"),
+      @argparse.FlagArg("wire-v3", long="wire-v3"),
       @argparse.FlagArg("protocol", long="protocol"),
       @argparse.FlagArg("capabilities", long="capabilities"),
       @argparse.FlagArg("slots", long="slots"),
@@ -636,7 +683,7 @@ async fn main {
       @argparse.OptionArg("kotlin-package", long="kotlin-package"),
     ],
     positionals=[@argparse.PositionArg("schema")],
-    about="Generate cross-host protocol, capability, or slot bindings (--protocol|--capabilities|--slots)",
+    about="Generate cross-host protocol, wire-v3, capability, or slot bindings (--wire-v3|--protocol|--capabilities|--slots)",
     arg_required_else_help=true,
   )
   let build_cmd = @argparse.Command(
@@ -845,6 +892,11 @@ async fn main {
         "ui",
         long="ui",
         about="Create a standalone MoonBit app with the shared UI hosts",
+      ),
+      @argparse.FlagArg(
+        "v3",
+        long="v3",
+        about="Create a Dengui V3 pure-functional Wire v3 app",
       ),
     ],
     options=[

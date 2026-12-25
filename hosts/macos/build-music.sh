@@ -1,0 +1,64 @@
+#!/bin/bash
+# Build the native macOS SwiftUI Apple Music V3 demo linked directly to MoonBit's foreign library.
+# Only 4 Swift files are linked (Protocol + PrimitiveTree + MusicShell + MusicApp) — zero v1 UI code.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$ROOT"
+export PATH="$HOME/.moon/bin:$PATH"
+
+ENTRY="${1:-demos/music_player}"
+OUT_DIR="dist/mac"
+OUT_BIN="$OUT_DIR/music"
+BUILD_LOG="_build/macos-music-moon-build.log"
+
+mkdir -p _build "$OUT_DIR"
+
+echo "== moon build (native: $ENTRY) =="
+moon build -q --target native --output-json "$ENTRY" >"$BUILD_LOG"
+
+ARTIFACT_ARCHIVE="$(python3 - "$BUILD_LOG" <<'PY'
+import json
+import sys
+
+path = None
+with open(sys.argv[1], encoding="utf-8") as fh:
+    for line in fh:
+        try:
+            item = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if item.get("$message_type") == "artifact" and item.get("target_backend") == "native":
+            path = item.get("path")
+if not path:
+    raise SystemExit("error: moon build did not report a native artifact")
+print(path)
+PY
+)"
+
+ARTIFACT_DIR="$(dirname "$ARTIFACT_ARCHIVE")"
+LINK_DIR="$ARTIFACT_DIR/__moonbit_link_core__"
+if [ ! -d "$LINK_DIR" ]; then
+  echo "error: link objects not found at $LINK_DIR" >&2
+  exit 1
+fi
+OBJS="$(find "$LINK_DIR" -name '*.o')"
+
+RT_A="_build/native/debug/build/libruntime.a"
+if [ ! -f "$RT_A" ]; then
+  ar rcs "$RT_A" _build/native/debug/build/runtime-*.o
+fi
+DEP_AS="$(find _build/native/debug/build -name '*.a' ! -name 'libruntime.a' 2>/dev/null | tr '\n' ' ')"
+
+echo "== swiftc link ($OUT_BIN) =="
+swiftc -O \
+  hosts/apple/DengWireV3Protocol.generated.swift \
+  hosts/apple/DengPrimitiveTree.swift \
+  hosts/apple/App/DengV3MusicShell.swift \
+  hosts/macos/MusicApp.swift \
+  -import-objc-header hosts/apple/bridge.h \
+  $OBJS "$RT_A" $DEP_AS "$HOME/.moon/lib/libmoonbitrun.o" \
+  -lm "$HOME/.moon/lib/libbacktrace.a" \
+  -o "$OUT_BIN"
+
+echo "built: $OUT_BIN"

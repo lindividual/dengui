@@ -1,0 +1,128 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/async/process" @shell,
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+async fn resolve_chrome() -> String {
+  match @env.get_env_var("CHROME_BIN") {
+    Some(bin) if bin != "" => bin
+    _ => {
+      let mac_chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+      if @fs.exists(mac_chrome) {
+        mac_chrome
+      } else {
+        "google-chrome"
+      }
+    }
+  }
+}
+
+///|
+async fn build_music_player_js() -> String {
+  let built = @shell.Cmd(
+    "moon",
+    ["build", "-q", "--target", "js", "--output-json", "demos/music_player"],
+    accepted_exit_code=code => code == 0,
+  ).run(stdout=Collect)
+  for raw_line in built.stdout_text().split("\n") {
+    let line = raw_line.trim().to_owned()
+    if line == "" {
+      continue
+    }
+    let parsed : Result[@json.Json, Error] = Ok(@json.parse(line)) catch {
+      e => Err(e)
+    }
+    match parsed {
+      Ok(Object(obj)) =>
+        match
+          (obj.get("$message_type"), obj.get("target_backend"), obj.get("path")) {
+          (Some(String("artifact")), Some(String("js")), Some(String(path))) =>
+            return path
+          _ => ()
+        }
+      _ => ()
+    }
+  }
+  fail("moon build --target js demos/music_player did not report a JS artifact")
+}
+
+///|
+async fn main {
+  let chrome = resolve_chrome()
+  let bundle_path = build_music_player_js()
+  let assets : Map[String, (String, String)] = {
+    "/v3.test.html": ("text/html", @fs.read_text("hosts/web/v3.test.html")),
+    "/deng-wire-v3-protocol.generated.js": (
+      "text/javascript",
+      @fs.read_text("hosts/web/deng-wire-v3-protocol.generated.js"),
+    ),
+    "/deng-primitive-tree.js": (
+      "text/javascript",
+      @fs.read_text("hosts/web/deng-primitive-tree.js"),
+    ),
+    "/deng-geometry-audit.js": (
+      "text/javascript",
+      @fs.read_text("hosts/web/deng-geometry-audit.js"),
+    ),
+    "/music-player-bundle.js": ("text/javascript", @fs.read_text(bundle_path)),
+    "/wire_v3.json": (
+      "application/json",
+      @fs.read_text("testing/conformance/wire_v3.json"),
+    ),
+  }
+  let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let base = "http://" + server.local_addr().to_string()
+  @async.with_task_group(group => {
+    group.spawn_bg(no_wait=true, () => {
+      server.run_forever((req, conn) => {
+        let path = match req.path.split_once("?") {
+          Some((path, _)) => path.to_owned()
+          None => req.path
+        }
+        match (req.meth, assets.get(path)) {
+          (Get, Some((mime, body))) => {
+            conn.send_response(200, "OK", extra_headers={
+              "Content-Type": mime + "; charset=utf-8",
+            })
+            conn.text.write(body)
+          }
+          _ => conn.send_response(404, "Not Found")
+        }
+      })
+    })
+    for size in ["375,812", "1200,800"] {
+      let result = @shell.Cmd(
+        chrome,
+        [
+          "--headless",
+          "--no-first-run",
+          "--force-device-scale-factor=1",
+          "--disable-background-networking",
+          "--virtual-time-budget=3000",
+          "--window-size=" + size,
+          "--dump-dom",
+          base + "/v3.test.html",
+        ],
+        accepted_exit_code=code => code == 0,
+      ).run(stdout=Collect)
+      let html = result.stdout_text()
+      if !html.contains("data-result=\"pass\"") {
+        let snippet = match html.find("<pre id=\"report\">") {
+          Some(i) => html[i:].to_owned()
+          None => html[:html.length().min(800)].to_owned()
+        }
+        fail("v3 browser checks failed at " + size + ": " + snippet)
+      }
+      println("v3 PrimitiveTree + MoonBit ESM checks passed at " + size)
+    }
+  })
+}

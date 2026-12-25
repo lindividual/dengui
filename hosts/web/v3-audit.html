@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Dengui v3 Headless Geometry Audit</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+    #stage { width: 100%; min-height: 100vh; }
+  </style>
+</head>
+<body>
+  <div id="stage"></div>
+  <script id="audit-json" type="application/json">{}</script>
+  <script type="module">
+    import { PrimitiveTree } from "./deng-primitive-tree.js";
+    import { auditGeometry } from "./deng-geometry-audit.js";
+    import { v3_snapshot, v3_set_env } from "./app-bundle.js";
+
+    const stage = document.getElementById("stage");
+    const out = document.getElementById("audit-json");
+
+    try {
+      const tree = new PrimitiveTree(stage);
+      const snap = JSON.parse(v3_snapshot());
+      tree.applyMessage(snap);
+
+      const envFrame = JSON.parse(
+        v3_set_env(
+          JSON.stringify({
+            viewport_width: window.innerWidth,
+            viewport_height: window.innerHeight,
+            horizontal_size_class: window.innerWidth < 600 ? "compact" : "regular",
+          }),
+        ),
+      );
+      tree.applyMessage(envFrame);
+
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+      const report = auditGeometry(stage);
+      out.textContent = JSON.stringify(report);
+      document.body.dataset.result = report.ok ? "pass" : "fail";
+      tree.dispose();
+    } catch (err) {
+      out.textContent = JSON.stringify({
+        ok: false,
+        errorCount: 1,
+        warningCount: 0,
+        findings: [{ code: "audit.runtime_error", severity: "error", message: String(err?.message ?? err), element: "stage" }],
+      });
+      document.body.dataset.result = "fail";
+    }
+  </script>
+</body>
+</html>

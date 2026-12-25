@@ -1262,3 +1262,27 @@ pub fn[Model, Event] Core::slice_raw(
 ) -> String? {
   self.materialize_slice(key)
 }
+
+///|
+/// Snapshot every currently live slice as decoded JSON. A host-side Reset
+/// rebuilds the whole primitive tree, so it needs the complete slice map (not
+/// only the latest changed delta) to rehydrate CustomSlot surfaces.
+pub fn[Model, Event] Core::slices_snapshot(
+  self : Core[Model, Event],
+) -> Map[String, Json] {
+  let out : Map[String, Json] = Map([])
+  let keys : Array[String] = []
+  for key, _ in self.last_slices {
+    keys.push(key)
+  }
+  for key in keys {
+    match self.materialize_slice(key) {
+      Some(encoded) =>
+        if encoded != "" {
+          out[key] = @json.parse(encoded) catch { _ => Json::string(encoded) }
+        }
+      None => ()
+    }
+  }
+  out
+}

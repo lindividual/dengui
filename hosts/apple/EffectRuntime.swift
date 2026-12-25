@@ -80,7 +80,7 @@ enum JSONValue: Codable, Equatable, Sendable {
   }
 }
 
-struct EffectRequestModel: Decodable, Sendable {
+struct EffectRequestModel: Decodable, Equatable, Sendable {
   let id: Int32
   let kind: String
   let payload: JSONValue

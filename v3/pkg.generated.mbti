@@ -1,0 +1,196 @@
+// Generated file, DON'T EDIT IT
+package "dengui/v3"
+
+import {
+  "dengui/core",
+  "dengui/wire_v3",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn audit_node(@wire_v3.Node, policy? : AuditPolicy) -> AuditReport
+
+pub fn badge(String, tone? : Tone, key? : String, test_id? : String) -> @wire_v3.Node
+
+pub fn banner(String, body? : String, tone? : Tone, action_label? : String, action? : String, key? : String) -> @wire_v3.Node
+
+pub fn card(String, subtitle? : String, children? : Array[@wire_v3.Node], padding? : Double, key? : String, test_id? : String) -> @wire_v3.Node
+
+pub fn chart(String, Array[ChartPoint], color? : String, width? : Double, height? : Double, key? : String, test_id? : String) -> @wire_v3.Node
+
+pub fn checkbox(Bool, action~ : String, String, disabled? : Bool, key? : String, test_id? : String) -> @wire_v3.Node
+
+pub fn data_table(Array[String], Array[(String, Array[@wire_v3.Node])], key? : String) -> @wire_v3.Node
+
+pub fn empty_state(String, body? : String, action_label? : String, action? : String, key? : String) -> @wire_v3.Node
+
+pub fn icon(String, alt? : String, size? : Double, color? : String, key? : String) -> @wire_v3.Node
+
+pub fn icon_heart(size? : Double, color? : String, key? : String) -> @wire_v3.Node
+
+pub fn icon_heart_outline(size? : Double, color? : String, key? : String) -> @wire_v3.Node
+
+pub fn icon_music_note(size? : Double, color? : String, key? : String) -> @wire_v3.Node
+
+pub fn icon_next(size? : Double, color? : String, key? : String) -> @wire_v3.Node
+
+pub fn icon_pause(size? : Double, color? : String, key? : String) -> @wire_v3.Node
+
+pub fn icon_play(size? : Double, color? : String, key? : String) -> @wire_v3.Node
+
+pub fn icon_prev(size? : Double, color? : String, key? : String) -> @wire_v3.Node
+
+pub fn icon_queue(size? : Double, color? : String, key? : String) -> @wire_v3.Node
+
+pub fn icon_search(size? : Double, color? : String, key? : String) -> @wire_v3.Node
+
+pub fn metric(String, String, delta? : String, key? : String) -> @wire_v3.Node
+
+pub fn progress(Double, max? : Double, label? : String, key? : String) -> @wire_v3.Node
+
+pub fn search_picker(String, Array[PickerOption], selected? : String, query_action~ : String, select_action_prefix~ : String, placeholder? : String, empty_label? : String, key? : String, test_id? : String) -> @wire_v3.Node
+
+pub fn switch(Bool, action~ : String, label? : String, disabled? : Bool, key? : String, test_id? : String) -> @wire_v3.Node
+
+pub fn tabs(Array[(String, String)], String, action_prefix~ : String, key? : String, test_id? : String) -> @wire_v3.Node
+
+pub fn toast(String, visible? : Bool, tone? : Tone, action_label? : String, action? : String, dismiss_action? : String, key? : String, test_id? : String) -> @wire_v3.Node
+
+// Errors
+
+// Types and methods
+pub struct App[Model, Event] {
+  // private fields
+}
+pub fn[Model, Event] App::current_node(Self[Model, Event]) -> @wire_v3.Node
+pub fn[Model, Event] App::dispatch(Self[Model, Event], Event) -> Frame
+pub fn[Model, Event] App::dispatch_json(Self[Model, Event], String) -> Result[Frame, String]
+pub fn[Model, Event] App::environment(Self[Model, Event]) -> @core.Environment
+pub fn[Model, Event] App::fork(Self[Model, Event]) -> Self[Model, Event]
+pub fn[Model, Event] App::model(Self[Model, Event]) -> Model
+pub fn[Model, Event] App::new(init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], view~ : (Model, @core.Environment) -> @wire_v3.Node, decode_event~ : (@json.Json) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], view_slices? : (Model, @core.Environment) -> Map[String, @json.Json]) -> Self[Model, Event]
+pub fn[Model, Event] App::node_count(Self[Model, Event]) -> Int32
+pub fn[Model, Event] App::reset(Self[Model, Event]) -> Frame
+pub fn[Model, Event] App::resolve(Self[Model, Event], Int32, String) -> Frame
+pub fn[Model, Event] App::rev(Self[Model, Event]) -> Int32
+pub fn[Model, Event] App::set_env(Self[Model, Event], @core.Environment) -> Frame
+pub fn[Model, Event] App::set_env_json(Self[Model, Event], String) -> Frame
+pub fn[Model, Event] App::snapshot(Self[Model, Event]) -> Frame
+pub fn[Model, Event] App::trace(Self[Model, Event]) -> Array[(Int32, String)]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuditFinding {
+  code : String
+  severity : PolicyLevel
+  message : String
+  path : String
+}
+pub fn AuditFinding::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuditPolicy {
+  max_depth : Int32
+  max_nodes : Int32
+  depth_level : PolicyLevel
+  nodes_level : PolicyLevel
+  a11y_level : PolicyLevel
+}
+pub fn AuditPolicy::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuditReport {
+  findings : Array[AuditFinding]
+  node_count : Int32
+  max_depth : Int32
+}
+pub fn AuditReport::error_count(Self) -> Int32
+pub fn AuditReport::ok(Self) -> Bool
+pub fn AuditReport::to_json(Self) -> @json.Json
+pub fn AuditReport::warning_count(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChartPoint {
+  label : String
+  value : Double
+}
+pub fn ChartPoint::new(String, Double) -> Self
+
+pub struct Frame {
+  rev : Int32
+  ops : Array[@wire_v3.TreeOp]
+  stats : @wire_v3.CommitStats
+  effects : Array[@core.EffectRequest]
+  sub_ops : Array[@core.SubOp]
+  slices : Map[String, @json.Json]
+  cancelled_effects : Array[Int32]
+}
+pub fn Frame::to_wire_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PickerOption {
+  value : String
+  label : String
+  detail : String?
+}
+pub fn PickerOption::new(String, String, detail? : String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PolicyLevel {
+  Off
+  Warning
+  Error
+}
+
+pub struct Session[Model, Event] {
+  // private fields
+}
+pub fn[Model, Event] Session::advance_ms(Self[Model, Event], Int64) -> Frame
+pub fn[Model, Event] Session::app(Self[Model, Event]) -> App[Model, Event]
+pub fn[Model, Event] Session::audit(Self[Model, Event], policy? : AuditPolicy) -> AuditReport
+pub fn[Model, Event] Session::click(Self[Model, Event], String) -> Result[Frame, String]
+pub fn[Model, Event] Session::current_node(Self[Model, Event]) -> @wire_v3.Node
+pub fn[Model, Event] Session::drop_on(Self[Model, Event], String, String) -> Result[Frame, String]
+pub fn[Model, Event] Session::find_by_test_id(Self[Model, Event], String) -> @wire_v3.Node?
+pub fn[Model, Event] Session::fork(Self[Model, Event]) -> Self[Model, Event]
+pub fn[Model, Event] Session::has_text(Self[Model, Event], String) -> Bool
+pub fn[Model, Event] Session::last_frame(Self[Model, Event]) -> Frame
+pub fn[Model, Event] Session::now_ms(Self[Model, Event]) -> Int64
+pub fn[Model, Event] Session::sample_spring(Self[Model, Event], @wire_v3.SpringConfig, Double, Double, Int64) -> Double
+pub fn[Model, Event] Session::set_viewport(Self[Model, Event], Double, Double) -> Frame
+pub fn[Model, Event] Session::start(App[Model, Event]) -> Self[Model, Event]
+pub fn[Model, Event] Session::submit(Self[Model, Event], String) -> Result[Frame, String]
+pub fn[Model, Event] Session::type_text(Self[Model, Event], String, String) -> Result[Frame, String]
+
+pub(all) struct Theme {
+  is_dark : Bool
+  background : String
+  surface : String
+  surface_subtle : String
+  surface_active : String
+  border : String
+  border_active : String
+  text_primary : String
+  text_secondary : String
+  accent : String
+  accent_text : String
+  radius_sm : Double
+  radius_md : Double
+  radius_lg : Double
+}
+pub fn Theme::dark() -> Self
+pub fn Theme::for_env(@core.Environment) -> Self
+pub fn Theme::light() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Tone {
+  Neutral
+  Accent
+  Success
+  Warning
+  Danger
+}
+
+// Type aliases
+
+// Traits

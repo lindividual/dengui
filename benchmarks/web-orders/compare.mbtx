@@ -60,6 +60,21 @@ async fn load_site(
 }
 
 ///|
+async fn resolve_chrome() -> String {
+  match @env.get_env_var("CHROME_BIN") {
+    Some(bin) if bin != "" => bin
+    _ => {
+      let mac_chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+      if @fs.exists(mac_chrome) {
+        mac_chrome
+      } else {
+        "google-chrome"
+      }
+    }
+  }
+}
+
+///|
 async fn measure(assets : Map[String, Asset], probe : String) -> Json {
   let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
   defer server.close()
@@ -73,7 +88,7 @@ async fn measure(assets : Map[String, Asset], probe : String) -> Json {
         "--window-size=980,1060", "--hide-scrollbars", "--force-prefers-reduced-motion",
         url,
       ]
-      let chrome = @env.get_env_var("CHROME_BIN").unwrap_or("google-chrome")
+      let chrome = resolve_chrome()
       let browser = @process.Cmd(chrome, args).spawn(
         group,
         no_wait=true,

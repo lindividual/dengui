@@ -173,7 +173,7 @@ async fn resolve_entry_rel(
   let raw = if explicit_entry != "" {
     explicit_entry
   } else if core_dir == dengui_dir {
-    "demos/todo/app"
+    "demos/music_player"
   } else {
     "app"
   }

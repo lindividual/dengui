@@ -1,8 +1,0 @@
-import {
-  "dengui/demos/reading" @client,
-  "dengui/ui/driver/cli",
-}
-
-supported_targets = "native"
-
-pkgtype(kind: "executable")

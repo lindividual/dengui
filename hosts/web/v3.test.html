@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Dengui v3 PrimitiveTree Browser Suite</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; }
+    #stage { width: 100%; min-height: 100vh; }
+  </style>
+</head>
+<body>
+  <div id="stage"></div>
+  <pre id="report"></pre>
+  <script type="module">
+    import {
+      PrimitiveTree,
+      actionEvent,
+      inputEvent,
+      evaluateAnalyticSpring,
+    } from "./deng-primitive-tree.js";
+    import { auditGeometry } from "./deng-geometry-audit.js";
+    import {
+      v3_snapshot,
+      v3_dispatch,
+      v3_set_env,
+      v3_reset,
+    } from "./music-player-bundle.js";
+
+    const stage = document.getElementById("stage");
+    const report = document.getElementById("report");
+    const failures = [];
+    let passed = 0;
+
+    function assert(condition, message) {
+      if (!condition) throw new Error(message || "assertion failed");
+    }
+
+    async function runTest(name, fn) {
+      stage.replaceChildren();
+      try {
+        await fn();
+        passed += 1;
+      } catch (err) {
+        failures.push(`${name}: ${err?.message ?? String(err)}`);
+      }
+    }
+
+    function checkLayoutIntegrity(container) {
+      const report = auditGeometry(container);
+      if (report.ok) return [];
+      return report.findings
+        .filter((f) => f.severity === "error")
+        .map((f) => `${f.code} (${f.element}): ${f.message}`);
+    }
+
+    const conformance = await fetch("./wire_v3.json").then((r) => r.json());
+
+    await runTest("shared wire_v3.json conformance & analytic spring precision", () => {
+      const events = [];
+      const tree = new PrimitiveTree(stage, { onAction: (e) => events.push(e) });
+      tree.applyMessage(conformance.mount_and_update.initial);
+
+      const textEl = tree.element(2);
+      assert(textEl.textContent === "Count: 0", "initial text mismatch");
+      assert(textEl.style.fontSize === "16px", "font_size modifier not applied");
+      assert(textEl.style.fontWeight === "600", "font_weight modifier not applied");
+      assert(textEl.getAttribute("role") === "status", "missing ARIA role");
+      assert(textEl.getAttribute("aria-live") === "polite", "missing ARIA live region");
+      assert(tree.element(1).style.border.includes("1px"), "border modifier not applied");
+
+      const layoutIssues = checkLayoutIntegrity(stage);
+      assert(layoutIssues.length === 0, `layout issues: ${layoutIssues.join("; ")}`);
+
+      tree.applyMessage(conformance.mount_and_update.update);
+      assert(tree.element(2) === textEl, "UpdateProps recreated DOM node");
+      assert(textEl.textContent === "Count: 1", "updated text mismatch");
+      assert(textEl.style.fontSize === "18px", "updated font_size mismatch");
+      assert(textEl.style.fontWeight === "700", "updated font_weight mismatch");
+
+      tree.applyMessage(conformance.mount_and_update.move);
+      assert(JSON.stringify(tree.children(1)) === JSON.stringify([3, 2]), "Move order mismatch");
+
+      tree.element(3).click();
+      assert(events.length === 1, "expected 1 click event");
+      assert(
+        JSON.stringify(events[0]) === JSON.stringify(actionEvent("inc", 3)),
+        "action event shape mismatch",
+      );
+
+      tree.applyMessage(conformance.mount_and_update.remove);
+      assert(JSON.stringify(tree.children(1)) === JSON.stringify([2]), "Remove mismatch");
+
+      for (const bad of conformance.atomic_preflight_invalid) {
+        let threw = false;
+        try {
+          tree.applyMessage(bad.message);
+        } catch {
+          threw = true;
+        }
+        assert(threw, `expected preflight rejection for ${bad.reason}`);
+        assert(tree.rev === 4, `rev mutated after ${bad.reason}`);
+        assert(tree.element(2).textContent === "Count: 1", `DOM mutated after ${bad.reason}`);
+      }
+
+      tree.applyMessage(conformance.reset_recovery);
+      assert(tree.rev === 5, "rev not updated after reset");
+      assert(tree.nodeCount === 2, "unexpected nodeCount after reset");
+      assert(tree.element(2).textContent === "Recovered", "reset text mismatch");
+
+      const sp = conformance.analytic_spring;
+      for (const s of sp.samples) {
+        const actual = evaluateAnalyticSpring(sp.from, sp.to, s.t, sp);
+        assert(
+          Math.abs(actual - s.expected) < 1e-6,
+          `spring mismatch at t=${s.t}: got ${actual}, expected ${s.expected}`,
+        );
+      }
+      tree.dispose();
+    });
+
+    await runTest("Input IME composition safety", () => {
+      const events = [];
+      const tree = new PrimitiveTree(stage, { onAction: (e) => events.push(e) });
+      tree.applyMessage({
+        version: 3,
+        rev: 1,
+        ops: [
+          {
+            op: "mount",
+            id: 1,
+            parent: 0,
+            index: 0,
+            spec: {
+              kind: "input",
+              value: "",
+              placeholder: "Name",
+              action: "rename",
+              input_kind: "plain",
+              disabled: false,
+            },
+          },
+        ],
+      });
+
+      const inputEl = tree.element(1);
+      inputEl.dispatchEvent(new Event("compositionstart"));
+      inputEl.value = "ni";
+      inputEl.dispatchEvent(new Event("input"));
+      assert(events.length === 0, "IME composing input should be suppressed");
+
+      inputEl.value = "你";
+      inputEl.dispatchEvent(new Event("compositionend"));
+      assert(events.length === 1, "expected 1 event after compositionend");
+      assert(
+        JSON.stringify(events[0]) === JSON.stringify(inputEvent("rename", 1, "你")),
+        "input event shape mismatch",
+      );
+
+      tree.applyMessage({
+        version: 3,
+        rev: 2,
+        ops: [{ op: "remove", id: 1 }],
+      });
+      inputEl.value = "你好";
+      inputEl.dispatchEvent(new Event("input"));
+      assert(events.length === 1, "removed input should not emit events");
+      tree.dispose();
+    });
+
+    await runTest("end-to-end MoonBit Apple Music ESM roundtrip in real Chrome DOM", () => {
+      let lastFrame = null;
+      const mountedSlots = [];
+      const tree = new PrimitiveTree(stage, {
+        onAction: (event) => {
+          const raw = v3_dispatch(JSON.stringify(event));
+          const frame = JSON.parse(raw);
+          assert(!frame.error, `MoonBit dispatch error: ${frame.error}`);
+          lastFrame = frame;
+          tree.applyMessage(frame);
+        },
+        onCustomSlot: (el, slotKind, sliceKey) => {
+          mountedSlots.push({ slotKind, sliceKey });
+          el.dataset.slotMounted = `${slotKind}:${sliceKey}`;
+        },
+      });
+
+      const initial = JSON.parse(v3_snapshot());
+      assert(initial.version === 3 && initial.rev === 1, "bad initial wire frame");
+      tree.applyMessage(initial);
+
+      assert(
+        stage.querySelector('[data-testid="listen-now-hero"]') !== null,
+        "Listen Now hero card did not mount",
+      );
+      assert(
+        stage.textContent.includes("Midnight Over Shibuya"),
+        "initial track missing",
+      );
+      const initialLayout = checkLayoutIntegrity(stage);
+      assert(initialLayout.length === 0, `initial layout issues: ${initialLayout.join("; ")}`);
+
+      // Play / Pause toggle
+      const playBtn = stage.querySelector('[data-testid="play-pause-btn"]');
+      assert(playBtn !== null && playBtn.textContent === "Play", "expected Play button");
+      playBtn.click();
+      assert(playBtn.textContent === "Pause", "Play button should toggle to Pause");
+
+      // Next track consumes queued track t2 and triggers ARIA toast
+      const nextBtn = stage.querySelector('[data-testid="next-btn"]');
+      assert(nextBtn !== null, "next button missing");
+      nextBtn.click();
+      const nowTitle = stage.querySelector('[data-testid="now-playing-title"]');
+      assert(
+        nowTitle !== null && nowTitle.textContent === "Rain on Omotesando",
+        "next track should consume queued t2",
+      );
+      const toast = stage.querySelector('[data-testid="music-toast"]');
+      assert(toast !== null, "music toast did not appear");
+      assert(toast.getAttribute("role") === "status", "toast missing role=status");
+      assert(toast.getAttribute("aria-live") === "polite", "toast missing aria-live");
+      const dismissBtn = toast.querySelector("button");
+      assert(dismissBtn !== null, "toast dismiss button missing");
+      dismissBtn.click();
+      assert(stage.querySelector('[data-testid="music-toast"]') === null, "toast not dismissed");
+
+      // Search tab filtering & input DOM preservation
+      const searchTab = stage.querySelector('[data-testid="tab-search"]');
+      assert(searchTab !== null, "search tab missing");
+      searchTab.click();
+      const searchInput = stage.querySelector('[data-testid="search-input"]');
+      assert(searchInput !== null, "search input missing");
+      searchInput.value = "Velvet";
+      searchInput.dispatchEvent(new Event("input"));
+      assert(
+        stage.querySelector('[data-testid="search-input"]') === searchInput,
+        "search input DOM node should be preserved across UpdateProps",
+      );
+      assert(stage.textContent.includes("Velvet Espresso"), "matching track missing");
+      assert(!stage.textContent.includes("Harbor Lights"), "non-matching track not filtered out");
+
+      // Queue tab & memoized chart
+      const queueTab = stage.querySelector('[data-testid="tab-queue"]');
+      assert(queueTab !== null, "queue tab missing");
+      queueTab.click();
+      assert(
+        stage.querySelector('[data-testid="listening-chart"]') !== null,
+        "listening chart missing on Queue tab",
+      );
+
+      // Now Playing Modal + CustomSlot waveform
+      const lyricsBtn = stage.querySelector('[data-testid="toggle-lyrics-btn"]');
+      assert(lyricsBtn !== null, "lyrics toggle button missing");
+      lyricsBtn.click();
+      const waveformSlot = stage.querySelector('[data-testid="waveform-slot"]');
+      assert(waveformSlot !== null, "waveform CustomSlot missing");
+      assert(
+        mountedSlots.some((s) => s.slotKind === "audio_waveform" && s.sliceKey === "audio_viz"),
+        "audio_waveform CustomSlot callback was not invoked",
+      );
+
+      // Compact Env switch & layout check
+      const envFrame = JSON.parse(
+        v3_set_env(
+          JSON.stringify({
+            viewport_width: 375,
+            viewport_height: 812,
+            horizontal_size_class: "compact",
+          }),
+        ),
+      );
+      tree.applyMessage(envFrame);
+      assert(stage.textContent.includes("Music · Compact"), "Compact Env header not reflected");
+      const compactLayout = checkLayoutIntegrity(stage);
+      assert(compactLayout.length === 0, `compact layout issues: ${compactLayout.join("; ")}`);
+
+      // Reset recovery
+      const resetFrame = JSON.parse(v3_reset());
+      tree.applyMessage(resetFrame);
+      assert(stage.textContent.includes("Rain on Omotesando"), "Reset lost current track");
+      assert(lastFrame !== null, "expected dispatched frame");
+      tree.dispose();
+    });
+
+    await runTest("preflight rejects unknown modifiers and preserves composed transforms & FLIP hero", () => {
+      const tree = new PrimitiveTree(stage);
+      tree.applyMessage({
+        version: 3,
+        rev: 1,
+        ops: [
+          {
+            op: "mount",
+            id: 1,
+            parent: 0,
+            index: 0,
+            spec: { kind: "column" },
+            modifiers: [
+              { kind: "width", value: 60 },
+              { kind: "height", value: 60 },
+              { kind: "rotate", degrees: 10 },
+              { kind: "hover_style", scale: 1.1, rotate: -5 },
+              {
+                kind: "spring",
+                prop: "translate_y",
+                target: 12,
+                config: { stiffness: 320, damping: 28, mass: 1 },
+              },
+              { kind: "matched_id", id: "album:42" },
+            ],
+          },
+        ],
+      });
+
+      const el = tree.element(1);
+      assert(el.style.transform.includes("translateY(12px)"), "spring translateY missing");
+      assert(el.style.transform.includes("rotate(10deg)"), "base rotate clobbered by spring");
+      el.dispatchEvent(new MouseEvent("mouseenter"));
+      assert(el.style.transform.includes("scale(1.1)"), "hover scale missing");
+      assert(el.style.transform.includes("rotate(5deg)"), "composed rotate (10 + -5) missing");
+      el.dispatchEvent(new MouseEvent("mouseleave"));
+      assert(el.style.transform.includes("rotate(10deg)"), "base rotate not restored after mouseleave");
+      assert(el.getAttribute("data-matched-id") === "album:42", "missing data-matched-id");
+
+      // Preflight rejects unknown modifier atomically.
+      let threw = false;
+      try {
+        tree.applyMessage({
+          version: 3,
+          rev: 2,
+          ops: [
+            {
+              op: "update_props",
+              id: 1,
+              spec: { kind: "column" },
+              modifiers: [{ kind: "not_a_real_modifier" }],
+            },
+          ],
+        });
+      } catch {
+        threw = true;
+      }
+      assert(threw, "unknown modifier should be rejected by preflight");
+      assert(tree.rev === 1, "rev should not advance on invalid modifier");
+
+      // FLIP hero transition across remove + mount with same matched_id.
+      tree.applyMessage({
+        version: 3,
+        rev: 2,
+        ops: [
+          { op: "remove", id: 1 },
+          {
+            op: "mount",
+            id: 2,
+            parent: 0,
+            index: 0,
+            spec: { kind: "column" },
+            modifiers: [
+              { kind: "width", value: 140 },
+              { kind: "height", value: 140 },
+              { kind: "matched_id", id: "album:42" },
+            ],
+          },
+        ],
+      });
+      const el2 = tree.element(2);
+      assert(el2.getAttribute("data-matched-id") === "album:42", "target missing data-matched-id");
+      const hasFlight =
+        el2.getAttribute("data-hero-flight") === "active" ||
+        (typeof el2.getAnimations === "function" && el2.getAnimations().length > 0);
+      assert(hasFlight, "expected FLIP hero WAAPI animation on matched_id mount");
+      tree.dispose();
+    });
+
+    await runTest("1000-row virtual_list windows DOM nodes, scrolls, and updates in place", async () => {
+      const tree = new PrimitiveTree(stage);
+      const ops = [
+        {
+          op: "mount",
+          id: 1,
+          parent: 0,
+          index: 0,
+          spec: { kind: "virtual_list", horizontal: false, item_extent: 50, overscan: 3 },
+          modifiers: [{ kind: "height", value: 300 }],
+        },
+      ];
+      for (let i = 0; i < 1000; i += 1) {
+        ops.push({
+          op: "mount",
+          id: i + 2,
+          parent: 1,
+          index: i,
+          spec: { kind: "text", text: `Row #${i}` },
+          modifiers: [{ kind: "height", value: 50 }],
+        });
+      }
+      tree.applyMessage({ version: 3, rev: 1, ops });
+      await new Promise((r) => setTimeout(r, 32));
+
+      const listEl = tree.element(1);
+      assert(tree.children(1).length === 1000, "virtual_list should track all 1000 logical children");
+      const rendered = Number(listEl.getAttribute("data-virtual-rendered"));
+      assert(rendered > 0 && rendered < 30, `expected windowed DOM count < 30, got ${rendered}`);
+      assert(listEl.textContent.includes("Row #0"), "initial window should include Row #0");
+      assert(!listEl.textContent.includes("Row #500"), "initial window should not render Row #500");
+
+      listEl.scrollTop = 25000;
+      listEl.dispatchEvent(new Event("scroll"));
+      await new Promise((r) => setTimeout(r, 50));
+
+      const startIdx = Number(listEl.getAttribute("data-virtual-start"));
+      assert(startIdx >= 490, `expected virtual start >= 490 after scroll, got ${startIdx}`);
+      assert(listEl.textContent.includes("Row #500"), "scrolled window should render Row #500");
+      assert(!listEl.textContent.includes("Row #0"), "Row #0 should be detached after scrolling down");
+
+      tree.applyMessage({
+        version: 3,
+        rev: 2,
+        ops: [
+          {
+            op: "update_props",
+            id: 502,
+            spec: { kind: "text", text: "Row #500 (Updated)" },
+            modifiers: [{ kind: "height", value: 50 }],
+          },
+        ],
+      });
+      assert(listEl.textContent.includes("Row #500 (Updated)"), "visible row update not reflected");
+      const layoutIssues = checkLayoutIntegrity(stage);
+      assert(layoutIssues.length === 0, `virtual_list layout issues: ${layoutIssues.join("; ")}`);
+      tree.dispose();
+    });
+
+    if (failures.length === 0) {
+      document.body.dataset.result = "pass";
+      report.textContent = `PASS (${passed} suites, viewport ${window.innerWidth}x${window.innerHeight})`;
+    } else {
+      document.body.dataset.result = "fail";
+      report.textContent = `FAIL:\n${failures.join("\n")}`;
+    }
+  </script>
+</body>
+</html>

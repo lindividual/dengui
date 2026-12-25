@@ -21,8 +21,6 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.all {
-            it.inputs.file("../../../demos/reading/__snapshot__/journal.json")
-            it.inputs.file("../../../demos/reading/__snapshot__/history.json")
             it.inputs.file("../../../ui/__snapshot__/motion.json")
             it.inputs.file("../../../ui/__snapshot__/grid.json")
             it.inputs.file("../../../ui/__snapshot__/inline.json")
@@ -42,6 +40,7 @@ android {
             it.inputs.file("../../../ui/driver/fixtures/progress/__snapshot__/progress.json")
             it.inputs.file("../../../testing/conformance/semantic_ui_v1.json")
             it.inputs.file("../../../testing/conformance/gesture_bindings_v1.json")
+            it.inputs.file("../../../testing/conformance/wire_v3.json")
         }
     }
 

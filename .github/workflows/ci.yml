@@ -61,14 +61,13 @@ jobs:
             --kotlin-package ai.dengui.android \
             --ts hosts/web/deng-capabilities.generated.d.ts
 
-      - name: Check HybridWave CustomSlot ViewModel codegen drift
+      - name: Check Wire v3 protocol codegen drift
         run: |
-          moon run --target native scripts/cmd/dengui -- codegen --slots demos/hybrid_wave/slot_schema.json --check \
-            --swift demos/hybrid_wave/apple/WaveSlot.generated.swift \
-            --kotlin demos/hybrid_wave/android/WaveSlot.generated.kt \
-            --kotlin-package org.dengui.hybridwave \
-            --js demos/hybrid_wave/web/wave_slot.generated.js \
-            --dts demos/hybrid_wave/web/wave_slot.generated.d.ts
+          moon run --target native scripts/cmd/dengui -- codegen --wire-v3 wire_v3/wire_v3_protocol.schema.json --check \
+            --swift hosts/apple/DengWireV3Protocol.generated.swift \
+            --kotlin hosts/android/dengui-android/src/main/java/ai/dengui/android/DengWireV3Protocol.generated.kt \
+            --kotlin-package ai.dengui.android \
+            --js hosts/web/deng-wire-v3-protocol.generated.js
 
       - name: Check native selector, page and bridge samples
         run: |
@@ -163,9 +162,9 @@ jobs:
           moon coverage report --format cobertura -p dengui/ui -o coverage/coverage-ui.xml
           moon coverage report --format cobertura -p dengui/ui/rows -o coverage/coverage-ui-rows.xml
           moon coverage report --format cobertura -p dengui/ui/driver -o coverage/coverage-ui-driver.xml
-          moon coverage report --format cobertura -p dengui/demos/todo -o coverage/coverage-todo.xml
-          moon coverage report --format cobertura -p dengui/demos/chat_realtime -o coverage/coverage-chat-realtime.xml
-          moon coverage report --format cobertura -p dengui/demos/pulse -o coverage/coverage-pulse.xml
+          moon coverage report --format cobertura -p dengui/wire_v3 -o coverage/coverage-wire-v3.xml
+          moon coverage report --format cobertura -p dengui/v3 -o coverage/coverage-v3.xml
+          moon coverage report --format cobertura -p dengui/demos/music_player -o coverage/coverage-music-player.xml
 
       - name: Upload coverage reports
         if: always()
@@ -189,19 +188,15 @@ jobs:
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label ui coverage/coverage-ui.xml
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label ui/rows coverage/coverage-ui-rows.xml
           moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label ui/driver coverage/coverage-ui-driver.xml
-          moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label todo coverage/coverage-todo.xml
-          moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label chat_realtime coverage/coverage-chat-realtime.xml
-          moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label pulse coverage/coverage-pulse.xml
+          moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label wire_v3 coverage/coverage-wire-v3.xml
+          moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label v3 coverage/coverage-v3.xml
+          moon run -q --target native scripts/cmd/coverage_gate --min 0.80 --label music_player coverage/coverage-music-player.xml
 
       - name: Build shared foreign-library entry (native & js)
         run: |
           set -euo pipefail
-          moon build --target native demos/todo/app
-          moon build --target js demos/todo/app
-          moon build --target native demos/chat_realtime/app
-          moon build --target js demos/chat_realtime/app
-          moon build --target native demos/pulse/app
-          moon build --target js demos/pulse/app
+          moon build --target native demos/music_player
+          moon build --target js demos/music_player
 
       - name: Build command packages and verify codegen CLI
         run: |
@@ -230,48 +225,19 @@ jobs:
           moon check --deny-warn scripts/test-project.mbtx
           moon check --deny-warn scripts/ci-gate.mbtx
           moon run scripts/test-project.mbtx web
-          moon run --target native scripts/cmd/dengui -- verify --project demos/reading \
-            --matrix demos/reading/accessibility.windows.json --out "$RUNNER_TEMP/text-size"
-          moon run --target native scripts/cmd/dengui -- verify --project demos/pulse \
-            --matrix demos/pulse/windows.json --out "$RUNNER_TEMP/pulse-windows"
 
       - name: Web host build & conformance suite
         run: |
           set -euo pipefail
-          ./hosts/web/build.sh demos/todo/app
-          ./hosts/web/build.sh demos/chat_realtime/app
-          node hosts/web/conformance.test.mjs ./dist/web/todo/bundle.js ./dist/web/chat/bundle.js
-          node --test hosts/web/deng-navigation.test.mjs hosts/web/deng-icons.test.mjs hosts/web/deng-gestures.test.mjs hosts/web/semantic-conformance.test.mjs hosts/web/deng-wire-binary.test.mjs
-          moon run hosts/web/build-reading.mbtx
-          node --test hosts/web/deng-slots.test.mjs
-          moon run hosts/web/test-reading.mbtx
-          moon run hosts/web/gui-bench.mbtx
-          moon run hosts/web/gui-bench.mbtx live
-          moon run hosts/web/gui-bench.mbtx app
-          moon run hosts/web/gui-bench.mbtx app defer-rows
-          moon run hosts/web/gui-bench.mbtx feed
-          moon run hosts/web/gui-bench.mbtx large
-          moon run hosts/web/gui-bench.mbtx heights
+          moon build --target js demos/music_player
+          node --test hosts/web/deng-navigation.test.mjs hosts/web/deng-icons.test.mjs hosts/web/deng-gestures.test.mjs hosts/web/semantic-conformance.test.mjs hosts/web/deng-wire-binary.test.mjs hosts/web/deng-slots.test.mjs hosts/web/deng-v3-worker.test.mjs
+          moon run hosts/web/test-v3.mbtx
 
       - name: Chrome interactions | sticky headers, reordering, tables, forms and route restoration
         timeout-minutes: 5
         run: |
           moon run --target native scripts/cmd/dengui -- build web --source ui/driver/fixtures/lists/lists.mbt
           moon run hosts/web/test-interactions.mbtx
-
-      - name: Save dashboard, list and live update measurements
-        uses: actions/upload-artifact@v4
-        with:
-          name: dengui-browser-benchmarks
-          if-no-files-found: error
-          path: |
-            dist/web/gui-bench.json
-            dist/web/gui-live.json
-            dist/web/gui-app.json
-            dist/web/gui-app-auto.json
-            dist/web/gui-feed.json
-            dist/web/gui-large.json
-            dist/web/gui-heights.json
 
   apple-native-gate:
     name: Apple Swift 6, iOS XCFramework, ASan & Smoke Gate
@@ -311,40 +277,8 @@ jobs:
           (cd hosts/apple && swift package dump-package >/dev/null && swift build && swift build -c release && swift test)
           rm -rf hosts/apple/.build
 
-      - name: Build macOS release (stripped DebugServer) & run dev smoke
-        run: |
-          set -euo pipefail
-          DENGUI_RELEASE=1 ./hosts/macos/build.sh
-          if strings dist/mac/todo | grep -q DENGUI_DEBUG_PORT; then
-            echo "error: release binary still contains DENGUI_DEBUG_PORT" >&2
-            exit 1
-          fi
-          ./hosts/macos/build.sh
-          moon run -q --target native scripts/cmd/agent_smoke
-
       - name: Build a generated MoonBit project for macOS and the iOS simulator
         run: moon run scripts/test-project.mbtx macos ios
-
-      - name: Build and verify the macOS Reading Journal
-        run: |
-          set -euo pipefail
-          moon run hosts/macos/build-reading.mbtx
-          app="dist/mac/Reading Journal.app"
-          test -x "$app/Contents/MacOS/reading"
-          plutil -lint "$app/Contents/Info.plist"
-          codesign --verify --strict "$app"
-          moon run hosts/macos/build-reading.mbtx frames
-          test -x "dist/mac-frames/Reading Journal.app/Contents/MacOS/reading"
-
-      - name: Build iOS Simulator Todo, Madolumo Chat and Reading apps
-        run: |
-          set -euo pipefail
-          ./hosts/ios/build-sim.sh
-          ./hosts/ios/build-chat-sim.sh
-          moon run hosts/ios/build-reading.mbtx
-          test -x dist/ios-reading/reading.app/reading
-          moon run hosts/ios/build-reading.mbtx frames
-          test -x dist/ios-frames/reading.app/reading
 
       - name: iOS interactions | sticky headers, reordering, tables, forms and route restoration
         timeout-minutes: 15
@@ -372,8 +306,7 @@ jobs:
           path: _build/lists-ios-ui/DerivedData/Logs/Test/*.xcresult
           if-no-files-found: ignore
 
-      - name: Run 10k-cycle ASan C-FFI UTF-16 audit
-        run: ./scripts/verify_ffi_asan.sh
+
 
   android-register-gate:
     name: Android Madolumo Register APK
@@ -410,17 +343,11 @@ jobs:
       - name: Update MoonBit registry
         run: moon update
 
-      - name: Build Android Reading and test host conformance
+      - name: Test Android host conformance and inventory APK
         run: |
           set -euo pipefail
-          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" \
-            ./hosts/android/build.sh --entry demos/reading/app --abi arm64-v8a build
-          unzip -t dist/android/reading.apk lib/arm64-v8a/libdeng_core.so
-          DENGUI_ANDROID_EXAMPLE=reading ABI=arm64-v8a \
-            _build/gradle-dist/gradle-8.13/bin/gradle -p hosts/android --no-daemon \
-              :app:assembleFrames :app:assembleBenchmark :dengui-android:testDebugUnitTest
-          unzip -t hosts/android/app/build/outputs/apk/frames/app-frames.apk lib/arm64-v8a/libdeng_core.so
-          unzip -t hosts/android/app/build/outputs/apk/benchmark/app-benchmark.apk lib/arm64-v8a/libdeng_core.so
+          _build/gradle-dist/gradle-8.13/bin/gradle -p hosts/android --no-daemon \
+            :dengui-android:testDebugUnitTest
           DENGUI_ANDROID_EXAMPLE=inventory \
             _build/gradle-dist/gradle-8.13/bin/gradle -p hosts/android --no-daemon :app:assembleDebug
           unzip -t hosts/android/app/build/outputs/apk/debug/app-debug.apk assets/inventory.json

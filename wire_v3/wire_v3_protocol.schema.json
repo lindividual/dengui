@@ -1,0 +1,127 @@
+{
+  "version": 3,
+  "name": "DengWireV3Protocol",
+  "enums": [
+    {
+      "name": "SpringProp",
+      "cases": ["opacity", "translate_x", "translate_y", "scale"]
+    },
+    {
+      "name": "SemanticRole",
+      "cases": [
+        "none",
+        "button",
+        "heading",
+        "textbox",
+        "checkbox",
+        "switch",
+        "alert",
+        "status",
+        "dialog",
+        "navigation",
+        "list",
+        "listitem"
+      ]
+    },
+    {
+      "name": "LiveRegion",
+      "cases": ["off", "polite", "assertive"]
+    },
+    {
+      "name": "Align",
+      "cases": ["start", "center", "end", "stretch"]
+    },
+    {
+      "name": "Justify",
+      "cases": ["start", "center", "end", "space_between", "space_around"]
+    },
+    {
+      "name": "FontWeight",
+      "cases": ["regular", "medium", "semibold", "bold"]
+    },
+    {
+      "name": "InputKind",
+      "cases": ["plain", "multiline", "password", "email", "number", "search"]
+    },
+    {
+      "name": "MaterialStyle",
+      "cases": ["thin", "regular", "thick"]
+    },
+    {
+      "name": "ImageFit",
+      "cases": ["contain", "cover"]
+    },
+    {
+      "name": "TextAlign",
+      "cases": ["start", "center", "end"]
+    },
+    {
+      "name": "ModalStyle",
+      "cases": ["center", "sheet", "fullscreen", "popover", "drawer"]
+    }
+  ],
+  "primitives": [
+    "column",
+    "row",
+    "overlay",
+    "wrap",
+    "text",
+    "button",
+    "input",
+    "slider",
+    "scroll",
+    "virtual_list",
+    "image",
+    "path",
+    "modal",
+    "custom_slot"
+  ],
+  "modifiers": [
+    "padding",
+    "gap",
+    "align_items",
+    "justify_content",
+    "width",
+    "height",
+    "min_width",
+    "max_width",
+    "flex",
+    "background",
+    "gradient",
+    "material",
+    "foreground",
+    "corner_radius",
+    "clip_circle",
+    "clip_bounds",
+    "shadow",
+    "aspect_ratio",
+    "image_fit",
+    "safe_area_inset",
+    "opacity",
+    "font_size",
+    "font_weight",
+    "max_lines",
+    "text_align",
+    "line_height",
+    "border",
+    "on_tap",
+    "hover_style",
+    "press_style",
+    "rotate",
+    "presentation",
+    "matched_id",
+    "context_menu",
+    "spring",
+    "a11y",
+    "test_id",
+    "draggable",
+    "drop_target"
+  ],
+  "ops": [
+    "mount",
+    "update_props",
+    "move",
+    "remove",
+    "reset"
+  ]
+}

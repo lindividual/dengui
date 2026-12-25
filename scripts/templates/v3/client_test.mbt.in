@@ -1,0 +1,10 @@
+///|
+test "V3 starter app passes headless audit and handles input submit" {
+  let session = @v3.Session::start(@client.app())
+  assert_true(session.audit().ok())
+  assert_true(session.type_text("edit_draft", "Write tests") is Ok(_))
+  assert_true(session.submit("add_item") is Ok(_))
+  assert_true(session.has_text("Write tests"))
+  assert_true(session.find_by_test_id("status-toast") is Some(_))
+  assert_true(session.audit().ok())
+}

@@ -1,0 +1,88 @@
+// Generated file, DON'T EDIT IT
+package "dengui/demos/studio"
+
+import {
+  "dengui/v3",
+}
+
+// Values
+pub fn deng_debug(String) -> String
+
+pub fn deng_dispatch(String) -> String
+
+pub fn deng_resolve(Int32, String) -> String
+
+pub fn deng_set_env(String) -> String
+
+pub fn deng_setup() -> Unit
+
+pub fn deng_snapshot() -> String
+
+pub fn studio_app() -> @v3.App[StudioModel, StudioEvent]
+
+pub fn v3_dispatch(String) -> String
+
+pub fn v3_reset() -> String
+
+pub fn v3_set_env(String) -> String
+
+pub fn v3_snapshot() -> String
+
+// Errors
+
+// Types and methods
+pub(all) struct KanbanTask {
+  id : String
+  title : String
+  col : TaskCol
+}
+
+pub(all) struct PriorityItem {
+  id : String
+  title : String
+  subtitle : String
+}
+
+pub(all) enum StudioEvent {
+  TapHero
+  ToggleWebGL
+  CycleShader
+  MoveTask(String, TaskCol)
+  ToggleTask(String)
+  DeleteTask(String)
+  MovePriorityUp(String)
+  MovePriorityDown(String)
+  ReorderPriority(String, String)
+  OpenSheet(String)
+  CloseSheet
+  OpenPopover
+  ClosePopover
+  NavPush
+  NavPop
+  SetProgressPct(Int32)
+  SetOffsetY(Int32)
+  SetHoverPct(Int32)
+}
+
+pub(all) struct StudioModel {
+  shader_id : String
+  webgl_enabled : Bool
+  hero_taps : Int32
+  tasks : Array[KanbanTask]
+  priority_queue : Array[PriorityItem]
+  sheet_placement : String?
+  popover_open : Bool
+  nav_stack_depth : Int32
+  progress_pct : Int32
+  offset_y : Int32
+  hover_pct : Int32
+}
+
+pub(all) enum TaskCol {
+  Todo
+  Done
+}
+
+// Type aliases
+
+// Traits

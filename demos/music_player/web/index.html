@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DengUI V3 · Apple Music Player</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #f5f5f7;
+      color: #111827;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+    }
+    #app {
+      max-width: 1080px;
+      margin: 0 auto;
+      min-height: 100vh;
+    }
+    button {
+      cursor: pointer;
+      border: none;
+      font: inherit;
+    }
+    input {
+      font: inherit;
+      width: 100%;
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module">
+    import { PrimitiveTree } from "../../../hosts/web/deng-primitive-tree.js";
+    import {
+      v3_snapshot,
+      v3_dispatch,
+      v3_set_env,
+    } from "../../../_build/js/debug/build/demos/music_player/music_player.js";
+
+    const root = document.getElementById("app");
+    const tree = new PrimitiveTree(root, {
+      onAction: (event) => {
+        const frame = JSON.parse(v3_dispatch(JSON.stringify(event)));
+        if (!frame.error) tree.applyMessage(frame);
+      },
+      onCustomSlot: (el, slotKind) => {
+        if (slotKind !== "audio_waveform" || el.dataset.mounted === "1") return;
+        el.dataset.mounted = "1";
+        const canvas = document.createElement("canvas");
+        canvas.width = 480;
+        canvas.height = 64;
+        canvas.style.width = "100%";
+        canvas.style.height = "64px";
+        el.appendChild(canvas);
+        const ctx = canvas.getContext("2d");
+        let phase = 0;
+        const draw = () => {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.fillStyle = "#FA233B";
+          for (let i = 0; i < 36; i += 1) {
+            const h = 10 + Math.abs(Math.sin(phase + i * 0.45)) * 42;
+            ctx.fillRect(i * 13 + 4, (64 - h) / 2, 6, h);
+          }
+          phase += 0.08;
+          requestAnimationFrame(draw);
+        };
+        requestAnimationFrame(draw);
+      },
+    });
+
+    const syncViewport = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const frame = JSON.parse(
+        v3_set_env(
+          JSON.stringify({
+            viewport_width: w,
+            viewport_height: h,
+            horizontal_size_class: w < 700 ? "compact" : "regular",
+          }),
+        ),
+      );
+      tree.applyMessage(frame);
+    };
+
+    tree.applyMessage(JSON.parse(v3_snapshot()));
+    syncViewport();
+    window.addEventListener("resize", syncViewport);
+  </script>
+</body>
+</html>

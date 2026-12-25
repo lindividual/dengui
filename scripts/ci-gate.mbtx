@@ -211,17 +211,16 @@ async fn run_moon_gate(state : GateState) -> Unit {
   ignore(
     step(
       state,
-      "codegen drift: hybrid_wave slots",
+      "codegen drift: wire_v3",
       state.root,
       "moon",
       [
         "run", "--target", "native", "scripts/cmd/dengui", "--", "codegen",
-        "--slots", "demos/hybrid_wave/slot_schema.json", "--check",
-        "--swift", "demos/hybrid_wave/apple/WaveSlot.generated.swift",
-        "--kotlin", "demos/hybrid_wave/android/WaveSlot.generated.kt",
-        "--kotlin-package", "org.dengui.hybridwave",
-        "--js", "demos/hybrid_wave/web/wave_slot.generated.js",
-        "--dts", "demos/hybrid_wave/web/wave_slot.generated.d.ts",
+        "--wire-v3", "wire_v3/wire_v3_protocol.schema.json", "--check",
+        "--swift", "hosts/apple/DengWireV3Protocol.generated.swift",
+        "--kotlin", "hosts/android/dengui-android/src/main/java/ai/dengui/android/DengWireV3Protocol.generated.kt",
+        "--kotlin-package", "ai.dengui.android",
+        "--js", "hosts/web/deng-wire-v3-protocol.generated.js",
       ],
     ),
   )
@@ -243,9 +242,9 @@ async fn run_moon_gate(state : GateState) -> Unit {
       ("ui", "dengui/ui", "coverage-ui.xml"),
       ("ui/rows", "dengui/ui/rows", "coverage-ui-rows.xml"),
       ("ui/driver", "dengui/ui/driver", "coverage-ui-driver.xml"),
-      ("todo", "dengui/demos/todo", "coverage-todo.xml"),
-      ("chat_realtime", "dengui/demos/chat_realtime", "coverage-chat-realtime.xml"),
-      ("pulse", "dengui/demos/pulse", "coverage-pulse.xml"),
+      ("wire_v3", "dengui/wire_v3", "coverage-wire-v3.xml"),
+      ("v3", "dengui/v3", "coverage-v3.xml"),
+      ("music_player", "dengui/demos/music_player", "coverage-music-player.xml"),
     ]
     for entry in packages {
       let (label, pkg, file) = entry
@@ -277,9 +276,7 @@ async fn run_moon_gate(state : GateState) -> Unit {
   }
 
   if state.full {
-    for app in [
-      "demos/todo/app", "demos/chat_realtime/app", "demos/pulse/app",
-    ] {
+    for app in ["demos/music_player"] {
       ignore(
         step(state, "moon build native: \{app}", state.root, "moon", [
           "build", "--target", "native", app,
@@ -360,23 +357,8 @@ async fn run_web_gate(state : GateState) -> Unit {
   ])
 
   ignore(
-    step(state, "hosts/web/build.sh demos/todo/app", state.root, "./hosts/web/build.sh", [
-      "demos/todo/app",
-    ]),
-  )
-  ignore(
-    step(
-      state,
-      "hosts/web/build.sh demos/chat_realtime/app",
-      state.root,
-      "./hosts/web/build.sh",
-      ["demos/chat_realtime/app"],
-    ),
-  )
-  ignore(
-    step(state, "web conformance.test.mjs", state.root, "node", [
-      "hosts/web/conformance.test.mjs", "./dist/web/todo/bundle.js",
-      "./dist/web/chat/bundle.js",
+    step(state, "moon build js: demos/music_player", state.root, "moon", [
+      "build", "--target", "js", "demos/music_player",
     ]),
   )
   ignore(
@@ -384,27 +366,23 @@ async fn run_web_gate(state : GateState) -> Unit {
       "--test", "hosts/web/deng-navigation.test.mjs",
       "hosts/web/deng-icons.test.mjs", "hosts/web/deng-gestures.test.mjs",
       "hosts/web/semantic-conformance.test.mjs",
-    ]),
-  )
-  ignore(
-    step(state, "hosts/web/build-reading.mbtx", state.root, "moon", [
-      "run", "hosts/web/build-reading.mbtx",
-    ]),
-  )
-  ignore(
-    step(state, "web deng-slots.test.mjs", state.root, "node", [
-      "--test", "hosts/web/deng-slots.test.mjs",
+      "hosts/web/deng-v3-worker.test.mjs",
     ]),
   )
   ignore(
     step(
       state,
-      "hosts/web/test-reading.mbtx",
+      "hosts/web/test-v3.mbtx",
       state.root,
       "moon",
-      ["run", "hosts/web/test-reading.mbtx"],
+      ["run", "hosts/web/test-v3.mbtx"],
       extra_env=web_env,
     ),
+  )
+  ignore(
+    step(state, "web deng-slots.test.mjs", state.root, "node", [
+      "--test", "hosts/web/deng-slots.test.mjs",
+    ]),
   )
   if esbuild != "" {
     ignore(
@@ -588,64 +566,10 @@ async fn run_apple_gate(state : GateState) -> Unit {
   ignore(step(state, "swift test", apple_dir, "swift", test_args))
 
   if state.full {
-    let rel_ok = step(
-      state,
-      "hosts/macos/build.sh (DENGUI_RELEASE=1)",
-      state.root,
-      "./hosts/macos/build.sh",
-      [],
-      extra_env=env_map_with([("DENGUI_RELEASE", "1")]),
-    )
-    if rel_ok {
-      let t0 = @async.now()
-      let (scode, sout, _) = run_cmd(state.root, "strings", ["dist/mac/todo"])
-      if scode == 0 && !sout.contains("DENGUI_DEBUG_PORT") {
-        state.passed += 1
-        println("[PASS] (\{elapsed_str(t0)}) release macOS binary strips DENGUI_DEBUG_PORT")
-      } else {
-        state.failed += 1
-        println("[FAIL] (\{elapsed_str(t0)}) release macOS binary still contains DENGUI_DEBUG_PORT or strings failed")
-      }
-    }
-    if step(state, "hosts/macos/build.sh (dev)", state.root, "./hosts/macos/build.sh", []) {
-      ignore(
-        step(state, "scripts/cmd/agent_smoke", state.root, "moon", [
-          "run", "-q", "--target", "native", "scripts/cmd/agent_smoke",
-        ]),
-      )
-    }
     ignore(
-      step(state, "hosts/macos/build-reading.mbtx", state.root, "moon", [
-        "run", "hosts/macos/build-reading.mbtx",
+      step(state, "scripts/test-project.mbtx macos ios", state.root, "moon", [
+        "run", "scripts/test-project.mbtx", "macos", "ios",
       ]),
-    )
-    ignore(
-      step(state, "hosts/macos/build-reading.mbtx frames", state.root, "moon", [
-        "run", "hosts/macos/build-reading.mbtx", "frames",
-      ]),
-    )
-    ignore(step(state, "hosts/ios/build-sim.sh", state.root, "./hosts/ios/build-sim.sh", []))
-    ignore(
-      step(state, "hosts/ios/build-chat-sim.sh", state.root, "./hosts/ios/build-chat-sim.sh", []),
-    )
-    ignore(
-      step(state, "hosts/ios/build-reading.mbtx", state.root, "moon", [
-        "run", "hosts/ios/build-reading.mbtx",
-      ]),
-    )
-    ignore(
-      step(state, "hosts/ios/build-reading.mbtx frames", state.root, "moon", [
-        "run", "hosts/ios/build-reading.mbtx", "frames",
-      ]),
-    )
-    ignore(
-      step(
-        state,
-        "scripts/verify_ffi_asan.sh",
-        state.root,
-        "./scripts/verify_ffi_asan.sh",
-        [],
-      ),
     )
   }
 }
@@ -678,33 +602,14 @@ async fn run_android_gate(state : GateState) -> Unit {
     ("ANDROID_HOME", android_home),
     ("ANDROID_NDK_HOME", ndk_home),
   ])
-  let reading_env = env_map_with([
-    ("ANDROID_HOME", android_home),
-    ("ANDROID_NDK_HOME", ndk_home),
-    ("DENGUI_ANDROID_EXAMPLE", "reading"),
-    ("ABI", "arm64-v8a"),
-  ])
   ignore(
     step(
       state,
-      "hosts/android/build.sh reading arm64-v8a",
-      state.root,
-      "./hosts/android/build.sh",
-      ["--entry", "demos/reading/app", "--abi", "arm64-v8a", "build"],
-      extra_env=base_env,
-    ),
-  )
-  ignore(
-    step(
-      state,
-      "gradle :app:assembleFrames :app:assembleBenchmark :dengui-android:testDebugUnitTest",
+      "gradle :dengui-android:testDebugUnitTest",
       state.root,
       gradle,
-      [
-        "-p", "hosts/android", "--no-daemon", ":app:assembleFrames",
-        ":app:assembleBenchmark", ":dengui-android:testDebugUnitTest",
-      ],
-      extra_env=reading_env,
+      ["-p", "hosts/android", "--no-daemon", ":dengui-android:testDebugUnitTest"],
+      extra_env=base_env,
     ),
   )
   if state.full {

@@ -1,0 +1,322 @@
+// Generated file, DON'T EDIT IT
+package "dengui/wire_v3"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn action_event_json(String, Int32) -> @json.Json
+
+pub fn button(String, action~ : String, disabled? : Bool, key? : String, modifiers? : Array[Modifier]) -> Node
+
+pub fn column(key? : String, modifiers? : Array[Modifier], children? : Array[Node]) -> Node
+
+pub fn custom_slot(String, slice_key~ : String, key? : String, modifiers? : Array[Modifier]) -> Node
+
+pub fn encode_modifiers(Array[Modifier]) -> @json.Json
+
+pub fn encode_tree_ops(Array[TreeOp]) -> @json.Json
+
+pub fn encode_wire_message(Int32, Array[TreeOp]) -> @json.Json
+
+pub fn image(String, alt? : String, key? : String, modifiers? : Array[Modifier]) -> Node
+
+pub fn input(String, action~ : String, placeholder? : String, input_kind? : InputKind, disabled? : Bool, on_submit? : String, key? : String, modifiers? : Array[Modifier]) -> Node
+
+pub fn input_event_json(String, Int32, String) -> @json.Json
+
+pub fn modal(Bool, on_dismiss~ : String, key? : String, modifiers? : Array[Modifier], children? : Array[Node]) -> Node
+
+pub fn overlay(key? : String, modifiers? : Array[Modifier], children? : Array[Node]) -> Node
+
+pub fn path(String, color? : String, stroke_width? : Double, key? : String, modifiers? : Array[Modifier]) -> Node
+
+pub fn row(key? : String, modifiers? : Array[Modifier], children? : Array[Node]) -> Node
+
+pub fn scroll(horizontal? : Bool, key? : String, modifiers? : Array[Modifier], children? : Array[Node]) -> Node
+
+pub fn slider(Double, min? : Double, max? : Double, action~ : String, disabled? : Bool, key? : String, modifiers? : Array[Modifier]) -> Node
+
+pub fn text(String, key? : String, modifiers? : Array[Modifier]) -> Node
+
+pub fn virtual_list(item_extent? : Double, horizontal? : Bool, overscan? : Int32, key? : String, modifiers? : Array[Modifier], children? : Array[Node]) -> Node
+
+pub fn wrap(key? : String, modifiers? : Array[Modifier], children? : Array[Node]) -> Node
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Align {
+  Start
+  Center
+  End
+  Stretch
+}
+pub fn Align::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CommitResult {
+  rev : Int32
+  ops : Array[TreeOp]
+  stats : CommitStats
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CommitStats {
+  mounted : Int32
+  updated : Int32
+  moved : Int32
+  removed : Int32
+  skipped_memos : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ContextMenuItem {
+  label : String
+  action : String
+  destructive : Bool
+}
+pub fn ContextMenuItem::new(String, String, destructive? : Bool) -> Self
+pub fn ContextMenuItem::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FontWeight {
+  Regular
+  Medium
+  Semibold
+  Bold
+}
+pub fn FontWeight::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ImageFit {
+  Contain
+  Cover
+}
+pub fn ImageFit::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InputKind {
+  Plain
+  Multiline
+  Password
+  Email
+  Number
+  Search
+}
+pub fn InputKind::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Justify {
+  Start
+  Center
+  End
+  SpaceBetween
+  SpaceAround
+}
+pub fn Justify::to_wire_string(Self) -> String
+
+pub struct KeyedTreeList[K] {
+  // private fields
+}
+pub fn[K] KeyedTreeList::keys(Self[K]) -> Array[K]
+pub fn[K] KeyedTreeList::len(Self[K]) -> Int32
+pub fn[K : Eq + Hash] KeyedTreeList::new(Int32) -> Self[K]
+pub fn[K : Eq + Hash] KeyedTreeList::node_id(Self[K], K) -> Int32?
+pub fn[K] KeyedTreeList::parent_id(Self[K]) -> Int32
+pub fn[K : Eq + Hash] KeyedTreeList::sync(Self[K], Array[K], (K, Int32, Int32) -> (Int32, Array[TreeOp])) -> Array[TreeOp]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LiveRegion {
+  Off
+  Polite
+  Assertive
+}
+pub fn LiveRegion::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MaterialStyle {
+  Thin
+  Regular
+  Thick
+}
+pub fn MaterialStyle::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ModalStyle {
+  Center
+  Sheet
+  Fullscreen
+  Popover
+  Drawer
+}
+pub fn ModalStyle::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Modifier {
+  Padding(Double, Double, Double, Double)
+  Gap(Double)
+  AlignItems(Align)
+  JustifyContent(Justify)
+  Width(Double)
+  Height(Double)
+  MinWidth(Double)
+  MaxWidth(Double)
+  Flex(Double)
+  Background(String)
+  Foreground(String)
+  CornerRadius(Double)
+  Opacity(Double)
+  FontSize(Double)
+  FontWeight(FontWeight)
+  MaxLines(Int32)
+  TextAlign(TextAlign)
+  LineHeight(Double)
+  Border(Double, String)
+  Spring(SpringProp, Double, SpringConfig)
+  A11y(Semantics)
+  TestId(String)
+  Gradient(Double, Array[String])
+  Material(MaterialStyle)
+  Shadow(Int32)
+  ClipCircle
+  ClipBounds
+  AspectRatio(Double)
+  ImageFit(ImageFit)
+  SafeAreaInset(Bool, Bool, Bool, Bool)
+  OnTap(String)
+  HoverStyle(String?, Double?, Double?, Double?)
+  PressStyle(Double?, Double?, Double?)
+  Rotate(Double)
+  Presentation(ModalStyle, String?)
+  MatchedId(String)
+  ContextMenu(Array[ContextMenuItem])
+  Draggable(String)
+  DropTarget(String)
+}
+pub fn Modifier::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Node {
+  key : String?
+  memo_hash : Int64?
+  kind : NodeKind
+  modifiers : Array[Modifier]
+  children : Array[Node]
+}
+pub fn Node::new(NodeKind, key? : String, memo_hash? : Int64, modifiers? : Array[Modifier], children? : Array[Self]) -> Self
+pub fn Node::to_json(Self) -> @json.Json
+pub fn Node::with_key(Self, String) -> Self
+pub fn Node::with_memo(Self, Int64) -> Self
+
+pub struct NodeIdAlloc {
+  // private fields
+}
+pub fn NodeIdAlloc::alloc(Self) -> Int32
+pub fn NodeIdAlloc::new(start? : Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NodeKind {
+  Column
+  Row
+  Overlay
+  Wrap
+  Text(String)
+  Button(String, String, Bool)
+  Input(String, String, String, InputKind, Bool, String)
+  Scroll(Bool)
+  VirtualList(Bool, Double, Int32)
+  Image(String, String)
+  Path(String, String, Double)
+  Modal(Bool, String)
+  CustomSlot(String, String)
+  Slider(Double, Double, Double, String, Bool)
+}
+pub fn NodeKind::tag(Self) -> String
+pub fn NodeKind::to_json(Self) -> @json.Json
+
+pub struct RetainedTree {
+  // private fields
+}
+pub fn RetainedTree::commit(Self, Node) -> CommitResult
+pub fn RetainedTree::new() -> Self
+pub fn RetainedTree::node_count(Self) -> Int32
+pub fn RetainedTree::reset(Self, Node) -> CommitResult
+pub fn RetainedTree::rev(Self) -> Int32
+pub fn RetainedTree::root_id(Self) -> Int32?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SemanticRole {
+  None
+  Button
+  Heading
+  TextField
+  Checkbox
+  Switch
+  Alert
+  Status
+  Dialog
+  Navigation
+  List
+  ListItem
+}
+pub fn SemanticRole::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Semantics {
+  role : SemanticRole
+  label : String?
+  hint : String?
+  value : String?
+  live_region : LiveRegion
+  disabled : Bool
+}
+pub fn Semantics::new(role? : SemanticRole, label? : String, hint? : String, value? : String, live_region? : LiveRegion, disabled? : Bool) -> Self
+pub fn Semantics::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpringConfig {
+  stiffness : Double
+  damping : Double
+  mass : Double
+}
+pub fn SpringConfig::bouncy() -> Self
+pub fn SpringConfig::evaluate(Self, Double, Double, Double) -> Double
+pub fn SpringConfig::gentle() -> Self
+pub fn SpringConfig::new(stiffness? : Double, damping? : Double, mass? : Double) -> Self
+pub fn SpringConfig::snappy() -> Self
+pub fn SpringConfig::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SpringProp {
+  Opacity
+  TranslateX
+  TranslateY
+  Scale
+}
+pub fn SpringProp::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TextAlign {
+  Start
+  Center
+  End
+}
+pub fn TextAlign::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TreeOp {
+  Mount(Int32, Int32, Int32, NodeKind, Array[Modifier])
+  UpdateProps(Int32, NodeKind, Array[Modifier])
+  Move(Int32, Int32, Int32)
+  Remove(Int32)
+  Reset(Node)
+}
+pub fn TreeOp::to_json(Self) -> @json.Json
+
+// Type aliases
+
+// Traits

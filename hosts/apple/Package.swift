@@ -37,6 +37,8 @@ let package = Package(
         "HostPlugins.swift",
         "DengCore.swift",
         "DengCapabilities.generated.swift",
+        "DengWireV3Protocol.generated.swift",
+        "DengPrimitiveTree.swift",
         "DengSemanticProtocol.generated.swift",
         "DengSemanticModels.swift",
         "DengSemanticControls.swift",

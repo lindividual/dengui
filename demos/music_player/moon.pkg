@@ -1,0 +1,12 @@
+import {
+  "dengui/core",
+  "dengui/v3",
+  "dengui/wire_v3",
+  "moonbitlang/core/json",
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: { "js": { "format": "esm" } },
+)

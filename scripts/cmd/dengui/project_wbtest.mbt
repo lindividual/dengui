@@ -5,9 +5,20 @@ fn sample_project() -> Project {
     id: "org.example.book2",
     entry: "client/app",
     slice: "home.page-1",
+    arch: None,
     linked_web: None,
     web_slots: None,
   }
+}
+
+///|
+test "project arch validates v2/v3 and rejects unknown values" {
+  let p = sample_project()
+  assert_false(p.is_v3())
+  let v3 = { ..p, arch: Some("v3") }
+  v3.validate()
+  assert_true(v3.is_v3())
+  @test.assert_raise(() => Project::validate({ ..p, arch: Some("v4") }))
 }
 
 ///|

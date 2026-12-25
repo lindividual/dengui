@@ -5,8 +5,19 @@ priv struct Project {
   id : String
   entry : String
   slice : String
+  arch : String?
   linked_web : Bool?
   web_slots : String?
+}
+
+///|
+fn Project::is_v3(self : Project) -> Bool {
+  self.arch == Some("v3")
+}
+
+///|
+fn is_v3_source(src : String) -> Bool {
+  src.contains("@v3.") || src.contains("@wire_v3.")
 }
 
 ///|
@@ -54,6 +65,10 @@ fn Project::validate(self : Project) -> Unit raise {
     }) &&
     self.slice != "__proto__",
     "expected a slice name using letters, digits, dots, underscores or hyphens",
+  )
+  require(
+    self.arch is None || self.arch == Some("v2") || self.arch == Some("v3"),
+    "expected arch to be 'v2' or 'v3'",
   )
   if self.web_slots is Some(rel) {
     require(
@@ -121,6 +136,13 @@ async fn new_project(matches : @argparse.Matches) -> Unit {
   let dir = @lib.resolve_path(cwd, raw)
   let id = project_id(dir, opt_value(matches, "id"))
   let name = opt_value(matches, "name")
+  let source = opt_value(matches, "source")
+  let client = if source != "" { Some(read_client(cwd, source)) } else { None }
+  let use_v3 = flag_set(matches, "v3") ||
+    (match client {
+      Some(text) => is_v3_source(text)
+      None => false
+    })
   let project : Project = {
     id,
     name: if name == "" {
@@ -130,19 +152,108 @@ async fn new_project(matches : @argparse.Matches) -> Unit {
     },
     entry: "app",
     slice: "main",
-    linked_web: Some(true),
+    arch: if use_v3 { Some("v3") } else { None },
+    linked_web: if use_v3 { None } else { Some(true) },
     web_slots: None,
   }
   project.validate()
   check_empty_project(dir)
-  let source = opt_value(matches, "source")
-  let client = if source != "" { Some(read_client(cwd, source)) } else { None }
-  write_project(dir, sdk, project, client)
-  ignore(run_cmd_checked("moon", ["fmt", "client", "app", "agent"], dir))
-  println("Created " + dir + "/client/client.mbt")
-  println(
-    "From the project directory, run moon test client, dengui inspect and dengui build web",
-  )
+  if use_v3 {
+    write_v3_project(dir, sdk, project, client)
+    ignore(run_cmd_checked("moon", ["fmt", "client", "app"], dir))
+    println("Created V3 project at " + dir + "/client/client.mbt")
+    println(
+      "From the project directory, run moon test client or dengui dev --project .",
+    )
+  } else {
+    write_project(dir, sdk, project, client)
+    ignore(run_cmd_checked("moon", ["fmt", "client", "app", "agent"], dir))
+    println("Created " + dir + "/client/client.mbt")
+    println(
+      "From the project directory, run moon test client, dengui inspect and dengui build web",
+    )
+  }
+}
+
+///|
+async fn write_v3_project(
+  dir : String,
+  sdk : String,
+  project : Project,
+  custom : String?,
+) -> Unit {
+  let template = sdk + "/scripts/templates/v3/"
+  let client = match custom {
+    Some(text) => text
+    None =>
+      @fs.read_text(template + "client.mbt.in").replace(
+        old="__TITLE__",
+        new=Json(project.name).stringify(),
+      )
+  }
+  let entry = @fs.read_text(template + "entry.mbt.in")
+  let module_name = "local/" + project.id.replace_all(old=".", new="_").to_lower()
+  let manifest =
+    $|name = "\{module_name}"
+    #|version = "0.1.0"
+    #|preferred_target = "native"
+    #|
+    #|import {
+    #|  "dengui@0.9.0-rc.1",
+    #|}
+    #|
+  let mut client_pkg =
+    #|import {
+    #|  "moonbitlang/core/json",
+    #|  "dengui/core",
+    #|  "dengui/wire_v3",
+    #|  "dengui/v3",
+    #|}
+    #|
+  if custom is None {
+    let test_pkg =
+      #|
+      #|import {
+      #|  "dengui/v3",
+      #|} for "test"
+      #|
+    client_pkg += test_pkg
+  }
+  let entry_pkg =
+    #|import {
+    #|  "moonbitlang/core/json",
+    #|  "dengui/v3",
+    $|  "\{module_name}/client",
+    #|}
+    #|
+    #|supported_targets = "+all"
+    #|pkgtype(kind: "foreign_library")
+    #|
+    #|options(
+    #|  link: { "js": { "format": "esm" } },
+    #|)
+    #|
+  @fs.mkdir(dir, recursive=true, allow_existing=true)
+  @fs.mkdir(dir + "/client")
+  @fs.mkdir(dir + "/app")
+  let files : Map[String, String] = {
+    "moon.mod": manifest,
+    "dengui.json": Json(project).stringify(indent=2) + "\n",
+    ".gitignore": "_build/\n.mooncakes/\ndist/\nmoon.work\n",
+    "client/moon.pkg": client_pkg,
+    "client/client.mbt": client,
+    "app/moon.pkg": entry_pkg,
+    "app/entry.mbt": entry,
+  }
+  if custom is None {
+    files["client/client_test.mbt"] = @fs.read_text(
+      template + "client_test.mbt.in",
+    )
+  }
+  for path, contents in files {
+    @fs.write_text(dir + "/" + path, contents, create_mode=CreateNew)
+  }
+  link_sdk(dir, sdk)
 }
 
 ///|
@@ -302,6 +413,7 @@ fn source_project(source : String) -> Project raise {
     name,
     entry: "app",
     slice: "main",
+    arch: None,
     linked_web: Some(true),
     web_slots: None,
   }
@@ -329,6 +441,12 @@ async fn project_input(
   let project = source_project(source)
   let sdk = resolve_dengui_dir(cwd, opt_value(matches, "dengui-dir"))
   let client = read_client(cwd, source)
+  let use_v3 = is_v3_source(client)
+  let project : Project = if use_v3 {
+    { ..project, arch: Some("v3"), linked_web: None }
+  } else {
+    project
+  }
   let root = @fs.realpath(@fs.tmpdir(prefix="dengui-source"))
   let result : ProjectInput = {
     root,
@@ -337,7 +455,11 @@ async fn project_input(
     temporary: true,
   }
   errdefer @async.protect_from_cancel(() => result.close())
-  write_project(root, sdk, project, Some(client))
+  if use_v3 {
+    write_v3_project(root, sdk, project, Some(client))
+  } else {
+    write_project(root, sdk, project, Some(client))
+  }
   result
 }
 

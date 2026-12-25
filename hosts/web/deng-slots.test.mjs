@@ -2506,33 +2506,3 @@ test("capabilities_v1.json envelopes match capabilityOk/capabilityError helpers"
   }
 });
 
-test("generated WaveSlot ViewModel merges $values patches and emits typed triggers", async () => {
-  const mod = await import("../../demos/hybrid_wave/web/wave_slot.generated.js");
-  const full = mod.applyWaveSlotSlice(mod.EMPTY_WAVE_SLOT, {
-    freq: 3.0,
-    amp: 75,
-    phase: 0.5,
-    kind: "sine",
-    playing: true,
-    samples: [0, 0.5, 1, 0.5, 0],
-  });
-  assert.equal(full.freq, 3.0);
-  assert.deepEqual(full.samples, [0, 0.5, 1, 0.5, 0]);
-
-  const patched = mod.applyWaveSlotSlice(full, {
-    $values: { freq: 4.5, kind: "square", samples: [999] },
-  });
-  assert.equal(patched.freq, 4.5);
-  assert.equal(patched.kind, "square");
-  // Non-patchable array field is ignored in $values patch and preserved from current state.
-  assert.deepEqual(patched.samples, [0, 0.5, 1, 0.5, 0]);
-
-  const dispatched = [];
-  const triggers = mod.createWaveSlotTriggers({ dispatch: (ev) => dispatched.push(ev) });
-  triggers.emitSetPhase(1.25);
-  triggers.emitResetPhase();
-  assert.deepEqual(dispatched, [
-    { event: ["SetPhase", 1.25] },
-    { event: "ResetPhase" },
-  ]);
-});

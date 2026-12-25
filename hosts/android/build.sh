@@ -1,13 +1,13 @@
 #!/bin/bash
-# Build reusable Android :dengui-android AAR + Compose Todo APK from any MoonBit foreign_library entry.
-# Usage: ./hosts/android/build.sh [--entry demos/todo/app] [--abi arm64-v8a] [build|install|launch]
+# Build reusable Android :dengui-android AAR + Compose APK from any MoonBit foreign_library entry.
+# Usage: ./hosts/android/build.sh [--entry demos/music_player] [--abi arm64-v8a] [build|install|launch]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 export PATH="$HOME/.moon/bin:$PATH"
 
-ENTRY="demos/todo/app"
+ENTRY="demos/music_player"
 ABI="${ABI:-arm64-v8a}"
 MODE="build"
 API=28
@@ -44,13 +44,17 @@ esac
 TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/$HOST_TAG"
 CLANG="$TOOLCHAIN/bin/${TRIPLE}${API}-clang"
 AR="$TOOLCHAIN/bin/llvm-ar"
-export DENGUI_ANDROID_EXAMPLE=todo
-PKG="ai.dengui.compose"
-OUT="_build/android-deng/$ABI"
+export DENGUI_ANDROID_EXAMPLE=music
+PKG="ai.dengui.music"
+OUT="_build/android-music/$ABI"
 if [ "$ENTRY" = demos/reading/app ]; then
   export DENGUI_ANDROID_EXAMPLE=reading
   PKG="ai.dengui.reading"
   OUT="_build/android-reading/$ABI"
+elif [ "$ENTRY" != demos/music_player ]; then
+  export DENGUI_ANDROID_EXAMPLE=todo
+  PKG="ai.dengui.compose"
+  OUT="_build/android-deng/$ABI"
 fi
 APK="dist/android/$DENGUI_ANDROID_EXAMPLE.apk"
 MOON_LOG="$OUT/moon-build.log"

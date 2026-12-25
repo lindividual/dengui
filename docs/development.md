@@ -81,6 +81,7 @@ from `PATH`. The conformance suite also requires Node.js.
 ./hosts/web/build.sh demos/chat_realtime/app
 node hosts/web/conformance.test.mjs ./dist/web/todo/bundle.js ./dist/web/chat/bundle.js
 node --test hosts/web/deng-navigation.test.mjs
+moon run hosts/web/test-v3.mbtx
 moon run hosts/web/build-reading.mbtx
 moon run hosts/web/test-reading.mbtx
 ```

@@ -1,0 +1,148 @@
+///|
+pub(all) struct Model {
+  draft : String
+  items : Array[String]
+  dark_preview : Bool
+  status : String
+}
+
+///|
+pub(all) enum Event {
+  EditDraft(String)
+  AddItem
+  ToggleDark
+  ClearStatus
+}
+
+///|
+fn render_view(model : Model, env : @core.Environment) -> @wire_v3.Node {
+  let theme = if model.dark_preview {
+    @v3.Theme::dark()
+  } else {
+    @v3.Theme::for_env(env)
+  }
+  let rows : Array[@wire_v3.Node] = []
+  for i, item in model.items {
+    rows.push(
+      @wire_v3.row(
+        key="item:\{i}:\{item}",
+        modifiers=[
+          @wire_v3.Modifier::Padding(8.0, 10.0, 8.0, 10.0),
+          @wire_v3.Modifier::Background(theme.surface_subtle),
+          @wire_v3.Modifier::CornerRadius(theme.radius_sm),
+        ],
+        children=[
+          @wire_v3.text(item, modifiers=[
+            @wire_v3.Modifier::Foreground(theme.text_primary),
+          ]),
+        ],
+      ),
+    )
+  }
+  let children : Array[@wire_v3.Node] = [
+    @v3.card(
+      __TITLE__,
+      subtitle="Dengui V3 pure-functional app",
+      test_id="main-card",
+      children=[
+        @v3.switch(
+          model.dark_preview,
+          action="toggle_dark",
+          label="Dark preview",
+          test_id="dark-switch",
+        ),
+        @wire_v3.row(modifiers=[@wire_v3.Modifier::Gap(8.0)], children=[
+          @wire_v3.input(
+            model.draft,
+            action="edit_draft",
+            placeholder="Add an item...",
+            on_submit="add_item",
+            modifiers=[@wire_v3.Modifier::Flex(1.0)],
+          ),
+          @wire_v3.button(
+            "Add",
+            action="add_item",
+            disabled=model.draft.trim() == "",
+          ),
+        ]),
+        @wire_v3.column(modifiers=[@wire_v3.Modifier::Gap(6.0)], children=rows),
+      ],
+    ),
+  ]
+  if model.status != "" {
+    children.push(
+      @v3.toast(
+        model.status,
+        tone=@v3.Tone::Success,
+        dismiss_action="clear_status",
+        test_id="status-toast",
+      ),
+    )
+  }
+  @wire_v3.column(
+    modifiers=[
+      @wire_v3.Modifier::Padding(16.0, 16.0, 16.0, 16.0),
+      @wire_v3.Modifier::Gap(12.0),
+      @wire_v3.Modifier::Background(theme.background),
+    ],
+    children~,
+  )
+}
+
+///|
+fn update(event : Event, model : Model) -> @core.UpdateResult[Model, Event] {
+  match event {
+    EditDraft(v) => @core.pure({ ..model, draft: v })
+    AddItem => {
+      let title = model.draft.trim().to_owned()
+      if title == "" {
+        return @core.pure(model)
+      }
+      let next_items = model.items.copy()
+      next_items.push(title)
+      @core.with_effect(
+        { ..model, draft: "", items: next_items, status: "Added \{title}" },
+        @core.effect_timer_after(1800, fn(_) { Some(ClearStatus) }),
+      )
+    }
+    ToggleDark => @core.pure({ ..model, dark_preview: !model.dark_preview })
+    ClearStatus => @core.pure({ ..model, status: "" })
+  }
+}
+
+///|
+fn decode_event(raw : @json.Json) -> Result[Event, String] {
+  guard raw is Object(obj) else { return Err("expected JSON object") }
+  match obj.get("type") {
+    Some(String("dengui.action")) =>
+      match obj.get("action") {
+        Some(String("add_item")) => Ok(AddItem)
+        Some(String("toggle_dark")) => Ok(ToggleDark)
+        Some(String("clear_status")) => Ok(ClearStatus)
+        _ => Err("unknown action")
+      }
+    Some(String("dengui.input")) =>
+      match (obj.get("action"), obj.get("value")) {
+        (Some(String("edit_draft")), Some(String(v))) => Ok(EditDraft(v))
+        _ => Err("unknown input")
+      }
+    _ => Err("unknown event type")
+  }
+}
+
+///|
+pub fn app() -> @v3.App[Model, Event] {
+  @v3.App::new(
+    init=fn() {
+      @core.pure({
+        draft: "",
+        items: ["Ship V3 app"],
+        dark_preview: false,
+        status: "",
+      })
+    },
+    update~,
+    view=render_view,
+    decode_event~,
+  )
+}

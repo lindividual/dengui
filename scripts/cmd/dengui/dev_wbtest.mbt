@@ -207,3 +207,56 @@ async test "dengui dev serves app, catches compile errors in status, and hot-rel
   assert_eq(state.rev, good_rev + 1)
   assert_true(@fs.read_text(dev_out + "/bundle.js").contains("Hello Dev v3"))
 }
+
+///|
+async test "write_v3_project and DevBuilder build a V3 app with pure V3 web host assets" {
+  let cwd = @env.current_dir().unwrap_or(".")
+  let sdk = resolve_dengui_dir(cwd, "")
+  let proj_root = @fs.realpath(@fs.tmpdir(prefix="dengui-v3-proj"))
+  defer @async.protect_from_cancel(() => {
+    @fs.remove(proj_root, recursive=true, allow_missing=true)
+  })
+  let dev_out = @fs.realpath(@fs.tmpdir(prefix="dengui-v3-dev-out"))
+  defer @async.protect_from_cancel(() => {
+    @fs.remove(dev_out, recursive=true, allow_missing=true)
+  })
+  let project : Project = {
+    name: "Starter V3",
+    id: "org.example.starterv3",
+    entry: "app",
+    slice: "main",
+    arch: Some("v3"),
+    linked_web: None,
+    web_slots: None,
+  }
+  project.validate()
+  write_v3_project(proj_root, sdk, project, None)
+  let builder : DevBuilder = {
+    root: proj_root,
+    sdk,
+    project,
+    out: dev_out,
+    source_path: None,
+    mutex: @async.Mutex(),
+    semantic_js: None,
+    measured_js: None,
+  }
+  builder.init_sdk_assets()
+  let state = DevState::new(project.name, project.slice, is_v3=true)
+  perform_dev_build(builder, state)
+  require(
+    state.error is None && state.rev == 1,
+    "initial V3 dev build failed: " + state.error.unwrap_or(""),
+  )
+  assert_true(@fs.exists(dev_out + "/deng-v3-host.js"))
+  assert_true(@fs.exists(dev_out + "/deng-primitive-tree.js"))
+  assert_true(@fs.exists(dev_out + "/deng-geometry-audit.js"))
+  assert_false(@fs.exists(dev_out + "/deng-semantic.css"))
+  let app_js = @fs.read_text(dev_out + "/app.js")
+  assert_true(app_js.contains("mountV3App"))
+  let html = dev_index_html(state)
+  assert_true(html.contains("data-deng-v3"))
+  assert_false(html.contains("deng-semantic.css"))
+  let bundle = @fs.read_text(dev_out + "/bundle.js")
+  assert_true(bundle.contains("v3_resolve"))
+}

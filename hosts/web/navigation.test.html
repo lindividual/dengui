@@ -1,0 +1,84 @@
+<!-- Run against a freshly generated offline app with the real MoonBit reducer. -->
+<script type="module">
+const root = document.documentElement;
+const id = key => document.querySelector('[data-du-id="' + key + '"]');
+const current = () => document.querySelector('nav [aria-current="page"]')?.dataset.duId;
+const placement = () => document.querySelector('.du-screen').dataset.duNavigation;
+const press = (el, key) => el.dispatchEvent(new KeyboardEvent('keydown', {
+  key, bubbles:true, cancelable:true,
+}));
+function check(result, message) {
+  if (!result) throw new Error(message);
+}
+try {
+  const links = [...document.querySelectorAll('nav button')];
+  const [today,saved,profile] = links;
+  check(links.length === 3 && current() === 'today' && placement() === 'rail', 'initial rail');
+  check(document.querySelector('nav').getAttribute('aria-label') === 'Journal', 'landmark name');
+  check(links.every(button => button.querySelector('[aria-hidden] svg path')?.getTotalLength() > 0), 'vector icons');
+  check(document.querySelectorAll('[data-du-id="saved"]').length === 1, 'no duplicate route');
+  today.focus();
+  press(today,'ArrowDown');
+  check(document.activeElement === saved && current() === 'today', 'keys only move focus');
+  press(saved,'End');
+  check(document.activeElement === profile, 'jump to last');
+  profile.click();
+  const field = id('name');
+  field.focus();
+  field.value = '松月';
+  field.dispatchEvent(new Event('input',{bubbles:true}));
+  const pending = [];
+  window.requestAnimationFrame = callback => pending.push(callback);
+  const resize = size => {
+    root.style.fontSize = size;
+    window.dispatchEvent(new Event('resize'));
+    while (pending.length) pending.shift()();
+  };
+  resize('24px');
+  check(placement() === 'bar' && current() === 'profile', 'larger type switches layout');
+  check(field === id('name') && document.activeElement === field && field.value === '松月', 'editing survives reflow');
+  const note = id('note');
+  check(note instanceof HTMLTextAreaElement && note.rows === 2, 'native multiline editor');
+  check(note.labels[0].textContent === 'Bio' && note.placeholder === 'Tell your story', 'visible label and hint');
+  note.focus();
+  note.dispatchEvent(new CompositionEvent('compositionstart'));
+  note.value = '草稿\n山月';
+  note.dispatchEvent(new InputEvent('input', {isComposing:true}));
+  note.setSelectionRange(1, 2);
+  resize('16px');
+  check(note === id('note') && document.activeElement === note && note.selectionStart === 1 &&
+    note.selectionEnd === 2 && note.value === '草稿\n山月', 'composition survives rail transition');
+  note.dispatchEvent(new CompositionEvent('compositionend'));
+  const short = note.clientHeight;
+  note.value = '山\r\n月🌙\n3\n4\n5\n6\n7\n8';
+  note.dispatchEvent(new Event('input', {bubbles:true}));
+  check(note.scrollHeight > note.clientHeight && note.clientHeight > short, 'editor height grows then scrolls');
+  const long = note.value;
+  resize('24px');
+  check(id('note') === note && note.value === long && document.activeElement === note, 'large type reflow');
+  check(profile === id('profile'), 'stable navigation control');
+  root.dir = 'rtl';
+  profile.focus();
+  press(profile,'ArrowRight');
+  check(document.activeElement === saved, 'mirrored arrow direction');
+  root.dir = 'ltr';
+  resize('16px');
+  check(placement() === 'rail' && document.activeElement === saved, 'focus survives rail');
+  today.click();
+  id('open').click();
+  check(document.querySelector('.du-split .du-sheet[open]'), 'split detail');
+  resize('24px');
+  check(document.querySelector('.du-sheet:modal'), 'modal after resize');
+  saved.click();
+  check(current() === 'today' && document.querySelector('.du-sheet:modal'), 'background route blocked');
+  id('save').click();
+  saved.click();
+  check(current() === 'saved' && !id('remove').disabled, 'saved story');
+  profile.click();
+  check(id('name').value === '松月', 'model survives switching');
+  check(id('note').value === '山\n月🌙\n3\n4\n5\n6\n7\n8', 'multiline edits survive switching');
+  root.dataset.navigationResult = 'pass';
+} catch (error) {
+  root.dataset.navigationResult = String(error);
+}
+</script>

@@ -1,0 +1,5 @@
+import {
+  "dengui/core",
+  "dengui/wire_v3",
+  "moonbitlang/core/json",
+}

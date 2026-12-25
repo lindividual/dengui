@@ -38,12 +38,29 @@ run_suite() {
 }
 
 run_moon() {
+  local failed=0
+  run_suite "moon-wire-v3" 'Total tests:|Ok, passed!' \
+    moon test wire_v3 --target native --deny-warn || failed=1
+  run_suite "moon-v3" 'Total tests:|Ok, passed!' \
+    moon test v3 --target native --deny-warn || failed=1
+  run_suite "moon-studio" 'Total tests:|Ok, passed!' \
+    moon test demos/studio --target native --deny-warn || failed=1
+  run_suite "moon-music" 'Total tests:|Ok, passed!' \
+    moon test demos/music_player --target native --deny-warn || failed=1
   run_suite "moon" 'Total tests:|Ok, passed!' \
-    moon test ui --target native --deny-warn
+    moon test ui --target native --deny-warn || failed=1
   run_suite "moon-driver" 'Total tests:|Ok, passed!' \
-    moon test ui/driver --target native --deny-warn
+    moon test ui/driver --target native --deny-warn || failed=1
   run_suite "moon-codegen" 'Total tests:|Ok, passed!' \
-    moon test codegen --target native --deny-warn
+    moon test codegen --target native --deny-warn || failed=1
+  run_suite "wire-v3-drift" 'ok|checked' \
+    moon run --target native scripts/cmd/dengui -- codegen \
+      --wire-v3 wire_v3/wire_v3_protocol.schema.json --check \
+      --swift hosts/apple/DengWireV3Protocol.generated.swift \
+      --kotlin hosts/android/dengui-android/src/main/java/ai/dengui/android/DengWireV3Protocol.generated.kt \
+      --kotlin-package ai.dengui.android \
+      --js hosts/web/deng-wire-v3-protocol.generated.js || failed=1
+  return "$failed"
 }
 
 run_apple() {
@@ -59,12 +76,21 @@ run_android() {
 }
 
 run_web() {
+  local failed=0
+  run_suite "web-v3" 'v3 PrimitiveTree.*checks passed' \
+    moon run hosts/web/test-v3.mbtx || failed=1
+  run_suite "web-geo" 'geometry audit passed' \
+    moon run hosts/web/audit-v3.mbtx || failed=1
   run_suite "web" '^ℹ (pass|tests) [0-9]+|ok [0-9]+' \
     node --test \
       hosts/web/semantic-conformance.test.mjs \
       hosts/web/deng-gestures.test.mjs \
       hosts/web/deng-slots.test.mjs \
-      hosts/web/expressiveness-conformance.test.mjs
+      hosts/web/expressiveness-conformance.test.mjs \
+      hosts/web/deng-v3-worker.test.mjs \
+      hosts/web/deng-geometry-audit.test.mjs \
+      hosts/web/deng-v3-host.test.mjs || failed=1
+  return "$failed"
 }
 
 if [[ $# -eq 0 ]]; then

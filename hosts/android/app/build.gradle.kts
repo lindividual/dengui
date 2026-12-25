@@ -5,6 +5,7 @@ plugins {
 }
 
 val example = providers.environmentVariable("DENGUI_ANDROID_EXAMPLE").orNull
+val music = example == "music"
 val reading = example == "reading"
 val inventory = example == "inventory"
 val semantic = example == "semantic"
@@ -19,12 +20,14 @@ android {
     defaultConfig {
         applicationId = when (example) {
             "semantic" -> providers.environmentVariable("DENGUI_APP_ID").get()
+            "music" -> "ai.dengui.music"
             "inventory" -> "ai.dengui.inventory"
             "reading" -> "ai.dengui.reading"
             else -> "ai.dengui.compose"
         }
         manifestPlaceholders["appLabel"] = when (example) {
             "semantic" -> providers.environmentVariable("DENGUI_APP_NAME").get()
+            "music" -> "DengUI Music"
             "inventory" -> "Inventory Test"
             "reading" -> "Reading Journal"
             else -> "dengui Todos"
@@ -94,14 +97,22 @@ android {
     sourceSets {
         if (reading) getByName("benchmark").java.setSrcDirs(listOf("src/frames/java"))
         getByName("main") {
-            if (reading || semantic) java.setSrcDirs(listOf("src/semantic/java"))
+            if (music) {
+                java.setSrcDirs(listOf("src/music/java"))
+            } else if (reading || semantic) {
+                java.setSrcDirs(listOf("src/semantic/java"))
+            }
             if (semantic) {
                 jniLibs.srcDir(providers.environmentVariable("DENGUI_APP_JNI").get())
             } else if (inventory) {
                 java.setSrcDirs(listOf("src/inventory/java"))
                 assets.srcDir("../../../ui/rows/__snapshot__")
             } else {
-                val nativeDir = if (reading) "android-reading" else "android-deng"
+                val nativeDir = when {
+                    music -> "android-music"
+                    reading -> "android-reading"
+                    else -> "android-deng"
+                }
                 jniLibs.srcDir("../../../_build/$nativeDir/$coreAbi/lib")
             }
         }

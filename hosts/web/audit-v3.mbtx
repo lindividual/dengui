@@ -1,0 +1,201 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/async/process" @shell,
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+async fn resolve_chrome() -> String {
+  match @env.get_env_var("CHROME_BIN") {
+    Some(bin) if bin != "" => bin
+    _ => {
+      let mac_chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+      if @fs.exists(mac_chrome) {
+        mac_chrome
+      } else {
+        "google-chrome"
+      }
+    }
+  }
+}
+
+///|
+async fn build_app_js(pkg : String) -> String {
+  let built = @shell.Cmd(
+    "moon",
+    ["build", "-q", "--target", "js", "--output-json", pkg],
+    accepted_exit_code=code => code == 0,
+  ).run(stdout=Collect)
+  for raw_line in built.stdout_text().split("\n") {
+    let line = raw_line.trim().to_owned()
+    if line == "" {
+      continue
+    }
+    let parsed : Result[@json.Json, Error] = Ok(@json.parse(line)) catch {
+      e => Err(e)
+    }
+    match parsed {
+      Ok(Object(obj)) =>
+        match
+          (obj.get("$message_type"), obj.get("target_backend"), obj.get("path")) {
+          (Some(String("artifact")), Some(String("js")), Some(String(path))) =>
+            return path
+          _ => ()
+        }
+      _ => ()
+    }
+  }
+  fail("moon build --target js " + pkg + " did not report a JS artifact")
+}
+
+///|
+fn extract_audit_json(html : String) -> String {
+  let open_tag = "<script id=\"audit-json\" type=\"application/json\">"
+  let close_tag = "</script>"
+  match html.find(open_tag) {
+    Some(start) => {
+      let body_start = start + open_tag.length()
+      let rest = html[body_start:].to_owned()
+      match rest.find(close_tag) {
+        Some(end_idx) => rest[:end_idx].to_owned().trim().to_owned()
+        None => "{}"
+      }
+    }
+    None => "{}"
+  }
+}
+
+///|
+fn parse_app_args() -> Array[String] {
+  let args = @env.args()
+  let apps : Array[String] = []
+  let mut i = 1
+  while i < args.length() {
+    if args[i] == "--app" && i + 1 < args.length() {
+      apps.push(args[i + 1])
+      i += 2
+    } else if !args[i].has_prefix("-") &&
+      !args[i].has_suffix(".mbtx") &&
+      args[i].contains("/") {
+      apps.push(args[i])
+      i += 1
+    } else {
+      i += 1
+    }
+  }
+  if apps.is_empty() {
+    ["demos/music_player", "demos/studio"]
+  } else {
+    apps
+  }
+}
+
+///|
+async fn audit_one_app(chrome : String, pkg : String) -> Unit {
+  let bundle_path = build_app_js(pkg)
+  let assets : Map[String, (String, String)] = {
+    "/v3-audit.html": ("text/html", @fs.read_text("hosts/web/v3-audit.html")),
+    "/deng-wire-v3-protocol.generated.js": (
+      "text/javascript",
+      @fs.read_text("hosts/web/deng-wire-v3-protocol.generated.js"),
+    ),
+    "/deng-primitive-tree.js": (
+      "text/javascript",
+      @fs.read_text("hosts/web/deng-primitive-tree.js"),
+    ),
+    "/deng-geometry-audit.js": (
+      "text/javascript",
+      @fs.read_text("hosts/web/deng-geometry-audit.js"),
+    ),
+    "/app-bundle.js": ("text/javascript", @fs.read_text(bundle_path)),
+  }
+  let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let base = "http://" + server.local_addr().to_string()
+  @async.with_task_group(group => {
+    group.spawn_bg(no_wait=true, () => {
+      server.run_forever((req, conn) => {
+        let path = match req.path.split_once("?") {
+          Some((path, _)) => path.to_owned()
+          None => req.path
+        }
+        match (req.meth, assets.get(path)) {
+          (Get, Some((mime, body))) => {
+            conn.send_response(200, "OK", extra_headers={
+              "Content-Type": mime + "; charset=utf-8",
+            })
+            conn.text.write(body)
+          }
+          _ => conn.send_response(404, "Not Found")
+        }
+      })
+    })
+    for size in ["375,812", "1200,800"] {
+      let result = @shell.Cmd(
+        chrome,
+        [
+          "--headless",
+          "--no-first-run",
+          "--force-device-scale-factor=1",
+          "--disable-background-networking",
+          "--virtual-time-budget=3000",
+          "--window-size=" + size,
+          "--dump-dom",
+          base + "/v3-audit.html",
+        ],
+        accepted_exit_code=code => code == 0,
+      ).run(stdout=Collect)
+      let html = result.stdout_text()
+      let raw_json = extract_audit_json(html)
+      if !html.contains("data-result=\"pass\"") {
+        fail(
+          "geometry audit failed for " + pkg + " @ " + size + ": " + raw_json,
+        )
+      }
+      let mut checked = 0
+      let mut warnings = 0
+      let parsed : Result[@json.Json, Error] = Ok(@json.parse(raw_json)) catch {
+        e => Err(e)
+      }
+      match parsed {
+        Ok(Object(obj)) => {
+          match obj.get("checkedNodes") {
+            Some(Number(n, ..)) => checked = n.to_int()
+            _ => ()
+          }
+          match obj.get("warningCount") {
+            Some(Number(n, ..)) => warnings = n.to_int()
+            _ => ()
+          }
+        }
+        _ => ()
+      }
+      println(
+        "geometry audit passed: " +
+        pkg +
+        " @ " +
+        size +
+        " (" +
+        checked.to_string() +
+        " nodes, " +
+        warnings.to_string() +
+        " warnings)",
+      )
+    }
+  })
+}
+
+///|
+async fn main {
+  let chrome = resolve_chrome()
+  let apps = parse_app_args()
+  for pkg in apps {
+    audit_one_app(chrome, pkg)
+  }
+}

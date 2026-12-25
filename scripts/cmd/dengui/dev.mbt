@@ -10,6 +10,7 @@ priv enum DevChangeKind {
 priv struct DevState {
   app_name : String
   slice : String
+  is_v3 : Bool
   mut rev : Int32
   mut seq : Int32
   mut building : Bool
@@ -31,10 +32,15 @@ priv struct DevBuilder {
 }
 
 ///|
-fn DevState::new(app_name : String, slice : String) -> DevState {
+fn DevState::new(
+  app_name : String,
+  slice : String,
+  is_v3~ : Bool = false,
+) -> DevState {
   {
     app_name,
     slice,
+    is_v3,
     rev: 0,
     seq: 0,
     building: true,
@@ -203,6 +209,25 @@ fn classify_dev_change(
 fn dev_index_html(state : DevState) -> String {
   let title = escape_markup(state.app_name)
   let slice = escape_markup(state.slice)
+  if state.is_v3 {
+    return (
+      #|<!doctype html>
+      $|<html data-dengui-rev="\{state.rev}"><head>
+      #|<meta charset="utf-8">
+      #|<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+      #|<meta name="color-scheme" content="light dark">
+      $|<title>\{title} (Dengui V3 Dev)</title>
+      #|<style>* { box-sizing: border-box; } body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }</style>
+      #|<link rel="modulepreload" href="./bundle.js">
+      #|<link rel="modulepreload" href="./deng-primitive-tree.js">
+      #|</head><body>
+      $|<main data-deng-v3 data-slice="\{slice}"></main>
+      #|<script type="module" src="./app.js"></script>
+      #|<script type="module" src="/__dengui/dev-client.js"></script>
+      #|</body></html>
+      #|
+    )
+  }
   (
     #|<!doctype html>
     $|<html data-dengui-rev="\{state.rev}"><head>
@@ -299,9 +324,48 @@ fn dev_client_js() -> String {
 }
 
 ///|
+fn v3_dev_app_entry_script(has_slots : Bool) -> String {
+  if has_slots {
+    return (
+      #|import * as bundle from './bundle.js';
+      #|import { mountV3App } from './deng-v3-host.js';
+      #|import { auditGeometry } from './deng-geometry-audit.js';
+      #|import { mountCustomSlot } from './slots.js';
+      #|
+      #|const root = document.querySelector('main[data-deng-v3]');
+      #|export const app = mountV3App(root, bundle, { onCustomSlot: mountCustomSlot });
+      #|window.__denguiAudit = () => auditGeometry(root);
+      #|export function destroy() { app.dispose(); }
+      #|
+    )
+  }
+  (
+    #|import * as bundle from './bundle.js';
+    #|import { mountV3App } from './deng-v3-host.js';
+    #|import { auditGeometry } from './deng-geometry-audit.js';
+    #|
+    #|const root = document.querySelector('main[data-deng-v3]');
+    #|export const app = mountV3App(root, bundle);
+    #|window.__denguiAudit = () => auditGeometry(root);
+    #|export function destroy() { app.dispose(); }
+    #|
+  )
+}
+
+///|
 async fn DevBuilder::init_sdk_assets(self : DevBuilder) -> Unit {
   let host = self.sdk + "/hosts/web/"
   @fs.mkdir(self.out, recursive=true, allow_existing=true)
+  if self.project.is_v3() {
+    for
+      name in [
+        "deng-wire-v3-protocol.generated.js", "deng-primitive-tree.js", "deng-core.js",
+        "deng-v3-host.js", "deng-geometry-audit.js",
+      ] {
+      @fs.write_text(self.out + "/" + name, @fs.read_text(host + name))
+    }
+    return
+  }
   for
     name in [
       "deng-core.js", "deng-semantic-protocol.generated.js", "deng-keyed.js", "deng-icons.js",
@@ -325,6 +389,18 @@ async fn DevBuilder::sync_web_entry(
   self : DevBuilder,
   bundle_source : String,
 ) -> Bool {
+  if self.project.is_v3() {
+    let has_slots = match self.project.web_slots {
+      Some(rel) => {
+        let slot_src = @fs.read_text(self.root + "/" + rel)
+        @fs.write_text(self.out + "/slots.js", slot_src)
+        true
+      }
+      None => false
+    }
+    @fs.write_text(self.out + "/app.js", v3_dev_app_entry_script(has_slots))
+    return true
+  }
   let linked = self.project.linked_web == Some(true)
   if linked {
     let from = "import { deng_web_host } from './bundle.js';\n"
@@ -668,7 +744,11 @@ async fn run_dev(matches : @argparse.Matches) -> Unit {
     measured_js: None,
   }
   builder.init_sdk_assets()
-  let state = DevState::new(input.project.name, input.project.slice)
+  let state = DevState::new(
+    input.project.name,
+    input.project.slice,
+    is_v3=input.project.is_v3(),
+  )
   perform_dev_build(builder, state)
   let watch_dir = match source_path {
     Some(src) => parent_dir(src)

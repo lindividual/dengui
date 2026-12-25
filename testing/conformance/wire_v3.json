@@ -1,0 +1,131 @@
+{
+  "version": 3,
+  "mount_and_update": {
+    "initial": {
+      "version": 3,
+      "rev": 1,
+      "ops": [
+        {
+          "op": "mount",
+          "id": 1,
+          "parent": 0,
+          "index": 0,
+          "spec": { "kind": "column" },
+          "modifiers": [
+            { "kind": "padding", "top": 12, "right": 12, "bottom": 12, "left": 12 },
+            { "kind": "gap", "value": 8 },
+            { "kind": "border", "width": 1, "color": "#E5E7EB" }
+          ]
+        },
+        {
+          "op": "mount",
+          "id": 2,
+          "parent": 1,
+          "index": 0,
+          "spec": { "kind": "text", "text": "Count: 0" },
+          "modifiers": [
+            { "kind": "font_size", "value": 16 },
+            { "kind": "font_weight", "value": "semibold" },
+            {
+              "kind": "a11y",
+              "semantics": { "role": "status", "label": "Counter", "live_region": "polite" }
+            }
+          ]
+        },
+        {
+          "op": "mount",
+          "id": 3,
+          "parent": 1,
+          "index": 1,
+          "spec": { "kind": "button", "label": "Increment", "action": "inc", "disabled": false }
+        }
+      ]
+    },
+    "update": {
+      "version": 3,
+      "rev": 2,
+      "ops": [
+        {
+          "op": "update_props",
+          "id": 2,
+          "spec": { "kind": "text", "text": "Count: 1" },
+          "modifiers": [
+            { "kind": "font_size", "value": 18 },
+            { "kind": "font_weight", "value": "bold" }
+          ]
+        }
+      ]
+    },
+    "move": {
+      "version": 3,
+      "rev": 3,
+      "ops": [
+        { "op": "move", "id": 3, "parent": 1, "index": 0 }
+      ]
+    },
+    "remove": {
+      "version": 3,
+      "rev": 4,
+      "ops": [
+        { "op": "remove", "id": 3 }
+      ]
+    }
+  },
+  "atomic_preflight_invalid": [
+    {
+      "reason": "stale_rev",
+      "message": { "version": 3, "rev": 1, "ops": [] }
+    },
+    {
+      "reason": "unknown_remove_after_valid_update",
+      "message": {
+        "version": 3,
+        "rev": 5,
+        "ops": [
+          { "op": "update_props", "id": 2, "spec": { "kind": "text", "text": "ShouldRollback" }, "modifiers": [] },
+          { "op": "remove", "id": 999 }
+        ]
+      }
+    },
+    {
+      "reason": "cycle_move",
+      "message": {
+        "version": 3,
+        "rev": 5,
+        "ops": [
+          { "op": "move", "id": 1, "parent": 2, "index": 0 }
+        ]
+      }
+    }
+  ],
+  "reset_recovery": {
+    "version": 3,
+    "rev": 5,
+    "ops": [
+      {
+        "op": "reset",
+        "root": {
+          "spec": { "kind": "row" },
+          "modifiers": [{ "kind": "gap", "value": 6 }],
+          "children": [
+            { "spec": { "kind": "text", "text": "Recovered" } }
+          ]
+        }
+      }
+    ]
+  },
+  "analytic_spring": {
+    "stiffness": 320.0,
+    "damping": 28.0,
+    "mass": 1.0,
+    "from": 0.0,
+    "to": 100.0,
+    "samples": [
+      { "t": 0.0, "expected": 0.0 },
+      { "t": 0.05, "expected": 24.8491232455 },
+      { "t": 0.15, "expected": 85.8973553366 },
+      { "t": 0.5, "expected": 100.0063693948 },
+      { "t": 1.5, "expected": 100.0000001212 }
+    ]
+  }
+}

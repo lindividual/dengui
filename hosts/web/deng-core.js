@@ -666,6 +666,8 @@ function createDispatchCoalescer(sendSingle, sendBatch, scheduleFrame) {
   };
 }
 
+export { createSubscriptions, createEffectRunner };
+
 export function createDengCore(bundle, options = {}) {
   const directRows = bundle.deng_web_host?.().readRows;
   const { snapshot: callSnapshot, dispatch: callDispatch, resolve: callResolve, setEnv: callSetEnv } =
@@ -895,7 +897,15 @@ export function createDengCore(bundle, options = {}) {
         locale: tag,
         capabilities: detectCapabilities(options.effects),
       };
-      if (last && Object.keys(env).every(key => env[key] === last[key])) return;
+      if (
+        last &&
+        Object.keys(env).every(key => {
+          const a = env[key], b = last[key];
+          return Array.isArray(a) && Array.isArray(b)
+            ? a.length === b.length && a.every((v, i) => v === b[i])
+            : a === b;
+        })
+      ) return;
       const first = last == null;
       last = env;
       if (first && start) bootstrap(env);

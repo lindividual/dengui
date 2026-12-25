@@ -1,7 +1,7 @@
 import Foundation
 import Network
 
-struct SubOpModel: Decodable, Sendable {
+struct SubOpModel: Decodable, Equatable, Sendable {
   let op: String
   let id: Int32
   let key: String
@@ -153,6 +153,16 @@ final class SubscriptionRuntime: @unchecked Sendable {
     let existing = entries.removeValue(forKey: key)
     lock.unlock()
     existing?.cancel()
+  }
+
+  func stopAll() {
+    lock.lock()
+    let all = Array(entries.values)
+    entries.removeAll()
+    lock.unlock()
+    for entry in all {
+      entry.cancel()
+    }
   }
 
   private func start(_ op: SubOpModel, emit: @escaping Emitter) {

@@ -194,6 +194,7 @@ pub fn[Model, Event] Core::rev(Self[Model, Event]) -> Int32
 pub fn[Model, Event] Core::set_env(Self[Model, Event], Environment) -> StepResult
 pub fn[Model, Event] Core::set_env_json(Self[Model, Event], String) -> StepResult
 pub fn[Model, Event] Core::slice_raw(Self[Model, Event], String) -> String?
+pub fn[Model, Event] Core::slices_snapshot(Self[Model, Event]) -> Map[String, @json.Json]
 pub fn[Model, Event] Core::snapshot(Self[Model, Event]) -> StepResult
 pub fn[Model, Event] Core::view_model(Self[Model, Event]) -> @json.Json
 pub fn[Model, Event] Core::with_slices(AppSpec[Model, Event], Map[String, Slice[Model]], mirror? : Bool) -> Self[Model, Event]
