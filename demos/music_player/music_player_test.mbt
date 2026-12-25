@@ -35,3 +35,96 @@ test "Apple Music V3 player passes headless audit, playback, search, queue, and 
   assert_true(session.has_text("Music · Compact"))
   assert_true(session.audit().ok())
 }
+
+///|
+test "Apple Music V3 covers library empty state, playback controls, seek input, and exports" {
+  let session = @v3.Session::start(@music_player.music_app())
+
+  // Library with favorites, then unfavorite both to reach empty state.
+  assert_true(session.click("tab:library") is Ok(_))
+  assert_true(session.has_text("2 saved track(s)"))
+  assert_true(session.click("fav:t1") is Ok(_))
+  assert_true(session.click("fav:t3") is Ok(_))
+  assert_true(session.has_text("No Favorite Songs Yet"))
+  assert_true(session.click("tab:listen_now") is Ok(_))
+
+  // Playback controls & queue removal.
+  assert_true(session.click("toggle_shuffle") is Ok(_))
+  assert_true(session.click("cycle_repeat") is Ok(_))
+  assert_true(session.has_text("Repeat: All"))
+  assert_true(session.click("cycle_repeat") is Ok(_))
+  assert_true(session.has_text("Repeat: One"))
+  assert_true(session.click("cycle_repeat") is Ok(_))
+  assert_true(session.has_text("Repeat: Off"))
+  assert_true(session.click("seek_fwd") is Ok(_))
+  assert_true(session.click("seek_back") is Ok(_))
+  assert_true(session.click("prev") is Ok(_))
+  assert_true(session.click("play:t4") is Ok(_))
+  assert_true(session.click("tab:queue") is Ok(_))
+  assert_true(session.click("dequeue:t2") is Ok(_))
+
+  // Empty search state.
+  assert_true(session.click("tab:search") is Ok(_))
+  assert_true(session.type_text("search_query", "zzzz-no-match") is Ok(_))
+  assert_true(session.has_text("No Matches"))
+
+  // Open and close Now Playing modal.
+  assert_true(session.click("open_now_playing") is Ok(_))
+  assert_true(session.click("close_now_playing") is Ok(_))
+
+  // Direct seek_to input decoding (including decimal, negative, and invalid).
+  let app = session.app()
+  assert_true(
+    app.dispatch_json(
+      "{\"type\":\"dengui.input\",\"action\":\"seek_to\",\"value\":\"90.5\"}",
+    )
+    is Ok(_),
+  )
+  assert_true(
+    app.dispatch_json(
+      "{\"type\":\"dengui.input\",\"action\":\"seek_to\",\"value\":\"-5\"}",
+    )
+    is Ok(_),
+  )
+  assert_true(
+    app.dispatch_json(
+      "{\"type\":\"dengui.input\",\"action\":\"seek_to\",\"value\":\"abc\"}",
+    )
+    is Ok(_),
+  )
+  assert_true(
+    app.dispatch_json("{\"type\":\"dengui.action\",\"action\":\"unknown\"}")
+    is Err(_),
+  )
+  assert_true(
+    app.dispatch_json(
+      "{\"type\":\"dengui.input\",\"action\":\"unknown\",\"value\":\"1\"}",
+    )
+    is Err(_),
+  )
+  assert_true(app.dispatch_json("{\"type\":\"dengui.other\"}") is Err(_))
+
+  // Exported host bridge entry points.
+  @music_player.deng_setup()
+  assert_true(@music_player.deng_snapshot().contains("\"version\":3"))
+  assert_true(
+    @music_player.deng_dispatch(
+      "{\"type\":\"dengui.action\",\"action\":\"toggle_play\"}",
+    ).contains("\"rev\":"),
+  )
+  assert_true(
+    @music_player.deng_dispatch("{\"type\":\"bad\"}").contains("\"error\":"),
+  )
+  assert_true(@music_player.deng_resolve(1, "{}").contains("\"version\":3"))
+  assert_true(
+    @music_player.deng_set_env(
+      "{\"viewport_width\":390,\"viewport_height\":844,\"color_scheme\":\"dark\"}",
+    ).contains("\"version\":3"),
+  )
+  assert_true(
+    @music_player.deng_debug("{\"cmd\":\"reset\"}").contains("\"reset\""),
+  )
+  assert_true(
+    @music_player.deng_debug("{\"cmd\":\"snapshot\"}").contains("\"version\":3"),
+  )
+}

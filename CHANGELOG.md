@@ -1,13 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.10.0-rc.1 (2026-12-25)
 
-### Architecture v3 (North Star + Rune-Inspired Reboot)
+Pre-release milestone landing **Architecture v3** — a pure-functional 14-primitive UI core with cross-platform thin hosts (Web, Apple, Android), closed-loop `Effect`/`Sub`/`resolve` runtime, strong-AI headless verification, and V3 CLI tooling.
 
-- Discarded the experimental Signal-graph v3 track (`signal/`, `signal_core/`, `demos/v3_counter/`, and Web `SignalStore`/`SignalTree`) and rebooted `wire_v3` around pure declarative `view(model, env) -> Node` trees with explicit `key` and `memo_hash` early-cutoff skipping.
-- Implemented the unified orthogonal primitive set (`Column`, `Row`, `Overlay`, `Wrap`, `Text`, `Button`, `Input`, `Scroll`, `Image`, `Path`, `Modal`, `CustomSlot`), algebraic `enum Modifier` (including first-class `Semantics` accessibility and Rune-inspired target-state `SpringConfig` with deterministic closed-form evaluation for virtual-clock testing), flat-arena `RetainedTree` keyed diffing, and the 5-op Wire v3 protocol (`Mount`, `UpdateProps`, `Move`, `Remove`, `Reset`).
-- Added the `v3` package (`v3/runtime.mbt`, `v3/components.mbt`, `v3/session.mbt`, `v3/v3_test.mbt`) delivering the pure-functional `App[Model, Event]` runtime (`(Model, Env)` + `RetainedTree` + `slices` + `Reset` + `fork`), pure MoonBit composed components (`card`, `toast`, `banner`, `progress`, `metric`, `data_table`, `empty_state`), and the strong-AI headless `Session` verification loop (virtual clock, analytic spring sampling, semantic `click`/`type_text` guards, and configurable `AuditPolicy`).
-- Added the thin Web `PrimitiveTree` host (`hosts/web/deng-primitive-tree.js`, `.d.ts`) and zero-Node headless Chrome browser verification (`hosts/web/v3.test.html` + `hosts/web/test-v3.mbtx`) covering atomic preflight validation, in-place `UpdateProps`, IME composition protection, first-class ARIA semantics, `Reset` self-healing recovery, and real `getBoundingClientRect()` layout geometry checks.
+### Architecture v3
+
+- **Pure-Functional Core & 14-Primitive Wire v3 Protocol**: Declarative `view(model, env) -> Node` trees with explicit `key` and `memo_hash` early-cutoff skipping, 14 orthogonal primitives (`Column`, `Row`, `Overlay`, `Wrap`, `Text`, `Button`, `Input`, `Scroll`, `VirtualList`, `Image`, `Path`, `Modal`, `CustomSlot`, `Slider`), algebraic `Modifier` (`Semantics`, `SpringConfig`, `HoverStyle`, `PressStyle`, `Presentation`, `MatchedId`, `SafeAreaInset`, `ContextMenu`), flat-arena `RetainedTree` LIS diffing, the 5-op Wire v3 protocol (`Mount`, `UpdateProps`, `Move`, `Remove`, `Reset`), and single-schema codegen (`wire_v3/wire_v3_protocol.schema.json`) to Swift, Kotlin, and JS.
+- **Pure MoonBit `v3` Package & Headless Verification**: `App[Model, Event]` runtime with `Effect`/`Sub`/`resolve` and `slices`, 12 pure MoonBit composed components (`card`, `toast`, `banner`, `progress`, `metric`, `data_table`, `search_picker`, `chart`, `switch`, `checkbox`, `tabs`, `badge`), and strong-AI headless `Session` testing (virtual clock, closed-form spring sampling, semantic guards, and configurable `AuditPolicy`).
+- **Cross-Platform Thin Hosts (Web, Apple, Android)**: `PrimitiveTree` renderers with atomic preflight validation, render-thread springs, Worker / off-main-thread FIFO frame queues, real `MatchedId` shared-element Hero transitions (WAAPI FLIP, SwiftUI `@Namespace` + `.matchedGeometryEffect`, Compose `DengV3HeroCoordinator`), `VirtualList` windowing/lazy stacks, full `Effect`/`Sub`/`resolve` async loops, `Input.on_submit` + native keyboards, cached Android OkHttp+LruCache network `Image` + `ImageFit`, `SafeAreaInset`, and `Environment` passthrough (`color_scheme`, `reduce_motion`, `locale`).
+- **CLI Tooling, Geometry Audit & Packaging**: `dengui new --v3` project scaffolding (`scripts/templates/v3/`), V3 live-reload support in `dengui dev`, reusable headless DOM geometry audit (`hosts/web/deng-geometry-audit.js`, `hosts/web/audit-v3.mbtx`), V3 showcases (`demos/music_player`, `demos/studio`), and self-contained CLI+SDK tarballs bundling `wire_v3/` and `v3/`.
+- **Protocol Tightening & Legacy Cleanup**: Discarded the experimental Signal-graph v3 track, folded hover rotation into `HoverStyle`, replaced pseudo-`NavStack` modal style with `Drawer`, unified event `"node"` keys across hosts, and retired legacy V2 demo overrides.
 
 ## 0.9.0-rc.1 (2026-12-24)
 

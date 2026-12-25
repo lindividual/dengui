@@ -199,7 +199,7 @@ async fn write_v3_project(
     #|preferred_target = "native"
     #|
     #|import {
-    #|  "dengui@0.9.0-rc.1",
+    #|  "dengui@0.10.0-rc.1",
     #|}
     #|
   let mut client_pkg =

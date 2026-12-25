@@ -99,5 +99,5 @@ layout assertions and interaction checks on real hosts.
 
 ## Project status
 
-**0.9.0-rc.1** · [Compatibility contract (v1.0)](./docs/api-freeze-v1.md) ·
+**0.10.0-rc.1** · [Compatibility contract (v1.0)](./docs/api-freeze-v1.md) ·
 [Changelog](./CHANGELOG.md) · [Development checks](./docs/development.md) · [MIT license](./LICENSE)

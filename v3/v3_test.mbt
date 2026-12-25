@@ -337,3 +337,114 @@ test "V3 App emits effects/sub_ops and resolves async effect results incremental
   assert_eq(resolved.sub_ops.length(), 1)
   assert_true(resolved.to_wire_json().stringify().contains("\"op\":\"stop\""))
 }
+
+///|
+test "components, tones, icons, theme, and session helpers cover edge branches" {
+  let dark = @v3.Theme::for_env({
+    ..@core.Environment::default(),
+    color_scheme: "dark",
+  })
+  let light = @v3.Theme::for_env(@core.Environment::default())
+  assert_true(dark.is_dark)
+  assert_false(light.is_dark)
+
+  let root = @wire_v3.column(children=[
+    @v3.card("Title", subtitle="Sub", test_id="card-1", children=[
+      @v3.badge("Neutral", tone=@v3.Tone::Neutral),
+      @v3.badge("Success", tone=@v3.Tone::Success),
+      @v3.badge("Warning", tone=@v3.Tone::Warning),
+      @v3.badge("Danger", tone=@v3.Tone::Danger),
+    ]),
+    @v3.toast(
+      "Saved",
+      visible=false,
+      tone=@v3.Tone::Danger,
+      action_label="Undo",
+      action="undo",
+      dismiss_action="dismiss",
+      test_id="toast-1",
+    ),
+    @v3.banner(
+      "Notice",
+      body="Details",
+      tone=@v3.Tone::Warning,
+      action_label="Fix",
+      action="fix",
+    ),
+    @v3.progress(-5.0, max=0.0, label="Zero"),
+    @v3.progress(-5.0, max=100.0, label="Low"),
+    @v3.progress(150.0, max=100.0, label="High"),
+    @v3.metric("Users", "42", delta="+3"),
+    @v3.data_table(["Name"], [("1", [@wire_v3.text("Ada")])]),
+    @v3.empty_state("Nothing", body="Empty", action_label="Add", action="add"),
+    @v3.search_picker(
+      "zzz",
+      [@v3.PickerOption::new("a", "Alpha")],
+      query_action="q",
+      select_action_prefix="sel",
+    ),
+    @v3.chart("Empty", []),
+    @v3.icon_music_note(),
+    @v3.icon_play(),
+    @v3.icon_pause(),
+    @v3.icon_heart(),
+    @v3.icon_heart_outline(),
+    @v3.icon_queue(),
+    @v3.icon_prev(),
+    @v3.icon_next(),
+    @v3.icon_search(),
+  ])
+  assert_true(@v3.audit_node(root).ok())
+
+  let strict_policy : @v3.AuditPolicy = {
+    ..@v3.AuditPolicy::default(),
+    max_depth: 1,
+    depth_level: @v3.PolicyLevel::Error,
+    max_nodes: 2,
+    nodes_level: @v3.PolicyLevel::Warning,
+  }
+  let report = @v3.audit_node(root, policy=strict_policy)
+  assert_false(report.ok())
+  let rjson = report.to_json().stringify()
+  assert_true(rjson.contains("ux.max_depth"))
+  assert_true(rjson.contains("ux.max_nodes"))
+
+  // Exercise Session guard error branches and drag/drop helper.
+  let dnd_app : @v3.App[String, String] = @v3.App::new(
+    init=fn() { @core.pure("idle") },
+    update=fn(ev, _) { @core.pure(ev) },
+    view=fn(state, _) {
+      @wire_v3.column(children=[
+        @wire_v3.text(state, modifiers=[@wire_v3.Modifier::Draggable("item:1")]),
+        @wire_v3.column(modifiers=[@wire_v3.Modifier::DropTarget("drop_here")]),
+        @wire_v3.button("Go", action="go", modifiers=[
+          @wire_v3.Modifier::OnTap("tap_go"),
+        ]),
+      ])
+    },
+    decode_event=fn(raw) {
+      match raw {
+        Object(obj) =>
+          match obj.get("value") {
+            Some(String(v)) => Ok(v)
+            _ => Ok("clicked")
+          }
+        _ => Err("bad")
+      }
+    },
+  )
+  let s = @v3.Session::start(dnd_app)
+  assert_true(s.click("missing") is Err(_))
+  assert_true(s.type_text("missing", "x") is Err(_))
+  assert_true(s.submit("missing") is Err(_))
+  assert_true(s.drop_on("drop_here", "missing") is Err(_))
+  assert_true(s.drop_on("missing", "item:1") is Err(_))
+  assert_true(s.drop_on("drop_here", "item:1") is Ok(_))
+  assert_true(s.has_text("item:1"))
+  assert_true(s.click("tap_go") is Ok(_))
+  assert_true(s.now_ms() >= 0L)
+  assert_true(s.last_frame().ops.length() > 0)
+  let forked = s.fork()
+  assert_true(forked.app().model() == "clicked")
+  assert_true(s.current_node().kind.tag() == "column")
+}

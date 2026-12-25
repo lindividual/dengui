@@ -82,7 +82,7 @@ chmod 755 "$PREFIX_DIR/bin/dengui"
 cp "$REPO_ROOT/moon.mod" "$SDK_DIR/moon.mod"
 cp "$REPO_ROOT/LICENSE" "$SDK_DIR/LICENSE"
 
-for dir in bridge codegen core i18n internal motion navigation realtime tokens ui hosts; do
+for dir in bridge codegen core i18n internal motion navigation realtime tokens ui v3 wire_v3 hosts; do
   if [ -d "$REPO_ROOT/$dir" ]; then
     cp -R "$REPO_ROOT/$dir" "$SDK_DIR/$dir"
   fi

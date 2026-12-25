@@ -8,3 +8,4 @@ dist/
 demos/*/ios/
 hosts/android/build/
 hosts/android/*/build/
+*.coverage
