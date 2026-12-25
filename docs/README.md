@@ -45,5 +45,6 @@ Dengui splits every application into three layers:
 ## Work on the framework
 
 - [Architecture](./architecture-v2.md) describes the reducer, host boundary and wire format.
+- [Architecture v3 (Evolution & Signal Model RFC)](./architecture-v3.md) outlines the unified primitive tree, AI-native boundaries, and hybrid Signal update model.
 - [API and ABI compatibility (v1.0)](./api-freeze-v1.md) lists the frozen v1.0 interfaces and migration notes.
 - [Development checks](./development.md) covers tests, generated files, host builds and native memory checks.
