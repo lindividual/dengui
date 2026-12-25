@@ -50,7 +50,7 @@ pub fn ui_gesture_binding(
   max~ : Double = 10000.0,
   rubber_band~ : Double = 0.0,
 ) -> UiGestureBinding {
-  { property, source, factor, min, max, rubber_band }
+  { property, source, factor, min, max, rubber_band, }
 }
 
 ///|
@@ -61,7 +61,7 @@ pub fn ui_spring_snap(
   damping~ : Double = 28.0,
   commit_target~ : Double = 0.0,
 ) -> UiSpringSnap {
-  { threshold, velocity_threshold, stiffness, damping, commit_target }
+  { threshold, velocity_threshold, stiffness, damping, commit_target, }
 }
 
 ///|

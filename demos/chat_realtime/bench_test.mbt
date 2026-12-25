@@ -79,7 +79,9 @@ test "roadmap matched chat workload: 5k messages / 100 convs switch + 100-msg bu
   assert_true(switch_step.changed)
   ignore(batch_core.dispatch(SelectPeer("peer-42")))
 
-  let burst : Array[@chat_realtime.ChatRealtimeEvent] = Array::makei(100, fn(i) {
+  let burst : Array[@chat_realtime.ChatRealtimeEvent] = Array::makei(100, fn(
+    i,
+  ) {
     @chat_realtime.ChatRealtimeEvent::IncomingDm(
       id="burst-" + i.to_string(),
       peer=if i % 2 == 0 { "peer-42" } else { "peer-" + (i % 100).to_string() },
@@ -97,7 +99,9 @@ test "roadmap matched chat workload: 5k messages / 100 convs switch + 100-msg bu
 }
 
 ///|
-test "bench roadmap matched chat: switch conversation across 100 peers" (b : @bench.T) {
+test "bench roadmap matched chat: switch conversation across 100 peers" (
+  b : @bench.T,
+) {
   let core = hydrated_chat(selected=true)
   let mut idx = 0
   b.bench(name="chat_5k_switch_conv", fn() {

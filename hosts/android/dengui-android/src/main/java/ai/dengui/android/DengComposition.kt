@@ -492,20 +492,33 @@ data class DengNode internal constructor(
     private fun String.isValidSlotIdent(): Boolean =
       length in 1..128 && all { it.code in 33..126 && (it.isLetterOrDigit() || it in "._:-") }
 
-    internal fun fromJson(json: JSONObject, items: List<DengUiItem>): DengNode {
+    internal fun fromJson(json: JSONObject, items: List<DengUiItem>): DengNode =
+      readTree(json, items, passiveRoot = false, allowInteractiveSlot = false)
+
+    internal fun fromPassiveJson(json: JSONObject, allowInteractiveSlot: Boolean = false): DengNode =
+      readTree(json, emptyList(), passiveRoot = true, allowInteractiveSlot = allowInteractiveSlot)
+
+    private fun readTree(
+      json: JSONObject,
+      items: List<DengUiItem>,
+      passiveRoot: Boolean,
+      allowInteractiveSlot: Boolean,
+    ): DengNode {
       var next = 0
-      var remaining = 512
-      fun read(obj: JSONObject, depth: Int, passive: Boolean = false, inside: Boolean = false): DengNode = with(obj) {
-        require(depth <= 32 && remaining-- > 0)
+      var remaining = if (passiveRoot) 256 else 512
+      val maxDepth = if (passiveRoot) 24 else 32
+      fun read(obj: JSONObject, depth: Int, passive: Boolean, inside: Boolean = false): DengNode = with(obj) {
+        require(depth <= maxDepth && remaining-- > 0)
         val kind = getString("kind")
         val gesture = if (isNull("gesture")) null else DengGestureSpec.read(getJSONObject("gesture"))
         require(gesture == null || (!passive && !inside))
         val surface = inside || gesture != null
         require(!surface || kind !in setOf("pager", "refresh", "scroll", "custom"))
-        val slot = number("slot", -1, 511)
+        val slot = if (passive) number("slot", -1, -1) else number("slot", -1, 511)
         val nodes = getJSONArray("children")
         require(nodes.length() <= remaining)
         require((kind == "pager") == !isNull("pager") && (kind == "refresh") == !isNull("refresh"))
+        if (passive) require(isNull("pager") && isNull("refresh") && isNull("control") && isNull("custom"))
         val pager = optJSONObject("pager")?.run {
           val actions = getJSONArray("actions")
           require(actions.length() == nodes.length() && nodes.length() > 0)
@@ -582,7 +595,7 @@ data class DengNode internal constructor(
         val alignment = getString("align")
         require(alignment in setOf("start", "center", "end", "stretch"))
         val modifiers = optJSONArray("modifiers")?.let { arr ->
-          parseModifiers(arr, passive)
+          parseModifiers(arr, passive, allowInteractiveSlot = allowInteractiveSlot)
         } ?: emptyList()
         if (kind == "pager" || kind == "refresh") {
           require(!passive && modifiers.any { it.kind == "size" && (it.height ?: 0) > 0 } && axis.isEmpty())
@@ -595,54 +608,7 @@ data class DengNode internal constructor(
           custom, gesture, pager, refresh, modifiers, snap,
         )
       }
-      return read(json, 1).also { require(next == items.size) }
-    }
-
-    internal fun fromPassiveJson(json: JSONObject, allowInteractiveSlot: Boolean = false): DengNode {
-      var remaining = 256
-      fun readPassive(obj: JSONObject, depth: Int): DengNode = with(obj) {
-        require(depth <= 24 && remaining-- > 0)
-        val kind = getString("kind")
-        require(isNull("gesture") && isNull("pager") && isNull("refresh") && isNull("control") && isNull("custom"))
-        val slot = number("slot", -1, -1)
-        val nodes = getJSONArray("children")
-        require(nodes.length() <= remaining)
-        val caption = obj.optJSONObject("caption")?.let { DengUiText.fromJson(it) }
-        val axis = getString("axis")
-        val snap = if (isNull("snap")) null else getString("snap")
-        require(kind == "scroll" || snap == null)
-        require((caption != null) == (kind == "text" || kind == "image"))
-        when (kind) {
-          "row", "column", "overlay", "wrap" -> Unit
-          "scroll" -> require((axis == "horizontal" || axis == "vertical") && (snap == null || snap == "page" || snap == "aligned") && nodes.length() == 1)
-          "spacer", "text", "image" -> require(nodes.length() == 0)
-          else -> error("Unsupported passive node kind: $kind")
-        }
-        val type = optJSONObject("typography")?.run {
-          Typography(number("size", 8, 256), number("weight", 100, 900),
-            getDouble("line_height").also { require(it in 1.0..4.0) }.toFloat(),
-            getDouble("tracking").also { require(it in -8.0..32.0) }.toFloat(),
-            paint("color"), number("heading", 0, 6), gradient("gradient"))
-        }
-        val image = optJSONObject("image")?.run {
-          Asset(asset("src"), asset("dark"), getString("fit").also { require(it == "contain" || it == "cover") },
-            getDouble("ratio").also { require(it in 0.05..20.0) }.toFloat())
-        }
-        require((kind == "text") == (type != null) && (kind == "image") == (image != null))
-        val alignment = getString("align")
-        require(alignment in setOf("start", "center", "end", "stretch"))
-        val modifiers = optJSONArray("modifiers")?.let { arr ->
-          parseModifiers(arr, passive = true, allowInteractiveSlot = allowInteractiveSlot)
-        } ?: emptyList()
-        DengNode(
-          kind, slot, List(nodes.length()) { readPassive(nodes.getJSONObject(it), depth + 1) },
-          number("gap", 0, 512), number("run_gap", 0, 512), alignment, axis,
-          number("below", 0, 8192), number("weight", 0, 12),
-          type, image, null, caption,
-          null, null, null, null, modifiers, snap,
-        )
-      }
-      return readPassive(json, 1)
+      return read(json, 1, passiveRoot).also { require(passiveRoot || next == items.size) }
     }
 
     private fun validAnimCurve(curve: String?, ms: Int?, stiffness: Float?, damping: Float?): Boolean = when (curve) {
@@ -758,6 +724,21 @@ data class DengNode internal constructor(
       }
     }
 
+    private fun JSONObject.optNum(key: String, min: Int, max: Int): Int? =
+      if (isNull(key)) null else number(key, min, max)
+
+    private fun JSONObject.reqFloat(key: String, min: Double, max: Double): Float =
+      getDouble(key).also { require(it.isFinite() && it in min..max) }.toFloat()
+
+    private fun JSONObject.optFloat(key: String, min: Double, max: Double): Float? =
+      if (isNull(key)) null else reqFloat(key, min, max)
+
+    private fun JSONObject.optStr(key: String): String? =
+      if (isNull(key)) null else getString(key)
+
+    private fun JSONObject.optBool(key: String): Boolean? =
+      if (isNull(key)) null else getBoolean(key)
+
     private fun parseModifiers(
       arr: org.json.JSONArray,
       passive: Boolean,
@@ -768,44 +749,31 @@ data class DengNode internal constructor(
         val m = arr.getJSONObject(idx)
         val mk = m.getString("kind")
         when (mk) {
-          "padding" -> NodeModifier(
-            mk,
-            top = if (m.isNull("top")) null else m.number("top", 0, 512),
-            trailing = if (m.isNull("trailing")) null else m.number("trailing", 0, 512),
-            bottom = if (m.isNull("bottom")) null else m.number("bottom", 0, 512),
-            leading = if (m.isNull("leading")) null else m.number("leading", 0, 512),
-          )
+          "padding" -> NodeModifier(mk, top = m.optNum("top", 0, 512), trailing = m.optNum("trailing", 0, 512),
+            bottom = m.optNum("bottom", 0, 512), leading = m.optNum("leading", 0, 512))
           "background" -> NodeModifier(mk, paint = requireNotNull(m.paint("paint")))
           "gradient" -> NodeModifier(mk, gradient = requireNotNull(m.gradient("gradient")))
           "material" -> NodeModifier(mk, material = m.getString("material").also { require(it in setOf("thin", "regular", "thick")) })
-          "border" -> NodeModifier(
-            mk,
-            paint = requireNotNull(m.paint("paint")),
-            width = if (m.isNull("width")) null else m.number("width", 1, 16),
-            radius = if (m.isNull("radius")) null else m.number("radius", 0, 512),
-          )
+          "border" -> NodeModifier(mk, paint = requireNotNull(m.paint("paint")),
+            width = m.optNum("width", 1, 16), radius = m.optNum("radius", 0, 512))
           "clip_rounded" -> NodeModifier(mk, radius = m.number("radius", 0, 512))
           "clip_circle" -> NodeModifier(mk)
           "shadow" -> NodeModifier(mk, elevation = m.number("elevation", 0, 3))
           "size", "min_size", "max_size" -> {
-            val w = if (m.isNull("width")) null else m.number("width", 0, 8192)
-            val h = if (m.isNull("height")) null else m.number("height", 0, 8192)
+            val w = m.optNum("width", 0, 8192)
+            val h = m.optNum("height", 0, 8192)
             require(w != null || h != null)
             NodeModifier(mk, width = w, height = h)
           }
-          "aspect_ratio" -> NodeModifier(mk, ratio = m.getDouble("ratio").also { require(it.isFinite() && it in 0.05..20.0) }.toFloat())
-          "opacity" -> NodeModifier(mk, alpha = m.getDouble("alpha").also { require(it.isFinite() && it in 0.0..1.0) }.toFloat())
-          "offset" -> NodeModifier(
-            mk,
-            x = if (m.isNull("x")) null else m.number("x", -2048, 2048),
-            y = if (m.isNull("y")) null else m.number("y", -2048, 2048),
-          )
-          "scale" -> NodeModifier(mk, factor = m.getDouble("factor").also { require(it.isFinite() && it in 0.01..10.0) }.toFloat())
-          "rotation" -> NodeModifier(mk, degrees = m.getDouble("degrees").also { require(it.isFinite() && it in -3600.0..3600.0) }.toFloat())
+          "aspect_ratio" -> NodeModifier(mk, ratio = m.reqFloat("ratio", 0.05, 20.0))
+          "opacity" -> NodeModifier(mk, alpha = m.reqFloat("alpha", 0.0, 1.0))
+          "offset" -> NodeModifier(mk, x = m.optNum("x", -2048, 2048), y = m.optNum("y", -2048, 2048))
+          "scale" -> NodeModifier(mk, factor = m.reqFloat("factor", 0.01, 10.0))
+          "rotation" -> NodeModifier(mk, degrees = m.reqFloat("degrees", -3600.0, 3600.0))
           "on_tap" -> {
             require(!passive || allowInteractiveSlot)
-            val id = m.getString("id").also { require(it.isValidSlotIdent()) }
-            NodeModifier(mk, id = id, action = DengUiAction.fromJson(m.getJSONObject("action")))
+            NodeModifier(mk, id = m.getString("id").also { require(it.isValidSlotIdent()) },
+              action = DengUiAction.fromJson(m.getJSONObject("action")))
           }
           "context_menu" -> {
             require(!passive || allowInteractiveSlot)
@@ -821,80 +789,55 @@ data class DengNode internal constructor(
             require(leading.isNotEmpty() || trailing.isNotEmpty())
             NodeModifier(mk, leadingActions = leading, trailingActions = trailing)
           }
-          "animate" -> {
-            val ms = if (m.isNull("ms")) null else m.number("ms", 0, 5000)
-            val curve = if (m.isNull("curve")) null else m.getString("curve")
+          "animate", "transition" -> {
+            val ms = m.optNum("ms", 0, 5000)
+            val curve = m.optStr("curve")
             val stiffness = if (m.isNull("stiffness")) null else m.getDouble("stiffness").toFloat()
             val damping = if (m.isNull("damping")) null else m.getDouble("damping").toFloat()
             require(validAnimCurve(curve, ms, stiffness, damping))
-            NodeModifier(mk, ms = ms, curve = curve, stiffness = stiffness, damping = damping)
+            if (mk == "animate") NodeModifier(mk, ms = ms, curve = curve, stiffness = stiffness, damping = damping)
+            else NodeModifier(mk, factor = m.optFloat("factor", 0.1, 2.0),
+              x = m.optNum("x", -512, 512), y = m.optNum("y", -512, 512),
+              ms = ms, curve = curve, stiffness = stiffness, damping = damping, fade = m.optBool("fade"))
           }
-          "transition" -> {
-            val ms = if (m.isNull("ms")) null else m.number("ms", 0, 5000)
-            val curve = if (m.isNull("curve")) null else m.getString("curve")
-            val stiffness = if (m.isNull("stiffness")) null else m.getDouble("stiffness").toFloat()
-            val damping = if (m.isNull("damping")) null else m.getDouble("damping").toFloat()
-            val x = if (m.isNull("x")) null else m.number("x", -512, 512)
-            val y = if (m.isNull("y")) null else m.number("y", -512, 512)
-            val factor = if (m.isNull("factor")) null else m.getDouble("factor").also { require(it.isFinite() && it in 0.1..2.0) }.toFloat()
-            val fade = if (m.isNull("fade")) null else m.getBoolean("fade")
-            require(validAnimCurve(curve, ms, stiffness, damping))
-            NodeModifier(mk, factor = factor, x = x, y = y, ms = ms, curve = curve, stiffness = stiffness, damping = damping, fade = fade)
-          }
-          "matched_id" -> {
-            val id = m.getString("id").also { require(it.isValidSlotIdent()) }
-            val group = if (m.isNull("group")) null else m.getString("group").also { require(it.isValidSlotIdent()) }
-            NodeModifier(mk, id = id, group = group)
-          }
+          "matched_id" -> NodeModifier(mk,
+            id = m.getString("id").also { require(it.isValidSlotIdent()) },
+            group = m.optStr("group")?.also { require(it.isValidSlotIdent()) })
           "draggable" -> {
             require(!passive)
-            val id = m.getString("id").also { require(it.isValidSlotIdent()) }
-            val dragType = m.getString("drag_type").also { require(it.isValidSlotIdent()) }
-            val payload = m.getString("payload")
-            NodeModifier(mk, id = id, dragType = dragType, payload = payload)
+            NodeModifier(mk,
+              id = m.getString("id").also { require(it.isValidSlotIdent()) },
+              dragType = m.getString("drag_type").also { require(it.isValidSlotIdent()) },
+              payload = m.getString("payload"))
           }
           "drop_target" -> {
             require(!passive)
-            val id = m.getString("id").also { require(it.isValidSlotIdent()) }
             val rawAccepts = m.getJSONArray("accepts")
             require(rawAccepts.length() in 1..16)
-            val accepts = List(rawAccepts.length()) { i ->
-              rawAccepts.getString(i).also { require(it.isValidSlotIdent()) }
-            }
+            val accepts = List(rawAccepts.length()) { i -> rawAccepts.getString(i).also { require(it.isValidSlotIdent()) } }
             val action = if (m.isNull("action")) null else m.optJSONObject("action")?.let(DengUiAction::fromJson)
-            NodeModifier(mk, id = id, action = action, accepts = accepts)
+            NodeModifier(mk, id = m.getString("id").also { require(it.isValidSlotIdent()) }, action = action, accepts = accepts)
           }
-          "host_bind" -> {
-            val bindings = parseHostBindings(m.optJSONArray("bindings"), minCount = 1, maxCount = 16)
-            NodeModifier(mk, bindings = bindings)
-          }
-          "effect" -> {
-            val id = m.getString("id").also { require(it.isValidSlotIdent()) }
-            val uniforms = parseShaderUniforms(m.optJSONArray("uniforms"))
-            val bindings = parseHostBindings(m.optJSONArray("bindings"), minCount = 0, maxCount = 8)
-            NodeModifier(mk, id = id, uniforms = uniforms, bindings = bindings)
-          }
+          "host_bind" -> NodeModifier(mk, bindings = parseHostBindings(m.optJSONArray("bindings"), 1, 16))
+          "effect" -> NodeModifier(mk,
+            id = m.getString("id").also { require(it.isValidSlotIdent()) },
+            uniforms = parseShaderUniforms(m.optJSONArray("uniforms")),
+            bindings = parseHostBindings(m.optJSONArray("bindings"), 0, 8))
           "safe_area_inset" -> {
-            val st = if (m.isNull("safe_top")) null else m.getBoolean("safe_top")
-            val str = if (m.isNull("safe_trailing")) null else m.getBoolean("safe_trailing")
-            val sb = if (m.isNull("safe_bottom")) null else m.getBoolean("safe_bottom")
-            val sl = if (m.isNull("safe_leading")) null else m.getBoolean("safe_leading")
+            val st = m.optBool("safe_top"); val str = m.optBool("safe_trailing")
+            val sb = m.optBool("safe_bottom"); val sl = m.optBool("safe_leading")
             require(st == true || str == true || sb == true || sl == true)
             NodeModifier(mk, safeTop = st, safeTrailing = str, safeBottom = sb, safeLeading = sl)
           }
           "hover_style" -> {
-            val p = m.paint("paint")
-            val f = if (m.isNull("factor")) null else m.getDouble("factor").also { require(it.isFinite() && it in 0.01..10.0) }.toFloat()
-            val a = if (m.isNull("alpha")) null else m.getDouble("alpha").also { require(it.isFinite() && it in 0.0..1.0) }.toFloat()
+            val p = m.paint("paint"); val f = m.optFloat("factor", 0.01, 10.0); val a = m.optFloat("alpha", 0.0, 1.0)
             require(p != null || f != null || a != null)
             NodeModifier(mk, paint = p, factor = f, alpha = a)
           }
           "accessibility" -> {
             val lbl = m.optJSONObject("label")?.let(DengUiText::fromJson)
             val hnt = m.optJSONObject("hint")?.let(DengUiText::fromJson)
-            val r = if (m.isNull("role")) null else m.getString("role").also {
-              require(it in setOf("button", "header", "link", "image", "summary"))
-            }
+            val r = m.optStr("role")?.also { require(it in setOf("button", "header", "link", "image", "summary")) }
             require(lbl != null || hnt != null || r != null)
             NodeModifier(mk, label = lbl, hint = hnt, role = r)
           }

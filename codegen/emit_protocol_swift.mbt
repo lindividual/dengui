@@ -72,25 +72,6 @@ pub fn emit_protocol_swift(schema : ProtocolSchema) -> String {
         out = out + "  case \{escaped} = \"\{c}\"\n"
       }
     }
-    out = out + "\n  var binaryOrdinal: UInt8 {\n    switch self {\n"
-    for i, c in e.cases {
-      let escaped = swift_escape_case_ident(to_camel_case(c))
-      out = out + "    case .\{escaped}: return \{i}\n"
-    }
-    out = out + "    }\n  }\n\n"
-    out = out + "  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {\n    switch ordinal {\n"
-    for i, c in e.cases {
-      let escaped = swift_escape_case_ident(to_camel_case(c))
-      out = out + "    case \{i}: return Self.\{escaped}\n"
-    }
-    match e.fallback {
-      Some(fb) => {
-        let escaped = swift_escape_case_ident(to_camel_case(fb))
-        out = out + "    default: return Self.\{escaped}\n"
-      }
-      None => out = out + "    default: return nil\n"
-    }
-    out = out + "    }\n  }\n"
     out = out + "}\n\n"
   }
   for dto in schema.dtos {
@@ -101,8 +82,6 @@ pub fn emit_protocol_swift(schema : ProtocolSchema) -> String {
   let icons_lit = schema.icons.builtin.map(fn(s) { "\"\{s}\"" }).join(", ")
   out = out + "  static let builtinIconsList: [String] = [\{icons_lit}]\n"
   out = out + "  static let builtinIcons: Set<String> = Set(builtinIconsList)\n"
-  out = out +
-    "  static func builtinIcon(at ordinal: UInt8) -> String? {\n    let idx = Int(ordinal)\n    return idx >= 0 && idx < builtinIconsList.count ? builtinIconsList[idx] : nil\n  }\n"
   out = out +
     "  static let svgPathMaxLength: Int = \{schema.icons.svg_max_length}\n"
   out = out +
@@ -302,51 +281,32 @@ pub fn emit_protocol_swift(schema : ProtocolSchema) -> String {
     "    if let title = values[\"\{schema.values_patch.screen_title_key}\"] {\n"
   out = out + "      screen[\"title\"] = compactTextJSON(title)\n    }\n"
   let screen_tail =
-    #|    if let selectedRow = values["$selected_row"] {
-    #|      if selectedRow == .null { screen.removeValue(forKey: "selected_row") }
-    #|      else { screen["selected_row"] = selectedRow }
-    #|    }
-    #|    if let toast = values["$toast"] {
-    #|      if toast == .null { screen.removeValue(forKey: "toast") }
-    #|      else { screen["toast"] = toast }
-    #|    }
-    #|    if let focus = values["$focus"] {
-    #|      if focus == .null { screen.removeValue(forKey: "focus") }
-    #|      else { screen["focus"] = focus }
-    #|    }
-    #|    if let scrollTo = values["$scroll_to"] {
-    #|      if scrollTo == .null { screen.removeValue(forKey: "scroll_to") }
-    #|      else { screen["scroll_to"] = scrollTo }
+    #|    for (src, dst) in [("$selected_row", "selected_row"), ("$toast", "toast"),
+    #|                      ("$focus", "focus"), ("$scroll_to", "scroll_to")] {
+    #|      if let v = values[src] {
+    #|        if v == .null { screen.removeValue(forKey: dst) } else { screen[dst] = v }
+    #|      }
     #|    }
     #|    let listEntries: [JSONValue]? = {
     #|      if case .array(let arr)? = values["$lists"] { return arr }
     #|      return nil
     #|    }()
-    #|    if case .array(var sections)? = screen["sections"] {
-    #|      if let listEntries {
-    #|        sections = applyListPatchesJSON(sections, sheetID: nil, entries: listEntries)
-    #|      }
-    #|      screen["sections"] = .array(sections.map { sec in
-    #|        guard case .object(var secObj) = sec,
-    #|              case .array(let items)? = secObj["items"] else { return sec }
+    #|    func patchSections(_ input: [JSONValue], sheetID: String?) -> [JSONValue] {
+    #|      let listed = listEntries.map { applyListPatchesJSON(input, sheetID: sheetID, entries: $0) } ?? input
+    #|      return listed.map { sec in
+    #|        guard case .object(var secObj) = sec, case .array(let items)? = secObj["items"] else { return sec }
     #|        secObj["items"] = .array(patchJSONItems(items, values: values))
     #|        return .object(secObj)
-    #|      })
+    #|      }
+    #|    }
+    #|    if case .array(let sections)? = screen["sections"] {
+    #|      screen["sections"] = .array(patchSections(sections, sheetID: nil))
     #|    }
     #|    if case .array(let sheets)? = screen["sheets"] {
     #|      screen["sheets"] = .array(sheets.map { sheet in
-    #|        guard case .object(var sheetObj) = sheet,
-    #|              case .string(let sheetID)? = sheetObj["id"],
-    #|              case .array(var sections)? = sheetObj["sections"] else { return sheet }
-    #|        if let listEntries {
-    #|          sections = applyListPatchesJSON(sections, sheetID: sheetID, entries: listEntries)
-    #|        }
-    #|        sheetObj["sections"] = .array(sections.map { sec in
-    #|          guard case .object(var secObj) = sec,
-    #|                case .array(let items)? = secObj["items"] else { return sec }
-    #|          secObj["items"] = .array(patchJSONItems(items, values: values))
-    #|          return .object(secObj)
-    #|        })
+    #|        guard case .object(var sheetObj) = sheet, case .string(let sheetID)? = sheetObj["id"],
+    #|              case .array(let sections)? = sheetObj["sections"] else { return sheet }
+    #|        sheetObj["sections"] = .array(patchSections(sections, sheetID: sheetID))
     #|        return .object(sheetObj)
     #|      })
     #|    }
@@ -380,7 +340,10 @@ fn swift_dto_type(t : String, swift_optional : Bool) -> String {
 }
 
 ///|
-fn swift_dto_default(f : ProtocolDtoField, enums : Array[ProtocolEnumDef]) -> String? {
+fn swift_dto_default(
+  f : ProtocolDtoField,
+  enums : Array[ProtocolEnumDef],
+) -> String? {
   if f.swift_optional {
     return Some("nil")
   }
@@ -396,19 +359,21 @@ fn swift_dto_default(f : ProtocolDtoField, enums : Array[ProtocolEnumDef]) -> St
       } else {
         Some(n.to_string())
       }
-    Some(String(s)) => {
+    Some(String(s)) =>
       if enums.iter().any(fn(e) { e.name == f.field_type }) {
         Some("." + swift_escape_case_ident(to_camel_case(s)))
       } else {
         Some("\"\{s}\"")
       }
-    }
     _ => None
   }
 }
 
 ///|
-fn emit_dto_swift(dto : ProtocolDtoDef, enums : Array[ProtocolEnumDef]) -> String {
+fn emit_dto_swift(
+  dto : ProtocolDtoDef,
+  enums : Array[ProtocolEnumDef],
+) -> String {
   let conformances = if dto.swift_hashable {
     "Codable, Equatable, Hashable, Sendable"
   } else {
@@ -427,9 +392,9 @@ fn emit_dto_swift(dto : ProtocolDtoDef, enums : Array[ProtocolEnumDef]) -> Strin
     })
   for f in dto.fields {
     let ty = swift_dto_type(f.field_type, f.swift_optional)
-    let mut decl = "  let \{f.name}: \{ty}"
-    if f.swift_optional {
-      decl = "  var \{f.name}: \{ty} = nil"
+    let decl = match swift_dto_default(f, enums) {
+      Some(dv) => "  var \{f.name}: \{ty} = \{dv}"
+      None => "  let \{f.name}: \{ty}"
     }
     out = out + decl + "\n"
   }
@@ -444,51 +409,50 @@ fn emit_dto_swift(dto : ProtocolDtoDef, enums : Array[ProtocolEnumDef]) -> Strin
     }
     out = out + "  }\n"
   }
-  if dto.swift_custom_init || needs_custom_decoder {
-    let params : Array[String] = []
-    for f in dto.fields {
-      let ty = swift_dto_type(f.field_type, f.swift_optional)
-      match swift_dto_default(f, enums) {
-        Some(dv) => params.push("\{f.name}: \{ty} = \{dv}")
-        None => params.push("\{f.name}: \{ty}")
-      }
-    }
-    out = out + "\n  init(\{params.join(", ")}) {\n"
-    for f in dto.fields {
-      out = out + "    self.\{f.name} = \{f.name}\n"
-    }
-    out = out + "  }\n"
-  }
+  out = out + "}"
   if needs_custom_decoder {
-    out = out + "\n  init(from decoder: Decoder) throws {\n"
+    out = out +
+      "\n\nextension \{dto.name} {\n  init(from decoder: Decoder) throws {\n"
     out = out + "    let c = try decoder.container(keyedBy: CodingKeys.self)\n"
     for f in dto.fields {
       let ty = swift_dto_type(f.field_type, f.swift_optional)
-      let base_ty = if ty.has_suffix("?") { ty[:ty.length() - 1].to_owned() } else { ty }
+      let base_ty = if ty.has_suffix("?") {
+        ty[:ty.length() - 1].to_owned()
+      } else {
+        ty
+      }
       if f.field_type.has_suffix("?") || f.swift_optional {
-        out = out + "    let \{f.name} = try c.decodeIfPresent(\{base_ty}.self, forKey: .\{f.name})\n"
+        out = out +
+          "    let \{f.name} = try c.decodeIfPresent(\{base_ty}.self, forKey: .\{f.name})\n"
       } else {
         match swift_dto_default(f, enums) {
           Some(dv) =>
-            out = out + "    let \{f.name} = try c.decodeIfPresent(\{base_ty}.self, forKey: .\{f.name}) ?? \{dv}\n"
+            out = out +
+              "    let \{f.name} = try c.decodeIfPresent(\{base_ty}.self, forKey: .\{f.name}) ?? \{dv}\n"
           None =>
-            out = out + "    let \{f.name} = try c.decode(\{base_ty}.self, forKey: .\{f.name})\n"
+            out = out +
+              "    let \{f.name} = try c.decode(\{base_ty}.self, forKey: .\{f.name})\n"
         }
       }
     }
     let checks : Array[String] = []
     for f in dto.fields {
       if f.slot_id {
-        checks.push("!\{f.name}.isEmpty, !\{f.name}.hasPrefix(\"$\"), !\{f.name}.contains(\".$\")")
+        checks.push(
+          "!\{f.name}.isEmpty, !\{f.name}.hasPrefix(\"$\"), !\{f.name}.contains(\".$\")",
+        )
       }
       if f.non_empty {
         checks.push("!\{f.name}.isEmpty")
       }
       if f.single_line {
-        checks.push("!\{f.name}.contains(\"\\n\"), !\{f.name}.contains(\"\\r\")")
+        checks.push(
+          "!\{f.name}.contains(\"\\n\"), !\{f.name}.contains(\"\\r\")",
+        )
       }
       match (f.min_int, f.max_int) {
-        (Some(lo), Some(hi)) => checks.push("(\{lo}...\{hi}).contains(\{f.name})")
+        (Some(lo), Some(hi)) =>
+          checks.push("(\{lo}...\{hi}).contains(\{f.name})")
         (Some(lo), None) => checks.push("\{f.name} >= \{lo}")
         (None, Some(hi)) => checks.push("\{f.name} <= \{hi}")
         (None, None) => ()
@@ -496,13 +460,14 @@ fn emit_dto_swift(dto : ProtocolDtoDef, enums : Array[ProtocolEnumDef]) -> Strin
     }
     if checks.length() > 0 {
       out = out + "    guard \{checks.join(", ")} else {\n"
-      out = out + "      throw DecodingError.dataCorruptedError(forKey: .\{dto.fields[0].name}, in: c, debugDescription: \"Invalid \{dto.name}\")\n"
+      out = out +
+        "      throw DecodingError.dataCorruptedError(forKey: .\{dto.fields[0].name}, in: c, debugDescription: \"Invalid \{dto.name}\")\n"
       out = out + "    }\n"
     }
     for f in dto.fields {
       out = out + "    self.\{f.name} = \{f.name}\n"
     }
-    out = out + "  }\n"
+    out = out + "  }\n}"
   }
-  out + "}"
+  out
 }

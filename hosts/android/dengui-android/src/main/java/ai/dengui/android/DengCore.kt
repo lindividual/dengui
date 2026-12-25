@@ -167,26 +167,13 @@ class DengCore<VM>(
     pendingCoreOps.first { it == 0 }
   }
 
-  private sealed interface CoreStepOutcome {
-    data class DecodedBinary(val frame: DengDgw2StepFrame) : CoreStepOutcome
-    data class BinaryDecodeFailure(val byteCount: Int, val error: Throwable) : CoreStepOutcome
-    data class JsonString(val raw: String) : CoreStepOutcome
-    data object None : CoreStepOutcome
-  }
-
-  private fun runCoreStepOffMain(scheduleEffects: Boolean = true, work: () -> CoreStepOutcome) {
+  internal fun runCoreStepOffMain(work: () -> String?) {
     val ch = coreChannel ?: return
     pendingCoreOps.update { it + 1 }
     val sent = ch.trySend {
-      val outcome = work()
-      withContext(mainDispatcher) {
-        when (outcome) {
-          is CoreStepOutcome.DecodedBinary -> applyDecodedBinaryStep(outcome.frame, scheduleEffects)
-          is CoreStepOutcome.BinaryDecodeFailure ->
-            recordDecodeError("dgw2_step", "DGW2(${outcome.byteCount} bytes)", outcome.error)
-          is CoreStepOutcome.JsonString -> applyStepJson(outcome.raw)
-          CoreStepOutcome.None -> Unit
-        }
+      val raw = work()
+      if (raw != null) {
+        withContext(mainDispatcher) { applyStepJson(raw) }
       }
     }
     if (!sent.isSuccess) {
@@ -194,19 +181,11 @@ class DengCore<VM>(
     }
   }
 
-  internal fun submitOffMainBinaryFrame(scheduleEffects: Boolean = true, produce: () -> ByteArray?) {
+  private fun submitStep(work: () -> String) {
     if (offMainThread) {
-      runCoreStepOffMain(scheduleEffects = scheduleEffects) {
-        val bytes = produce() ?: return@runCoreStepOffMain CoreStepOutcome.None
-        try {
-          CoreStepOutcome.DecodedBinary(DengBinaryWire.decodeStep(bytes))
-        } catch (t: Throwable) {
-          CoreStepOutcome.BinaryDecodeFailure(bytes.size, t)
-        }
-      }
+      runCoreStepOffMain(work)
     } else {
-      val bytes = produce() ?: return
-      applyBinaryStep(bytes, scheduleEffects)
+      postMain { applyStepJson(work()) }
     }
   }
 
@@ -430,30 +409,13 @@ class DengCore<VM>(
     }
   }
 
-  private val useBinaryWire: Boolean by lazy {
-    try {
-      NativeBridge.nativeSupportsBinary()
-    } catch (_: UnsatisfiedLinkError) {
-      false
-    }
-  }
-
   fun start() {
     if (offMainThread) {
       if (started) return
       started = true
       runCoreStepOffMain {
         NativeBridge.nativeSetup()
-        if (useBinaryWire) {
-          NativeBridge.nativeSnapshotBin()?.let { frame ->
-            return@runCoreStepOffMain try {
-              CoreStepOutcome.DecodedBinary(DengBinaryWire.decodeStep(frame))
-            } catch (t: Throwable) {
-              CoreStepOutcome.BinaryDecodeFailure(frame.size, t)
-            }
-          }
-        }
-        CoreStepOutcome.JsonString(NativeBridge.nativeSnapshot())
+        NativeBridge.nativeSnapshot()
       }
       return
     }
@@ -461,12 +423,6 @@ class DengCore<VM>(
       if (started) return@postMain
       started = true
       NativeBridge.nativeSetup()
-      if (useBinaryWire) {
-        NativeBridge.nativeSnapshotBin()?.let { frame ->
-          applyBinaryStep(frame)
-          return@postMain
-        }
-      }
       applyStepJson(NativeBridge.nativeSnapshot())
     }
   }
@@ -515,30 +471,7 @@ class DengCore<VM>(
   fun dispatch(event: JSONObject) {
     if (!isFlushingCoalesced) coalescer.flush()
     val json = event.toString()
-    if (offMainThread) {
-      runCoreStepOffMain {
-        if (useBinaryWire) {
-          NativeBridge.nativeDispatchBin(json.toByteArray(Charsets.UTF_8))?.let { frame ->
-            return@runCoreStepOffMain try {
-              CoreStepOutcome.DecodedBinary(DengBinaryWire.decodeStep(frame))
-            } catch (t: Throwable) {
-              CoreStepOutcome.BinaryDecodeFailure(frame.size, t)
-            }
-          }
-        }
-        CoreStepOutcome.JsonString(NativeBridge.nativeDispatch(json))
-      }
-      return
-    }
-    postMain {
-      if (useBinaryWire) {
-        NativeBridge.nativeDispatchBin(json.toByteArray(Charsets.UTF_8))?.let { frame ->
-          applyBinaryStep(frame)
-          return@postMain
-        }
-      }
-      applyStepJson(NativeBridge.nativeDispatch(json))
-    }
+    submitStep { NativeBridge.nativeDispatch(json) }
   }
 
   fun dispatchCoalesced(event: JSONObject, key: String? = null) {
@@ -561,59 +494,13 @@ class DengCore<VM>(
   fun dispatchBatch(events: JSONArray) {
     if (!isFlushingCoalesced) coalescer.flush()
     val json = events.toString()
-    if (offMainThread) {
-      runCoreStepOffMain {
-        if (useBinaryWire) {
-          NativeBridge.nativeDispatchBin(json.toByteArray(Charsets.UTF_8))?.let { frame ->
-            return@runCoreStepOffMain try {
-              CoreStepOutcome.DecodedBinary(DengBinaryWire.decodeStep(frame))
-            } catch (t: Throwable) {
-              CoreStepOutcome.BinaryDecodeFailure(frame.size, t)
-            }
-          }
-        }
-        CoreStepOutcome.JsonString(NativeBridge.nativeDispatch(json))
-      }
-      return
-    }
-    postMain {
-      if (useBinaryWire) {
-        NativeBridge.nativeDispatchBin(json.toByteArray(Charsets.UTF_8))?.let { frame ->
-          applyBinaryStep(frame)
-          return@postMain
-        }
-      }
-      applyStepJson(NativeBridge.nativeDispatch(json))
-    }
+    submitStep { NativeBridge.nativeDispatch(json) }
   }
 
   fun setEnvironment(env: JSONObject) {
     if (!isFlushingCoalesced) coalescer.flush()
     val json = env.toString()
-    if (offMainThread) {
-      runCoreStepOffMain {
-        if (useBinaryWire) {
-          NativeBridge.nativeSetEnvBin(json.toByteArray(Charsets.UTF_8))?.let { frame ->
-            return@runCoreStepOffMain try {
-              CoreStepOutcome.DecodedBinary(DengBinaryWire.decodeStep(frame))
-            } catch (t: Throwable) {
-              CoreStepOutcome.BinaryDecodeFailure(frame.size, t)
-            }
-          }
-        }
-        CoreStepOutcome.JsonString(NativeBridge.nativeSetEnv(json))
-      }
-      return
-    }
-    postMain {
-      if (useBinaryWire) {
-        NativeBridge.nativeSetEnvBin(json.toByteArray(Charsets.UTF_8))?.let { frame ->
-          applyBinaryStep(frame)
-          return@postMain
-        }
-      }
-      applyStepJson(NativeBridge.nativeSetEnv(json))
-    }
+    submitStep { NativeBridge.nativeSetEnv(json) }
   }
 
   fun resolve(effectId: Int, result: JSONObject) {
@@ -622,30 +509,7 @@ class DengCore<VM>(
 
   fun resolve(effectId: Int, result: Any?) {
     val json = serializeJsonValue(result)
-    if (offMainThread) {
-      runCoreStepOffMain {
-        if (useBinaryWire) {
-          NativeBridge.nativeResolveBin(effectId, json.toByteArray(Charsets.UTF_8))?.let { frame ->
-            return@runCoreStepOffMain try {
-              CoreStepOutcome.DecodedBinary(DengBinaryWire.decodeStep(frame))
-            } catch (t: Throwable) {
-              CoreStepOutcome.BinaryDecodeFailure(frame.size, t)
-            }
-          }
-        }
-        CoreStepOutcome.JsonString(NativeBridge.nativeResolve(effectId, json))
-      }
-      return
-    }
-    postMain {
-      if (useBinaryWire) {
-        NativeBridge.nativeResolveBin(effectId, json.toByteArray(Charsets.UTF_8))?.let { frame ->
-          applyBinaryStep(frame)
-          return@postMain
-        }
-      }
-      applyStepJson(NativeBridge.nativeResolve(effectId, json))
-    }
+    submitStep { NativeBridge.nativeResolve(effectId, json) }
   }
 
   override fun readRows(key: String, offset: Int, limit: Int, generation: Int): JSONObject {
@@ -696,104 +560,6 @@ class DengCore<VM>(
     }
     applyStep(step)
   }
-
-  private class BinaryScreenObserver(
-    val onScreen: (DengUiScreen) -> Unit,
-    val onPatch: (DengBinaryValuesPatch) -> Unit,
-    val onClear: () -> Unit,
-  )
-
-  private val binaryScreenListeners = LinkedHashMap<String, MutableList<BinaryScreenObserver>>()
-  private val lastBinaryScreens = LinkedHashMap<String, DengUiScreen>()
-
-  internal fun observeScreenBinary(
-    key: String,
-    onScreen: (DengUiScreen) -> Unit,
-    onPatch: (DengBinaryValuesPatch) -> Unit,
-    onClear: () -> Unit,
-  ): () -> Unit {
-    val obs = BinaryScreenObserver(onScreen, onPatch, onClear)
-    binaryScreenListeners.getOrPut(key) { mutableListOf() }.add(obs)
-    lastBinaryScreens[key]?.let(onScreen)
-    return {
-      binaryScreenListeners[key]?.remove(obs)
-      if (binaryScreenListeners[key]?.isEmpty() == true) {
-        binaryScreenListeners.remove(key)
-      }
-    }
-  }
-
-  internal fun applyBinaryStep(frame: ByteArray, scheduleEffects: Boolean = true) {
-    val decoded = try {
-      DengBinaryWire.decodeStep(frame)
-    } catch (t: Throwable) {
-      recordDecodeError("dgw2_step", "DGW2(${frame.size} bytes)", t)
-      return
-    }
-    applyDecodedBinaryStep(decoded, scheduleEffects)
-  }
-
-  internal fun applyDecodedBinaryStep(decoded: DengDgw2StepFrame, scheduleEffects: Boolean = true) {
-    if (!decoded.ok) {
-      recordDecodeError("dgw2_step", decoded.error ?: "unknown DGW2 error", IllegalStateException(decoded.error ?: "DGW2 error"))
-      return
-    }
-    _rev.value = decoded.rev
-    _pendingEffects.value = decoded.pendingEffects
-    _activeSubscriptions.value = decoded.activeSubscriptions
-    for (effId in decoded.cancelledEffects) {
-      effectJobs.remove(effId)?.cancel()
-    }
-    for (entry in decoded.slices) {
-      when (entry) {
-        is DengDgw2SliceEntry.Screen -> {
-          lastBinaryScreens[entry.key] = entry.screen
-          binaryScreenListeners[entry.key]?.toList()?.forEach { it.onScreen(entry.screen) }
-        }
-        is DengDgw2SliceEntry.Patch -> {
-          lastBinaryScreens[entry.key]?.let { prev ->
-            lastBinaryScreens[entry.key] = prev.applyBinaryPatch(entry.patch)
-          }
-          binaryScreenListeners[entry.key]?.toList()?.forEach { it.onPatch(entry.patch) }
-        }
-        is DengDgw2SliceEntry.Value -> {
-          val updated = _slices.value.toMutableMap()
-          if (entry.value == null || entry.value === JSONObject.NULL) {
-            updated.remove(entry.key)
-            lastBinaryScreens.remove(entry.key)
-            binaryScreenListeners[entry.key]?.toList()?.forEach { it.onClear() }
-          } else {
-            updated[entry.key] = entry.value
-          }
-          _slices.value = updated
-          sliceFlows[entry.key]?.get()?.value = entry.value.takeUnless { it === JSONObject.NULL }
-        }
-      }
-    }
-    val vmObj = decoded.viewModel as? JSONObject
-    if (vmObj != null && (decoded.changed || decoded.rev <= 1)) {
-      try {
-        _viewModel.value = decodeViewModel(vmObj)
-      } catch (t: Throwable) {
-        recordDecodeError("view_model", vmObj, t)
-      }
-    }
-    if (decoded.subOps.isNotEmpty()) {
-      val subOpsArr = JSONArray()
-      decoded.subOps.forEach { subOpsArr.put(it) }
-      subscriptionRuntime.apply(subOpsArr) { subId, payload ->
-        resolve(subId, payload)
-      }
-    }
-    if (scheduleEffects) {
-      for (eff in decoded.effects) {
-        if (eff is JSONObject) scheduleEffect(eff)
-      }
-    }
-  }
-
-  internal fun decodeBinaryRowPage(frame: ByteArray): JSONObject =
-    DengBinaryWire.rowPageToJson(DengBinaryWire.decodeRowPage(frame))
 
   private fun mergeSlices(stepSlices: JSONObject): Map<String, Any?> {
     val updated = _slices.value.toMutableMap()

@@ -332,14 +332,12 @@ fn[Model, Event] Core::replay_entries(
     }
   }
   ok_json({
-    "compared_final_state": Json::boolean(expected is Some(_)),
-    "verified": Json::boolean(errors.length() == 0),
-    "replayed": Json::number(replayed.to_double()),
-    "final_rev": Json::number(fresh.rev().to_double()),
+    "compared_final_state": Json(expected is Some(_)),
+    "verified": Json(errors.is_empty()),
+    "replayed": Json(replayed),
+    "final_rev": Json(fresh.rev()),
     "view_model": fresh.view_model(),
-    "pending_effects": Json::number(
-      fresh.pending_effects().length().to_double(),
-    ),
+    "pending_effects": Json(fresh.pending_effects().length()),
     "errors": Json::array(errors),
   })
 }
@@ -360,27 +358,21 @@ pub fn[Model, Event] Core::debug_command(
     _ => return err_json("missing cmd")
   }
   match cmd {
-    "ping" =>
-      ok_json({ "pong": Json::boolean(true), "version": Json::number(2.0) })
+    "ping" => ok_json({ "pong": Json(true), "version": Json(2) })
     "view_model" =>
-      ok_json({
-        "rev": Json::number(self.rev.to_double()),
-        "view_model": self.last_vm,
-      })
+      ok_json({ "rev": Json(self.rev), "view_model": self.last_vm })
     "slices" => {
       let names = self.last_slices.keys().to_array()
-      names.sort_by(fn(a, b) { a.lexical_compare(b) })
+      names.sort_by((a, b) => a.lexical_compare(b))
       ok_json({
-        "rev": Json::number(self.rev.to_double()),
+        "rev": Json(self.rev),
         "slices": Json::array(
-          names.map(fn(key) {
-            Json::object({
-              "key": Json::string(key),
-              "tracked": Json::boolean(self.selectors.contains(key)),
-              "utf16_units": Json::number(
-                self.materialize_slice(key).unwrap_or("").length().to_double(),
-              ),
-            })
+          names.map(key => {
+            "key": Json(key),
+            "tracked": Json(self.selectors.contains(key)),
+            "utf16_units": Json(
+              self.materialize_slice(key).unwrap_or("").length(),
+            ),
           }),
         ),
       })
@@ -462,8 +454,8 @@ pub fn[Model, Event] Core::debug_command(
         })
       }
       ok_json({
-        "rev": Json::number(self.rev.to_double()),
-        "found": Json::boolean(value is Some(_)),
+        "rev": Json(self.rev),
+        "found": Json(value is Some(_)),
         "value": value.unwrap_or(Json::null()),
       })
     }
@@ -474,10 +466,7 @@ pub fn[Model, Event] Core::debug_command(
         None => changes.push(diff_entry("$", "added", self.last_vm))
       }
       self.last_diff_vm = Some(self.last_vm)
-      ok_json({
-        "rev": Json::number(self.rev.to_double()),
-        "changes": Json::array(changes),
-      })
+      ok_json({ "rev": Json(self.rev), "changes": Json::array(changes) })
     }
     "dispatch" =>
       match obj.get("event") {
@@ -491,63 +480,61 @@ pub fn[Model, Event] Core::debug_command(
     "resolve" =>
       match obj.get("id") {
         Some(Number(id_num, ..)) if positive_int32(id_num) => {
-          let result_val = obj.get("result").unwrap_or(Json::null())
-          let step = self.resolve_json_value(id_num.to_int(), result_val)
+          let step = self.resolve_json_value(
+            id_num.to_int(),
+            obj.get("result").unwrap_or(Json::null()),
+          )
           ok_json({ "step": step.to_json_value() })
         }
         _ => err_json("effect id must be a positive Int32")
       }
     "set_env" =>
       match obj.get("env") {
-        Some(env_val) => {
-          let step = self.apply_env_json(env_val)
-          ok_json({ "step": step.to_json_value() })
-        }
+        Some(env_val) =>
+          ok_json({ "step": self.apply_env_json(env_val).to_json_value() })
         None => err_json("missing env")
       }
-    "pending_effects" => {
-      let list = self.pending_effects().map(fn(e) { e.to_json_value() })
-      ok_json({ "effects": Json::array(list) })
-    }
-    "active_subscriptions" => {
-      let list = self.active_subscriptions().map(fn(s) { s.to_json_value() })
-      ok_json({ "subscriptions": Json::array(list) })
-    }
-    "settle" | "wait_settle" =>
+    "pending_effects" =>
       ok_json({
-        "settled": Json::boolean(self.is_settled()),
-        "rev": Json::number(self.rev.to_double()),
-        "pending_effects": Json::number(self.pending.length().to_double()),
-        "active_subscriptions": Json::number(
-          self.active_subs.length().to_double(),
+        "effects": Json::array(
+          self.pending_effects().map(PendingEffectInfo::to_json_value),
         ),
       })
+    "active_subscriptions" =>
+      ok_json({
+        "subscriptions": Json::array(
+          self.active_subscriptions().map(ActiveSubInfo::to_json_value),
+        ),
+      })
+    "settle" | "wait_settle" =>
+      ok_json({
+        "settled": Json(self.is_settled()),
+        "rev": Json(self.rev),
+        "pending_effects": Json(self.pending.length()),
+        "active_subscriptions": Json(self.active_subs.length()),
+      })
     "wait_for" => {
-      let path = match obj.get("path") {
-        Some(String(s)) => s
-        _ => return err_json("missing path")
+      guard obj.get("path") is Some(String(path)) else {
+        return err_json("missing path")
       }
       let value = json_path(self.last_vm, path)
-      let matched = check_wait_match(value, obj)
       ok_json({
-        "matched": Json::boolean(matched),
-        "rev": Json::number(self.rev.to_double()),
+        "matched": Json(check_wait_match(value, obj)),
+        "rev": Json(self.rev),
         "value": value.unwrap_or(Json::null()),
       })
     }
     "env" => ok_json({ "env": self.env.to_json_value() })
     "stats" =>
       ok_json({
-        "slice_hits": Json::number(self.slice_hits.to_double()),
-        "slice_misses": Json::number(self.slice_misses.to_double()),
-        "rev": Json::number(self.rev.to_double()),
-        "dispatches": Json::number(self.dispatch_count.to_double()),
-        "resolves": Json::number(self.resolve_count.to_double()),
-        "effects_emitted": Json::number(self.effects_emitted.to_double()),
-        "pending_effects": Json::number(self.pending.length().to_double()),
-        "active_subscriptions": Json::number(
-          self.active_subs.length().to_double(),
-        ),
+        "slice_hits": Json(self.slice_hits),
+        "slice_misses": Json(self.slice_misses),
+        "rev": Json(self.rev),
+        "dispatches": Json(self.dispatch_count),
+        "resolves": Json(self.resolve_count),
+        "effects_emitted": Json(self.effects_emitted),
+        "pending_effects": Json(self.pending.length()),
+        "active_subscriptions": Json(self.active_subs.length()),
       })
     "trace_start" => {
       self.tracing = true
@@ -560,9 +547,9 @@ pub fn[Model, Event] Core::debug_command(
       self.trace_checkpoint = Some(self.capture_checkpoint())
       self.trace_outcome = None
       ok_json({
-        "tracing": Json::boolean(true),
-        "start_rev": Json::number(self.rev.to_double()),
-        "from_initial": Json::boolean(self.trace_from_initial),
+        "tracing": Json(true),
+        "start_rev": Json(self.rev),
+        "from_initial": Json(self.trace_from_initial),
       })
     }
     "trace_stop" => {
@@ -570,10 +557,7 @@ pub fn[Model, Event] Core::debug_command(
         self.trace_outcome = Some(self.observable_state())
       }
       self.tracing = false
-      ok_json({
-        "tracing": Json::boolean(false),
-        "count": Json::number(self.trace.length().to_double()),
-      })
+      ok_json({ "tracing": Json(false), "count": Json(self.trace.length()) })
     }
     "trace_export" => {
       if self.trace_checkpoint is Some(cp) && !cp.env.values.bindings.is_empty() {
@@ -590,7 +574,7 @@ pub fn[Model, Event] Core::debug_command(
           _ => ()
         }
       }
-      let entries = self.trace.map(fn(e) { e.to_json_value() })
+      let entries = self.trace.map(TraceEntry::to_json_value)
       if self.trace_checkpoint is Some(cp) &&
         !cp.started &&
         entries is [Object(first), ..] {
@@ -598,8 +582,8 @@ pub fn[Model, Event] Core::debug_command(
       }
       ok_json({
         "entries": Json::array(entries),
-        "start_rev": Json::number(self.trace_start_rev.to_double()),
-        "from_initial": Json::boolean(self.trace_from_initial),
+        "start_rev": Json(self.trace_start_rev),
+        "from_initial": Json(self.trace_from_initial),
       })
     }
     "trace_replay" =>
@@ -607,7 +591,7 @@ pub fn[Model, Event] Core::debug_command(
         Some(Array(arr)) => self.replay_entries(arr, use_checkpoint=false)
         None =>
           self.replay_entries(
-            self.trace.map(fn(e) { e.to_json_value() }),
+            self.trace.map(TraceEntry::to_json_value),
             use_checkpoint=true,
           )
         Some(_) => err_json("entries must be an array")

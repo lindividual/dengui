@@ -62,7 +62,11 @@ fn DevState::mark_ok(self : DevState, elapsed_ms : Int64) -> Unit {
 }
 
 ///|
-fn DevState::mark_error(self : DevState, msg : String, elapsed_ms : Int64) -> Unit {
+fn DevState::mark_error(
+  self : DevState,
+  msg : String,
+  elapsed_ms : Int64,
+) -> Unit {
   self.building = false
   self.error = Some(msg)
   self.duration_ms = elapsed_ms
@@ -300,9 +304,9 @@ async fn DevBuilder::init_sdk_assets(self : DevBuilder) -> Unit {
   @fs.mkdir(self.out, recursive=true, allow_existing=true)
   for
     name in [
-      "deng-core.js", "deng-wire-binary.js", "deng-semantic-protocol.generated.js", "deng-keyed.js", "deng-icons.js", "deng-graphic.js",
-      "deng-composition.js", "deng-navigation.mjs", "deng-semantic-models.js", "deng-semantic-controls.js", "deng-semantic.js",
-      "deng-semantic.css",
+      "deng-core.js", "deng-semantic-protocol.generated.js", "deng-keyed.js", "deng-icons.js",
+      "deng-graphic.js", "deng-composition.js", "deng-navigation.mjs", "deng-semantic-models.js",
+      "deng-semantic-controls.js", "deng-semantic.js", "deng-semantic.css",
     ] {
     @fs.write_text(self.out + "/" + name, @fs.read_text(host + name))
   }
@@ -454,7 +458,11 @@ async fn handle_dev_request(
   }
   if clean == "/__dengui/status" {
     let body = state.status_json().stringify()
-    conn.send_response(200, "OK", extra_headers=no_store_headers("application/json; charset=utf-8"))
+    conn.send_response(
+      200,
+      "OK",
+      extra_headers=no_store_headers("application/json; charset=utf-8"),
+    )
     conn.write(@utf8.encode(body))
     conn.end_response()
     return
@@ -525,7 +533,11 @@ async fn handle_dev_request(
     }
     None => ()
   }
-  conn.send_response(404, "Not Found", extra_headers=no_store_headers("text/plain; charset=utf-8"))
+  conn.send_response(
+    404,
+    "Not Found",
+    extra_headers=no_store_headers("text/plain; charset=utf-8"),
+  )
   conn.write(@utf8.encode("Not Found"))
   conn.end_response()
 }
@@ -587,7 +599,7 @@ async fn run_dev_watcher(
 ///|
 fn parse_dev_port(raw : String) -> UInt16 raise {
   if raw == "" {
-    return (4173 : Int).to_uint16()
+    return (4173 : Int32).to_uint16()
   }
   guard (@string.parse_int(raw) catch { _ => -1 }) is port_n &&
     port_n >= 0 &&
@@ -615,13 +627,11 @@ async fn open_dev_browser(url : String) -> Unit {
     ("xdg-open", [url])
   }
   ignore(
-    @process.run(
-      cmd,
-      args,
-      stdout=Discard,
-      stderr=Discard,
-      accepted_exit_code=fn(_) { true },
-    ),
+    @process.run(cmd, args, stdout=Discard, stderr=Discard, accepted_exit_code=fn(
+      _,
+    ) {
+      true
+    }),
   )
 }
 

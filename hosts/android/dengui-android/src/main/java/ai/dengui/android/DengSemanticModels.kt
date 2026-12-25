@@ -143,33 +143,35 @@ sealed interface DengUiIcon {
   data class Svg(val pathData: String) : DengUiIcon { override val wire get() = "svg:$pathData" }
   data class Asset(val path: String) : DengUiIcon { override val wire get() = "asset:$path" }
 
-  fun toImageVector(): ImageVector? = when (this) {
-    Sparkles -> Icons.Rounded.AutoAwesome
-    Person -> Icons.Rounded.Person
-    Globe -> Icons.Rounded.Public
-    Buildings -> Icons.Rounded.Apartment
-    Chat -> Icons.Rounded.ChatBubble
-    Wrench -> Icons.Rounded.Build
-    SignOut -> Icons.AutoMirrored.Rounded.ExitToApp
-    Search -> Icons.Rounded.Search
-    Check -> Icons.Rounded.CheckCircle
-    Refresh -> Icons.Rounded.Refresh
-    Info -> Icons.Rounded.Info
-    Warning -> Icons.Rounded.WarningAmber
-    Shield -> Icons.Rounded.Shield
-    Clock -> Icons.Rounded.Schedule
-    Home -> Icons.Rounded.Home
-    Bookmark -> Icons.Rounded.BookmarkBorder
-    Settings -> Icons.Rounded.Settings
-    Heart -> Icons.Rounded.FavoriteBorder
-    Plus -> Icons.Rounded.Add
-    Trash -> Icons.Rounded.DeleteOutline
-    Calendar -> Icons.Rounded.CalendarMonth
-    Mail -> Icons.Rounded.MailOutline
-    is Svg, is Asset -> null
-  }
+  fun toImageVector(): ImageVector? = builtins.firstOrNull { it.second == this }?.third
 
   companion object {
+    private val builtins: List<Triple<String, DengUiIcon, ImageVector>> = listOf(
+      Triple("sparkles", Sparkles, Icons.Rounded.AutoAwesome),
+      Triple("person", Person, Icons.Rounded.Person),
+      Triple("globe", Globe, Icons.Rounded.Public),
+      Triple("buildings", Buildings, Icons.Rounded.Apartment),
+      Triple("chat", Chat, Icons.Rounded.ChatBubble),
+      Triple("wrench", Wrench, Icons.Rounded.Build),
+      Triple("sign_out", SignOut, Icons.AutoMirrored.Rounded.ExitToApp),
+      Triple("search", Search, Icons.Rounded.Search),
+      Triple("check", Check, Icons.Rounded.CheckCircle),
+      Triple("refresh", Refresh, Icons.Rounded.Refresh),
+      Triple("info", Info, Icons.Rounded.Info),
+      Triple("warning", Warning, Icons.Rounded.WarningAmber),
+      Triple("shield", Shield, Icons.Rounded.Shield),
+      Triple("clock", Clock, Icons.Rounded.Schedule),
+      Triple("home", Home, Icons.Rounded.Home),
+      Triple("bookmark", Bookmark, Icons.Rounded.BookmarkBorder),
+      Triple("settings", Settings, Icons.Rounded.Settings),
+      Triple("heart", Heart, Icons.Rounded.FavoriteBorder),
+      Triple("plus", Plus, Icons.Rounded.Add),
+      Triple("trash", Trash, Icons.Rounded.DeleteOutline),
+      Triple("calendar", Calendar, Icons.Rounded.CalendarMonth),
+      Triple("mail", Mail, Icons.Rounded.MailOutline),
+    )
+    private val byWire: Map<String, DengUiIcon> = builtins.associate { it.first to it.second }
+
     fun isValidSvgPath(d: String): Boolean = DengSemanticProtocol.isValidSvgPath(d)
 
     fun isValidAssetPath(path: String): Boolean = DengSemanticProtocol.isValidAssetPath(path)
@@ -177,29 +179,7 @@ sealed interface DengUiIcon {
     fun fromWire(wire: String): DengUiIcon? = when {
       wire.startsWith("svg:") -> wire.substring(4).takeIf(::isValidSvgPath)?.let(::Svg)
       wire.startsWith("asset:") -> wire.substring(6).takeIf(::isValidAssetPath)?.let(::Asset)
-      wire == "sparkles" -> Sparkles
-      wire == "person" -> Person
-      wire == "globe" -> Globe
-      wire == "buildings" -> Buildings
-      wire == "chat" -> Chat
-      wire == "wrench" -> Wrench
-      wire == "sign_out" -> SignOut
-      wire == "search" -> Search
-      wire == "check" -> Check
-      wire == "refresh" -> Refresh
-      wire == "info" -> Info
-      wire == "warning" -> Warning
-      wire == "shield" -> Shield
-      wire == "clock" -> Clock
-      wire == "home" -> Home
-      wire == "bookmark" -> Bookmark
-      wire == "settings" -> Settings
-      wire == "heart" -> Heart
-      wire == "plus" -> Plus
-      wire == "trash" -> Trash
-      wire == "calendar" -> Calendar
-      wire == "mail" -> Mail
-      else -> null
+      else -> byWire[wire]
     }
   }
 }
@@ -1161,25 +1141,19 @@ data class DengUiScreen(
   }
 
   internal fun applyValuesPatch(values: JSONObject): DengUiScreen {
-    val nextTitle = if (values.has("\$title")) {
-      decodeCompactUiText(values.get("\$title")) ?: title
-    } else title
+    fun <T> patchOpt(key: String, fallback: T?, decode: (JSONObject) -> T?): T? {
+      if (!values.has(key)) return fallback
+      val raw = values.get(key)
+      return if (raw === JSONObject.NULL) null else (raw as? JSONObject)?.let(decode) ?: fallback
+    }
+    val nextTitle = if (values.has("\$title")) decodeCompactUiText(values.get("\$title")) ?: title else title
     val nextSelectedRow = if (values.has("\$selected_row")) {
       val raw = values.get("\$selected_row")
       if (raw === JSONObject.NULL) null else (raw as? String)?.takeIf { it.isNotBlank() } ?: selectedRow
     } else selectedRow
-    val nextToast = if (values.has("\$toast")) {
-      val raw = values.get("\$toast")
-      if (raw === JSONObject.NULL) null else (raw as? JSONObject)?.let { DengUiToast.fromJson(it) } ?: toast
-    } else toast
-    val nextFocus = if (values.has("\$focus")) {
-      val raw = values.get("\$focus")
-      if (raw === JSONObject.NULL) null else (raw as? JSONObject)?.let { runCatching { DengUiFocus.fromJson(it) }.getOrNull() } ?: focus
-    } else focus
-    val nextScrollTo = if (values.has("\$scroll_to")) {
-      val raw = values.get("\$scroll_to")
-      if (raw === JSONObject.NULL) null else (raw as? JSONObject)?.let { runCatching { DengUiScrollTarget.fromJson(it) }.getOrNull() } ?: scrollTo
-    } else scrollTo
+    val nextToast = patchOpt("\$toast", toast) { DengUiToast.fromJson(it) }
+    val nextFocus = patchOpt("\$focus", focus) { runCatching { DengUiFocus.fromJson(it) }.getOrNull() }
+    val nextScrollTo = patchOpt("\$scroll_to", scrollTo) { runCatching { DengUiScrollTarget.fromJson(it) }.getOrNull() }
 
     fun patchItems(items: List<DengUiItem>): List<DengUiItem> = items.map { item ->
       when (item) {
@@ -1282,21 +1256,15 @@ data class DengUiScreen(
       }.ifEmpty { null }
     }
 
-    val nextSections = sections.map { sec ->
-      val baseItems = listOpsMap?.get(null to sec.id)?.let { applyListOps(sec.items, it) } ?: sec.items
-      sec.copy(items = patchItems(baseItems))
-    }
-    val nextSheets = sheets.map { sheet ->
-      val sheetId = sheet.id.takeIf { it.isNotEmpty() }
-      sheet.copy(sections = sheet.sections.map { sec ->
+    fun patchSections(input: List<DengUiSection>, sheetId: String?): List<DengUiSection> =
+      input.map { sec ->
         val baseItems = listOpsMap?.get(sheetId to sec.id)?.let { applyListOps(sec.items, it) } ?: sec.items
         sec.copy(items = patchItems(baseItems))
-      })
-    }
+      }
     return copy(
       title = nextTitle,
-      sections = nextSections,
-      sheets = nextSheets,
+      sections = patchSections(sections, null),
+      sheets = sheets.map { sheet -> sheet.copy(sections = patchSections(sheet.sections, sheet.id.takeIf { it.isNotEmpty() })) },
       selectedRow = nextSelectedRow,
       toast = nextToast,
       focus = nextFocus,
@@ -1304,141 +1272,6 @@ data class DengUiScreen(
     )
   }
 
-  internal fun applyBinaryPatch(patch: DengBinaryValuesPatch): DengUiScreen {
-    var nextTitle = title
-    var nextSelectedRow = selectedRow
-    var nextToast = toast
-    var nextFocus = focus
-    var nextScrollTo = scrollTo
-    val listPatches = ArrayList<DengBinaryListSectionPatch>()
-    val titles = HashMap<String, DengUiText>()
-    val subtitles = HashMap<String, DengUiText?>()
-    val valueTexts = HashMap<String, DengUiText?>()
-    val numbers = HashMap<String, Double>()
-    val labelsMap = HashMap<String, DengUiText?>()
-    val stringsMap = HashMap<String, String>()
-    val errorsMap = HashMap<String, DengUiText?>()
-    val choicesMap = HashMap<String, String?>()
-    val boolsMap = HashMap<String, Boolean>()
-    val progressMap = HashMap<String, Pair<Int?, DengUiText>>()
-
-    for (op in patch.ops) {
-      when (op) {
-        is DengBinaryPatchOp.ScreenTitle -> nextTitle = op.title
-        is DengBinaryPatchOp.SelectedRow -> nextSelectedRow = op.id
-        is DengBinaryPatchOp.Toast -> nextToast = op.toast
-        is DengBinaryPatchOp.Focus -> nextFocus = op.focus
-        is DengBinaryPatchOp.ScrollTo -> nextScrollTo = op.target
-        is DengBinaryPatchOp.SlotTitle -> titles[op.id] = op.title
-        is DengBinaryPatchOp.SlotSubtitle -> subtitles[op.id] = op.subtitle
-        is DengBinaryPatchOp.SlotValueText -> valueTexts[op.id] = op.value
-        is DengBinaryPatchOp.SlotNumber -> numbers[op.id] = op.value
-        is DengBinaryPatchOp.SlotLabelText -> labelsMap[op.id] = op.label
-        is DengBinaryPatchOp.SlotString -> stringsMap[op.id] = op.value
-        is DengBinaryPatchOp.SlotErrorText -> errorsMap[op.id] = op.error
-        is DengBinaryPatchOp.SlotChoice -> choicesMap[op.id] = op.value
-        is DengBinaryPatchOp.SlotBool -> boolsMap[op.id] = op.value
-        is DengBinaryPatchOp.SlotProgress -> progressMap[op.id] = op.completed to op.label
-        is DengBinaryPatchOp.ListOps -> listPatches.add(op.patch)
-      }
-    }
-
-    fun applyListOps(items: List<DengUiItem>, ops: List<DengBinaryListOp>): List<DengUiItem> {
-      val out = items.toMutableList()
-      for (lop in ops) {
-        when (lop) {
-          is DengBinaryListOp.Remove -> {
-            val idx = out.indexOfFirst { it.itemKey == lop.id }
-            if (idx >= 0) out.removeAt(idx)
-          }
-          is DengBinaryListOp.Move -> {
-            val oldIdx = out.indexOfFirst { it.itemKey == lop.id }
-            if (oldIdx >= 0 && lop.index in out.indices) {
-              val moved = out.removeAt(oldIdx)
-              out.add(lop.index, moved)
-            }
-          }
-          is DengBinaryListOp.Insert -> {
-            val newId = lop.item.itemKey
-            if (newId != null && lop.index in 0..out.size && out.none { it.itemKey == newId }) {
-              out.add(lop.index, lop.item)
-            }
-          }
-        }
-      }
-      return out
-    }
-
-    val hasLeafEdits = titles.isNotEmpty() || subtitles.isNotEmpty() || valueTexts.isNotEmpty() ||
-      numbers.isNotEmpty() || labelsMap.isNotEmpty() || stringsMap.isNotEmpty() ||
-      errorsMap.isNotEmpty() || choicesMap.isNotEmpty() || boolsMap.isNotEmpty() ||
-      progressMap.isNotEmpty()
-
-    fun patchItems(items: List<DengUiItem>): List<DengUiItem> {
-      if (!hasLeafEdits) return items
-      return items.map { item ->
-        when (item) {
-          is DengUiItem.Row -> {
-            val t = titles[item.id] ?: item.title
-            val s = if (subtitles.containsKey(item.id)) subtitles[item.id] else item.subtitle
-            val v = if (valueTexts.containsKey(item.id)) valueTexts[item.id] else item.value
-            if (t == item.title && s == item.subtitle && v == item.value) item
-            else item.copy(title = t, subtitle = s, value = v)
-          }
-          is DengUiItem.Slider -> {
-            val n = numbers[item.id] ?: item.value
-            val l = if (labelsMap.containsKey(item.id)) labelsMap[item.id] else item.label
-            if (n == item.value && l == item.label) item else item.copy(value = n, label = l)
-          }
-          is DengUiItem.TextField -> {
-            val v = stringsMap[item.id] ?: item.value
-            val e = if (errorsMap.containsKey(item.id)) errorsMap[item.id] else item.error
-            if (v == item.value && e == item.error) item else item.copy(value = v, error = e)
-          }
-          is DengUiItem.SearchPicker -> {
-            val sel = if (choicesMap.containsKey(item.id)) choicesMap[item.id] else item.selected
-            if (sel == item.selected) item else item.copy(selected = sel)
-          }
-          is DengUiItem.DatePicker -> {
-            val v = stringsMap[item.id] ?: item.value
-            if (v == item.value) item else item.copy(value = v)
-          }
-          is DengUiItem.Toggle -> {
-            val b = boolsMap[item.id] ?: item.checked
-            if (b == item.checked) item else item.copy(checked = b)
-          }
-          is DengUiItem.Progress -> {
-            val pair = progressMap[item.id] ?: return@map item
-            item.copy(completed = pair.first, label = pair.second)
-          }
-          else -> item
-        }
-      }
-    }
-
-    val nextSections = sections.map { sec ->
-      val lp = listPatches.firstOrNull { it.sheetId == null && it.sectionId == sec.id }
-      val baseItems = if (lp != null) applyListOps(sec.items, lp.ops) else sec.items
-      sec.copy(items = patchItems(baseItems))
-    }
-    val nextSheets = sheets.map { sheet ->
-      val sid = sheet.id.takeIf { it.isNotEmpty() }
-      sheet.copy(sections = sheet.sections.map { sec ->
-        val lp = listPatches.firstOrNull { it.sheetId == sid && it.sectionId == sec.id }
-        val baseItems = if (lp != null) applyListOps(sec.items, lp.ops) else sec.items
-        sec.copy(items = patchItems(baseItems))
-      })
-    }
-    return copy(
-      title = nextTitle,
-      sections = nextSections,
-      sheets = nextSheets,
-      selectedRow = nextSelectedRow,
-      toast = nextToast,
-      focus = nextFocus,
-      scrollTo = nextScrollTo,
-    )
-  }
 }
 
 internal fun decodeCompactUiText(raw: Any?): DengUiText? = when (raw) {
@@ -1571,79 +1404,37 @@ class DengSlotStore {
   }
 
   fun applyPatch(values: JSONObject) {
+    fun <T> patchTransient(raw: Any, decode: (JSONObject) -> T?): T? =
+      if (raw === JSONObject.NULL) null else (raw as? JSONObject)?.let(decode)
     val keys = values.keys()
     while (keys.hasNext()) {
       val key = keys.next()
       val raw = values.get(key)
       when {
         key == "\$title" -> decodeCompactUiText(raw)?.let { titleCell.title = it }
-        key == "\$selected_row" -> {
-          hasTransient = true
-          selectedRow = if (raw === JSONObject.NULL) null else (raw as? String)?.takeIf { it.isNotBlank() }
-        }
-        key == "\$toast" -> {
-          hasTransient = true
-          toast = if (raw === JSONObject.NULL) null else (raw as? JSONObject)?.let { DengUiToast.fromJson(it) }
-        }
-        key == "\$focus" -> {
-          hasTransient = true
-          focus = if (raw === JSONObject.NULL) null else (raw as? JSONObject)?.let { runCatching { DengUiFocus.fromJson(it) }.getOrNull() }
-        }
-        key == "\$scroll_to" -> {
-          hasTransient = true
-          scrollTo = if (raw === JSONObject.NULL) null else (raw as? JSONObject)?.let { runCatching { DengUiScrollTarget.fromJson(it) }.getOrNull() }
-        }
-        key.endsWith(".\$subtitle") -> {
-          val id = key.removeSuffix(".\$subtitle")
-          val c = cell(id)
-          c.subtitle = decodeCompactOptUiText(raw, c.subtitle)
-          c.hasSubtitle = true
-        }
-        key.endsWith(".\$value") -> {
-          val id = key.removeSuffix(".\$value")
-          val c = cell(id)
-          c.valueText = decodeCompactOptUiText(raw, c.valueText)
-          c.hasValueText = true
-        }
-        key.endsWith(".\$label") -> {
-          val id = key.removeSuffix(".\$label")
-          val c = cell(id)
-          c.labelText = decodeCompactOptUiText(raw, c.labelText)
-          c.hasLabelText = true
-        }
-        key.endsWith(".\$error") -> {
-          val id = key.removeSuffix(".\$error")
-          val c = cell(id)
-          c.errorText = decodeCompactOptUiText(raw, c.errorText)
-          c.hasErrorText = true
-        }
+        key == "\$selected_row" -> { hasTransient = true; selectedRow = if (raw === JSONObject.NULL) null else (raw as? String)?.takeIf { it.isNotBlank() } }
+        key == "\$toast" -> { hasTransient = true; toast = patchTransient(raw) { DengUiToast.fromJson(it) } }
+        key == "\$focus" -> { hasTransient = true; focus = patchTransient(raw) { runCatching { DengUiFocus.fromJson(it) }.getOrNull() } }
+        key == "\$scroll_to" -> { hasTransient = true; scrollTo = patchTransient(raw) { runCatching { DengUiScrollTarget.fromJson(it) }.getOrNull() } }
+        key.endsWith(".\$subtitle") -> cell(key.removeSuffix(".\$subtitle")).apply { subtitle = decodeCompactOptUiText(raw, subtitle); hasSubtitle = true }
+        key.endsWith(".\$value") -> cell(key.removeSuffix(".\$value")).apply { valueText = decodeCompactOptUiText(raw, valueText); hasValueText = true }
+        key.endsWith(".\$label") -> cell(key.removeSuffix(".\$label")).apply { labelText = decodeCompactOptUiText(raw, labelText); hasLabelText = true }
+        key.endsWith(".\$error") -> cell(key.removeSuffix(".\$error")).apply { errorText = decodeCompactOptUiText(raw, errorText); hasErrorText = true }
         else -> {
           val c = cell(key)
           when (raw) {
-            JSONObject.NULL -> {
-              c.choiceValue = null
-              c.hasChoiceValue = true
-            }
+            JSONObject.NULL -> { c.choiceValue = null; c.hasChoiceValue = true }
             is Boolean -> c.boolValue = raw
             is Number -> c.numberValue = raw.toDouble()
-            is String -> {
-              c.stringValue = raw
-              c.choiceValue = raw
-              c.hasChoiceValue = true
-              c.title = DengUiText.Literal(raw)
-            }
+            is String -> { c.stringValue = raw; c.choiceValue = raw; c.hasChoiceValue = true; c.title = DengUiText.Literal(raw) }
             is JSONObject -> {
               if (raw.has("completed") || raw.has("label")) {
                 if (raw.has("completed")) {
                   c.progressCompleted = if (raw.isNull("completed")) null else (raw.opt("completed") as? Number)?.toInt()
                   c.hasProgressCompleted = true
                 }
-                if (raw.has("label")) {
-                  decodeCompactUiText(raw.get("label"))?.let { c.progressLabel = it }
-                }
-              } else if (raw.has("kind")) {
-                decodeCompactUiText(raw)?.let { c.title = it }
-              }
+                if (raw.has("label")) decodeCompactUiText(raw.get("label"))?.let { c.progressLabel = it }
+              } else if (raw.has("kind")) decodeCompactUiText(raw)?.let { c.title = it }
             }
           }
         }
@@ -1651,65 +1442,6 @@ class DengSlotStore {
     }
   }
 
-  fun applyBinaryPatch(patch: DengBinaryValuesPatch) {
-    for (op in patch.ops) {
-      when (op) {
-        is DengBinaryPatchOp.ScreenTitle -> titleCell.title = op.title
-        is DengBinaryPatchOp.SelectedRow -> {
-          hasTransient = true
-          selectedRow = op.id
-        }
-        is DengBinaryPatchOp.Toast -> {
-          hasTransient = true
-          toast = op.toast
-        }
-        is DengBinaryPatchOp.Focus -> {
-          hasTransient = true
-          focus = op.focus
-        }
-        is DengBinaryPatchOp.ScrollTo -> {
-          hasTransient = true
-          scrollTo = op.target
-        }
-        is DengBinaryPatchOp.SlotTitle -> cell(op.id).title = op.title
-        is DengBinaryPatchOp.SlotSubtitle -> {
-          val c = cell(op.id)
-          c.subtitle = op.subtitle
-          c.hasSubtitle = true
-        }
-        is DengBinaryPatchOp.SlotValueText -> {
-          val c = cell(op.id)
-          c.valueText = op.value
-          c.hasValueText = true
-        }
-        is DengBinaryPatchOp.SlotNumber -> cell(op.id).numberValue = op.value
-        is DengBinaryPatchOp.SlotLabelText -> {
-          val c = cell(op.id)
-          c.labelText = op.label
-          c.hasLabelText = true
-        }
-        is DengBinaryPatchOp.SlotString -> cell(op.id).stringValue = op.value
-        is DengBinaryPatchOp.SlotErrorText -> {
-          val c = cell(op.id)
-          c.errorText = op.error
-          c.hasErrorText = true
-        }
-        is DengBinaryPatchOp.SlotChoice -> {
-          val c = cell(op.id)
-          c.choiceValue = op.value
-          c.hasChoiceValue = true
-        }
-        is DengBinaryPatchOp.SlotBool -> cell(op.id).boolValue = op.value
-        is DengBinaryPatchOp.SlotProgress -> {
-          val c = cell(op.id)
-          c.progressCompleted = op.completed
-          c.hasProgressCompleted = true
-          c.progressLabel = op.label
-        }
-        is DengBinaryPatchOp.ListOps -> Unit
-      }
-    }
-  }
 }
 
 internal val LocalDengSlots = staticCompositionLocalOf<DengSlotStore?> { null }
@@ -1762,50 +1494,19 @@ internal class DengFocusRegistry {
 
 internal val LocalDengFocusRegistry = compositionLocalOf<DengFocusRegistry?> { null }
 
-internal fun shortcutKeyMatches(wireKey: String, key: Key): Boolean = when (wireKey) {
-  "a" -> key == Key.A
-  "b" -> key == Key.B
-  "c" -> key == Key.C
-  "d" -> key == Key.D
-  "e" -> key == Key.E
-  "f" -> key == Key.F
-  "g" -> key == Key.G
-  "h" -> key == Key.H
-  "i" -> key == Key.I
-  "j" -> key == Key.J
-  "k" -> key == Key.K
-  "l" -> key == Key.L
-  "m" -> key == Key.M
-  "n" -> key == Key.N
-  "o" -> key == Key.O
-  "p" -> key == Key.P
-  "q" -> key == Key.Q
-  "r" -> key == Key.R
-  "s" -> key == Key.S
-  "t" -> key == Key.T
-  "u" -> key == Key.U
-  "v" -> key == Key.V
-  "w" -> key == Key.W
-  "x" -> key == Key.X
-  "y" -> key == Key.Y
-  "z" -> key == Key.Z
-  "0" -> key == Key.Zero
-  "1" -> key == Key.One
-  "2" -> key == Key.Two
-  "3" -> key == Key.Three
-  "4" -> key == Key.Four
-  "5" -> key == Key.Five
-  "6" -> key == Key.Six
-  "7" -> key == Key.Seven
-  "8" -> key == Key.Eight
-  "9" -> key == Key.Nine
-  "enter" -> key == Key.Enter || key == Key.NumPadEnter
-  "escape" -> key == Key.Escape
-  "slash" -> key == Key.Slash
-  "backspace" -> key == Key.Backspace
-  "tab" -> key == Key.Tab
-  else -> false
-}
+private val shortcutKeyMap = mapOf(
+  "a" to Key.A, "b" to Key.B, "c" to Key.C, "d" to Key.D, "e" to Key.E, "f" to Key.F,
+  "g" to Key.G, "h" to Key.H, "i" to Key.I, "j" to Key.J, "k" to Key.K, "l" to Key.L,
+  "m" to Key.M, "n" to Key.N, "o" to Key.O, "p" to Key.P, "q" to Key.Q, "r" to Key.R,
+  "s" to Key.S, "t" to Key.T, "u" to Key.U, "v" to Key.V, "w" to Key.W, "x" to Key.X,
+  "y" to Key.Y, "z" to Key.Z,
+  "0" to Key.Zero, "1" to Key.One, "2" to Key.Two, "3" to Key.Three, "4" to Key.Four,
+  "5" to Key.Five, "6" to Key.Six, "7" to Key.Seven, "8" to Key.Eight, "9" to Key.Nine,
+  "escape" to Key.Escape, "slash" to Key.Slash, "backspace" to Key.Backspace, "tab" to Key.Tab,
+)
+
+internal fun shortcutKeyMatches(wireKey: String, key: Key): Boolean =
+  if (wireKey == "enter") key == Key.Enter || key == Key.NumPadEnter else shortcutKeyMap[wireKey] == key
 
 internal fun matchesDengShortcut(
   shortcut: DengUiShortcut,

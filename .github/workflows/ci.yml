@@ -210,9 +210,6 @@ jobs:
           do
             moon run -q --target native --build-only "$pkg"
           done
-          moon run --target native scripts/cmd/dengui -- codegen demos/todo/schema.json --swift /tmp/TodoGen.swift --ts /tmp/todo.gen.ts --mbt /tmp/todo_gen.mbt --kotlin /tmp/TodoGen.kt
-          moon run --target native scripts/cmd/dengui -- codegen demos/chat_realtime/schema.json --swift /tmp/ChatGen.swift --ts /tmp/chat.gen.ts --mbt /tmp/chat_gen.mbt --kotlin /tmp/ChatGen.kt
-          moon run --target native scripts/cmd/dengui -- codegen codegen/kitchen_sink_schema.json --swift /tmp/KitchenSink.swift --ts /tmp/kitchen_sink.ts --mbt /tmp/kitchen_sink.mbt --kotlin /tmp/KitchenSink.kt
           moon run --target native scripts/cmd/dengui -- tokens tokens/kitchen_sink_tokens.json --css /tmp/ks.css --swift /tmp/KsTokens.swift --kotlin /tmp/KsTokens.kt --ts /tmp/ks_tokens.ts --mbt /tmp/ks_tokens.mbt
           moon run --target native scripts/cmd/dengui -- i18n i18n/kitchen_sink_strings.json \
             --apple-lproj /tmp/ks_lproj --xcstrings /tmp/ks.xcstrings --swift /tmp/KsL10n.swift \
@@ -220,7 +217,7 @@ jobs:
             --mbt /tmp/ks_i18n.mbt --ts /tmp/ks_i18n.ts
           rm -rf /tmp/ks_lproj /tmp/ks_res
           rm -f /tmp/ks.xcstrings /tmp/KsL10n.swift /tmp/KsL10n.kt /tmp/ks_i18n.mbt /tmp/ks_i18n.ts
-          rm -f /tmp/TodoGen.swift /tmp/todo.gen.ts /tmp/todo_gen.mbt /tmp/TodoGen.kt /tmp/ChatGen.swift /tmp/chat.gen.ts /tmp/chat_gen.mbt /tmp/ChatGen.kt /tmp/KitchenSink.swift /tmp/kitchen_sink.ts /tmp/kitchen_sink.mbt /tmp/KitchenSink.kt /tmp/ks.css /tmp/KsTokens.swift /tmp/KsTokens.kt /tmp/ks_tokens.ts /tmp/ks_tokens.mbt
+          rm -f /tmp/ks.css /tmp/KsTokens.swift /tmp/KsTokens.kt /tmp/ks_tokens.ts /tmp/ks_tokens.mbt
           if grep -rn "file:///" docs/; then
             echo "error: local file:/// link found in docs/" >&2
             exit 1
@@ -295,9 +292,6 @@ jobs:
       - name: Swift 6 typecheck, KitchenSink codegen check & SwiftPM conformance tests
         run: |
           set -euo pipefail
-          moon run --target native scripts/cmd/dengui -- codegen codegen/kitchen_sink_schema.json --swift /tmp/KitchenSink.swift
-          swiftc -typecheck -swift-version 6 /tmp/KitchenSink.swift
-          rm -f /tmp/KitchenSink.swift
           moon run --target native scripts/cmd/dengui -- tokens tokens/kitchen_sink_tokens.json --swift /tmp/KitchenSinkTokens.swift
           swiftc -typecheck -swift-version 6 /tmp/KitchenSinkTokens.swift
           rm -f /tmp/KitchenSinkTokens.swift
@@ -308,10 +302,10 @@ jobs:
             hosts/apple/Capture.swift hosts/apple/DebugServer.swift hosts/apple/SQLiteStore.swift \
             hosts/apple/SubscriptionRuntime.swift hosts/apple/EffectRuntime.swift \
             hosts/apple/HostPlugins.swift hosts/apple/DengCore.swift \
-            hosts/apple/DengWireBinary.swift hosts/apple/DengCapabilities.generated.swift \
+            hosts/apple/DengCapabilities.generated.swift \
             hosts/apple/DengSemanticProtocol.generated.swift hosts/apple/DengSemanticModels.swift \
             hosts/apple/DengSemanticControls.swift hosts/apple/DengSemanticUI.swift \
-            hosts/apple/DengInlineContent.swift hosts/apple/DengMotion.swift \
+            hosts/apple/DengMotion.swift \
             hosts/apple/DengBars.swift hosts/apple/DengGraphic.swift hosts/apple/DengGestures.swift \
             hosts/macos/TodoApp.swift
           (cd hosts/apple && swift package dump-package >/dev/null && swift build && swift build -c release && swift test)

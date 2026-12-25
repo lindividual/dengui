@@ -122,6 +122,8 @@ test "a page selects its dependencies independently of the model and subscriptio
   assert_true(
     step.slices["profile"] is { "$values": { "$title": "Job 3zh", .. }, .. },
   )
-  assert_true(runtime.slice_raw("profile") is Some(full) && full.contains("Job 3zh"))
+  assert_true(
+    runtime.slice_raw("profile") is Some(full) && full.contains("Job 3zh"),
+  )
   assert_eq((views, ticks), (3, 2))
 }

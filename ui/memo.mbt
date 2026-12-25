@@ -7,13 +7,13 @@ priv struct MemoEntry {
 ///|
 struct UiMemoCache {
   entries : Map[String, MemoEntry]
-  mut hit_count : Int
-  mut miss_count : Int
+  mut hit_count : Int32
+  mut miss_count : Int32
 }
 
 ///|
 pub fn UiMemoCache::new() -> UiMemoCache {
-  { entries: Map([]), hit_count: 0, miss_count: 0 }
+  { entries: Map([]), hit_count: 0, miss_count: 0, }
 }
 
 ///|
@@ -29,7 +29,7 @@ pub fn UiMemoCache::memo(
   }
   self.miss_count += 1
   let built = builder()
-  self.entries[key] = { deps_hash, node: built }
+  self.entries[key] = { deps_hash, node: built, }
   built
 }
 
@@ -57,7 +57,10 @@ pub fn UiMemoCache::evict(self : UiMemoCache, key : String) -> Unit {
 }
 
 ///|
-pub fn UiMemoCache::prune(self : UiMemoCache, live_keys : Array[String]) -> Unit {
+pub fn UiMemoCache::prune(
+  self : UiMemoCache,
+  live_keys : Array[String],
+) -> Unit {
   let keep : Map[String, Bool] = Map([])
   for k in live_keys {
     keep[k] = true
@@ -81,17 +84,17 @@ pub fn UiMemoCache::clear(self : UiMemoCache) -> Unit {
 }
 
 ///|
-pub fn UiMemoCache::hits(self : UiMemoCache) -> Int {
+pub fn UiMemoCache::hits(self : UiMemoCache) -> Int32 {
   self.hit_count
 }
 
 ///|
-pub fn UiMemoCache::misses(self : UiMemoCache) -> Int {
+pub fn UiMemoCache::misses(self : UiMemoCache) -> Int32 {
   self.miss_count
 }
 
 ///|
-pub fn UiMemoCache::size(self : UiMemoCache) -> Int {
+pub fn UiMemoCache::size(self : UiMemoCache) -> Int32 {
   self.entries.length()
 }
 

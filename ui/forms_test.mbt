@@ -180,10 +180,10 @@ test "session exposes submit targets, hides secure values, and validates choices
 test "value, error and selection changes ship as $values slots" {
   let before = forms_page("a", None, "", Some("cn"))
   let typed = forms_page("ab", Some(Literal("Missing @")), "", Some("jp"))
-  guard before.diff_values_patch(typed) is Some((patch, wire)) else {
+  guard before.diff_values_patch(typed) is Some(patch) else {
     fail("expected $values patch")
   }
-  assert_eq(wire, patch.stringify())
+  let wire = patch.stringify()
   assert_true(
     patch
     is {
@@ -203,7 +203,7 @@ test "value, error and selection changes ship as $values slots" {
   }
   assert_eq(applied.screen, typed.screen)
   let cleared = forms_page("ab", None, "", None)
-  guard typed.diff_values_patch(cleared) is Some((patch2, _)) else {
+  guard typed.diff_values_patch(cleared) is Some(patch2) else {
     fail("expected clear patch")
   }
   assert_true(

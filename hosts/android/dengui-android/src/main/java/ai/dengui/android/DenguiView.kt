@@ -82,31 +82,8 @@ fun DenguiView(
           screen = next
         }
       }
-      val unsubBin = core.observeScreenBinary(
-        slice,
-        onScreen = { next ->
-          slotStore.syncFrom(next)
-          screen = next
-        },
-        onPatch = { patch ->
-          if (screen.id.isNotEmpty()) {
-            if (patch.hasListOps) {
-              val next = screen.applyBinaryPatch(patch)
-              slotStore.syncFrom(next)
-              screen = next
-            } else {
-              slotStore.applyBinaryPatch(patch)
-            }
-          }
-        },
-        onClear = {
-          slotStore.reset()
-          screen = DengUiScreen.Empty
-        },
-      )
       onDispose {
         unsub()
-        unsubBin()
       }
     }
     if (onScreenCommitted != null) SideEffect { onScreenCommitted(screen) }

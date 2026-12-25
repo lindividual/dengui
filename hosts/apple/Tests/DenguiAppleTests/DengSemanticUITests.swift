@@ -367,7 +367,7 @@ final class DengSemanticUITests: XCTestCase {
     let snapshots = DengCore<JSONValue>(initial: .null)
     let box = subscribed.slice("journal", initial: DengUiScreen.empty)
     for step in steps.prefix(2) {
-      subscribed.applyBridgeStepJSON(step)
+      subscribed.applyStepJSON(step)
       snapshots.applyStepJSON(step)
       XCTAssertEqual(subscribed.slices, snapshots.slices)
       XCTAssertEqual(box.value, snapshots.decodeSlice("journal", as: DengUiScreen.self))
@@ -380,7 +380,7 @@ final class DengSemanticUITests: XCTestCase {
       let core = observe ? subscribed : snapshots
       let start = DispatchTime.now().uptimeNanoseconds
       for step in steps {
-        if bridge { core.applyBridgeStepJSON(step) } else { core.applyStepJSON(step) }
+        core.applyStepJSON(step)
         if !observe { snapshot = core.decodeSlice("journal", as: DengUiScreen.self) }
       }
       return Double(DispatchTime.now().uptimeNanoseconds - start) / Double(steps.count) / 1e6

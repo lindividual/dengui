@@ -160,6 +160,28 @@
           ]
         }
       ]
+    },
+    {
+      "name": "ClipboardReadPlugin",
+      "methods": [
+        {
+          "name": "read",
+          "kind": "clipboard.read",
+          "params": []
+        }
+      ]
+    },
+    {
+      "name": "UrlOpenerPlugin",
+      "methods": [
+        {
+          "name": "open",
+          "kind": "url.open",
+          "params": [
+            { "name": "url", "wire": "url", "type": "string", "required": true }
+          ]
+        }
+      ]
     }
   ],
   "streams": [

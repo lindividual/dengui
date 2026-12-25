@@ -105,51 +105,42 @@ fn composed_slider_runtime(use_patch : Bool) -> @core.Core[Double, Double] {
   let init = () => @core.pure(0.5)
   let update = (next : Double, _) => @core.pure(next)
   let render_page = (value : Double) => {
-    let cards = @ui.column([
-      @ui.hero("hero", Literal("Session"), subtitle=Literal("Live rate")),
-      @ui.metric_strip("metrics", [
-        { label: Literal("Rate"), value: Literal(value.to_string()) },
-        { label: Literal("Goal"), value: Literal("1.0") },
-      ]),
-    ], gap=12)
+    let cards = @ui.column(
+      [
+        @ui.hero("hero", Literal("Session"), subtitle=Literal("Live rate")),
+        @ui.metric_strip("metrics", [
+          { label: Literal("Rate"), value: Literal(value.to_string()), },
+          { label: Literal("Goal"), value: Literal("1.0"), },
+        ]),
+      ],
+      gap=12,
+    )
     let hero_section = @ui.composed_section("summary", cards)
     let controls = @ui.ui_section("controls", [
-      @ui.slider(
-        "gain",
-        Literal("Gain"),
-        value,
-        min=0.0,
-        max=1.0,
-        step=0.01,
-      ),
+      @ui.slider("gain", Literal("Gain"), value, min=0.0, max=1.0, step=0.01),
       @ui.text_field("note", Literal("Note"), "steady"),
     ])
     @ui.ui_page("desk", Literal("Desk"), [@ui.stack([hero_section, controls])])
   }
   if use_patch {
-    @ui.app_with_selector(
-      init~,
-      update~,
-      select=(m, _) => m,
-      view=render_page,
-    )
+    @ui.app_with_selector(init~, update~, select=(m, _) => m, view=render_page)
   } else {
     let spec = @core.AppSpec::new(
       init~,
       update~,
       view_model=(_, _) => Json::object({}),
-      decode_event=raw => match raw {
-        { "event": Number(n, ..), .. } => Ok(n)
-        Number(n, ..) => Ok(n)
-        _ => Err("expected number")
+      decode_event=raw => {
+        match raw {
+          { "event": Number(n, ..), .. } => Ok(n)
+          Number(n, ..) => Ok(n)
+          _ => Err("expected number")
+        }
       },
     )
     @core.Core::with_slices(spec, {
-      "main": @core.Slice::select_with_wire(
-        (m, _) => m,
-        v => render_page(v).to_json_value(),
-        v => render_page(v).to_json_string(),
-      ),
+      "main": @core.Slice::select((m, _) => m, v => {
+        render_page(v).to_json_value()
+      }),
     })
   }
 }

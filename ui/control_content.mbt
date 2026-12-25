@@ -178,7 +178,8 @@ fn UiNode::resolve_control(
   }
   let spec = { ..self.spec, control: Some(control), }
   guard labels is Some(content) else {
-    if item is Row(id~, title~, subtitle~, value~, accessory~, action=Some(_), ..) {
+    if item
+      is Row(id~, title~, subtitle~, value~, accessory~, action=Some(_), ..) {
       let lines = [text(id, title, weight=500)]
       if subtitle is Some(caption) {
         lines.push(text(id, caption, size=14))
@@ -216,8 +217,8 @@ fn ControlSpec::valid(self : ControlSpec, item : UiItem, count : Int32) -> Bool 
   let size = match item {
     Button(b) if !text_is_empty(b.label) => 1
     Toggle(title~, ..) | Row(title~, ..) | Menu(title~, ..) if !text_is_empty(
-      title,
-    ) => 1
+        title,
+      ) => 1
     Picker(title~, options~, ..) if !text_is_empty(title) &&
       options.length() >= 2 &&
       options.iter().all(o => !text_is_empty(o.label)) => options.length()

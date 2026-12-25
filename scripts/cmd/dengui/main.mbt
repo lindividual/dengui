@@ -51,27 +51,7 @@ async fn write_or_check_output(
 }
 
 ///|
-async fn format_mbt_with_moon_fmt(root : String, content : String) -> String {
-  let dir = @fs.tmpdir(prefix="dengui-codegen")
-  defer @fs.remove(dir, recursive=true, allow_missing=true)
-  let tmp_path = dir + "/format.mbtx"
-  @fs.write_text(tmp_path, content)
-  let res = @process.run("moon", ["fmt", "-q", tmp_path], cwd=root, accepted_exit_code=fn(
-    _,
-  ) {
-    true
-  })
-  let formatted = if res.exit_code == 0 && @fs.exists(tmp_path) {
-    @fs.read_text(tmp_path)
-  } else {
-    content
-  }
-  formatted
-}
-
-///|
 async fn run_codegen(matches : @argparse.Matches) -> Unit {
-  let root = @env.current_dir().unwrap_or(".")
   let schema_path = opt_value(matches, "schema")
   require(schema_path != "", "missing schema path")
   let check_only = flag_set(matches, "check")
@@ -94,14 +74,26 @@ async fn run_codegen(matches : @argparse.Matches) -> Unit {
     let js_out = opt_value(matches, "js")
     let dts_out = opt_value(matches, "dts")
     require(
-      mbt_out != "" || swift_out != "" || kt_out != "" || js_out != "" || dts_out != "",
+      mbt_out != "" ||
+      swift_out != "" ||
+      kt_out != "" ||
+      js_out != "" ||
+      dts_out != "",
       "specify at least one of --mbt, --swift, --kotlin, --js, or --dts with --slots",
     )
     if mbt_out != "" {
-      write_or_check_output(mbt_out, @codegen.emit_slots_moonbit(schema), check_only)
+      write_or_check_output(
+        mbt_out,
+        @codegen.emit_slots_moonbit(schema),
+        check_only,
+      )
     }
     if swift_out != "" {
-      write_or_check_output(swift_out, @codegen.emit_slots_swift(schema), check_only)
+      write_or_check_output(
+        swift_out,
+        @codegen.emit_slots_swift(schema),
+        check_only,
+      )
     }
     if kt_out != "" {
       let kt_pkg = opt_value(matches, "kotlin-package")
@@ -116,7 +108,11 @@ async fn run_codegen(matches : @argparse.Matches) -> Unit {
       write_or_check_output(js_out, @codegen.emit_slots_js(schema), check_only)
     }
     if dts_out != "" {
-      write_or_check_output(dts_out, @codegen.emit_slots_dts(schema), check_only)
+      write_or_check_output(
+        dts_out,
+        @codegen.emit_slots_dts(schema),
+        check_only,
+      )
     }
     return
   }
@@ -125,13 +121,21 @@ async fn run_codegen(matches : @argparse.Matches) -> Unit {
       Ok(s) => s
       Err(e) => fail("capability schema error in \{schema_path}: \{e}")
     }
+    let mbt_out = opt_value(matches, "mbt")
     let swift_out = opt_value(matches, "swift")
     let kt_out = opt_value(matches, "kotlin")
     let ts_out = opt_value(matches, "ts")
     require(
-      swift_out != "" || kt_out != "" || ts_out != "",
-      "specify at least one of --swift, --kotlin, or --ts with --capabilities",
+      mbt_out != "" || swift_out != "" || kt_out != "" || ts_out != "",
+      "specify at least one of --mbt, --swift, --kotlin, or --ts with --capabilities",
     )
+    if mbt_out != "" {
+      write_or_check_output(
+        mbt_out,
+        @codegen.emit_capabilities_moonbit(schema),
+        check_only,
+      )
+    }
     if swift_out != "" {
       write_or_check_output(
         swift_out,
@@ -202,62 +206,20 @@ async fn run_codegen(matches : @argparse.Matches) -> Unit {
     }
     return
   }
-  let schema = match @codegen.parse_schema(raw) {
-    Ok(s) => s
-    Err(e) => fail("schema error in \{schema_path}: \{e}")
-  }
-  let swift_out = opt_value(matches, "swift")
-  let swift_store_out = opt_value(matches, "swift-store")
-  let ts_out = opt_value(matches, "ts")
-  let mbt_out = opt_value(matches, "mbt")
-  let kt_out = opt_value(matches, "kotlin")
-  let kt_compose_out = opt_value(matches, "kotlin-compose")
-  require(
-    swift_out != "" ||
-    swift_store_out != "" ||
-    ts_out != "" ||
-    mbt_out != "" ||
-    kt_out != "" ||
-    kt_compose_out != "",
-    "specify at least one of --swift, --swift-store, --ts, --mbt, --kotlin, or --kotlin-compose",
-  )
-  if swift_out != "" {
-    write_or_check_output(swift_out, @codegen.emit_swift(schema), check_only)
-  }
-  if swift_store_out != "" {
-    write_or_check_output(
-      swift_store_out,
-      @codegen.emit_swift_store(schema),
-      check_only,
-    )
-  }
-  if ts_out != "" {
-    write_or_check_output(ts_out, @codegen.emit_ts(schema), check_only)
-  }
-  if mbt_out != "" {
-    let mbt_content = format_mbt_with_moon_fmt(
-      root,
-      @codegen.emit_moonbit(schema),
-    )
-    write_or_check_output(mbt_out, mbt_content, check_only)
-  }
-  if kt_out != "" {
-    let kt_pkg = opt_value(matches, "kotlin-package")
-    let content = if kt_pkg != "" {
-      @codegen.emit_kotlin(schema, package_name=kt_pkg)
-    } else {
-      @codegen.emit_kotlin(schema)
-    }
-    write_or_check_output(kt_out, content, check_only)
-  }
-  if kt_compose_out != "" {
-    let kt_pkg = opt_value(matches, "kotlin-package")
-    let content = if kt_pkg != "" {
-      @codegen.emit_kotlin_compose(schema, package_name=kt_pkg)
-    } else {
-      @codegen.emit_kotlin_compose(schema)
-    }
-    write_or_check_output(kt_compose_out, content, check_only)
+  fail("specify one of --protocol, --capabilities, or --slots")
+}
+
+///|
+async fn emit_if(
+  matches : @argparse.Matches,
+  key : String,
+  check_only : Bool,
+  tool_label~ : String = "codegen",
+  render : () -> String,
+) -> Unit {
+  let out = opt_value(matches, key)
+  if out != "" {
+    write_or_check_output(out, render(), check_only, tool_label~)
   }
 }
 
@@ -310,47 +272,26 @@ async fn run_tokens(matches : @argparse.Matches) -> Unit {
     mbt_out != "",
     "specify at least one of --css, --swift, --kotlin, --ts, or --mbt (or --audit-only)",
   )
-  if css_out != "" {
-    write_or_check_output(
-      css_out,
-      @tokens.emit_css(spec),
-      check_only,
-      tool_label="tokens",
-    )
-  }
-  if swift_out != "" {
-    write_or_check_output(
-      swift_out,
-      @tokens.emit_swift(spec),
-      check_only,
-      tool_label="tokens",
-    )
-  }
-  if kt_out != "" {
-    let kt_pkg = opt_value(matches, "kotlin-package")
-    let content = if kt_pkg != "" {
+  let kt_pkg = opt_value(matches, "kotlin-package")
+  emit_if(matches, "css", check_only, tool_label="tokens", () => {
+    @tokens.emit_css(spec)
+  })
+  emit_if(matches, "swift", check_only, tool_label="tokens", () => {
+    @tokens.emit_swift(spec)
+  })
+  emit_if(matches, "kotlin", check_only, tool_label="tokens", () => {
+    if kt_pkg != "" {
       @tokens.emit_kotlin(spec, package_name=kt_pkg)
     } else {
       @tokens.emit_kotlin(spec)
     }
-    write_or_check_output(kt_out, content, check_only, tool_label="tokens")
-  }
-  if ts_out != "" {
-    write_or_check_output(
-      ts_out,
-      @tokens.emit_ts(spec),
-      check_only,
-      tool_label="tokens",
-    )
-  }
-  if mbt_out != "" {
-    write_or_check_output(
-      mbt_out,
-      @tokens.emit_moonbit(spec),
-      check_only,
-      tool_label="tokens",
-    )
-  }
+  })
+  emit_if(matches, "ts", check_only, tool_label="tokens", () => {
+    @tokens.emit_ts(spec)
+  })
+  emit_if(matches, "mbt", check_only, tool_label="tokens", () => {
+    @tokens.emit_moonbit(spec)
+  })
 }
 
 ///|
@@ -405,55 +346,34 @@ async fn run_i18n(matches : @argparse.Matches) -> Unit {
       write_or_check_output(path, pair.1, check_only, tool_label="i18n")
     }
   }
-  if xcstrings_out != "" {
-    write_or_check_output(
-      xcstrings_out,
-      @i18n.emit_xcstrings(spec),
-      check_only,
-      tool_label="i18n",
-    )
-  }
-  if swift_out != "" {
-    write_or_check_output(
-      swift_out,
-      @i18n.emit_swift(spec),
-      check_only,
-      tool_label="i18n",
-    )
-  }
+  emit_if(matches, "xcstrings", check_only, tool_label="i18n", () => {
+    @i18n.emit_xcstrings(spec)
+  })
+  emit_if(matches, "swift", check_only, tool_label="i18n", () => {
+    @i18n.emit_swift(spec)
+  })
   if android_res_out != "" {
     for pair in @i18n.emit_android_res(spec) {
       let path = @lib.join_path(android_res_out, "\{pair.0}/strings.xml")
       write_or_check_output(path, pair.1, check_only, tool_label="i18n")
     }
   }
-  if kt_out != "" {
-    let kt_pkg = opt_value(matches, "kotlin-package")
-    let android_pkg = opt_value(matches, "android-package")
-    let content = match (kt_pkg, android_pkg) {
+  let kt_pkg = opt_value(matches, "kotlin-package")
+  let android_pkg = opt_value(matches, "android-package")
+  emit_if(matches, "kotlin", check_only, tool_label="i18n", () => {
+    match (kt_pkg, android_pkg) {
       ("", "") => @i18n.emit_kotlin(spec)
       ("", ap) => @i18n.emit_kotlin(spec, android_package=ap)
       (kp, "") => @i18n.emit_kotlin(spec, package_name=kp)
       (kp, ap) => @i18n.emit_kotlin(spec, package_name=kp, android_package=ap)
     }
-    write_or_check_output(kt_out, content, check_only, tool_label="i18n")
-  }
-  if mbt_out != "" {
-    write_or_check_output(
-      mbt_out,
-      @i18n.emit_moonbit(spec),
-      check_only,
-      tool_label="i18n",
-    )
-  }
-  if ts_out != "" {
-    write_or_check_output(
-      ts_out,
-      @i18n.emit_ts(spec),
-      check_only,
-      tool_label="i18n",
-    )
-  }
+  })
+  emit_if(matches, "mbt", check_only, tool_label="i18n", () => {
+    @i18n.emit_moonbit(spec)
+  })
+  emit_if(matches, "ts", check_only, tool_label="i18n", () => {
+    @i18n.emit_ts(spec)
+  })
 }
 
 ///|
@@ -544,117 +464,7 @@ async fn run_build(matches : @argparse.Matches) -> Unit {
 
 ///|
 async fn run_new(matches : @argparse.Matches) -> Unit {
-  if flag_set(matches, "ui") || opt_value(matches, "source") != "" {
-    new_project(matches)
-    return
-  }
-  require(opt_value(matches, "id") == "", "--id requires --ui")
-  let dir = opt_value(matches, "dir")
-  let name_raw = opt_value(matches, "name")
-  require(dir != "" && name_raw != "", "dir and --name are required")
-  check_empty_project(dir)
-  let snake = @codegen.to_snake_case(name_raw)
-  let pascal = @codegen.to_pascal_case(name_raw)
-  @fs.mkdir(dir + "/app", recursive=true, allow_existing=true)
-
-  let pkg_pkg =
-    #|import {
-    #|  "dengui/core",
-    #|  "dengui/bridge",
-    #|  "moonbitlang/core/json",
-    #|}
-    #|
-    #|import {
-    #|  "dengui/testing",
-    #|} for "test"
-    #|
-  @fs.write_text(dir + "/moon.pkg", pkg_pkg)
-
-  let model_code = "///|\npub(all) struct \{pascal}Model {\n  count : Int32\n}\n\n" +
-    "///|\npub(all) enum \{pascal}Event {\n  Increment\n}\n\n" +
-    "///|\npub fn \{snake}_init() -> @core.UpdateResult[\{pascal}Model, \{pascal}Event] {\n  @core.pure({ count: 0 })\n}\n\n" +
-    "///|\npub fn \{snake}_update(ev : \{pascal}Event, model : \{pascal}Model) -> @core.UpdateResult[\{pascal}Model, \{pascal}Event] {\n" +
-    "  match ev {\n    Increment => @core.pure({ count: model.count + 1 })\n  }\n}\n\n" +
-    "///|\npub fn \{snake}_view_model(model : \{pascal}Model, env : @core.Environment) -> Json {\n" +
-    "  Json::object({ \"count\": Json::number(model.count.to_double()), \"compact\": Json::boolean(env.is_compact()) })\n}\n\n" +
-    "///|\npub fn \{snake}_decode_event(json : Json) -> Result[\{pascal}Event, String] {\n" +
-    "  guard json is Object(obj) else { return Err(\"expected object\") }\n" +
-    "  match obj.get(\"type\") {\n    Some(String(\"increment\")) => Ok(Increment)\n    _ => Err(\"unknown event\")\n  }\n}\n\n" +
-    "///|\npub fn spec() -> @core.AppSpec[\{pascal}Model, \{pascal}Event] {\n" +
-    "  @core.AppSpec::new(init=\{snake}_init, update=\{snake}_update, view_model=\{snake}_view_model, decode_event=\{snake}_decode_event)\n}\n\n" +
-    "///|\npub fn register() -> Unit {\n  ignore(@bridge.register(spec()))\n}\n"
-  @fs.write_text(dir + "/" + snake + ".mbt", model_code)
-
-  let test_code = "///|\ntest \"\{snake} increments cleanly\" {\n" +
-    "  let app = @testing.TestApp::start(@\{snake}.spec())\n" +
-    "  app.assert_vm_eq(\"count\", Json::number(0.0))\n" +
-    "  app.dispatch(@\{snake}.\{pascal}Event::Increment)\n" +
-    "  app.assert_vm_eq(\"count\", Json::number(1.0))\n" +
-    "  app.assert_settled()\n}\n"
-  @fs.write_text(dir + "/" + snake + "_test.mbt", test_code)
-
-  let schema_json = "{\n  \"name\": \"\{pascal}\",\n  \"view_model\": [\n    { \"name\": \"count\", \"type\": \"int\" },\n    { \"name\": \"compact\", \"type\": \"bool\" }\n  ],\n  \"events\": [\n    { \"name\": \"increment\", \"fields\": [] }\n  ]\n}\n"
-  @fs.write_text(dir + "/schema.json", schema_json)
-
-  let tokens_json =
-    #|{
-    #|  "name": "
-  let tokens_json = tokens_json +
-    pascal +
-    (
-      #|App",
-      #|  "colors": [
-      #|    {
-      #|      "group": "accent",
-      #|      "tokens": [
-      #|        { "name": "primary", "light": "#30714A", "dark": "#78E5A4" },
-      #|        { "name": "on_primary", "light": "#FFFFFF", "dark": "#17171A" }
-      #|      ]
-      #|    },
-      #|    {
-      #|      "group": "ink",
-      #|      "tokens": [
-      #|        { "name": "primary", "light": "#000000", "dark": "#FFFFFF", "ios": "system:label", "android": "m3:onSurface" }
-      #|      ]
-      #|    },
-      #|    {
-      #|      "group": "surface",
-      #|      "tokens": [
-      #|        { "name": "page", "light": "#F2F2F7", "dark": "#000000", "ios": "system:systemGroupedBackground", "android": "m3:background" }
-      #|      ]
-      #|    }
-      #|  ],
-      #|  "dimensions": [
-      #|    {
-      #|      "group": "space",
-      #|      "unit": "pt",
-      #|      "tokens": [
-      #|        { "name": "tight", "value": 8 },
-      #|        { "name": "block", "value": 16 },
-      #|        { "name": "section", "value": 24 }
-      #|      ]
-      #|    }
-      #|  ],
-      #|  "contrast_checks": [
-      #|    { "fg": "accent.on_primary", "bg": "accent.primary", "mode": "both", "min_ratio": 4.5 }
-      #|  ]
-      #|}
-      #|
-    )
-  @fs.write_text(dir + "/tokens.json", tokens_json)
-
-  let app_pkg = "import {\n  \"dengui/bridge\",\n  \"dengui/\{dir}\",\n}\n\npkgtype(kind: \"foreign_library\")\n\noptions(\n  link: { \"js\": { \"format\": \"esm\" } },\n)\n"
-  @fs.write_text(dir + "/app/moon.pkg", app_pkg)
-
-  let entry_mbt = "///|\nlet initialized : Ref[Bool] = { val: false }\n\n///|\nfn ensure_init() -> Unit {\n  if !initialized.val {\n    initialized.val = true\n    @\{snake}.register()\n  }\n}\n\n///|\n#export_name(\"deng_setup\")\npub fn deng_setup() -> Unit { ensure_init() }\n\n///|\n#export_name(\"deng_snapshot\")\npub fn deng_snapshot() -> String { ensure_init(); @bridge.snapshot() }\n\n///|\n#export_name(\"deng_dispatch\")\npub fn deng_dispatch(event_json : String) -> String { ensure_init(); @bridge.dispatch(event_json) }\n\n///|\n#export_name(\"deng_resolve\")\npub fn deng_resolve(effect_id : Int32, result_json : String) -> String { ensure_init(); @bridge.resolve(effect_id, result_json) }\n\n///|\n#export_name(\"deng_set_env\")\npub fn deng_set_env(env_json : String) -> String { ensure_init(); @bridge.set_env(env_json) }\n\n///|\n#export_name(\"deng_debug\")\npub fn deng_debug(command_json : String) -> String { ensure_init(); @bridge.debug(command_json) }\n\n///|\n#export_name(\"deng_snapshot_bin\")\npub fn deng_snapshot_bin() -> Bytes { ensure_init(); @bridge.snapshot_bin() }\n\n///|\n#export_name(\"deng_dispatch_bin\")\npub fn deng_dispatch_bin(event_utf8 : Bytes) -> Bytes { ensure_init(); @bridge.dispatch_bin(event_utf8) }\n\n///|\n#export_name(\"deng_resolve_bin\")\npub fn deng_resolve_bin(effect_id : Int32, result_utf8 : Bytes) -> Bytes { ensure_init(); @bridge.resolve_bin(effect_id, result_utf8) }\n\n///|\n#export_name(\"deng_set_env_bin\")\npub fn deng_set_env_bin(env_utf8 : Bytes) -> Bytes { ensure_init(); @bridge.set_env_bin(env_utf8) }\n"
-  @fs.write_text(dir + "/app/entry.mbt", entry_mbt)
-  println("scaffolded app in \{dir}/")
-  println(
-    "next: dengui codegen \{dir}/schema.json --swift ... --kotlin ... --ts ...",
-  )
-  println(
-    "next: dengui tokens \{dir}/tokens.json --css ... --swift ... --kotlin ... --ts ...",
-  )
+  new_project(matches)
 }
 
 ///|
@@ -818,17 +628,15 @@ async fn main {
     ],
     options=[
       @argparse.OptionArg("swift", long="swift"),
-      @argparse.OptionArg("swift-store", long="swift-store"),
       @argparse.OptionArg("ts", long="ts"),
       @argparse.OptionArg("js", long="js"),
       @argparse.OptionArg("dts", long="dts"),
       @argparse.OptionArg("mbt", long="mbt"),
       @argparse.OptionArg("kotlin", long="kotlin"),
-      @argparse.OptionArg("kotlin-compose", long="kotlin-compose"),
       @argparse.OptionArg("kotlin-package", long="kotlin-package"),
     ],
     positionals=[@argparse.PositionArg("schema")],
-    about="Generate typed MoonBit, Swift, TypeScript, and Kotlin bindings (or cross-host protocol layer with --protocol) from schema.json",
+    about="Generate cross-host protocol, capability, or slot bindings (--protocol|--capabilities|--slots)",
     arg_required_else_help=true,
   )
   let build_cmd = @argparse.Command(

@@ -37,8 +37,12 @@ export const DENG_CAPABILITY_KINDS = {
   AUTH_GOOGLE_SIGNIN: "auth.google_signin",
   PHOTOS_PICK: "photos.pick",
   IAP_PURCHASE: "iap.purchase",
+  CLIPBOARD_READ: "clipboard.read",
+  URL_OPEN: "url.open",
   HTTP_STREAM: "http.stream",
 } as const;
+
+export type DengCapabilityKind = (typeof DENG_CAPABILITY_KINDS)[keyof typeof DENG_CAPABILITY_KINDS];
 
 export interface DengSecureStoragePlugin {
   get(key: string): Promise<DengCapabilityEnvelope>;
@@ -82,4 +86,27 @@ export interface DengPhotoPickerPlugin {
 
 export interface DengStoreKitPlugin {
   purchase(productId: string): Promise<DengCapabilityEnvelope>;
+}
+
+export interface DengClipboardReadPlugin {
+  read(): Promise<DengCapabilityEnvelope>;
+}
+
+export interface DengUrlOpenerPlugin {
+  open(url: string): Promise<DengCapabilityEnvelope>;
+}
+
+export interface DengCapabilityPluginRegistry {
+  SecureStoragePlugin?: DengSecureStoragePlugin;
+  PermissionPlugin?: DengPermissionPlugin;
+  BiometricsPlugin?: DengBiometricsPlugin;
+  SharePlugin?: DengSharePlugin;
+  FilePickerPlugin?: DengFilePickerPlugin;
+  NotificationsPlugin?: DengNotificationsPlugin;
+  AppleSignInPlugin?: DengAppleSignInPlugin;
+  GoogleSignInPlugin?: DengGoogleSignInPlugin;
+  PhotoPickerPlugin?: DengPhotoPickerPlugin;
+  StoreKitPlugin?: DengStoreKitPlugin;
+  ClipboardReadPlugin?: DengClipboardReadPlugin;
+  UrlOpenerPlugin?: DengUrlOpenerPlugin;
 }

@@ -251,7 +251,7 @@ test "chat_realtime failed migration marks hydrated without issuing db.query" {
 }
 
 ///|
-fn run_state_correctness_scenario() -> (Json, Int, Int, String?) raise {
+fn run_state_correctness_scenario() -> (Json, Int32, Int32, String?) raise {
   let app = @testing.TestApp::from_core(@chat_realtime.runtime())
   app.resolve_storage_get(None)
   app.dispatch(
@@ -268,14 +268,23 @@ fn run_state_correctness_scenario() -> (Json, Int, Int, String?) raise {
   assert_eq(app.model().messages.length(), 2)
   let id_first = app.model().messages[0].id
   let id_second = app.model().messages[1].id
-  assert_eq(app.model().messages[0].status, @chat_realtime.MessageStatus::Sending)
-  assert_eq(app.model().messages[1].status, @chat_realtime.MessageStatus::Sending)
+  assert_eq(
+    app.model().messages[0].status,
+    @chat_realtime.MessageStatus::Sending,
+  )
+  assert_eq(
+    app.model().messages[1].status,
+    @chat_realtime.MessageStatus::Sending,
+  )
 
   app.emit_sub(
     "ws:main",
     Json::object({ "type": Json::string("ack"), "id": Json::string(id_second) }),
   )
-  assert_eq(app.model().messages[0].status, @chat_realtime.MessageStatus::Sending)
+  assert_eq(
+    app.model().messages[0].status,
+    @chat_realtime.MessageStatus::Sending,
+  )
   assert_eq(app.model().messages[1].status, @chat_realtime.MessageStatus::Sent)
 
   app.emit_sub(
@@ -286,11 +295,18 @@ fn run_state_correctness_scenario() -> (Json, Int, Int, String?) raise {
   assert_eq(app.model().messages[1].status, @chat_realtime.MessageStatus::Sent)
 
   app.dispatch_json("{\"type\":\"upgrade_pro\"}")
-  app.resolve_effect("iap.purchase", Json::object({ "ok": Json::boolean(true) }))
+  app.resolve_effect(
+    "iap.purchase",
+    Json::object({ "ok": Json::boolean(true) }),
+  )
   assert_eq(app.model().banner, Some("Madolumo Pro unlocked"))
   app.advance_ms(1500)
   assert_eq(app.model().banner, Some("Madolumo Pro unlocked"))
-  app.dispatch(@chat_realtime.ChatRealtimeEvent::PhotoUploaded(true, "https://cdn.example/a.jpg"))
+  app.dispatch(
+    @chat_realtime.ChatRealtimeEvent::PhotoUploaded(
+      true, "https://cdn.example/a.jpg",
+    ),
+  )
   assert_eq(app.model().banner, Some("Photo sent"))
   app.advance_ms(1500)
   assert_eq(app.model().banner, Some("Photo sent"))
@@ -306,8 +322,7 @@ fn run_state_correctness_scenario() -> (Json, Int, Int, String?) raise {
   let stale = app
     .core()
     .resolve(
-      old_ws_id,
-      "{\"type\":\"dm\",\"id\":\"stale-1\",\"peer\":\"lin@madolumo.com\",\"body\":\"must-drop\"}",
+      old_ws_id, "{\"type\":\"dm\",\"id\":\"stale-1\",\"peer\":\"lin@madolumo.com\",\"body\":\"must-drop\"}",
     )
   assert_false(stale.changed)
   app.set_env_json("{\"lifecycle\":\"active\"}")

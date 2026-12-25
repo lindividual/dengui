@@ -5,300 +5,182 @@ import androidx.compose.runtime.Immutable
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class DengUiTone(val wire: String, val binaryOrdinal: Int) {
-  Default("default", 0),
-  Secondary("secondary", 1),
-  Accent("accent", 2),
-  Destructive("destructive", 3),
-  Positive("positive", 4),
-  Warning("warning", 5);
+private fun JSONObject.optBool(k: String, def: Boolean): Boolean = when (val r = opt(k)) {
+  null -> def
+  is Boolean -> r
+  else -> throw IllegalArgumentException("Invalid $k")
+}
+private fun JSONObject.optIntExact(k: String): Int? =
+  (opt(k) as? Number)?.let { n -> n.toDouble().takeIf { it.isFinite() && it == n.toInt().toDouble() }?.let { n.toInt() } }
+private fun JSONObject.optNullInt(k: String): Int? =
+  if (isNull(k)) null else get(k).let { v -> require(v is Number && v.toDouble() == v.toInt().toDouble()); v.toInt() }
+private fun JSONObject.optNullStr(k: String): String? =
+  if (isNull(k)) null else optString(k, "").takeIf { it.isNotEmpty() }
+private fun JSONObject.optNullText(k: String): DengUiText? =
+  if (isNull(k)) null else optJSONObject(k)?.let(DengUiText::fromJson)
+private fun JSONObject.optNullIcon(k: String): DengUiIcon? = optNullStr(k)?.let(DengUiIcon::fromWire)
+private fun <T> JSONObject.optNullObj(k: String, parse: (JSONObject) -> T): T? =
+  if (isNull(k)) null else optJSONObject(k)?.let(parse)
+
+enum class DengUiTone(val wire: String) {
+  Default("default"),
+  Secondary("secondary"),
+  Accent("accent"),
+  Destructive("destructive"),
+  Positive("positive"),
+  Warning("warning");
 
   companion object {
     fun fromWire(wire: String): DengUiTone =
       entries.firstOrNull { it.wire == wire } ?: Default
-    fun fromBinaryOrdinal(ordinal: Int): DengUiTone =
-      entries.getOrNull(ordinal) ?: Default
   }
 }
 
-enum class DengUiTitleMode(val wire: String, val binaryOrdinal: Int) {
-  Large("large", 0),
-  Inline("inline", 1);
+enum class DengUiTitleMode(val wire: String) {
+  Large("large"),
+  Inline("inline");
 
   companion object {
     fun fromWire(wire: String): DengUiTitleMode =
       entries.firstOrNull { it.wire == wire } ?: Large
-    fun fromBinaryOrdinal(ordinal: Int): DengUiTitleMode =
-      entries.getOrNull(ordinal) ?: Large
   }
 }
 
-enum class DengUiButtonRole(val wire: String, val binaryOrdinal: Int) {
-  Primary("primary", 0),
-  Secondary("secondary", 1),
-  Destructive("destructive", 2),
-  Plain("plain", 3);
+enum class DengUiButtonRole(val wire: String) {
+  Primary("primary"),
+  Secondary("secondary"),
+  Destructive("destructive"),
+  Plain("plain");
 
   companion object {
     fun fromWire(wire: String): DengUiButtonRole =
       entries.firstOrNull { it.wire == wire } ?: Secondary
-    fun fromBinaryOrdinal(ordinal: Int): DengUiButtonRole =
-      entries.getOrNull(ordinal) ?: Secondary
   }
 }
 
-enum class DengUiPickerStyle(val wire: String, val binaryOrdinal: Int) {
-  Segmented("segmented", 0),
-  Menu("menu", 1);
+enum class DengUiPickerStyle(val wire: String) {
+  Segmented("segmented"),
+  Menu("menu");
 
   companion object {
     fun fromWire(wire: String): DengUiPickerStyle =
       entries.firstOrNull { it.wire == wire } ?: Segmented
-    fun fromBinaryOrdinal(ordinal: Int): DengUiPickerStyle =
-      entries.getOrNull(ordinal) ?: Segmented
   }
 }
 
-enum class DengUiDateMode(val wire: String, val binaryOrdinal: Int) {
-  Date("date", 0),
-  Time("time", 1),
-  DateTime("date_time", 2);
+enum class DengUiDateMode(val wire: String) {
+  Date("date"),
+  Time("time"),
+  DateTime("date_time");
 
   companion object {
     fun fromWire(wire: String): DengUiDateMode =
       entries.firstOrNull { it.wire == wire } ?: throw IllegalArgumentException("Unknown UiDateMode: $wire")
-    fun fromBinaryOrdinal(ordinal: Int): DengUiDateMode =
-      entries.getOrNull(ordinal) ?: throw IllegalArgumentException("Unknown UiDateMode ordinal: $ordinal")
   }
 }
 
-enum class DengUiKeyboard(val wire: String, val binaryOrdinal: Int) {
-  Default("default", 0),
-  Email("email", 1),
-  Number("number", 2),
-  Decimal("decimal", 3),
-  Phone("phone", 4),
-  Url("url", 5);
+enum class DengUiKeyboard(val wire: String) {
+  Default("default"),
+  Email("email"),
+  Number("number"),
+  Decimal("decimal"),
+  Phone("phone"),
+  Url("url");
 
   companion object {
     fun fromWire(wire: String): DengUiKeyboard =
       entries.firstOrNull { it.wire == wire } ?: throw IllegalArgumentException("Unknown UiKeyboard: $wire")
-    fun fromBinaryOrdinal(ordinal: Int): DengUiKeyboard =
-      entries.getOrNull(ordinal) ?: throw IllegalArgumentException("Unknown UiKeyboard ordinal: $ordinal")
   }
 }
 
-enum class DengUiSubmitLabel(val wire: String, val binaryOrdinal: Int) {
-  Default("default", 0),
-  Done("done", 1),
-  Next("next", 2),
-  Go("go", 3),
-  Search("search", 4),
-  Send("send", 5);
+enum class DengUiSubmitLabel(val wire: String) {
+  Default("default"),
+  Done("done"),
+  Next("next"),
+  Go("go"),
+  Search("search"),
+  Send("send");
 
   companion object {
     fun fromWire(wire: String): DengUiSubmitLabel =
       entries.firstOrNull { it.wire == wire } ?: throw IllegalArgumentException("Unknown UiSubmitLabel: $wire")
-    fun fromBinaryOrdinal(ordinal: Int): DengUiSubmitLabel =
-      entries.getOrNull(ordinal) ?: throw IllegalArgumentException("Unknown UiSubmitLabel ordinal: $ordinal")
   }
 }
 
-enum class DengUiColumnAlign(val wire: String, val binaryOrdinal: Int) {
-  Start("start", 0),
-  Center("center", 1),
-  End("end", 2);
+enum class DengUiColumnAlign(val wire: String) {
+  Start("start"),
+  Center("center"),
+  End("end");
 
   companion object {
     fun fromWire(wire: String): DengUiColumnAlign =
       entries.firstOrNull { it.wire == wire } ?: throw IllegalArgumentException("Unknown UiColumnAlign: $wire")
-    fun fromBinaryOrdinal(ordinal: Int): DengUiColumnAlign =
-      entries.getOrNull(ordinal) ?: throw IllegalArgumentException("Unknown UiColumnAlign ordinal: $ordinal")
   }
 }
 
-enum class DengUiSortDirection(val wire: String, val binaryOrdinal: Int) {
-  Asc("asc", 0),
-  Desc("desc", 1);
+enum class DengUiSortDirection(val wire: String) {
+  Asc("asc"),
+  Desc("desc");
 
   companion object {
     fun fromWire(wire: String): DengUiSortDirection =
       entries.firstOrNull { it.wire == wire } ?: throw IllegalArgumentException("Unknown UiSortDirection: $wire")
-    fun fromBinaryOrdinal(ordinal: Int): DengUiSortDirection =
-      entries.getOrNull(ordinal) ?: throw IllegalArgumentException("Unknown UiSortDirection ordinal: $ordinal")
   }
 }
 
-enum class DengUiKeyModifier(val wire: String, val binaryOrdinal: Int) {
-  Primary("primary", 0),
-  Shift("shift", 1),
-  Alt("alt", 2);
+enum class DengUiKeyModifier(val wire: String) {
+  Primary("primary"),
+  Shift("shift"),
+  Alt("alt");
 
   companion object {
     fun fromWire(wire: String): DengUiKeyModifier =
       entries.firstOrNull { it.wire == wire } ?: throw IllegalArgumentException("Invalid shortcut modifier: $wire")
-    fun fromBinaryOrdinal(ordinal: Int): DengUiKeyModifier =
-      entries.getOrNull(ordinal) ?: throw IllegalArgumentException("Invalid shortcut modifier ordinal: $ordinal")
   }
 }
 
-enum class DengUiScrollAnchor(val wire: String, val binaryOrdinal: Int) {
-  Start("start", 0),
-  Center("center", 1),
-  End("end", 2);
+enum class DengUiScrollAnchor(val wire: String) {
+  Start("start"),
+  Center("center"),
+  End("end");
 
   companion object {
     fun fromWire(wire: String): DengUiScrollAnchor =
       entries.firstOrNull { it.wire == wire } ?: throw IllegalArgumentException("Unknown UiScrollAnchor: $wire")
-    fun fromBinaryOrdinal(ordinal: Int): DengUiScrollAnchor =
-      entries.getOrNull(ordinal) ?: throw IllegalArgumentException("Unknown UiScrollAnchor ordinal: $ordinal")
   }
 }
 
-enum class DengUiCurve(val wire: String, val binaryOrdinal: Int) {
-  Linear("linear", 0),
-  EaseOut("ease_out", 1),
-  EaseInOut("ease_in_out", 2);
+enum class DengUiCurve(val wire: String) {
+  Linear("linear"),
+  EaseOut("ease_out"),
+  EaseInOut("ease_in_out");
 
   companion object {
     fun fromWire(wire: String): DengUiCurve =
       entries.firstOrNull { it.wire == wire } ?: EaseInOut
-    fun fromBinaryOrdinal(ordinal: Int): DengUiCurve =
-      entries.getOrNull(ordinal) ?: EaseInOut
   }
 }
 
-enum class DengUiSheetPlacement(val wire: String, val binaryOrdinal: Int) {
-  Modal("modal", 0),
-  Bottom("bottom", 1),
-  Fullscreen("fullscreen", 2);
+enum class DengUiSheetPlacement(val wire: String) {
+  Modal("modal"),
+  Bottom("bottom"),
+  Fullscreen("fullscreen");
 
   companion object {
     fun fromWire(wire: String): DengUiSheetPlacement =
       entries.firstOrNull { it.wire == wire } ?: Modal
-    fun fromBinaryOrdinal(ordinal: Int): DengUiSheetPlacement =
-      entries.getOrNull(ordinal) ?: Modal
   }
 }
 
-enum class DengUiPopoverEdge(val wire: String, val binaryOrdinal: Int) {
-  Top("top", 0),
-  Bottom("bottom", 1),
-  Leading("leading", 2),
-  Trailing("trailing", 3);
+enum class DengUiPopoverEdge(val wire: String) {
+  Top("top"),
+  Bottom("bottom"),
+  Leading("leading"),
+  Trailing("trailing");
 
   companion object {
     fun fromWire(wire: String): DengUiPopoverEdge =
       entries.firstOrNull { it.wire == wire } ?: Bottom
-    fun fromBinaryOrdinal(ordinal: Int): DengUiPopoverEdge =
-      entries.getOrNull(ordinal) ?: Bottom
-  }
-}
-
-enum class DengUiNodeKind(val wire: String, val binaryOrdinal: Int) {
-  Column("column", 0),
-  Row("row", 1),
-  Overlay("overlay", 2),
-  Wrap("wrap", 3),
-  Scroll("scroll", 4),
-  Pager("pager", 5),
-  Refresh("refresh", 6),
-  Spacer("spacer", 7),
-  Text("text", 8),
-  Image("image", 9),
-  Custom("custom", 10),
-  Item("item", 11);
-
-  companion object {
-    fun fromWire(wire: String): DengUiNodeKind =
-      entries.firstOrNull { it.wire == wire } ?: Item
-    fun fromBinaryOrdinal(ordinal: Int): DengUiNodeKind =
-      entries.getOrNull(ordinal) ?: Item
-  }
-}
-
-enum class DengUiNodeAlign(val wire: String, val binaryOrdinal: Int) {
-  Start("start", 0),
-  Center("center", 1),
-  End("end", 2),
-  Stretch("stretch", 3);
-
-  companion object {
-    fun fromWire(wire: String): DengUiNodeAlign =
-      entries.firstOrNull { it.wire == wire } ?: Stretch
-    fun fromBinaryOrdinal(ordinal: Int): DengUiNodeAlign =
-      entries.getOrNull(ordinal) ?: Stretch
-  }
-}
-
-enum class DengUiNodeAxis(val wire: String, val binaryOrdinal: Int) {
-  None("none", 0),
-  Horizontal("horizontal", 1),
-  Vertical("vertical", 2);
-
-  companion object {
-    fun fromWire(wire: String): DengUiNodeAxis =
-      entries.firstOrNull { it.wire == wire } ?: None
-    fun fromBinaryOrdinal(ordinal: Int): DengUiNodeAxis =
-      entries.getOrNull(ordinal) ?: None
-  }
-}
-
-enum class DengUiScrollSnap(val wire: String, val binaryOrdinal: Int) {
-  None("none", 0),
-  Page("page", 1),
-  Aligned("aligned", 2);
-
-  companion object {
-    fun fromWire(wire: String): DengUiScrollSnap =
-      entries.firstOrNull { it.wire == wire } ?: None
-    fun fromBinaryOrdinal(ordinal: Int): DengUiScrollSnap =
-      entries.getOrNull(ordinal) ?: None
-  }
-}
-
-enum class DengUiModifierCurve(val wire: String, val binaryOrdinal: Int) {
-  Linear("linear", 0),
-  EaseIn("ease_in", 1),
-  EaseOut("ease_out", 2),
-  EaseInOut("ease_in_out", 3),
-  Spring("spring", 4);
-
-  companion object {
-    fun fromWire(wire: String): DengUiModifierCurve =
-      entries.firstOrNull { it.wire == wire } ?: Spring
-    fun fromBinaryOrdinal(ordinal: Int): DengUiModifierCurve =
-      entries.getOrNull(ordinal) ?: Spring
-  }
-}
-
-enum class DengUiHostSourceKind(val wire: String, val binaryOrdinal: Int) {
-  Gesture("gesture", 0),
-  Scroll("scroll", 1),
-  Geometry("geometry", 2),
-  Interaction("interaction", 3),
-  Clock("clock", 4);
-
-  companion object {
-    fun fromWire(wire: String): DengUiHostSourceKind =
-      entries.firstOrNull { it.wire == wire } ?: Clock
-    fun fromBinaryOrdinal(ordinal: Int): DengUiHostSourceKind =
-      entries.getOrNull(ordinal) ?: Clock
-  }
-}
-
-enum class DengUiA11yRole(val wire: String, val binaryOrdinal: Int) {
-  Button("button", 0),
-  Header("header", 1),
-  Link("link", 2),
-  Image("image", 3),
-  Summary("summary", 4);
-
-  companion object {
-    fun fromWire(wire: String): DengUiA11yRole =
-      entries.firstOrNull { it.wire == wire } ?: Summary
-    fun fromBinaryOrdinal(ordinal: Int): DengUiA11yRole =
-      entries.getOrNull(ordinal) ?: Summary
   }
 }
 
@@ -314,10 +196,10 @@ data class DengUiConfirm(
     fun fromJson(obj: JSONObject): DengUiConfirm {
       return DengUiConfirm(
         title = DengUiText.fromJson(obj.getJSONObject("title")),
-        body = if (obj.isNull("body")) null else obj.optJSONObject("body")?.let { DengUiText.fromJson(it) },
+        body = obj.optNullText("body"),
         confirmLabel = DengUiText.fromJson(obj.getJSONObject("confirm_label")),
-        cancelLabel = if (obj.isNull("cancel_label")) null else obj.optJSONObject("cancel_label")?.let { DengUiText.fromJson(it) },
-        destructive = when (val raw = obj.opt("destructive")) { null -> true; is Boolean -> raw; else -> throw IllegalArgumentException("Invalid destructive") },
+        cancelLabel = obj.optNullText("cancel_label"),
+        destructive = obj.optBool("destructive", true),
       )
     }
   }
@@ -338,9 +220,9 @@ data class DengUiBanner(
         id = obj.getString("id"),
         text = DengUiText.fromJson(obj.getJSONObject("text")),
         tone = DengUiTone.fromWire(obj.optString("tone", "default")),
-        icon = if (obj.isNull("icon")) null else obj.optString("icon", "").takeIf { it.isNotEmpty() }?.let { DengUiIcon.fromWire(it) },
-        retryAction = if (obj.isNull("retry_action")) null else obj.optJSONObject("retry_action")?.let { DengUiAction.fromJson(it) },
-        retryLabel = if (obj.isNull("retry_label")) null else obj.optJSONObject("retry_label")?.let { DengUiText.fromJson(it) },
+        icon = obj.optNullIcon("icon"),
+        retryAction = obj.optNullObj("retry_action", DengUiAction::fromJson),
+        retryLabel = obj.optNullText("retry_label"),
       )
     }
   }
@@ -360,8 +242,8 @@ data class DengUiTableColumn(
         id = obj.getString("id"),
         title = DengUiText.fromJson(obj.getJSONObject("title")),
         align = DengUiColumnAlign.fromWire(obj.optString("align", "start")),
-        sortable = when (val raw = obj.opt("sortable")) { null -> false; is Boolean -> raw; else -> throw IllegalArgumentException("Invalid sortable") },
-        width = if (obj.isNull("width")) null else { val v = obj.get("width"); require(v is Number && v.toDouble() == v.toInt().toDouble()); v.toInt() },
+        sortable = obj.optBool("sortable", false),
+        width = obj.optNullInt("width"),
       )
     }
   }
@@ -394,8 +276,8 @@ data class DengUiChoice(
       return DengUiChoice(
         value = obj.optString("value", ""),
         label = DengUiText.fromJson(obj.getJSONObject("label")),
-        detail = if (obj.isNull("detail")) null else obj.optJSONObject("detail")?.let { DengUiText.fromJson(it) },
-        icon = if (obj.isNull("icon")) null else obj.optString("icon", "").takeIf { it.isNotEmpty() }?.let { DengUiIcon.fromWire(it) },
+        detail = obj.optNullText("detail"),
+        icon = obj.optNullIcon("icon"),
       )
     }
   }
@@ -430,7 +312,7 @@ data class DengUiToast(
       val id = (obj.opt("id") as? String)?.takeIf { it.isNotEmpty() } ?: return null
       val message = obj.optJSONObject("message")?.let { DengUiText.fromJson(it) } ?: return null
       val tone = DengUiTone.fromWire(obj.optString("tone", "default"))
-      val durationMs = (obj.opt("duration_ms") as? Number)?.let { n -> val d = n.toDouble(); if (d.isFinite() && d == n.toInt().toDouble()) n.toInt() else null } ?: 3000
+      val durationMs = obj.optIntExact("duration_ms") ?: 3000
       if (durationMs !in 0..15000) return null
       val action = obj.optJSONObject("action")?.let { DengUiButton.fromJson(it) }
       val onDismiss = obj.optJSONObject("on_dismiss")?.let { DengUiAction.fromJson(it) }
@@ -456,9 +338,9 @@ data class DengUiSearch(
       return DengUiSearch(
         id = obj.opt("id") as? String ?: throw IllegalArgumentException("Missing id"),
         value = obj.opt("value") as? String ?: throw IllegalArgumentException("Missing value"),
-        placeholder = if (obj.isNull("placeholder")) null else obj.optJSONObject("placeholder")?.let { DengUiText.fromJson(it) },
-        disabled = when (val raw = obj.opt("disabled")) { null -> false; is Boolean -> raw; else -> throw IllegalArgumentException("Invalid disabled") },
-        onSubmit = if (obj.isNull("on_submit")) null else obj.optJSONObject("on_submit")?.let { DengUiAction.fromJson(it) },
+        placeholder = obj.optNullText("placeholder"),
+        disabled = obj.optBool("disabled", false),
+        onSubmit = obj.optNullObj("on_submit", DengUiAction::fromJson),
       )
     }
   }
@@ -477,7 +359,7 @@ data class DengUiFocus(
     fun fromJson(obj: JSONObject): DengUiFocus {
       return DengUiFocus(
         id = obj.opt("id") as? String ?: throw IllegalArgumentException("Missing id"),
-        seq = (obj.opt("seq") as? Number)?.let { n -> val d = n.toDouble(); if (d.isFinite() && d == n.toInt().toDouble()) n.toInt() else null } ?: throw IllegalArgumentException("Invalid seq"),
+        seq = obj.optIntExact("seq") ?: throw IllegalArgumentException("Invalid seq"),
       )
     }
   }
@@ -499,8 +381,8 @@ data class DengUiScrollTarget(
       return DengUiScrollTarget(
         id = obj.opt("id") as? String ?: throw IllegalArgumentException("Missing id"),
         anchor = DengUiScrollAnchor.fromWire(obj.optString("anchor", "start")),
-        animated = when (val raw = obj.opt("animated")) { null -> true; is Boolean -> raw; else -> throw IllegalArgumentException("Invalid animated") },
-        seq = (obj.opt("seq") as? Number)?.let { n -> val d = n.toDouble(); if (d.isFinite() && d == n.toInt().toDouble()) n.toInt() else null } ?: throw IllegalArgumentException("Invalid seq"),
+        animated = obj.optBool("animated", true),
+        seq = obj.optIntExact("seq") ?: throw IllegalArgumentException("Invalid seq"),
       )
     }
   }
@@ -538,13 +420,13 @@ data class DengUiTextSpan(
     fun fromJson(obj: JSONObject): DengUiTextSpan {
       return DengUiTextSpan(
         text = obj.getString("text"),
-        bold = when (val raw = obj.opt("bold")) { null -> false; is Boolean -> raw; else -> throw IllegalArgumentException("Invalid bold") },
-        italic = when (val raw = obj.opt("italic")) { null -> false; is Boolean -> raw; else -> throw IllegalArgumentException("Invalid italic") },
-        code = when (val raw = obj.opt("code")) { null -> false; is Boolean -> raw; else -> throw IllegalArgumentException("Invalid code") },
-        strikethrough = when (val raw = obj.opt("strikethrough")) { null -> false; is Boolean -> raw; else -> throw IllegalArgumentException("Invalid strikethrough") },
-        underline = when (val raw = obj.opt("underline")) { null -> false; is Boolean -> raw; else -> throw IllegalArgumentException("Invalid underline") },
+        bold = obj.optBool("bold", false),
+        italic = obj.optBool("italic", false),
+        code = obj.optBool("code", false),
+        strikethrough = obj.optBool("strikethrough", false),
+        underline = obj.optBool("underline", false),
         tone = if (obj.isNull("tone") || !obj.has("tone")) null else DengUiTone.fromWire(obj.getString("tone")),
-        link = if (obj.isNull("link")) null else obj.optString("link", "").takeIf { it.isNotEmpty() },
+        link = obj.optNullStr("link"),
       )
     }
   }
@@ -563,9 +445,9 @@ data class DengUiGridLayout(
   companion object {
     fun fromJson(obj: JSONObject): DengUiGridLayout {
       return DengUiGridLayout(
-        columns = if (obj.isNull("columns")) null else { val v = obj.get("columns"); require(v is Number && v.toDouble() == v.toInt().toDouble()); v.toInt() },
-        minWidth = if (obj.isNull("min_width")) null else { val v = obj.get("min_width"); require(v is Number && v.toDouble() == v.toInt().toDouble()); v.toInt() },
-        spacing = (obj.opt("spacing") as? Number)?.let { n -> val d = n.toDouble(); if (d.isFinite() && d == n.toInt().toDouble()) n.toInt() else null } ?: throw IllegalArgumentException("Invalid spacing"),
+        columns = obj.optNullInt("columns"),
+        minWidth = obj.optNullInt("min_width"),
+        spacing = obj.optIntExact("spacing") ?: throw IllegalArgumentException("Invalid spacing"),
       )
     }
   }
@@ -596,8 +478,8 @@ data class DengUiFloatingBars(
   companion object {
     fun fromJson(obj: JSONObject): DengUiFloatingBars {
       return DengUiFloatingBars(
-        navigation = if (obj.isNull("navigation")) null else obj.optString("navigation", "").takeIf { it.isNotEmpty() },
-        toolbar = if (obj.isNull("toolbar")) null else obj.optString("toolbar", "").takeIf { it.isNotEmpty() },
+        navigation = obj.optNullStr("navigation"),
+        toolbar = obj.optNullStr("toolbar"),
       )
     }
   }
@@ -694,8 +576,8 @@ data class DengUiNavigation(
       return DengUiNavigation(
         section = obj.getString("section"),
         selected = obj.getString("selected"),
-        railWidth = (obj.opt("rail_width") as? Number)?.let { n -> val d = n.toDouble(); if (d.isFinite() && d == n.toInt().toDouble()) n.toInt() else null } ?: throw IllegalArgumentException("Invalid rail_width"),
-        style = if (obj.isNull("style")) null else obj.optString("style", "").takeIf { it.isNotEmpty() },
+        railWidth = obj.optIntExact("rail_width") ?: throw IllegalArgumentException("Invalid rail_width"),
+        style = obj.optNullStr("style"),
         destinations = if (obj.isNull("destinations")) null else obj.optJSONArray("destinations")?.let { arr -> List(arr.length()) { idx -> arr.getString(idx) } },
       )
     }
@@ -706,7 +588,6 @@ internal object DengSemanticProtocol {
   const val PROTOCOL_VERSION: Int = 1
   val builtinIconsList: List<String> = listOf("sparkles", "person", "globe", "buildings", "chat", "wrench", "sign_out", "search", "check", "refresh", "info", "warning", "shield", "clock", "home", "bookmark", "settings", "heart", "plus", "trash", "calendar", "mail")
   val builtinIcons: Set<String> = builtinIconsList.toSet()
-  fun builtinIconAt(ordinal: Int): String? = builtinIconsList.getOrNull(ordinal)
   const val SVG_PATH_MAX_LENGTH: Int = 2048
   const val ASSET_PATH_MAX_LENGTH: Int = 512
 
@@ -958,48 +839,27 @@ internal object DengSemanticProtocol {
     if (values.has("\$title")) {
       next.put("title", compactTextToJsonValue(values.get("\$title")))
     }
-    if (values.has("\$selected_row")) {
-      val v = values.get("\$selected_row")
-      if (v === JSONObject.NULL) next.remove("selected_row") else next.put("selected_row", v)
-    }
-    if (values.has("\$toast")) {
-      val v = values.get("\$toast")
-      if (v === JSONObject.NULL) next.remove("toast") else next.put("toast", v)
-    }
-    if (values.has("\$focus")) {
-      val v = values.get("\$focus")
-      if (v === JSONObject.NULL) next.remove("focus") else next.put("focus", v)
-    }
-    if (values.has("\$scroll_to")) {
-      val v = values.get("\$scroll_to")
-      if (v === JSONObject.NULL) next.remove("scroll_to") else next.put("scroll_to", v)
+    for ((src, dst) in arrayOf("\$selected_row" to "selected_row", "\$toast" to "toast",
+                               "\$focus" to "focus", "\$scroll_to" to "scroll_to")) {
+      if (values.has(src)) {
+        val v = values.get(src)
+        if (v === JSONObject.NULL) next.remove(dst) else next.put(dst, v)
+      }
     }
     val listOpsMap = collectListOpsMap(values)
-    patchJsonSectionArrayCow(null, next.optJSONArray("sections"), values, listOpsMap)?.let {
-      next.put("sections", it)
-    }
-    val sheets = next.optJSONArray("sheets")
-    if (sheets != null) {
+    patchJsonSectionArrayCow(null, next.optJSONArray("sections"), values, listOpsMap)?.let { next.put("sections", it) }
+    next.optJSONArray("sheets")?.let { sheets ->
       var copiedSheets: JSONArray? = null
       for (i in 0 until sheets.length()) {
         val sheet = sheets.getJSONObject(i)
         val sheetId = sheet.optString("id", "").takeIf { it.isNotEmpty() }
-        val patchedSheetSections = patchJsonSectionArrayCow(sheetId, sheet.optJSONArray("sections"), values, listOpsMap)
-        if (patchedSheetSections != null) {
-          if (copiedSheets == null) {
-            copiedSheets = JSONArray()
-            for (j in 0 until i) copiedSheets.put(sheets.get(j))
-          }
-          val sheetCopy = shallowCopyJsonObject(sheet)
-          sheetCopy.put("sections", patchedSheetSections)
-          copiedSheets.put(sheetCopy)
-        } else if (copiedSheets != null) {
-          copiedSheets.put(sheet)
-        }
+        val patched = patchJsonSectionArrayCow(sheetId, sheet.optJSONArray("sections"), values, listOpsMap)
+        if (patched != null) {
+          if (copiedSheets == null) copiedSheets = JSONArray().also { arr -> for (j in 0 until i) arr.put(sheets.get(j)) }
+          copiedSheets.put(shallowCopyJsonObject(sheet).put("sections", patched))
+        } else copiedSheets?.put(sheet)
       }
-      if (copiedSheets != null) {
-        next.put("sheets", copiedSheets)
-      }
+      if (copiedSheets != null) next.put("sheets", copiedSheets)
     }
     return next
   }

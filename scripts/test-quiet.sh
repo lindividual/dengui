@@ -61,7 +61,6 @@ run_android() {
 run_web() {
   run_suite "web" '^ℹ (pass|tests) [0-9]+|ok [0-9]+' \
     node --test \
-      hosts/web/deng-wire-binary.test.mjs \
       hosts/web/semantic-conformance.test.mjs \
       hosts/web/deng-gestures.test.mjs \
       hosts/web/deng-slots.test.mjs \

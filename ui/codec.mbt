@@ -1,135 +1,288 @@
 ///|
-fn opt_to_json(v : String?) -> Json {
+priv suberror CodecErr {
+  CodecErr(String)
+}
+
+///|
+fn[T] run_codec(f : () -> T raise CodecErr) -> Result[T, String] {
+  Ok(f()) catch {
+    CodecErr(msg) => Err(msg)
+  }
+}
+
+///|
+fn[T] lift(res : Result[T, String]) -> T raise CodecErr {
+  match res {
+    Ok(v) => v
+    Err(e) => raise CodecErr(e)
+  }
+}
+
+///|
+fn[T] lift_ctx(res : Result[T, String], ctx : String) -> T raise CodecErr {
+  match res {
+    Ok(v) => v
+    Err(e) => raise CodecErr(ctx + ": " + e)
+  }
+}
+
+///|
+fn[T] opt_json(v : T?, f : (T) -> Json) -> Json {
   match v {
-    Some(s) => Json::string(s)
+    Some(x) => f(x)
     None => Json::null()
   }
+}
+
+///|
+fn opt_to_json(v : String?) -> Json {
+  opt_json(v, Json::string)
 }
 
 ///|
 fn opt_text_to_json(v : UiText?) -> Json {
-  match v {
-    Some(t) => t.to_json_value()
-    None => Json::null()
-  }
+  opt_json(v, UiText::to_json_value)
 }
 
 ///|
 fn opt_icon_to_json(v : UiIcon?) -> Json {
-  match v {
-    Some(i) => i.to_json_value()
-    None => Json::null()
-  }
+  opt_json(v, UiIcon::to_json_value)
 }
 
 ///|
-fn req_obj(json : Json, label : String) -> Result[Map[String, Json], String] {
-  match json {
-    Object(m) => Ok(m)
-    _ => Err("expected object for " + label)
+fn r_obj(json : Json, label : String) -> Map[String, Json] raise CodecErr {
+  guard json is Object(m) else {
+    raise CodecErr("expected object for " + label)
   }
+  m
 }
 
 ///|
-fn req_str(
+fn r_str(
   obj : Map[String, Json],
   key : String,
   ctx : String,
-) -> Result[String, String] {
+) -> String raise CodecErr {
   match obj.get(key) {
-    Some(String(s)) => Ok(s)
-    Some(_) => Err("expected string for " + ctx + "." + key)
-    None => Err("missing " + ctx + "." + key)
+    Some(String(s)) => s
+    Some(_) => raise CodecErr("expected string for " + ctx + "." + key)
+    None => raise CodecErr("missing " + ctx + "." + key)
   }
 }
 
 ///|
-fn opt_str(
+fn o_str(
   obj : Map[String, Json],
   key : String,
   ctx : String,
-) -> Result[String?, String] {
+) -> String? raise CodecErr {
   match obj.get(key) {
-    None | Some(Null) => Ok(None)
-    Some(String(s)) => Ok(Some(s))
-    Some(_) => Err("expected string or null for " + ctx + "." + key)
+    None | Some(Null) => None
+    Some(String(s)) => Some(s)
+    Some(_) => raise CodecErr("expected string or null for " + ctx + "." + key)
   }
 }
 
 ///|
-fn req_bool(
+fn r_bool(
   obj : Map[String, Json],
   key : String,
   ctx : String,
-) -> Result[Bool, String] {
+) -> Bool raise CodecErr {
   match obj.get(key) {
-    Some(True) => Ok(true)
-    Some(False) => Ok(false)
-    Some(_) => Err("expected bool for " + ctx + "." + key)
-    None => Err("missing " + ctx + "." + key)
+    Some(True) => true
+    Some(False) => false
+    Some(_) => raise CodecErr("expected bool for " + ctx + "." + key)
+    None => raise CodecErr("missing " + ctx + "." + key)
   }
 }
 
 ///|
-fn opt_bool(
+fn o_bool(
   obj : Map[String, Json],
   key : String,
   default : Bool,
   ctx : String,
-) -> Result[Bool, String] {
+) -> Bool raise CodecErr {
   match obj.get(key) {
-    None | Some(Null) => Ok(default)
-    Some(True) => Ok(true)
-    Some(False) => Ok(false)
-    Some(_) => Err("expected bool for " + ctx + "." + key)
+    None | Some(Null) => default
+    Some(True) => true
+    Some(False) => false
+    Some(_) => raise CodecErr("expected bool for " + ctx + "." + key)
   }
 }
 
 ///|
-fn opt_text(
+fn r_num(
   obj : Map[String, Json],
   key : String,
   ctx : String,
-) -> Result[UiText?, String] {
+) -> Double raise CodecErr {
   match obj.get(key) {
-    None | Some(Null) => Ok(None)
-    Some(raw) =>
-      match UiText::from_json_value(raw) {
-        Ok(v) => Ok(Some(v))
-        Err(e) => Err(ctx + "." + key + ": " + e)
-      }
+    Some(Number(n, ..)) if n.is_finite() => n
+    Some(_) => raise CodecErr("expected finite number for " + ctx + "." + key)
+    None => raise CodecErr("missing " + ctx + "." + key)
   }
 }
 
 ///|
-fn req_text(
-  obj : Map[String, Json],
-  key : String,
-  ctx : String,
-) -> Result[UiText, String] {
-  match obj.get(key) {
-    Some(raw) =>
-      match UiText::from_json_value(raw) {
-        Ok(text) => Ok(text)
-        Err(e) => Err(ctx + ": " + e)
+fn r_int_range(
+  raw : Json?,
+  lo : Int32,
+  hi : Int32,
+  label : String,
+  required~ : Bool,
+  default~ : Int32 = 0,
+) -> Int32? raise CodecErr {
+  match raw {
+    None | Some(Null) =>
+      if required {
+        raise CodecErr("missing " + label)
+      } else {
+        Some(default)
       }
-    None => Err("missing " + ctx)
+    Some(Number(n, ..)) if n.is_finite() &&
+      n.floor() == n &&
+      n >= lo.to_double() &&
+      n <= hi.to_double() => Some(n.to_int())
+    Some(_) => raise CodecErr("invalid " + label)
   }
 }
 
 ///|
-fn opt_icon(
+fn o_int_range(
+  obj : Map[String, Json],
+  key : String,
+  lo : Int32,
+  hi : Int32,
+  ctx : String,
+) -> Int32? raise CodecErr {
+  match obj.get(key) {
+    None | Some(Null) => None
+    Some(Number(n, ..)) if n.is_finite() &&
+      n.floor() == n &&
+      n >= lo.to_double() &&
+      n <= hi.to_double() => Some(n.to_int())
+    Some(_) => raise CodecErr("invalid " + ctx + "." + key)
+  }
+}
+
+///|
+fn r_text(
+  obj : Map[String, Json],
+  key : String,
+  label : String,
+) -> UiText raise CodecErr {
+  match obj.get(key) {
+    Some(raw) => lift_ctx(UiText::from_json_value(raw), label)
+    None => raise CodecErr("missing " + label)
+  }
+}
+
+///|
+fn o_text(
   obj : Map[String, Json],
   key : String,
   ctx : String,
-) -> Result[UiIcon?, String] {
+) -> UiText? raise CodecErr {
   match obj.get(key) {
-    None | Some(Null) => Ok(None)
-    Some(raw) =>
-      match UiIcon::from_json_value(raw) {
-        Ok(v) => Ok(Some(v))
-        Err(e) => Err(ctx + "." + key + ": " + e)
+    None | Some(Null) => None
+    Some(raw) => Some(lift_ctx(UiText::from_json_value(raw), ctx + "." + key))
+  }
+}
+
+///|
+fn o_icon(
+  obj : Map[String, Json],
+  key : String,
+  ctx : String,
+) -> UiIcon? raise CodecErr {
+  match obj.get(key) {
+    None | Some(Null) => None
+    Some(raw) => Some(lift_ctx(UiIcon::from_json_value(raw), ctx + "." + key))
+  }
+}
+
+///|
+fn[T] r_decoded(
+  obj : Map[String, Json],
+  key : String,
+  ctx : String,
+  decode : (Json) -> Result[T, String],
+) -> T raise CodecErr {
+  match obj.get(key) {
+    Some(raw) => lift_ctx(decode(raw), ctx + "." + key)
+    None => raise CodecErr("missing " + ctx + "." + key)
+  }
+}
+
+///|
+fn[T] o_decoded(
+  obj : Map[String, Json],
+  key : String,
+  ctx : String,
+  decode : (Json) -> Result[T, String],
+) -> T? raise CodecErr {
+  match obj.get(key) {
+    None | Some(Null) => None
+    Some(raw) => Some(lift_ctx(decode(raw), ctx + "." + key))
+  }
+}
+
+///|
+fn[T] r_arr_map(
+  obj : Map[String, Json],
+  key : String,
+  ctx : String,
+  decode : (Json) -> Result[T, String],
+  required~ : Bool = true,
+  max_len~ : Int32 = -1,
+  min_len~ : Int32 = 0,
+) -> Array[T] raise CodecErr {
+  let out : Array[T] = []
+  match obj.get(key) {
+    None | Some(Null) if !required => out
+    Some(Array(arr)) => {
+      if arr.length() < min_len || (max_len >= 0 && arr.length() > max_len) {
+        raise CodecErr("invalid " + ctx + "." + key + " count")
       }
+      for idx, raw in arr {
+        out.push(
+          lift_ctx(decode(raw), ctx + "." + key + "[" + idx.to_string() + "]"),
+        )
+      }
+      out
+    }
+    _ => raise CodecErr("expected array for " + ctx + "." + key)
+  }
+}
+
+///|
+fn r_slot_id(
+  obj : Map[String, Json],
+  key : String,
+  ctx : String,
+) -> String raise CodecErr {
+  let s = r_str(obj, key, ctx)
+  guard !s.is_empty() && !s.has_prefix("$") && !s.contains(".$") else {
+    raise CodecErr("invalid " + ctx + "." + key)
+  }
+  s
+}
+
+///|
+fn[T] wire_enum_from_json(
+  json : Json,
+  label : String,
+  from_wire : (String) -> T?,
+) -> Result[T, String] {
+  match json {
+    String(s) =>
+      match from_wire(s) {
+        Some(v) => Ok(v)
+        None => Err("unknown " + label + ": " + s)
+      }
+    _ => Err("expected string for " + label)
   }
 }
 
@@ -161,78 +314,46 @@ pub fn UiTextSpan::to_json_value(self : UiTextSpan) -> Json {
 
 ///|
 pub fn UiTextSpan::from_json_value(json : Json) -> Result[UiTextSpan, String] {
-  let obj = match req_obj(json, "UiTextSpan") {
-    Ok(m) => m
-    Err(e) => return Err(e)
-  }
-  let text = match req_str(obj, "text", "UiTextSpan") {
-    Ok(s) => s
-    Err(e) => return Err(e)
-  }
-  let opt_flag = fn(key : String) -> Result[Bool, String] {
-    match obj.get(key) {
-      None | Some(Null) => Ok(false)
-      Some(True) => Ok(true)
-      Some(False) => Ok(false)
-      Some(_) => Err("expected bool for UiTextSpan." + key)
+  run_codec(() => {
+    let obj = r_obj(json, "UiTextSpan")
+    let text = r_str(obj, "text", "UiTextSpan")
+    let tone = match obj.get("tone") {
+      None | Some(Null) => None
+      Some(String(s)) => UiTone::from_wire(s)
+      Some(_) => raise CodecErr("expected string for UiTextSpan.tone")
     }
-  }
-  let bold = match opt_flag("bold") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let italic = match opt_flag("italic") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let code = match opt_flag("code") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let strikethrough = match opt_flag("strikethrough") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let underline = match opt_flag("underline") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let tone = match obj.get("tone") {
-    None | Some(Null) => None
-    Some(String(s)) => UiTone::from_wire(s)
-    Some(_) => return Err("expected string for UiTextSpan.tone")
-  }
-  let link = match opt_str(obj, "link", "UiTextSpan") {
-    Ok(Some(url)) => {
-      guard is_safe_rich_link(url) else {
-        return Err("invalid UiTextSpan.link scheme")
+    let link = match o_str(obj, "link", "UiTextSpan") {
+      Some(url) => {
+        guard is_safe_rich_link(url) else {
+          raise CodecErr("invalid UiTextSpan.link scheme")
+        }
+        Some(url)
       }
-      Some(url)
+      None => None
     }
-    Ok(None) => None
-    Err(e) => return Err(e)
-  }
-  Ok({ text, bold, italic, code, strikethrough, underline, tone, link })
+    {
+      text,
+      bold: o_bool(obj, "bold", false, "UiTextSpan"),
+      italic: o_bool(obj, "italic", false, "UiTextSpan"),
+      code: o_bool(obj, "code", false, "UiTextSpan"),
+      strikethrough: o_bool(obj, "strikethrough", false, "UiTextSpan"),
+      underline: o_bool(obj, "underline", false, "UiTextSpan"),
+      tone,
+      link,
+    }
+  })
 }
 
 ///|
 pub fn UiText::to_json_value(self : UiText) -> Json {
   match self {
-    Literal(text) =>
-      Json::object({
-        "kind": Json::string("literal"),
-        "text": Json::string(text),
-      })
+    Literal(text) => { "kind": "literal", "text": Json(text) }
     Key(key, args) => {
       let args_obj : Map[String, Json] = Map([])
       for k, v in args {
         args_obj[k] = Json::string(v)
       }
-      Json::object({
-        "kind": Json::string("key"),
-        "key": Json::string(key),
-        "args": Json::object(args_obj),
-      })
+      { "kind": "key", "key": Json(key), "args": Json::object(args_obj) }
     }
     Rich(rich) => {
       let obj : Map[String, Json] = {
@@ -252,68 +373,41 @@ pub fn UiText::to_json_value(self : UiText) -> Json {
 
 ///|
 pub fn UiText::from_json_value(json : Json) -> Result[UiText, String] {
-  let obj = match req_obj(json, "UiText") {
-    Ok(m) => m
-    Err(e) => return Err(e)
-  }
-  let kind = match req_str(obj, "kind", "UiText") {
-    Ok(s) => s
-    Err(e) => return Err(e)
-  }
-  match kind {
-    "literal" =>
-      match req_str(obj, "text", "UiText") {
-        Ok(text) => Ok(Literal(text))
-        Err(e) => Err(e)
-      }
-    "key" => {
-      let key = match req_str(obj, "key", "UiText") {
-        Ok(k) => k
-        Err(e) => return Err(e)
-      }
-      let args : Map[String, String] = Map([])
-      match obj.get("args") {
-        None | Some(Null) => ()
-        Some(Object(m)) =>
-          for k, v in m {
-            match v {
-              String(s) => args[k] = s
-              _ => return Err("expected string arg for UiText.args." + k)
+  run_codec(() => {
+    let obj = r_obj(json, "UiText")
+    let kind = r_str(obj, "kind", "UiText")
+    match kind {
+      "literal" => Literal(r_str(obj, "text", "UiText"))
+      "key" => {
+        let key = r_str(obj, "key", "UiText")
+        let args : Map[String, String] = Map([])
+        match obj.get("args") {
+          None | Some(Null) => ()
+          Some(Object(m)) =>
+            for k, v in m {
+              guard v is String(s) else {
+                raise CodecErr("expected string arg for UiText.args." + k)
+              }
+              args[k] = s
             }
-          }
-        Some(_) => return Err("expected object for UiText.args")
+          Some(_) => raise CodecErr("expected object for UiText.args")
+        }
+        Key(key, args)
       }
-      Ok(Key(key, args))
+      "rich" => {
+        let spans = r_arr_map(
+          obj,
+          "spans",
+          "UiText",
+          UiTextSpan::from_json_value,
+        )
+        let line_limit = o_int_range(obj, "line_limit", 1, 2147483647, "UiText")
+        let selectable = o_bool(obj, "selectable", false, "UiText")
+        Rich({ spans, line_limit, selectable, })
+      }
+      _ => raise CodecErr("unknown UiText.kind: " + kind)
     }
-    "rich" => {
-      let spans : Array[UiTextSpan] = []
-      match obj.get("spans") {
-        Some(Array(arr)) =>
-          for item in arr {
-            match UiTextSpan::from_json_value(item) {
-              Ok(sp) => spans.push(sp)
-              Err(e) => return Err("UiText.spans: " + e)
-            }
-          }
-        _ => return Err("missing or invalid UiText.spans")
-      }
-      let line_limit : Int32? = match obj.get("line_limit") {
-        None | Some(Null) => None
-        Some(Number(n, ..)) if n >= 1.0 &&
-          n <= 2147483647.0 &&
-          n.to_int().to_double() == n => Some(n.to_int())
-        Some(_) => return Err("invalid UiText.line_limit")
-      }
-      let selectable = match obj.get("selectable") {
-        None | Some(Null) => false
-        Some(True) => true
-        Some(False) => false
-        Some(_) => return Err("invalid UiText.selectable")
-      }
-      Ok(Rich({ spans, line_limit, selectable }))
-    }
-    _ => Err("unknown UiText.kind: " + kind)
-  }
+  })
 }
 
 ///|
@@ -348,14 +442,7 @@ pub fn UiTone::to_json_value(self : UiTone) -> Json {
 
 ///|
 pub fn UiTone::from_json_value(json : Json) -> Result[UiTone, String] {
-  match json {
-    String(s) =>
-      match UiTone::from_wire(s) {
-        Some(v) => Ok(v)
-        None => Err("unknown UiTone: " + s)
-      }
-    _ => Err("expected string for UiTone")
-  }
+  wire_enum_from_json(json, "UiTone", UiTone::from_wire)
 }
 
 ///|
@@ -394,32 +481,44 @@ pub fn UiIcon::valid(self : UiIcon) -> Bool {
 }
 
 ///|
+let builtin_icons : Array[(String, UiIcon)] = [
+  ("sparkles", Sparkles),
+  ("person", Person),
+  ("globe", Globe),
+  ("buildings", Buildings),
+  ("chat", Chat),
+  ("wrench", Wrench),
+  ("sign_out", SignOut),
+  ("search", Search),
+  ("check", Check),
+  ("refresh", Refresh),
+  ("info", Info),
+  ("warning", Warning),
+  ("shield", Shield),
+  ("clock", Clock),
+  ("home", Home),
+  ("bookmark", Bookmark),
+  ("settings", Settings),
+  ("heart", Heart),
+  ("plus", Plus),
+  ("trash", Trash),
+  ("calendar", Calendar),
+  ("mail", Mail),
+]
+
+///|
 pub fn UiIcon::to_wire(self : UiIcon) -> String {
   match self {
-    Sparkles => "sparkles"
-    Person => "person"
-    Globe => "globe"
-    Buildings => "buildings"
-    Chat => "chat"
-    Wrench => "wrench"
-    SignOut => "sign_out"
-    Search => "search"
-    Check => "check"
-    Refresh => "refresh"
-    Info => "info"
-    Warning => "warning"
-    Shield => "shield"
-    Clock => "clock"
-    Home => "home"
-    Bookmark => "bookmark"
-    Settings => "settings"
-    Heart => "heart"
-    Plus => "plus"
-    Trash => "trash"
-    Calendar => "calendar"
-    Mail => "mail"
     Svg(d) => "svg:" + d
     Asset(src) => "asset:" + src
+    _ => {
+      for pair in builtin_icons {
+        if pair.1 == self {
+          return pair.0
+        }
+      }
+      "sparkles"
+    }
   }
 }
 
@@ -433,31 +532,12 @@ pub fn UiIcon::from_wire(s : String) -> UiIcon? {
     let src = s.unsafe_substring(start=6, end=s.length())
     return if local_asset(src) { Some(Asset(src)) } else { None }
   }
-  match s {
-    "sparkles" => Some(Sparkles)
-    "person" => Some(Person)
-    "globe" => Some(Globe)
-    "buildings" => Some(Buildings)
-    "chat" => Some(Chat)
-    "wrench" => Some(Wrench)
-    "sign_out" => Some(SignOut)
-    "search" => Some(Search)
-    "check" => Some(Check)
-    "refresh" => Some(Refresh)
-    "info" => Some(Info)
-    "warning" => Some(Warning)
-    "shield" => Some(Shield)
-    "clock" => Some(Clock)
-    "home" => Some(Home)
-    "bookmark" => Some(Bookmark)
-    "settings" => Some(Settings)
-    "heart" => Some(Heart)
-    "plus" => Some(Plus)
-    "trash" => Some(Trash)
-    "calendar" => Some(Calendar)
-    "mail" => Some(Mail)
-    _ => None
+  for pair in builtin_icons {
+    if pair.0 == s {
+      return Some(pair.1)
+    }
   }
+  None
 }
 
 ///|
@@ -467,14 +547,7 @@ pub fn UiIcon::to_json_value(self : UiIcon) -> Json {
 
 ///|
 pub fn UiIcon::from_json_value(json : Json) -> Result[UiIcon, String] {
-  match json {
-    String(s) =>
-      match UiIcon::from_wire(s) {
-        Some(v) => Ok(v)
-        None => Err("unknown UiIcon: " + s)
-      }
-    _ => Err("expected string for UiIcon")
-  }
+  wire_enum_from_json(json, "UiIcon", UiIcon::from_wire)
 }
 
 ///|
@@ -501,55 +574,32 @@ pub fn UiTitleMode::to_json_value(self : UiTitleMode) -> Json {
 
 ///|
 pub fn UiTitleMode::from_json_value(json : Json) -> Result[UiTitleMode, String] {
-  match json {
-    String(s) =>
-      match UiTitleMode::from_wire(s) {
-        Some(v) => Ok(v)
-        None => Err("unknown UiTitleMode: " + s)
-      }
-    _ => Err("expected string for UiTitleMode")
-  }
+  wire_enum_from_json(json, "UiTitleMode", UiTitleMode::from_wire)
 }
 
 ///|
 pub fn UiAccessory::to_json_value(self : UiAccessory) -> Json {
   match self {
-    Empty => Json::object({ "kind": Json::string("none") })
-    Chevron => Json::object({ "kind": Json::string("chevron") })
-    Checkmark => Json::object({ "kind": Json::string("checkmark") })
-    Badge(text) =>
-      Json::object({
-        "kind": Json::string("badge"),
-        "text": text.to_json_value(),
-      })
+    Empty => { "kind": "none" }
+    Chevron => { "kind": "chevron" }
+    Checkmark => { "kind": "checkmark" }
+    Badge(text) => { "kind": "badge", "text": text.to_json_value() }
   }
 }
 
 ///|
 pub fn UiAccessory::from_json_value(json : Json) -> Result[UiAccessory, String] {
-  let obj = match req_obj(json, "UiAccessory") {
-    Ok(m) => m
-    Err(e) => return Err(e)
-  }
-  let kind = match req_str(obj, "kind", "UiAccessory") {
-    Ok(s) => s
-    Err(e) => return Err(e)
-  }
-  match kind {
-    "none" => Ok(Empty)
-    "chevron" => Ok(Chevron)
-    "checkmark" => Ok(Checkmark)
-    "badge" =>
-      match obj.get("text") {
-        Some(raw) =>
-          match UiText::from_json_value(raw) {
-            Ok(t) => Ok(Badge(t))
-            Err(e) => Err("UiAccessory.text: " + e)
-          }
-        None => Err("missing UiAccessory.text")
-      }
-    _ => Err("unknown UiAccessory.kind: " + kind)
-  }
+  run_codec(() => {
+    let obj = r_obj(json, "UiAccessory")
+    let kind = r_str(obj, "kind", "UiAccessory")
+    match kind {
+      "none" => Empty
+      "chevron" => Chevron
+      "checkmark" => Checkmark
+      "badge" => Badge(r_text(obj, "text", "UiAccessory.text"))
+      _ => raise CodecErr("unknown UiAccessory.kind: " + kind)
+    }
+  })
 }
 
 ///|
@@ -582,14 +632,7 @@ pub fn UiButtonRole::to_json_value(self : UiButtonRole) -> Json {
 pub fn UiButtonRole::from_json_value(
   json : Json,
 ) -> Result[UiButtonRole, String] {
-  match json {
-    String(s) =>
-      match UiButtonRole::from_wire(s) {
-        Some(v) => Ok(v)
-        None => Err("unknown UiButtonRole: " + s)
-      }
-    _ => Err("expected string for UiButtonRole")
-  }
+  wire_enum_from_json(json, "UiButtonRole", UiButtonRole::from_wire)
 }
 
 ///|
@@ -618,14 +661,7 @@ pub fn UiPickerStyle::to_json_value(self : UiPickerStyle) -> Json {
 pub fn UiPickerStyle::from_json_value(
   json : Json,
 ) -> Result[UiPickerStyle, String] {
-  match json {
-    String(s) =>
-      match UiPickerStyle::from_wire(s) {
-        Some(v) => Ok(v)
-        None => Err("unknown UiPickerStyle: " + s)
-      }
-    _ => Err("expected string for UiPickerStyle")
-  }
+  wire_enum_from_json(json, "UiPickerStyle", UiPickerStyle::from_wire)
 }
 
 ///|
@@ -654,14 +690,7 @@ pub fn UiDateMode::to_json_value(self : UiDateMode) -> Json {
 
 ///|
 pub fn UiDateMode::from_json_value(json : Json) -> Result[UiDateMode, String] {
-  match json {
-    String(s) =>
-      match UiDateMode::from_wire(s) {
-        Some(v) => Ok(v)
-        None => Err("unknown UiDateMode: " + s)
-      }
-    _ => Err("expected string for UiDateMode")
-  }
+  wire_enum_from_json(json, "UiDateMode", UiDateMode::from_wire)
 }
 
 ///|
@@ -731,27 +760,15 @@ pub fn UiChoice::to_json_value(self : UiChoice) -> Json {
 
 ///|
 pub fn UiChoice::from_json_value(json : Json) -> Result[UiChoice, String] {
-  let obj = match req_obj(json, "UiChoice") {
-    Ok(m) => m
-    Err(e) => return Err(e)
-  }
-  let value = match req_str(obj, "value", "UiChoice") {
-    Ok(s) => s
-    Err(e) => return Err(e)
-  }
-  let label = match req_text(obj, "label", "UiChoice.label") {
-    Ok(t) => t
-    Err(e) => return Err(e)
-  }
-  let detail = match opt_text(obj, "detail", "UiChoice") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let icon = match opt_icon(obj, "icon", "UiChoice") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  Ok({ value, label, detail, icon, })
+  run_codec(() => {
+    let obj = r_obj(json, "UiChoice")
+    {
+      value: r_str(obj, "value", "UiChoice"),
+      label: r_text(obj, "label", "UiChoice.label"),
+      detail: o_text(obj, "detail", "UiChoice"),
+      icon: o_icon(obj, "icon", "UiChoice"),
+    }
+  })
 }
 
 ///|
@@ -812,43 +829,25 @@ pub fn UiTableColumn::to_json_value(self : UiTableColumn) -> Json {
 pub fn UiTableColumn::from_json_value(
   json : Json,
 ) -> Result[UiTableColumn, String] {
-  let obj = match req_obj(json, "UiTableColumn") {
-    Ok(m) => m
-    Err(e) => return Err(e)
-  }
-  let id = match req_str(obj, "id", "UiTableColumn") {
-    Ok(s) => s
-    Err(e) => return Err(e)
-  }
-  let title = match req_text(obj, "title", "UiTableColumn.title") {
-    Ok(t) => t
-    Err(e) => return Err(e)
-  }
-  let align : UiColumnAlign = match obj.get("align") {
-    None | Some(Null) => Start
-    Some(String(s)) =>
-      match UiColumnAlign::from_wire(s) {
-        Some(a) => a
-        None => return Err("unknown UiTableColumn.align: " + s)
-      }
-    Some(_) => return Err("expected string for UiTableColumn.align")
-  }
-  let sortable = match opt_bool(obj, "sortable", false, "UiTableColumn") {
-    Ok(b) => b
-    Err(e) => return Err(e)
-  }
-  let width : Int32? = match obj.get("width") {
-    None | Some(Null) => None
-    Some(Number(n, ..)) if n >= table_min_col_width.to_double() &&
-      n <= table_max_col_width.to_double() &&
-      n.to_int().to_double() == n => Some(n.to_int())
-    Some(_) => return Err("invalid UiTableColumn.width")
-  }
-  Ok({ id, title, align, sortable, width, })
+  run_codec(() => {
+    let obj = r_obj(json, "UiTableColumn")
+    let align = o_decoded(obj, "align", "UiTableColumn", raw => {
+      wire_enum_from_json(raw, "UiTableColumn.align", UiColumnAlign::from_wire)
+    }).unwrap_or(Start)
+    {
+      id: r_str(obj, "id", "UiTableColumn"),
+      title: r_text(obj, "title", "UiTableColumn.title"),
+      align,
+      sortable: o_bool(obj, "sortable", false, "UiTableColumn"),
+      width: o_int_range(
+        obj, "width", table_min_col_width, table_max_col_width, "UiTableColumn",
+      ),
+    }
+  })
 }
 
 ///|
-fn parse_non_neg_int_key(s : String) -> Int? {
+fn parse_non_neg_int_key(s : String) -> Int32? {
   guard !s.is_empty() && s.length() <= 6 else { return None }
   let mut acc = 0
   for ch in s {
@@ -879,168 +878,110 @@ pub fn UiTableRow::to_json_value(self : UiTableRow) -> Json {
 
 ///|
 pub fn UiTableRow::from_json_value(json : Json) -> Result[UiTableRow, String] {
-  let obj = match req_obj(json, "UiTableRow") {
-    Ok(m) => m
-    Err(e) => return Err(e)
-  }
-  let id = match req_str(obj, "id", "UiTableRow") {
-    Ok(s) => s
-    Err(e) => return Err(e)
-  }
-  let cells : Array[UiText] = []
-  match obj.get("cells") {
-    Some(Array(arr)) =>
-      for idx, raw in arr {
-        match UiText::from_json_value(raw) {
-          Ok(t) => cells.push(t)
-          Err(e) =>
-            return Err("UiTableRow.cells[" + idx.to_string() + "]: " + e)
+  run_codec(() => {
+    let obj = r_obj(json, "UiTableRow")
+    let id = r_str(obj, "id", "UiTableRow")
+    let cells = r_arr_map(obj, "cells", "UiTableRow", UiText::from_json_value)
+    let action = o_decoded(
+      obj,
+      "action",
+      "UiTableRow",
+      UiAction::from_json_value,
+    )
+    let cell_contents : Map[Int32, UiSlot] = Map([])
+    match obj.get("cell_contents") {
+      None | Some(Null) => ()
+      Some(Object(map)) => {
+        guard map.length() <= 64 else {
+          raise CodecErr("UiTableRow.cell_contents: too many cell slots")
+        }
+        for k, raw in map {
+          guard parse_non_neg_int_key(k) is Some(col_idx) else {
+            raise CodecErr("UiTableRow.cell_contents: invalid column key " + k)
+          }
+          cell_contents[col_idx] = lift_ctx(
+            UiSlot::from_json_value_interactive(raw),
+            "UiTableRow.cell_contents[" + k + "]",
+          )
         }
       }
-    _ => return Err("expected array for UiTableRow.cells")
-  }
-  let action = match obj.get("action") {
-    None | Some(Null) => None
-    Some(raw) =>
-      match UiAction::from_json_value(raw) {
-        Ok(a) => Some(a)
-        Err(e) => return Err("UiTableRow.action: " + e)
-      }
-  }
-  let cell_contents : Map[Int, UiSlot] = Map([])
-  match obj.get("cell_contents") {
-    None | Some(Null) => ()
-    Some(Object(map)) => {
-      guard map.length() <= 64 else {
-        return Err("UiTableRow.cell_contents: too many cell slots")
-      }
-      for k, raw in map {
-        guard parse_non_neg_int_key(k) is Some(col_idx) else {
-          return Err("UiTableRow.cell_contents: invalid column key " + k)
-        }
-        match UiSlot::from_json_value_interactive(raw) {
-          Ok(slot) => cell_contents[col_idx] = slot
-          Err(e) => return Err("UiTableRow.cell_contents[" + k + "]: " + e)
-        }
-      }
+      _ => raise CodecErr("expected object for UiTableRow.cell_contents")
     }
-    _ => return Err("expected object for UiTableRow.cell_contents")
-  }
-  Ok({ id, cells, action, cell_contents })
+    { id, cells, action, cell_contents, }
+  })
 }
 
 ///|
 pub fn UiTableSort::to_json_value(self : UiTableSort) -> Json {
-  Json::object({
-    "column": Json::string(self.column),
-    "direction": Json::string(self.direction.to_wire()),
-  })
+  { "column": Json(self.column), "direction": Json(self.direction.to_wire()) }
 }
 
 ///|
 pub fn UiTableSort::from_json_value(json : Json) -> Result[UiTableSort, String] {
-  let obj = match req_obj(json, "UiTableSort") {
-    Ok(m) => m
-    Err(e) => return Err(e)
-  }
-  let column = match req_str(obj, "column", "UiTableSort") {
-    Ok(s) => s
-    Err(e) => return Err(e)
-  }
-  let direction = match obj.get("direction") {
-    Some(String(s)) =>
-      match UiSortDirection::from_wire(s) {
-        Some(d) => d
-        None => return Err("unknown UiTableSort.direction: " + s)
-      }
-    _ => return Err("missing or invalid UiTableSort.direction")
-  }
-  Ok({ column, direction, })
+  run_codec(() => {
+    let obj = r_obj(json, "UiTableSort")
+    let column = r_str(obj, "column", "UiTableSort")
+    let direction = r_decoded(obj, "direction", "UiTableSort", raw => {
+      wire_enum_from_json(
+        raw,
+        "UiTableSort.direction",
+        UiSortDirection::from_wire,
+      )
+    })
+    { column, direction, }
+  })
 }
 
 ///|
 pub fn UiConfirm::to_json_value(self : UiConfirm) -> Json {
-  Json::object({
+  {
     "title": self.title.to_json_value(),
     "body": opt_text_to_json(self.body),
     "confirm_label": self.confirm_label.to_json_value(),
     "cancel_label": opt_text_to_json(self.cancel_label),
-    "destructive": Json::boolean(self.destructive),
-  })
+    "destructive": Json(self.destructive),
+  }
 }
 
 ///|
 pub fn UiConfirm::from_json_value(json : Json) -> Result[UiConfirm, String] {
-  let obj = match req_obj(json, "UiConfirm") {
-    Ok(m) => m
-    Err(e) => return Err(e)
-  }
-  let title = match req_text(obj, "title", "UiConfirm.title") {
-    Ok(t) => t
-    Err(e) => return Err(e)
-  }
-  let body = match opt_text(obj, "body", "UiConfirm") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let confirm_label = match req_text(obj, "confirm_label", "UiConfirm.confirm_label") {
-    Ok(t) => t
-    Err(e) => return Err(e)
-  }
-  let cancel_label = match opt_text(obj, "cancel_label", "UiConfirm") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let destructive = match opt_bool(obj, "destructive", true, "UiConfirm") {
-    Ok(b) => b
-    Err(e) => return Err(e)
-  }
-  Ok({ title, body, confirm_label, cancel_label, destructive, })
-}
-
-///|
-pub fn UiAction::to_json_value(self : UiAction) -> Json {
-  Json::object({
-    "event_json": match self.event_json {
-      Some(ev) => ev
-      None => Json::null()
-    },
-    "open_sheet": opt_to_json(self.open_sheet),
-    "dismiss_sheet": Json::boolean(self.dismiss_sheet),
-    "confirm": match self.confirm {
-      Some(c) => c.to_json_value()
-      None => Json::null()
-    },
+  run_codec(() => {
+    let obj = r_obj(json, "UiConfirm")
+    {
+      title: r_text(obj, "title", "UiConfirm.title"),
+      body: o_text(obj, "body", "UiConfirm"),
+      confirm_label: r_text(obj, "confirm_label", "UiConfirm.confirm_label"),
+      cancel_label: o_text(obj, "cancel_label", "UiConfirm"),
+      destructive: o_bool(obj, "destructive", true, "UiConfirm"),
+    }
   })
 }
 
 ///|
+pub fn UiAction::to_json_value(self : UiAction) -> Json {
+  {
+    "event_json": self.event_json.unwrap_or(Json::null()),
+    "open_sheet": opt_to_json(self.open_sheet),
+    "dismiss_sheet": Json(self.dismiss_sheet),
+    "confirm": self.confirm.map(c => c.to_json_value()).unwrap_or(Json::null()),
+  }
+}
+
+///|
 pub fn UiAction::from_json_value(json : Json) -> Result[UiAction, String] {
-  let obj = match req_obj(json, "UiAction") {
-    Ok(m) => m
-    Err(e) => return Err(e)
-  }
-  let event_json = match obj.get("event_json") {
-    None | Some(Null) => None
-    Some(ev) => Some(ev)
-  }
-  let open_sheet = match opt_str(obj, "open_sheet", "UiAction") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let dismiss_sheet = match opt_bool(obj, "dismiss_sheet", false, "UiAction") {
-    Ok(b) => b
-    Err(e) => return Err(e)
-  }
-  let confirm = match obj.get("confirm") {
-    None | Some(Null) => None
-    Some(raw) =>
-      match UiConfirm::from_json_value(raw) {
-        Ok(c) => Some(c)
-        Err(e) => return Err("UiAction.confirm: " + e)
-      }
-  }
-  Ok({ event_json, open_sheet, dismiss_sheet, confirm, })
+  run_codec(() => {
+    let obj = r_obj(json, "UiAction")
+    let event_json = match obj.get("event_json") {
+      None | Some(Null) => None
+      Some(ev) => Some(ev)
+    }
+    {
+      event_json,
+      open_sheet: o_str(obj, "open_sheet", "UiAction"),
+      dismiss_sheet: o_bool(obj, "dismiss_sheet", false, "UiAction"),
+      confirm: o_decoded(obj, "confirm", "UiAction", UiConfirm::from_json_value),
+    }
+  })
 }
 
 ///|
@@ -1061,139 +1002,71 @@ pub fn UiButton::to_json_value(self : UiButton) -> Json {
 
 ///|
 pub fn UiButton::from_json_value(json : Json) -> Result[UiButton, String] {
-  let obj = match req_obj(json, "UiButton") {
-    Ok(m) => m
-    Err(e) => return Err(e)
-  }
-  let id = match req_str(obj, "id", "UiButton") {
-    Ok(s) => s
-    Err(e) => return Err(e)
-  }
-  let label = match req_text(obj, "label", "UiButton.label") {
-    Ok(t) => t
-    Err(e) => return Err(e)
-  }
-  let icon = match opt_icon(obj, "icon", "UiButton") {
-    Ok(i) => i
-    Err(e) => return Err(e)
-  }
-  let role = match obj.get("role") {
-    Some(raw) =>
-      match UiButtonRole::from_json_value(raw) {
-        Ok(r) => r
-        Err(e) => return Err("UiButton.role: " + e)
-      }
-    None => return Err("missing UiButton.role")
-  }
-  let disabled = match opt_bool(obj, "disabled", false, "UiButton") {
-    Ok(b) => b
-    Err(e) => return Err(e)
-  }
-  let action = match obj.get("action") {
-    Some(raw) =>
-      match UiAction::from_json_value(raw) {
-        Ok(a) => a
-        Err(e) => return Err("UiButton.action: " + e)
-      }
-    None => return Err("missing UiButton.action")
-  }
-  let content = match obj.get("content") {
-    None | Some(Null) => None
-    Some(raw) =>
-      match UiSlot::from_json_value(raw) {
-        Ok(slot) => Some(slot)
-        Err(e) => return Err("UiButton.content: " + e)
-      }
-  }
-  Ok({ id, label, icon, role, disabled, action, content })
+  run_codec(() => {
+    let obj = r_obj(json, "UiButton")
+    {
+      id: r_str(obj, "id", "UiButton"),
+      label: r_text(obj, "label", "UiButton.label"),
+      icon: o_icon(obj, "icon", "UiButton"),
+      role: r_decoded(obj, "role", "UiButton", UiButtonRole::from_json_value),
+      disabled: o_bool(obj, "disabled", false, "UiButton"),
+      action: r_decoded(obj, "action", "UiButton", UiAction::from_json_value),
+      content: o_decoded(obj, "content", "UiButton", UiSlot::from_json_value),
+    }
+  })
 }
 
 ///|
 pub fn UiBanner::to_json_value(self : UiBanner) -> Json {
-  Json::object({
-    "id": Json::string(self.id),
+  {
+    "id": Json(self.id),
     "text": self.text.to_json_value(),
     "tone": self.tone.to_json_value(),
     "icon": opt_icon_to_json(self.icon),
-    "retry_action": match self.retry_action {
-      Some(a) => a.to_json_value()
-      None => Json::null()
-    },
+    "retry_action": self.retry_action
+    .map(a => a.to_json_value())
+    .unwrap_or(Json::null()),
     "retry_label": opt_text_to_json(self.retry_label),
-  })
+  }
 }
 
 ///|
 pub fn UiBanner::from_json_value(json : Json) -> Result[UiBanner, String] {
-  let obj = match req_obj(json, "UiBanner") {
-    Ok(m) => m
-    Err(e) => return Err(e)
-  }
-  let id = match req_str(obj, "id", "UiBanner") {
-    Ok(s) => s
-    Err(e) => return Err(e)
-  }
-  let text = match req_text(obj, "text", "UiBanner.text") {
-    Ok(t) => t
-    Err(e) => return Err(e)
-  }
-  let tone = match obj.get("tone") {
-    Some(raw) =>
-      match UiTone::from_json_value(raw) {
-        Ok(t) => t
-        Err(e) => return Err("UiBanner.tone: " + e)
-      }
-    None => return Err("missing UiBanner.tone")
-  }
-  let icon = match opt_icon(obj, "icon", "UiBanner") {
-    Ok(i) => i
-    Err(e) => return Err(e)
-  }
-  let retry_action = match obj.get("retry_action") {
-    None | Some(Null) => None
-    Some(raw) =>
-      match UiAction::from_json_value(raw) {
-        Ok(a) => Some(a)
-        Err(e) => return Err("UiBanner.retry_action: " + e)
-      }
-  }
-  let retry_label = match opt_text(obj, "retry_label", "UiBanner") {
-    Ok(t) => t
-    Err(e) => return Err(e)
-  }
-  Ok({ id, text, tone, icon, retry_action, retry_label, })
-}
-
-///|
-pub fn UiOption::to_json_value(self : UiOption) -> Json {
-  Json::object({
-    "value": Json::string(self.value),
-    "label": self.label.to_json_value(),
-    "action": self.action.to_json_value(),
+  run_codec(() => {
+    let obj = r_obj(json, "UiBanner")
+    {
+      id: r_str(obj, "id", "UiBanner"),
+      text: r_text(obj, "text", "UiBanner.text"),
+      tone: r_decoded(obj, "tone", "UiBanner", UiTone::from_json_value),
+      icon: o_icon(obj, "icon", "UiBanner"),
+      retry_action: o_decoded(
+        obj,
+        "retry_action",
+        "UiBanner",
+        UiAction::from_json_value,
+      ),
+      retry_label: o_text(obj, "retry_label", "UiBanner"),
+    }
   })
 }
 
 ///|
+pub fn UiOption::to_json_value(self : UiOption) -> Json {
+  {
+    "value": Json(self.value),
+    "label": self.label.to_json_value(),
+    "action": self.action.to_json_value(),
+  }
+}
+
+///|
 pub fn UiOption::from_json_value(json : Json) -> Result[UiOption, String] {
-  let obj = match req_obj(json, "UiOption") {
-    Ok(m) => m
-    Err(e) => return Err(e)
-  }
-  let value = match req_str(obj, "value", "UiOption") {
-    Ok(s) => s
-    Err(e) => return Err(e)
-  }
-  let label = match req_text(obj, "label", "UiOption.label") {
-    Ok(t) => t
-    Err(e) => return Err(e)
-  }
-  let action = match obj.get("action") {
-    Some(raw) =>
-      match UiAction::from_json_value(raw) {
-        Ok(a) => a
-        Err(e) => return Err("UiOption.action: " + e)
-      }
-    None => return Err("missing UiOption.action")
-  }
-  Ok({ value, label, action, })
+  run_codec(() => {
+    let obj = r_obj(json, "UiOption")
+    {
+      value: r_str(obj, "value", "UiOption"),
+      label: r_text(obj, "label", "UiOption.label"),
+      action: r_decoded(obj, "action", "UiOption", UiAction::from_json_value),
+    }
+  })
 }

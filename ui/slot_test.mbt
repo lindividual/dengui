@@ -5,10 +5,9 @@ test "Slot API: first-class slots on Button, Row, Menu, TableRow round-trip JSON
     .background(@ui.paint(0x2563EB, dark=0x3B82F6))
     .clip_rounded(6)
   let btn_view = @ui.row(
-      [@ui.text("lbl", Literal("Upgrade"), size=15, weight=600), badge],
-      gap=8,
-    )
-    .padding(x=12, y=8)
+    [@ui.text("lbl", Literal("Upgrade"), size=15, weight=600), badge],
+    gap=8,
+  ).padding(x=12, y=8)
   let row_view = @ui.column(
     [
       @ui.text("r1", Literal("AAPL"), size=16, weight=700),
@@ -61,8 +60,9 @@ test "Slot API: first-class slots on Button, Row, Menu, TableRow round-trip JSON
         @ui.table_column("status", Literal("Status")),
       ],
       rows=[
-        @ui.table_row("row1", [Literal("AAPL"), Literal("Active")])
-        .with_cell_content(1, cell_view),
+        @ui.table_row("row1", [Literal("AAPL"), Literal("Active")]).with_cell_content(
+          1, cell_view,
+        ),
       ],
       sort=None,
       striped=true,
@@ -83,12 +83,9 @@ test "Slot API: first-class slots on Button, Row, Menu, TableRow round-trip JSON
     update=(_, st) => @core.pure(st),
     view=(_, _) => page,
   )
-  let snap = rt.host_step_binary(Snapshot)
-  guard @core.decode_step_dgw2(snap) is Ok(frame) else {
-    fail("decode DGW2 first-class slots failed")
-  }
+  let snap = rt.host_step(Snapshot)
   assert_true(
-    frame.ok && frame.slices.length() == 1 && frame.slices[0] is Screen("main", _),
+    snap.contains("\"slices\":{\"main\":") && snap.contains("\"rev\":"),
   )
 
   let session = @ui.UiSession::new()
@@ -166,8 +163,9 @@ test "P1-B interactive TableCell slot supports on_tap and context_menu across JS
         @ui.table_column("action", Literal("Action")),
       ],
       rows=[
-        @ui.table_row("r1", [Literal("Sync"), Literal("Retry")])
-        .with_interactive_cell_content(1, cell_chip),
+        @ui.table_row("r1", [Literal("Sync"), Literal("Retry")]).with_interactive_cell_content(
+          1, cell_chip,
+        ),
       ],
       sort=None,
       striped=false,

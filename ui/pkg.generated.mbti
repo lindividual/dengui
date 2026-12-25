@@ -10,6 +10,8 @@ import {
 }
 
 // Values
+pub fn action_bar(Array[UiButton], gap? : Int32, collapse_below? : Int32) -> UiNode
+
 pub fn[Model : Eq, Event : @json.FromJson] app(init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], view~ : (Model, @core.Environment) -> UiLayout, on_input? : (String, UiInput) -> Result[Event, String], on_gesture? : (UiGestureEvent) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]], theme? : UiTheme) -> @core.Core[Model, Event]
 
 pub fn[Model, Event : @json.FromJson, Input : Eq] app_with_selector(init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], select~ : (Model, @core.Environment) -> Input, view~ : (Input) -> UiLayout, on_input? : (String, UiInput) -> Result[Event, String], on_gesture? : (UiGestureEvent) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]], theme? : UiTheme) -> @core.Core[Model, Event]
@@ -18,9 +20,17 @@ pub fn asset_icon(String) -> UiIcon
 
 pub fn audit_safety(UiScreen) -> Array[String]
 
+pub fn avatar(String, String, size? : Int32, tone? : UiTone, style? : UiStyle) -> UiNode
+
+pub fn badge(String, UiText, tone? : UiTone, style? : UiStyle) -> UiNode
+
 pub fn button_slot(String, UiText, UiAction, UiNode, icon? : UiIcon?, role? : UiButtonRole, disabled? : Bool, style? : UiControlStyle) -> UiNode
 
 pub fn button_style(preset? : UiControlStyle, material? : UiButtonMaterial, radius? : Int32, min_height? : Int32, foreground? : UiPaint, background? : UiPaint) -> UiButtonStyle
+
+pub fn callout(String, UiText, UiText, tone? : UiTone, action? : UiButton, style? : UiStyle) -> UiNode
+
+pub fn card(UiNode, style? : UiStyle, padding_x? : Int32, padding_y? : Int32, radius? : Int32, elevation? : Int32) -> UiNode
 
 pub fn[T : @json.ToJson] chart(String, UiText, UiText, Array[T], kind? : UiChartKind, height? : Int32, range? : (Int32, Int32), style? : UiStyle, color? : UiPaint, x? : (T) -> Double, series? : Array[Series[T]], x_range? : (Double, Double), y_range? : (Double, Double), right_range? : (Double, Double), layers? : Array[UiChartLayer], zoom? : Bool, pan? : Bool, zoom_y? : Bool, max_zoom? : Double, axes? : Bool, intervals? : Int32, grid? : Bool, legend? : UiChartLegend, tooltip? : Bool, on_select? : (T) -> UiAction, labels? : Bool, x_format? : (Double) -> String, y_format? : (Double) -> String, right_format? : (Double) -> String) -> Result[UiItem, String]
 
@@ -70,6 +80,8 @@ pub fn image(String, String, UiText, dark? : String, fit? : UiImageFit, ratio? :
 
 pub fn item(UiItem) -> UiNode
 
+pub fn key_value_row(String, UiText, UiText, tone? : UiTone) -> UiNode
+
 pub fn linear_gradient(Array[UiGradientStop], angle? : Int32) -> UiGradient
 
 pub fn memo(String, UInt64, () -> UiNode) -> UiNode
@@ -118,6 +130,8 @@ pub fn scroll(UiNode, axis? : UiScrollAxis, snap? : UiScrollSnap) -> UiNode
 
 pub fn search_picker(String, UiText, Array[UiChoice], selected? : String, placeholder? : UiText, clearable? : Bool, disabled? : Bool) -> UiItem
 
+pub fn section_header(String, UiText, subtitle? : UiText, trailing? : UiNode) -> UiNode
+
 pub fn slider(String, UiText, Double, min? : Double, max? : Double, step? : Double, label? : UiText, disabled? : Bool) -> UiItem
 
 pub fn spacer() -> UiNode
@@ -125,6 +139,8 @@ pub fn spacer() -> UiNode
 pub fn square_marker(Int32, Int32, UiPaint, radius? : Int32) -> UiShape
 
 pub fn stack(Array[UiSection], motion? : UiMotion) -> UiGroup
+
+pub fn stat_card(String, UiText, UiText, delta? : UiText, tone? : UiTone, style? : UiStyle) -> UiNode
 
 pub fn[Model : Eq, Event : @json.FromJson, Data : Eq + @json.FromJson + @json.ToJson] stored_app(@core.Storage[Model, Data], init~ : () -> @core.UpdateResult[Model, Event], update~ : (Event, Model) -> @core.UpdateResult[Model, Event], view~ : (Model, @core.StorageStatus, @core.Environment) -> UiLayout, storage_action? : (Event) -> @core.StorageAction?, on_input? : (String, UiInput) -> Result[Event, String], on_gesture? : (UiGestureEvent) -> Result[Event, String], subscriptions? : (Model, @core.Environment) -> Array[@core.Sub[Event]], key? : String, slices? : Map[String, @core.Slice[Model]], theme? : UiTheme) -> @core.Core[@core.Stored[Model, Data], @core.StoredEvent[Event]]
 
@@ -717,9 +733,7 @@ pub struct UiLayout {
   // private fields
 }
 pub fn UiLayout::apply_values_patch(Self, Map[String, @json.Json]) -> Result[Self, String]
-pub fn UiLayout::diff_dgw2_patch(Self, Self, @core.Dgw2StringTable) -> Bytes?
-pub fn UiLayout::diff_values_patch(Self, Self) -> (@json.Json, String)?
-pub fn UiLayout::encode_dgw2_screen(Self, @core.Dgw2StringTable) -> Bytes
+pub fn UiLayout::diff_values_patch(Self, Self) -> @json.Json?
 pub fn UiLayout::measure(Self, @core.Environment) -> Result[UiLayoutMetrics, String]
 pub fn UiLayout::nav_stack(Self, UiNavStack) -> Self
 pub fn[Event : @json.ToJson] UiLayout::present_detail(Self, UiSheet, env~ : @core.Environment, on_dismiss~ : Event, rows? : String, min_column? : Int32) -> Self
@@ -869,6 +883,7 @@ pub fn UiNode::draggable(Self, String, String, drag_type? : String) -> Self
 pub fn UiNode::drop_target(Self, String, accepts? : Array[String], on_drop? : UiAction) -> Self
 pub fn UiNode::effect(Self, String, uniforms? : Array[UiShaderUniform], bindings? : Array[UiHostBinding]) -> Self
 pub fn UiNode::elevation(Self, Int32) -> Self
+pub fn UiNode::frame(Self, width? : Int32, height? : Int32, min_width? : Int32, max_width? : Int32, min_height? : Int32, max_height? : Int32) -> Self
 pub fn UiNode::gestures(Self, String, Array[UiGesture], axis? : UiScrollAxis, live? : Bool, preview? : Bool, bindings? : Array[UiGestureBinding], snap? : UiSpringSnap) -> Self
 pub fn UiNode::grow(Self) -> Self
 pub fn UiNode::height(Self, Int32) -> Self
@@ -882,6 +897,7 @@ pub fn UiNode::offset(Self, x? : Int32, y? : Int32) -> Self
 pub fn UiNode::on_tap(Self, String, UiAction) -> Self
 pub fn UiNode::opacity(Self, Double) -> Self
 pub fn UiNode::padding(Self, x? : Int32, y? : Int32) -> Self
+pub fn UiNode::padding_all(Self, Int32) -> Self
 pub fn UiNode::padding_edges(Self, top? : Int32, trailing? : Int32, bottom? : Int32, leading? : Int32) -> Self
 pub fn UiNode::radius(Self, Int32) -> Self
 pub fn UiNode::rotation(Self, Double) -> Self
@@ -893,6 +909,8 @@ pub fn UiNode::style(Self, UiControlStyle) -> Self
 pub fn UiNode::swipe_actions(Self, leading? : Array[UiButton], trailing? : Array[UiButton]) -> Self
 pub fn UiNode::transition(Self, fade? : Bool, slide_x? : Int32, slide_y? : Int32, scale? : Double, ms? : Int32, curve? : UiAnimCurve) -> Self
 pub fn UiNode::weight(Self, Int32) -> Self
+pub fn UiNode::when(Self, Bool, (Self) -> Self) -> Self
+pub fn[T] UiNode::when_some(Self, T?, (Self, T) -> Self) -> Self
 pub fn UiNode::width(Self, Int32) -> Self
 
 #derive(Eq, @debug.Debug)
@@ -988,7 +1006,6 @@ pub(all) struct UiScreen {
 }
 pub fn UiScreen::apply_values_patch(Self, Map[String, @json.Json]) -> Result[Self, String]
 pub fn UiScreen::from_json_value(@json.Json) -> Result[Self, String]
-pub fn UiScreen::inline_content(Self, sections? : Map[String, String], items? : Map[String, String], wrap? : Array[String]) -> Result[@json.Json, String]
 pub fn UiScreen::styled(Self, UiStyle) -> @json.Json
 pub fn UiScreen::to_json_string(Self) -> String
 pub fn UiScreen::to_json_value(Self) -> @json.Json

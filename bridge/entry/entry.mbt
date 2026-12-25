@@ -2,10 +2,10 @@
 /// Shared foreign-library entrypoint for MoonBit apps. An app installs its
 /// initializer once through `deng_setup`; the remaining bridge exports stay
 /// identical across apps.
-let ready : Ref[Bool] = { val: false }
+let ready : Ref[Bool] = { val: false, }
 
 ///|
-let initializer : Ref[(() -> Unit)?] = { val: None }
+let initializer : Ref[(() -> Unit)?] = { val: None, }
 
 ///|
 pub fn configure(init : () -> Unit) -> Unit {
@@ -68,39 +68,4 @@ pub fn rows(
 ) -> String {
   ensure_ready()
   @bridge.read_rows(key, offset, limit, generation)
-}
-
-///|
-pub fn snapshot_bin() -> Bytes {
-  ensure_ready()
-  @bridge.snapshot_bin()
-}
-
-///|
-pub fn dispatch_bin(raw : Bytes) -> Bytes {
-  ensure_ready()
-  @bridge.dispatch_bin(raw)
-}
-
-///|
-pub fn resolve_bin(id : Int32, raw : Bytes) -> Bytes {
-  ensure_ready()
-  @bridge.resolve_bin(id, raw)
-}
-
-///|
-pub fn set_env_bin(raw : Bytes) -> Bytes {
-  ensure_ready()
-  @bridge.set_env_bin(raw)
-}
-
-///|
-pub fn rows_bin(
-  key : String,
-  offset : Int32,
-  limit : Int32,
-  generation : Int32,
-) -> Bytes {
-  ensure_ready()
-  @bridge.read_rows_bin(key, offset, limit, generation)
 }

@@ -3,6 +3,60 @@ import SwiftUI
 import AppKit
 #endif
 
+public struct DengRoutePath: Equatable, Codable, Sendable {
+  public let version: Int
+  public let tab: Int
+  public let path: [Int]
+  public let retained: [Int]
+  public let presented: Bool
+
+  public var current: Int? { path.last }
+  public var canGoBack: Bool { presented || path.count > 1 }
+  public var valid: Bool {
+    guard tab >= 0, (1...65).contains(path.count),
+          (path.count...1024).contains(retained.count) else { return false }
+    let pathSet = Set(path)
+    let retainedSet = Set(retained)
+    return pathSet.count == path.count &&
+      retainedSet.count == retained.count &&
+      pathSet.isSubset(of: retainedSet)
+  }
+
+  public func popTarget(for destinations: [Int]) -> Int? {
+    let old = path.dropFirst()
+    guard !presented, destinations.count < old.count, old.starts(with: destinations)
+    else { return nil }
+    return destinations.last ?? path.first
+  }
+
+  @MainActor public func binding(
+    onPop: @escaping (_ ancestor: Int, _ expected: Int) -> Void
+  ) -> Binding<[Int]> {
+    Binding(get: { Array(path.dropFirst()) }, set: { newPath in
+      if let target = popTarget(for: newPath) { onPop(target, version) }
+    })
+  }
+
+  @MainActor public func presentation(
+    onDismiss: @escaping (_ expected: Int) -> Void
+  ) -> Binding<Bool> {
+    Binding(get: { presented }, set: { value in
+      if presented && !value { onDismiss(version) }
+    })
+  }
+}
+
+private enum DengMotionPreference: EnvironmentKey {
+  static let defaultValue = true
+}
+
+extension EnvironmentValues {
+  public var dengMotionEnabled: Bool {
+    get { self[DengMotionPreference.self] && !dengReduceMotion }
+    set { self[DengMotionPreference.self] = newValue }
+  }
+}
+
 public struct DengRouteScrollMemory: Equatable, Sendable {
   public private(set) var offsets: [Int: CGFloat] = [:]
   public private(set) var activeEntry: Int?
@@ -42,7 +96,7 @@ public struct DengMotionTheme: Codable, Equatable, Sendable {
   public let route, tab, card, fade, press, release: Double
   public let pressScale, parallax, corner: CGFloat
 
-  private enum CodingKeys: String, CodingKey {
+  private enum CodingKeys: String, CodingKey, CaseIterable {
     case route_ms, tab_ms, card_ms, fade_ms, press_ms, release_ms
     case press_percent, parallax_percent, corner
   }
@@ -65,26 +119,21 @@ public struct DengMotionTheme: Codable, Equatable, Sendable {
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     var values: [String: Int] = [:]
-    for key in [CodingKeys.route_ms, .tab_ms, .card_ms, .fade_ms, .press_ms,
-                .release_ms, .press_percent, .parallax_percent, .corner] {
-      if let v = try c.decodeIfPresent(Int.self, forKey: key) {
-        values[key.rawValue] = v
-      }
+    for key in CodingKeys.allCases {
+      if let v = try c.decodeIfPresent(Int.self, forKey: key) { values[key.rawValue] = v }
     }
     self.init(values)
   }
 
   public func encode(to encoder: Encoder) throws {
     var c = encoder.container(keyedBy: CodingKeys.self)
-    try c.encode(Int((route * 1000).rounded()), forKey: .route_ms)
-    try c.encode(Int((tab * 1000).rounded()), forKey: .tab_ms)
-    try c.encode(Int((card * 1000).rounded()), forKey: .card_ms)
-    try c.encode(Int((fade * 1000).rounded()), forKey: .fade_ms)
-    try c.encode(Int((press * 1000).rounded()), forKey: .press_ms)
-    try c.encode(Int((release * 1000).rounded()), forKey: .release_ms)
-    try c.encode(Int((pressScale * 100).rounded()), forKey: .press_percent)
-    try c.encode(Int((parallax * 100).rounded()), forKey: .parallax_percent)
-    try c.encode(Int(corner.rounded()), forKey: .corner)
+    let encoded: [(CodingKeys, Double)] = [
+      (.route_ms, route * 1000), (.tab_ms, tab * 1000), (.card_ms, card * 1000),
+      (.fade_ms, fade * 1000), (.press_ms, press * 1000), (.release_ms, release * 1000),
+      (.press_percent, Double(pressScale * 100)), (.parallax_percent, Double(parallax * 100)),
+      (.corner, Double(corner)),
+    ]
+    for (key, value) in encoded { try c.encode(Int(value.rounded()), forKey: key) }
   }
 }
 

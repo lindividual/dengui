@@ -109,31 +109,55 @@ test "parse_protocol_schema validates errors" {
 
 ///|
 test "emit_protocol_swift generates enums, validators, and patcher" {
-  guard @codegen.parse_protocol_schema(sample_protocol_schema_json) is Ok(schema) else {
+  guard @codegen.parse_protocol_schema(sample_protocol_schema_json)
+    is Ok(schema) else {
     fail("expected valid protocol schema")
   }
   let swift = @codegen.emit_protocol_swift(schema)
-  assert_true(swift.contains("enum DengUiTone: String, Codable, Equatable, Sendable"))
+  assert_true(
+    swift.contains("enum DengUiTone: String, Codable, Equatable, Sendable"),
+  )
   assert_true(swift.contains("case `default`"))
-  assert_true(swift.contains("public enum DengUiDateMode: String, Codable, Equatable, Sendable"))
+  assert_true(
+    swift.contains(
+      "public enum DengUiDateMode: String, Codable, Equatable, Sendable",
+    ),
+  )
   assert_true(swift.contains("case dateTime = \"date_time\""))
-  assert_true(swift.contains("enum DengUiKeyModifier: String, Codable, Equatable, Hashable, Sendable"))
+  assert_true(
+    swift.contains(
+      "enum DengUiKeyModifier: String, Codable, Equatable, Hashable, Sendable",
+    ),
+  )
   assert_true(swift.contains("static func isValidSvgPath(_ d: String) -> Bool"))
-  assert_true(swift.contains("static func isValidAssetPath(_ path: String) -> Bool"))
-  assert_true(swift.contains("static func isValidDateValue(_ raw: String, mode: DengUiDateMode) -> Bool"))
-  assert_true(swift.contains("static func applyValuesPatchJSON(_ values: [String: JSONValue], to prev: JSONValue) -> JSONValue"))
+  assert_true(
+    swift.contains("static func isValidAssetPath(_ path: String) -> Bool"),
+  )
+  assert_true(
+    swift.contains(
+      "static func isValidDateValue(_ raw: String, mode: DengUiDateMode) -> Bool",
+    ),
+  )
+  assert_true(
+    swift.contains(
+      "static func applyValuesPatchJSON(_ values: [String: JSONValue], to prev: JSONValue) -> JSONValue",
+    ),
+  )
   assert_true(swift.contains("case \"text_field\", \"text_area\":"))
 }
 
 ///|
 test "emit_protocol_kotlin generates enums with fallback/strict errors and CoW patcher" {
-  guard @codegen.parse_protocol_schema(sample_protocol_schema_json) is Ok(schema) else {
+  guard @codegen.parse_protocol_schema(sample_protocol_schema_json)
+    is Ok(schema) else {
     fail("expected valid protocol schema")
   }
   let kt = @codegen.emit_protocol_kotlin(schema)
   assert_true(kt.contains("package ai.dengui.android"))
   assert_true(kt.contains("entries.firstOrNull { it.wire == wire } ?: Default"))
-  assert_true(kt.contains("throw IllegalArgumentException(\"Unknown UiDateMode: $wire\")"))
+  assert_true(
+    kt.contains("throw IllegalArgumentException(\"Unknown UiDateMode: $wire\")"),
+  )
   assert_true(kt.contains("private fun patchJsonSectionArrayCow("))
   assert_true(kt.contains("values.has(\"\\$title\")"))
   assert_true(kt.contains("values.has(\"$id.\\$subtitle\")"))
@@ -142,20 +166,37 @@ test "emit_protocol_kotlin generates enums with fallback/strict errors and CoW p
 
 ///|
 test "emit_protocol_js and emit_protocol_dts generate matching Web protocol" {
-  guard @codegen.parse_protocol_schema(sample_protocol_schema_json) is Ok(schema) else {
+  guard @codegen.parse_protocol_schema(sample_protocol_schema_json)
+    is Ok(schema) else {
     fail("expected valid protocol schema")
   }
   let js = @codegen.emit_protocol_js(schema)
-  assert_true(js.contains("export const BUILTIN_ICON_NAMES = Object.freeze(['sparkles', 'home', 'settings']);"))
+  assert_true(
+    js.contains(
+      "export const BUILTIN_ICON_NAMES = Object.freeze(['sparkles', 'home', 'settings']);",
+    ),
+  )
   assert_true(js.contains("export function isValidSvgPath(d)"))
   assert_true(js.contains("export function isValidAssetPath(src)"))
   assert_true(js.contains("export function isValidDateValue(raw, mode)"))
-  assert_true(js.contains("export function applyValuesPatchToScreen(prev, values)"))
-  assert_true(js.contains("item.kind === 'text_field' || item.kind === 'text_area'"))
+  assert_true(
+    js.contains("export function applyValuesPatchToScreen(prev, values)"),
+  )
+  assert_true(
+    js.contains("item.kind === 'text_field' || item.kind === 'text_area'"),
+  )
 
   let dts = @codegen.emit_protocol_dts(schema)
-  assert_true(dts.contains("export type DengUiTone = \"default\" | \"secondary\" | \"accent\";"))
-  assert_true(dts.contains("export type DengUiBuiltinIcon = \"sparkles\" | \"home\" | \"settings\";"))
+  assert_true(
+    dts.contains(
+      "export type DengUiTone = \"default\" | \"secondary\" | \"accent\";",
+    ),
+  )
+  assert_true(
+    dts.contains(
+      "export type DengUiBuiltinIcon = \"sparkles\" | \"home\" | \"settings\";",
+    ),
+  )
   assert_true(dts.contains("export function applyValuesPatchToScreen<T>"))
 }
 
@@ -190,23 +231,18 @@ test "emit_protocol emits DTOs and binary enum ordinals across Swift, Kotlin, an
     fail("expected valid schema with dto")
   }
   let swift = @codegen.emit_protocol_swift(schema)
-  assert_true(swift.contains("var binaryOrdinal: UInt8"))
-  assert_true(swift.contains("static func fromBinaryOrdinal(_ ordinal: UInt8)"))
-  assert_true(swift.contains("static func builtinIcon(at ordinal: UInt8)"))
-  assert_true(swift.contains("struct DengUiFocus: Codable, Equatable, Sendable"))
+  assert_true(
+    swift.contains("struct DengUiFocus: Codable, Equatable, Sendable"),
+  )
   assert_true(swift.contains("seq >= 1"))
 
   let kt = @codegen.emit_protocol_kotlin(schema)
-  assert_true(kt.contains("val binaryOrdinal: Int"))
-  assert_true(kt.contains("fun fromBinaryOrdinal(ordinal: Int): DengUiTone"))
-  assert_true(kt.contains("fun builtinIconAt(ordinal: Int): String?"))
+  assert_true(kt.contains("enum class DengUiTone(val wire: String)"))
   assert_true(kt.contains("data class DengUiFocus("))
   assert_true(kt.contains("require("))
 
   let js = @codegen.emit_protocol_js(schema)
-  assert_true(js.contains("export const ENUM_CASES"))
-  assert_true(js.contains("export function enumFromOrdinal(name, ordinal)"))
-  assert_true(js.contains("export function builtinIconAt(ordinal)"))
+  assert_true(js.contains("export const BUILTIN_ICON_NAMES"))
 
   let dts = @codegen.emit_protocol_dts(schema)
   assert_true(dts.contains("export interface DengUiFocus"))
@@ -244,8 +280,12 @@ test "emit_protocol handles array fields, non_empty checks, and string defaults"
   }
   let swift = @codegen.emit_protocol_swift(schema)
   assert_true(swift.contains("let sections: [DengUiSection]"))
-  assert_true(swift.contains("let tags: [String]?"))
-  assert_true(swift.contains("try c.decodeIfPresent(String.self, forKey: .edge) ?? \"bottom\""))
+  assert_true(swift.contains("var tags: [String]? = nil"))
+  assert_true(
+    swift.contains(
+      "try c.decodeIfPresent(String.self, forKey: .edge) ?? \"bottom\"",
+    ),
+  )
   assert_true(swift.contains("guard !id.isEmpty, !anchorId.isEmpty else"))
 
   let kt = @codegen.emit_protocol_kotlin(schema)
@@ -260,45 +300,4 @@ test "emit_protocol handles array fields, non_empty checks, and string defaults"
   assert_true(dts.contains("export interface DengUiSection"))
   assert_true(dts.contains("sections: DengUiSection[];"))
   assert_true(dts.contains("tags: string[] | null;"))
-}
-
-///|
-test "protocol emitters emit DGW2 node, modifier, host_var, and a11y enum ordinals" {
-  let raw =
-    #|{
-    #|  "version": 1,
-    #|  "name": "DengSemanticProtocol",
-    #|  "enums": [
-    #|    { "name": "DengUiNodeKind", "cases": ["column", "row", "overlay", "wrap", "scroll", "pager", "refresh", "spacer", "text", "image", "custom", "item"], "fallback": "item" },
-    #|    { "name": "DengUiModifierCurve", "cases": ["linear", "ease_in", "ease_out", "ease_in_out", "spring"], "fallback": "spring" },
-    #|    { "name": "DengUiHostSourceKind", "cases": ["gesture", "scroll", "geometry", "interaction", "clock"], "fallback": "clock" },
-    #|    { "name": "DengUiA11yRole", "cases": ["button", "header", "link", "image", "summary"], "fallback": "summary" }
-    #|  ],
-    #|  "icons": { "builtin": ["home"], "svg_max_length": 4096, "asset_max_length": 128 },
-    #|  "date_validation": { "min_year": 1900, "max_year": 2100 },
-    #|  "values_patch": { "screen_title_key": "$title", "items": [{ "kinds": ["row"], "fields": [{ "suffix": "", "target": "title", "transform": "raw" }] }] },
-    #|  "dtos": []
-    #|}
-  let schema = match @codegen.parse_protocol_schema(raw) {
-    Ok(s) => s
-    Err(e) => fail(e)
-  }
-  let swift = @codegen.emit_protocol_swift(schema)
-  assert_true(swift.contains("enum DengUiNodeKind:"))
-  assert_true(swift.contains("case .custom: return 10"))
-  assert_true(swift.contains("case .item: return 11"))
-  assert_true(swift.contains("case .spring: return 4"))
-  assert_true(swift.contains("case .clock: return 4"))
-  assert_true(swift.contains("case .summary: return 4"))
-
-  let kt = @codegen.emit_protocol_kotlin(schema)
-  assert_true(kt.contains("enum class DengUiNodeKind("))
-  assert_true(kt.contains("Item(\"item\", 11)"))
-  assert_true(kt.contains("Spring(\"spring\", 4)"))
-  assert_true(kt.contains("Clock(\"clock\", 4)"))
-  assert_true(kt.contains("Summary(\"summary\", 4)"))
-
-  let js = @codegen.emit_protocol_js(schema)
-  assert_true(js.contains("DengUiNodeKind: Object.freeze(['column', 'row', 'overlay', 'wrap', 'scroll', 'pager', 'refresh', 'spacer', 'text', 'image', 'custom', 'item'])"))
-  assert_true(js.contains("DengUiA11yRole: Object.freeze(['button', 'header', 'link', 'image', 'summary'])"))
 }

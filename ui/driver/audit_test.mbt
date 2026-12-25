@@ -139,20 +139,18 @@ test "driver exposes simulate_host_var and audits custom_slots and effects" {
         ShaderUniform("u_time"),
       )
       let hero = @ui.custom_slot(
-        "wave_canvas",
-        "wave_data",
-        Literal("Audio waveform"),
-        ratio=2.0,
-      )
+          "wave_canvas",
+          "wave_data",
+          Literal("Audio waveform"),
+          ratio=2.0,
+        )
         .bind_host_vars([parallax])
         .effect(
           "liquid_glass",
           uniforms=[@ui.ui_uniform_float("u_blur", 8.0)],
           bindings=[time_uniform],
         )
-      @ui.ui_page("studio", Literal("Studio"), [
-        @ui.compose("hero_sec", hero),
-      ])
+      @ui.ui_page("studio", Literal("Studio"), [@ui.compose("hero_sec", hero)])
     },
   )
   let report = @driver.run(core, [
@@ -161,7 +159,11 @@ test "driver exposes simulate_host_var and audits custom_slots and effects" {
       "vars": { "scroll:feed:offset_y": 100.0, "clock:bg:elapsed_sec": 3.0 },
       "expect": {
         "targets": [
-          { "source": "scroll:feed:offset_y", "target": "opacity", "value": 0.6 },
+          {
+            "source": "scroll:feed:offset_y",
+            "target": "opacity",
+            "value": 0.6,
+          },
           {
             "source": "clock:bg:elapsed_sec",
             "target": "uniform:u_time",

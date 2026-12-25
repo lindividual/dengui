@@ -116,8 +116,7 @@ async fn resolve_dengui_dir_with(
   }
   match home_dir {
     Some(home) if home != "" =>
-      for
-        rel in [".dengui/current/share/dengui", ".dengui/current"] {
+      for rel in [".dengui/current/share/dengui", ".dengui/current"] {
         let candidate = @lib.join_path(home, rel)
         if is_dengui_root(candidate) {
           return @fs.realpath(candidate)

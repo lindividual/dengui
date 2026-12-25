@@ -146,26 +146,19 @@ test "correlated effect resolution, stale ids, and chained effects" {
 }
 
 ///|
-test "environment parsing supports flat and nested dialects" {
+test "environment parsing uses canonical flat JSON" {
   let flat = @core.parse_environment(
-    "{\"viewport_width\":390,\"viewport_height\":844,\"scale\":3,\"font_scale\":1.25,\"now_ms\":1733800000123,\"safe_area_top\":47,\"safe_area_bottom\":34,\"color_scheme\":\"dark\",\"horizontal_size_class\":\"compact\",\"os\":\"ios\",\"host\":\"swiftui\"}",
+    "{\"viewport_width\":390,\"viewport_height\":844,\"scale\":3,\"font_scale\":1.25,\"now_ms\":1733800000123,\"safe_area_top\":47,\"safe_area_bottom\":34,\"keyboard_visible\":true,\"keyboard_bottom_inset\":280,\"lifecycle\":\"active\",\"color_scheme\":\"dark\",\"horizontal_size_class\":\"compact\",\"os\":\"ios\",\"host\":\"swiftui\"}",
   )
   assert_eq(flat.safe_width(), 390.0)
   assert_eq(flat.safe_height(), 763.0)
   assert_true(flat.is_compact())
+  assert_true(flat.keyboard_visible)
+  assert_eq(flat.keyboard_bottom_inset, 280.0)
+  assert_eq(flat.lifecycle, "active")
   assert_eq(flat.color_scheme, "dark")
   assert_eq(flat.font_scale, 1.25)
   assert_eq(flat.now_ms, 1733800000123L)
-
-  let nested = @core.parse_environment(
-    "{\"screen\":{\"width\":1200,\"height\":800,\"scale\":2},\"safe_area\":{\"top\":24,\"bottom\":0,\"left\":0,\"right\":0},\"keyboard\":{\"visible\":true,\"bottom_inset\":280},\"scene_phase\":\"active\"}",
-  )
-  assert_eq(nested.viewport_width, 1200.0)
-  assert_eq(nested.safe_area_top, 24.0)
-  assert_true(nested.keyboard_visible)
-  assert_eq(nested.keyboard_bottom_inset, 280.0)
-  assert_eq(nested.lifecycle, "active")
-  assert_false(nested.is_compact())
 
   let bad = @core.parse_environment("not json")
   assert_eq(bad, @core.Environment::default())
@@ -476,7 +469,7 @@ test "Effect::then_effect, effect_sequence, map, and prefix_key enforce strict s
 test "compact policy uses safe dimensions and ignores invalid host metrics" {
   let env = @core.parse_environment(
     (
-      #|{"viewport_width":660,"viewport_height":380,"safe_area":{"leading":45,"trailing":16,"left":0,"top":-1},"font_scale":-1,"scale":0,"keyboard_bottom_inset":-10}
+      #|{"viewport_width":660,"viewport_height":380,"safe_area_leading":45,"safe_area_trailing":16,"safe_area_top":-1,"font_scale":-1,"scale":0,"keyboard_bottom_inset":-10}
     ),
   )
   assert_eq(env.safe_width(), 599.0)
@@ -490,10 +483,33 @@ test "compact policy uses safe dimensions and ignores invalid host metrics" {
   let compact = { ..wider, horizontal_size_class: "compact", }
   assert_true(compact.is_compact())
   assert_false(@core.Environment::default().is_compact())
-  let legacy = @core.parse_environment(
-    (
-      #|{"viewport_width":-1,"screen":{"width":700},"safe_area":{"left":21,"right":4}}
-    ),
+}
+
+///|
+test "environment capabilities normalize, query, and omit empty wire field" {
+  let empty = @core.Environment::default()
+  assert_false(empty.supports("biometrics.authenticate"))
+  assert_false(empty.to_json_value() is { "capabilities": _, .. })
+
+  let env = empty.with_capabilities([
+    "url.open", " ", "clipboard.read", "url.open", "biometrics.authenticate",
+  ])
+  assert_eq(env.capabilities, [
+    "biometrics.authenticate", "clipboard.read", "url.open",
+  ])
+  assert_true(env.supports("clipboard.read"))
+  assert_true(env.supports(" url.open "))
+  assert_false(env.supports("iap.purchase"))
+  assert_false(env.supports(""))
+
+  let encoded = env.to_json_value()
+  assert_true(
+    encoded
+    is {
+      "capabilities": ["biometrics.authenticate", "clipboard.read", "url.open"],
+      ..
+    },
   )
-  assert_eq(legacy.safe_width(), 675.0)
+  let reparsed = @core.parse_environment(encoded.stringify())
+  assert_eq(reparsed.capabilities, env.capabilities)
 }

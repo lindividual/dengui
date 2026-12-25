@@ -1,4 +1,3 @@
 import {
   "dengui/core",
-  "moonbitlang/core/encoding/utf8",
 }

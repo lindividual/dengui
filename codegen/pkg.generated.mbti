@@ -9,15 +9,11 @@ import {
 // Values
 pub fn emit_capabilities_kotlin(CapabilitySchema, package_name? : String) -> String
 
+pub fn emit_capabilities_moonbit(CapabilitySchema) -> String
+
 pub fn emit_capabilities_swift(CapabilitySchema) -> String
 
 pub fn emit_capabilities_ts(CapabilitySchema) -> String
-
-pub fn emit_kotlin(AppSchema, package_name? : String) -> String
-
-pub fn emit_kotlin_compose(AppSchema, package_name? : String) -> String
-
-pub fn emit_moonbit(AppSchema) -> String
 
 pub fn emit_protocol_dts(ProtocolSchema) -> String
 
@@ -36,12 +32,6 @@ pub fn emit_slots_kotlin(AppSchema, package_name? : String) -> String
 pub fn emit_slots_moonbit(AppSchema) -> String
 
 pub fn emit_slots_swift(AppSchema) -> String
-
-pub fn emit_swift(AppSchema) -> String
-
-pub fn emit_swift_store(AppSchema) -> String
-
-pub fn emit_ts(AppSchema) -> String
 
 pub fn parse_capability_schema(String) -> Result[CapabilitySchema, String]
 
@@ -63,10 +53,7 @@ pub fn to_snake_case(String) -> String
 #derive(Eq, @debug.Debug)
 pub(all) struct AppSchema {
   name : String
-  structs : Array[StructDef]
   enums : Array[EnumDef]
-  view_model : Array[FieldDef]
-  events : Array[EventDef]
   slot_view_models : Array[SlotViewModelDef]
 }
 
@@ -229,12 +216,6 @@ pub(all) struct SlotViewModelDef {
   slice : String
   fields : Array[FieldDef]
   triggers : Array[EventDef]
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) struct StructDef {
-  name : String
-  fields : Array[FieldDef]
 }
 
 // Type aliases

@@ -43,7 +43,7 @@ pub(all) enum UiGradient {
 
 ///|
 pub fn gradient_stop(position : Int32, paint : UiPaint) -> UiGradientStop {
-  { position: position.clamp(min=0, max=100), paint }
+  { position: position.clamp(min=0, max=100), paint, }
 }
 
 ///|
@@ -276,13 +276,7 @@ pub fn wrap(
   run_gap? : Int32,
   align~ : UiAlign = Start,
 ) -> UiNode {
-  node(
-    "wrap",
-    children~,
-    gap~,
-    run_gap=run_gap.unwrap_or(gap),
-    align~,
-  )
+  node("wrap", children~, gap~, run_gap=run_gap.unwrap_or(gap), align~)
 }
 
 ///|
@@ -583,8 +577,7 @@ fn local_asset(path : String) -> Bool {
 
 ///|
 fn remote_https_url(url : String) -> Bool {
-  guard url.has_prefix("https://") && url.length() >= 9 && url.length() <= 2048
-  else {
+  guard url.has_prefix("https://") && url.length() >= 9 && url.length() <= 2048 else {
     return false
   }
   let host_start = url[8]
@@ -653,9 +646,16 @@ fn valid_slot_ident(s : String) -> Bool {
 }
 
 ///|
-fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
+fn NodeSpec::valid_tree(
+  self : NodeSpec,
+  items : Array[UiItem],
+  passive_root : Bool,
+  allow_interactive_slot : Bool,
+) -> Bool {
   let mut count = 0
   let mut next = 0
+  let max_count = if passive_root { 256 } else { 512 }
+  let max_depth = if passive_root { 24 } else { 32 }
   fn visit(n : NodeSpec, depth : Int32, passive : Bool, inside : Bool) -> Bool {
     count += 1
     if n.gesture is Some(g) && (passive || inside || !g.valid()) {
@@ -691,8 +691,8 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
     }
     guard (n.control is None || (n.kind == "item" && !passive)) &&
       (n.caption is Some(_)) == (passive && n.kind is ("text" | "image")) &&
-      count <= 512 &&
-      depth <= 32 &&
+      count <= max_count &&
+      depth <= max_depth &&
       n.align is ("start" | "center" | "end" | "stretch") &&
       n.gap >= 0 &&
       n.gap <= 512 &&
@@ -702,7 +702,12 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
       n.below <= 8192 &&
       n.weight >= 0 &&
       n.weight <= 12 &&
-      n.modifiers.map(ms => ms.length() <= 32 && ms.iter().all(m => m.valid(passive))).unwrap_or(true) else {
+      n.modifiers
+      .map(ms => {
+        ms.length() <= 32 &&
+        ms.iter().all(m => m.valid(passive, allow_interactive_slot~))
+      })
+      .unwrap_or(true) else {
       return false
     }
     if n.kind != "scroll" && (n.axis != "" || n.snap is Some(_)) {
@@ -710,7 +715,10 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
     }
     match n.kind {
       "column" | "row" | "overlay" | "wrap" | "pager" | "refresh" => {
-        guard n.slot == -1 else { return false }
+        guard (!passive || n.kind is ("column" | "row" | "overlay" | "wrap")) &&
+          n.slot == -1 else {
+          return false
+        }
         for child in n.children {
           if !visit(child, depth + 1, passive, surface) {
             return false
@@ -736,7 +744,8 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
             return false
           }
         } else {
-          guard n.slot == next &&
+          guard !passive &&
+            n.slot == next &&
             next < items.length() &&
             items[next] is Row(action=None, actions=[], ..) else {
             return false
@@ -779,10 +788,8 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
     }
     guard (n.kind == "text") == (n.typography is Some(_)) &&
       (n.kind == "image") == (n.image is Some(_)) &&
-      (n.kind == "custom") == (n.custom is Some(_)) else {
-      return false
-    }
-    guard n.typography.map(t => t.valid()).unwrap_or(true) &&
+      (n.kind == "custom") == (n.custom is Some(_)) &&
+      n.typography.map(t => t.valid()).unwrap_or(true) &&
       n.image.map(i => i.valid()).unwrap_or(true) else {
       return false
     }
@@ -795,14 +802,24 @@ fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
     }
     true
   }
-  visit(self, 1, false, false) && next == items.length()
+  visit(self, 1, passive_root, false) &&
+  (passive_root || next == items.length())
+}
+
+///|
+fn NodeSpec::valid(self : NodeSpec, items : Array[UiItem]) -> Bool {
+  self.valid_tree(items, false, false)
 }
 
 ///|
 fn NodeSpec::has_explicit_height(self : NodeSpec) -> Bool {
   self.modifiers
-    .map(ms => ms.iter().any(m => m.kind == "size" && m.height.map(h => h > 0).unwrap_or(false)))
-    .unwrap_or(false)
+  .map(ms => {
+    ms
+    .iter()
+    .any(m => m.kind == "size" && m.height.map(h => h > 0).unwrap_or(false))
+  })
+  .unwrap_or(false)
 }
 
 ///|
@@ -810,70 +827,7 @@ fn NodeSpec::valid_passive(
   self : NodeSpec,
   allow_interactive_slot~ : Bool = false,
 ) -> Bool {
-  let mut count = 0
-  fn visit(n : NodeSpec, depth : Int32) -> Bool {
-    count += 1
-    guard count <= 256 &&
-      depth <= 24 &&
-      n.gesture is None &&
-      n.pager is None &&
-      n.refresh is None &&
-      n.control is None &&
-      n.custom is None &&
-      n.slot == -1 &&
-      (n.caption is Some(_)) == (n.kind is ("text" | "image")) &&
-      n.align is ("start" | "center" | "end" | "stretch") &&
-      n.gap >= 0 &&
-      n.gap <= 512 &&
-      n.run_gap >= 0 &&
-      n.run_gap <= 512 &&
-      n.below >= 0 &&
-      n.below <= 8192 &&
-      n.weight >= 0 &&
-      n.weight <= 12 &&
-      n.modifiers.map(ms => ms.length() <= 32 && ms.iter().all(m => m.valid(true, allow_interactive_slot~))).unwrap_or(true) else {
-      return false
-    }
-    if n.kind != "scroll" && (n.axis != "" || n.snap is Some(_)) {
-      return false
-    }
-    match n.kind {
-      "column" | "row" | "overlay" | "wrap" =>
-        for child in n.children {
-          if !visit(child, depth + 1) {
-            return false
-          }
-        }
-      "scroll" => {
-        guard n.axis is ("horizontal" | "vertical") &&
-          n.snap.map(s => s is ("page" | "aligned")).unwrap_or(true) &&
-          n.children.length() == 1 else {
-          return false
-        }
-        if !visit(n.children[0], depth + 1) {
-          return false
-        }
-      }
-      "spacer" => if !n.children.is_empty() { return false }
-      "text" | "image" => {
-        guard n.children.is_empty() else { return false }
-        guard n.caption is Some(raw) && UiText::from_json_value(raw) is Ok(_) else {
-          return false
-        }
-      }
-      _ => return false
-    }
-    guard (n.kind == "text") == (n.typography is Some(_)) &&
-      (n.kind == "image") == (n.image is Some(_)) else {
-      return false
-    }
-    guard n.typography.map(t => t.valid()).unwrap_or(true) &&
-      n.image.map(i => i.valid()).unwrap_or(true) else {
-      return false
-    }
-    true
-  }
-  visit(self, 1)
+  self.valid_tree([], true, allow_interactive_slot)
 }
 
 ///|

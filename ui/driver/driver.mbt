@@ -7,6 +7,10 @@ struct Driver[Model, Event] {
   session : @ui.UiSession
   mut clock : @testing.VirtualClock
   records : @testing.MemoryStorage
+  secure_records : Map[String, String]
+  mock_permissions : Map[String, String]
+  mut mock_biometrics : String
+  mut mock_clipboard : String?
   mut storage : @testing.StorageQueue
   conflicts : Array[@testing.DbConflict]
   mut conflict_count : Int64
@@ -29,6 +33,10 @@ pub fn[Model, Event] Driver::new(
     session: @ui.UiSession::new(),
     clock: @testing.VirtualClock::new(),
     records: @testing.MemoryStorage::new(),
+    secure_records: Map([]),
+    mock_permissions: Map([]),
+    mock_biometrics: "authenticated",
+    mock_clipboard: None,
     storage: @testing.StorageQueue::new(),
     conflicts: [],
     conflict_count: 0L,
@@ -117,6 +125,7 @@ fn viewport(
       "reduce_motion"? : r,
       "locale"? : language,
       "color_scheme"? : theme,
+      "capabilities"? : raw_caps,
       ..
     } &&
     positive(w) is Some(width) else {
@@ -185,31 +194,41 @@ fn viewport(
     (edges[0] + edges[2] > 0 && edges[0] + edges[2] >= height) {
     return Err("safe_area must leave a positive content viewport")
   }
-  Ok({
-    ..env,
-    viewport_width: width,
-    viewport_height: height,
-    safe_area_top: edges[0],
-    safe_area_leading: edges[1],
-    safe_area_bottom: edges[2],
-    safe_area_trailing: edges[3],
-    horizontal_size_class: if width - edges[1] - edges[3] < 600 {
-      "compact"
-    } else {
-      "regular"
-    },
-    vertical_size_class: if height <= 0 {
-      env.vertical_size_class
-    } else if height - edges[0] - edges[2] < 480 {
-      "compact"
-    } else {
-      "regular"
-    },
-    font_scale,
-    reduce_motion,
-    locale,
-    color_scheme,
-  })
+  let capabilities = match raw_caps {
+    None => env.capabilities
+    Some(raw) =>
+      match parse_capability_list(raw) {
+        Ok(list) => list
+        Err(msg) => return Err(msg)
+      }
+  }
+  Ok(
+    {
+      ..env,
+      viewport_width: width,
+      viewport_height: height,
+      safe_area_top: edges[0],
+      safe_area_leading: edges[1],
+      safe_area_bottom: edges[2],
+      safe_area_trailing: edges[3],
+      horizontal_size_class: if width - edges[1] - edges[3] < 600 {
+        "compact"
+      } else {
+        "regular"
+      },
+      vertical_size_class: if height <= 0 {
+        env.vertical_size_class
+      } else if height - edges[0] - edges[2] < 480 {
+        "compact"
+      } else {
+        "regular"
+      },
+      font_scale,
+      reduce_motion,
+      locale,
+      color_scheme,
+    }.with_capabilities(capabilities),
+  )
 }
 
 ///|
@@ -224,10 +243,12 @@ pub fn[Model, Event] Driver::command(
     return self.localize(self.error("expect must be an object"))
   }
   let result = self.localize(self.execute(input))
-  if result is { "ok": true, .. } && mismatch(expected, result) is Some(path) {
+  if result is { "ok": true, .. } &&
+    mismatch(expected, result) is Some((path, reason)) {
     let failure = self.error("response did not match expect")
     if failure is Object(fields) {
       fields["mismatch"] = Json(path)
+      fields["mismatch_reason"] = Json(reason)
       if input is { "cmd": "contrast", .. } &&
         result is { "problems": problems, .. } {
         fields["problems"] = problems
@@ -249,6 +270,12 @@ fn[Model, Event] Driver::execute(
   if input is { "cmd": "requests", .. } {
     return self.requests(input)
   }
+  if input is { "cmd": "summary", .. } {
+    return self.summary(input)
+  }
+  if input is { "cmd": "help", .. } {
+    return self.help()
+  }
   if input is { "cmd": "audit", .. } {
     let state = self.session.command({ "cmd": "state" })
     if state is Object(fields) {
@@ -267,7 +294,13 @@ fn[Model, Event] Driver::execute(
   }
   if input is { "cmd": String(command), .. } &&
     command
-    is ("viewport" | "resolve" | "advance" | "flush_storage" | "restart") {
+    is ("viewport"
+    | "resolve"
+    | "advance"
+    | "flush_storage"
+    | "capabilities"
+    | "flush_capabilities"
+    | "restart") {
     guard self.session.command({ "cmd": "state" }) is { "rev": rev, .. } &&
       input is { "rev": given, .. } &&
       rev == given else {
@@ -278,6 +311,12 @@ fn[Model, Event] Driver::execute(
     }
     if command == "flush_storage" {
       return self.flush_storage(input)
+    }
+    if command == "capabilities" {
+      return self.capabilities_cmd(input)
+    }
+    if command == "flush_capabilities" {
+      return self.flush_capabilities(input)
     }
     if command == "restart" {
       return self.restart()

@@ -113,7 +113,7 @@ async test "dengui dev serves app, catches compile errors in status, and hot-rel
   perform_dev_build(builder, state)
   require(state.error is None && state.rev == 1, "initial dev build failed")
 
-  let addr = @socket.Addr::resolve("127.0.0.1", port=(0 : Int).to_uint16())
+  let addr = @socket.Addr::resolve("127.0.0.1", port=(0 : Int32).to_uint16())
   let server = @http.Server(addr, reuse_addr=true)
   let url = dev_server_url("127.0.0.1", server.local_addr())
 
@@ -126,7 +126,9 @@ async test "dengui dev serves app, catches compile errors in status, and hot-rel
           max_connections=32,
         )
       })
-      group.spawn_bg(no_wait=true, () => run_dev_watcher(src_dir, builder, state))
+      group.spawn_bg(no_wait=true, () => {
+        run_dev_watcher(src_dir, builder, state)
+      })
 
       let (r_html, b_html) = @http.get(url + "/")
       assert_eq(r_html.code, 200)
@@ -151,7 +153,8 @@ async test "dengui dev serves app, catches compile errors in status, and hot-rel
       let mut saw_error = false
       for _ in 0..<80 {
         let (_, body) = @http.get(url + "/__dengui/status")
-        if body.json() is { "ok": false, "building": false, "error": String(e), .. } &&
+        if body.json()
+          is { "ok": false, "building": false, "error": String(e), .. } &&
           e != "" {
           saw_error = true
           break
@@ -168,7 +171,8 @@ async test "dengui dev serves app, catches compile errors in status, and hot-rel
       let mut recovered = false
       for _ in 0..<80 {
         let (_, body) = @http.get(url + "/__dengui/status")
-        if body.json() is { "ok": true, "building": false, "rev": Number(r, ..), .. } &&
+        if body.json()
+          is { "ok": true, "building": false, "rev": Number(r, ..), .. } &&
           r >= 2.0 {
           recovered = true
           break

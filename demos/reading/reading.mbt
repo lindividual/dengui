@@ -229,11 +229,7 @@ fn history_sheet(m : Model, paged : Bool) -> @ui.UiSheet {
     )
     @ui.ui_section("entries", rows, header~)
   }
-  {
-    id: "history",
-    title: Literal("Reading history"),
-    sections: [section],
-  }
+  { id: "history", title: Literal("Reading history"), sections: [section], }
 }
 
 ///|
@@ -393,11 +389,9 @@ pub fn spec() -> @core.AppSpec[Model, Event] {
 ///|
 pub fn runtime() -> @core.Core[Model, Event] {
   @core.Core::with_slices(journal_spec(), {
-    "journal": @core.Slice::select_with_wire(
-      fn(m, _) { m },
-      fn(m) { layout(m, paged=true).to_json_value() },
-      fn(m) { layout(m, paged=true).to_json_string() },
-    ),
+    "journal": @core.Slice::select(fn(m, _) { m }, fn(m) {
+      layout(m, paged=true).to_json_value()
+    }),
     "entries": @rows.source(
       fn(m, _) { (m.history, m.bookmark) },
       count=fn(key) { key.0.length() },

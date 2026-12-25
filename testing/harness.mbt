@@ -216,6 +216,136 @@ pub fn[Model, Event] TestApp::resolve_db_migrate(
 }
 
 ///|
+pub fn[Model, Event] TestApp::resolve_capability_ok(
+  self : TestApp[Model, Event],
+  kind : String,
+  value : Json,
+) -> Unit raise {
+  self.resolve_effect(
+    kind,
+    Json::object({ "ok": Json::boolean(true), "value": value }),
+  )
+}
+
+///|
+pub fn[Model, Event] TestApp::resolve_capability_error(
+  self : TestApp[Model, Event],
+  kind : String,
+  code : @core.CapabilityErrorCode,
+  message~ : String = "capability error",
+  retryable~ : Bool = false,
+) -> Unit raise {
+  self.resolve_effect(
+    kind,
+    Json::object({
+      "ok": Json::boolean(false),
+      "error": Json::object({
+        "code": Json::string(code.as_wire()),
+        "message": Json::string(message),
+        "retryable": Json::boolean(retryable),
+      }),
+    }),
+  )
+}
+
+///|
+pub fn[Model, Event] TestApp::resolve_secure_storage_get(
+  self : TestApp[Model, Event],
+  value : String?,
+) -> Unit raise {
+  let payload = match value {
+    Some(v) => Json::object({ "found": true, "value": Json::string(v) })
+    None => Json::object({ "found": false, "value": Json::null() })
+  }
+  self.resolve_capability_ok("secure_storage.get", payload)
+}
+
+///|
+pub fn[Model, Event] TestApp::resolve_permission(
+  self : TestApp[Model, Event],
+  status : @core.PermissionStatus,
+  kind~ : String = "permission.request",
+) -> Unit raise {
+  let wire = match status {
+    Granted => "granted"
+    Denied => "denied"
+    Restricted => "restricted"
+    Undetermined => "undetermined"
+  }
+  self.resolve_capability_ok(
+    kind,
+    Json::object({ "status": Json::string(wire) }),
+  )
+}
+
+///|
+pub fn[Model, Event] TestApp::resolve_biometrics(
+  self : TestApp[Model, Event],
+  authenticated : Bool,
+) -> Unit raise {
+  self.resolve_capability_ok(
+    "biometrics.authenticate",
+    Json::object({ "authenticated": Json::boolean(authenticated) }),
+  )
+}
+
+///|
+pub fn[Model, Event] TestApp::emit_http_stream_event(
+  self : TestApp[Model, Event],
+  key : String,
+  data : String,
+  event~ : String = "message",
+  id? : String,
+) -> Unit raise {
+  let body : Map[String, Json] = {
+    "event": Json::string(event),
+    "data": Json::string(data),
+  }
+  if id is Some(ev_id) {
+    body["id"] = Json::string(ev_id)
+  }
+  self.emit_sub(
+    key,
+    Json::object({ "ok": Json::boolean(true), "value": Json::object(body) }),
+  )
+}
+
+///|
+pub fn[Model, Event] TestApp::emit_http_stream_done(
+  self : TestApp[Model, Event],
+  key : String,
+) -> Unit raise {
+  self.emit_sub(
+    key,
+    Json::object({
+      "ok": Json::boolean(true),
+      "value": Json::object({ "done": Json::boolean(true) }),
+    }),
+  )
+}
+
+///|
+pub fn[Model, Event] TestApp::emit_http_stream_error(
+  self : TestApp[Model, Event],
+  key : String,
+  code : @core.CapabilityErrorCode,
+  message~ : String = "stream error",
+  retryable~ : Bool = true,
+) -> Unit raise {
+  self.emit_sub(
+    key,
+    Json::object({
+      "ok": Json::boolean(false),
+      "error": Json::object({
+        "code": Json::string(code.as_wire()),
+        "message": Json::string(message),
+        "retryable": Json::boolean(retryable),
+      }),
+    }),
+  )
+}
+
+///|
 pub fn[Model, Event] TestApp::emit_sub(
   self : TestApp[Model, Event],
   key : String,

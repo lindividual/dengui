@@ -101,18 +101,22 @@ fn is_ident_char(ch : Char) -> Bool {
 }
 
 ///|
-fn is_valid_token_ident(s : String) -> Bool {
+fn is_ident(
+  s : String,
+  allow_dash~ : Bool,
+  allow_leading_underscore~ : Bool,
+) -> Bool {
   if s == "" {
     return false
   }
   let mut first = true
   for ch in s {
     if first {
-      if !is_ident_start(ch) {
+      if !is_ident_start(ch) && !(allow_leading_underscore && ch == '_') {
         return false
       }
       first = false
-    } else if !is_ident_char(ch) {
+    } else if !is_ident_char(ch) || (!allow_dash && ch == '-') {
       return false
     }
   }
@@ -120,22 +124,13 @@ fn is_valid_token_ident(s : String) -> Bool {
 }
 
 ///|
+fn is_valid_token_ident(s : String) -> Bool {
+  is_ident(s, allow_dash=true, allow_leading_underscore=false)
+}
+
+///|
 fn is_valid_code_ident(s : String) -> Bool {
-  if s == "" {
-    return false
-  }
-  let mut first = true
-  for ch in s {
-    if first {
-      if !is_ident_start(ch) && ch != '_' {
-        return false
-      }
-      first = false
-    } else if !is_ident_start(ch) && !(ch >= '0' && ch <= '9') && ch != '_' {
-      return false
-    }
-  }
-  true
+  is_ident(s, allow_dash=false, allow_leading_underscore=true)
 }
 
 ///|
@@ -168,43 +163,22 @@ fn split_words(s : String) -> Array[String] {
 ///|
 fn capitalize_word(w : String) -> String {
   if w == "" {
-    return ""
+    ""
+  } else {
+    w[:1].to_owned().to_upper() + w[1:].to_owned()
   }
-  let mut out = ""
-  let mut first = true
-  for ch in w {
-    if first {
-      out = out + ch.to_string().to_upper()
-      first = false
-    } else {
-      out = out + ch.to_string()
-    }
-  }
-  out
 }
 
 ///|
 pub fn to_pascal_case(s : String) -> String {
-  let words = split_words(s)
-  let mut out = ""
-  for w in words {
-    out = out + capitalize_word(w)
-  }
-  out
+  split_words(s).map(capitalize_word).join("")
 }
 
 ///|
 pub fn to_camel_case(s : String) -> String {
-  let words = split_words(s)
-  let mut out = ""
-  for i, w in words {
-    if i == 0 {
-      out = out + w.to_lower()
-    } else {
-      out = out + capitalize_word(w)
-    }
-  }
-  out
+  split_words(s)
+  .mapi((i, w) => if i == 0 { w.to_lower() } else { capitalize_word(w) })
+  .join("")
 }
 
 ///|
@@ -306,468 +280,408 @@ pub fn Rgba::to_rgba_u32_hex(self : Rgba) -> String {
 }
 
 ///|
-fn parse_optional_doc(
-  obj : Map[String, Json],
-  context : String,
-) -> Result[String?, String] {
+priv suberror TokErr {
+  TokErr(String)
+}
+
+///|
+fn[T] run_tok(f : () -> T raise TokErr) -> Result[T, String] {
+  Ok(f()) catch {
+    TokErr(msg) => Err(msg)
+  }
+}
+
+///|
+fn[T] lift_tok(res : Result[T, String], ctx : String) -> T raise TokErr {
+  match res {
+    Ok(v) => v
+    Err(e) => raise TokErr("\{ctx}: \{e}")
+  }
+}
+
+///|
+fn t_opt_doc(obj : Map[String, Json], ctx : String) -> String? raise TokErr {
   match obj.get("doc") {
-    None => Ok(None)
-    Some(String(s)) => Ok(Some(s))
-    _ => Err("\{context}.doc must be a string")
+    None => None
+    Some(String(s)) => Some(s)
+    _ => raise TokErr("\{ctx}.doc must be a string")
   }
 }
 
 ///|
-fn parse_color_ios_alias(
+fn t_opt_bool(
   obj : Map[String, Json],
-  context : String,
-) -> Result[String?, String] {
-  match obj.get("ios") {
-    None => Ok(None)
-    Some(String(s)) =>
-      if !s.has_prefix("system:") {
-        Err("\{context}.ios must start with 'system:' (got '\{s}')")
-      } else {
-        let sym = s[7:].to_owned()
-        if !is_valid_code_ident(sym) {
-          Err("\{context}.ios has invalid Swift identifier '\{sym}'")
-        } else {
-          Ok(Some(s))
-        }
-      }
-    _ => Err("\{context}.ios must be a string")
+  key : String,
+  ctx : String,
+) -> Bool raise TokErr {
+  match obj.get(key) {
+    None => false
+    Some(True) => true
+    Some(False) => false
+    _ => raise TokErr("\{ctx}.\{key} must be a boolean")
   }
 }
 
 ///|
-fn parse_color_android_alias(
+fn t_opt_alias(
   obj : Map[String, Json],
-  context : String,
-) -> Result[String?, String] {
-  match obj.get("android") {
-    None => Ok(None)
+  key : String,
+  prefix : String,
+  label : String,
+  ctx : String,
+) -> String? raise TokErr {
+  match obj.get(key) {
+    None => None
     Some(String(s)) =>
-      if !s.has_prefix("m3:") {
-        Err("\{context}.android must start with 'm3:' (got '\{s}')")
+      if !s.has_prefix(prefix) {
+        raise TokErr("\{ctx}.\{key} must start with '\{prefix}' (got '\{s}')")
       } else {
-        let sym = s[3:].to_owned()
+        let sym = s[prefix.length():].to_owned()
         if !is_valid_code_ident(sym) {
-          Err("\{context}.android has invalid Kotlin identifier '\{sym}'")
-        } else {
-          Ok(Some(s))
+          raise TokErr("\{ctx}.\{key} has invalid \{label} identifier '\{sym}'")
         }
+        Some(s)
       }
-    _ => Err("\{context}.android must be a string")
+    _ => raise TokErr("\{ctx}.\{key} must be a string")
   }
 }
 
 ///|
 fn is_valid_swift_text_style(style : String) -> Bool {
-  match style {
-    "largeTitle"
-    | "title"
-    | "title2"
-    | "title3"
-    | "headline"
-    | "subheadline"
-    | "body"
-    | "callout"
-    | "footnote"
-    | "caption"
-    | "caption2" => true
-    _ => false
-  }
+  style
+  is ("largeTitle"
+  | "title"
+  | "title2"
+  | "title3"
+  | "headline"
+  | "subheadline"
+  | "body"
+  | "callout"
+  | "footnote"
+  | "caption"
+  | "caption2")
 }
 
 ///|
 fn is_valid_m3_typography(style : String) -> Bool {
-  match style {
-    "displayLarge"
-    | "displayMedium"
-    | "displaySmall"
-    | "headlineLarge"
-    | "headlineMedium"
-    | "headlineSmall"
-    | "titleLarge"
-    | "titleMedium"
-    | "titleSmall"
-    | "bodyLarge"
-    | "bodyMedium"
-    | "bodySmall"
-    | "labelLarge"
-    | "labelMedium"
-    | "labelSmall" => true
-    _ => false
-  }
+  style
+  is ("displayLarge"
+  | "displayMedium"
+  | "displaySmall"
+  | "headlineLarge"
+  | "headlineMedium"
+  | "headlineSmall"
+  | "titleLarge"
+  | "titleMedium"
+  | "titleSmall"
+  | "bodyLarge"
+  | "bodyMedium"
+  | "bodySmall"
+  | "labelLarge"
+  | "labelMedium"
+  | "labelSmall")
 }
 
 ///|
-fn parse_colors(root : Map[String, Json]) -> Result[Array[ColorGroup], String] {
+fn parse_colors_r(root : Map[String, Json]) -> Array[ColorGroup] raise TokErr {
   let groups : Array[ColorGroup] = []
   let seen_groups : Map[String, Bool] = Map([])
   let arr = match root.get("colors") {
-    None => return Ok(groups)
+    None => return groups
     Some(Array(a)) => a
-    _ => return Err("colors must be an array")
+    _ => raise TokErr("colors must be an array")
   }
   for item in arr {
     guard item is Object(gobj) else {
-      return Err("color group must be an object")
+      raise TokErr("color group must be an object")
     }
     let group = match gobj.get("group") {
       Some(String(s)) if is_valid_token_ident(s) => s
-      Some(String(s)) => return Err("invalid color group name '\{s}'")
-      _ => return Err("color group missing 'group' name")
+      Some(String(s)) => raise TokErr("invalid color group name '\{s}'")
+      _ => raise TokErr("color group missing 'group' name")
     }
     if seen_groups.contains(group) {
-      return Err("duplicate color group '\{group}'")
+      raise TokErr("duplicate color group '\{group}'")
     }
     seen_groups[group] = true
     guard gobj.get("tokens") is Some(Array(tarr)) else {
-      return Err("color group '\{group}' missing 'tokens' array")
+      raise TokErr("color group '\{group}' missing 'tokens' array")
     }
     let tokens : Array[ColorToken] = []
     let seen_tokens : Map[String, Bool] = Map([])
     for titem in tarr {
       guard titem is Object(tobj) else {
-        return Err("color token in '\{group}' must be an object")
+        raise TokErr("color token in '\{group}' must be an object")
       }
       let name = match tobj.get("name") {
         Some(String(s)) if is_valid_token_ident(s) => s
         Some(String(s)) =>
-          return Err("invalid color token name '\{s}' in group '\{group}'")
-        _ => return Err("color token in '\{group}' missing 'name'")
+          raise TokErr("invalid color token name '\{s}' in group '\{group}'")
+        _ => raise TokErr("color token in '\{group}' missing 'name'")
       }
       if seen_tokens.contains(name) {
-        return Err("duplicate color token '\{group}.\{name}'")
+        raise TokErr("duplicate color token '\{group}.\{name}'")
       }
       seen_tokens[name] = true
       let ctx = "color '\{group}.\{name}'"
-      let has_fixed = tobj.contains("fixed")
-      let has_light = tobj.contains("light")
-      let has_dark = tobj.contains("dark")
-      let value = if has_fixed {
-        if has_light || has_dark {
-          return Err("\{ctx} cannot define both 'fixed' and 'light'/'dark'")
+      let value = if tobj.contains("fixed") {
+        if tobj.contains("light") || tobj.contains("dark") {
+          raise TokErr("\{ctx} cannot define both 'fixed' and 'light'/'dark'")
         }
         guard tobj.get("fixed") is Some(String(fs)) else {
-          return Err("\{ctx}.fixed must be a hex string")
+          raise TokErr("\{ctx}.fixed must be a hex string")
         }
-        match parse_hex_color(fs) {
-          Ok(c) => Fixed(c)
-          Err(e) => return Err("\{ctx}: \{e}")
-        }
+        Fixed(lift_tok(parse_hex_color(fs), ctx))
       } else {
-        if !has_light || !has_dark {
-          return Err(
+        guard tobj.get("light") is Some(String(ls)) else {
+          raise TokErr(
             "\{ctx} must define either 'fixed' or both 'light' and 'dark'",
           )
         }
-        guard tobj.get("light") is Some(String(ls)) else {
-          return Err("\{ctx}.light must be a hex string")
-        }
         guard tobj.get("dark") is Some(String(ds)) else {
-          return Err("\{ctx}.dark must be a hex string")
+          raise TokErr(
+            "\{ctx} must define either 'fixed' or both 'light' and 'dark'",
+          )
         }
-        let light = match parse_hex_color(ls) {
-          Ok(c) => c
-          Err(e) => return Err("\{ctx}.light: \{e}")
-        }
-        let dark = match parse_hex_color(ds) {
-          Ok(c) => c
-          Err(e) => return Err("\{ctx}.dark: \{e}")
-        }
-        Adaptive(light~, dark~)
-      }
-      let ios = match parse_color_ios_alias(tobj, ctx) {
-        Ok(v) => v
-        Err(e) => return Err(e)
-      }
-      let android = match parse_color_android_alias(tobj, ctx) {
-        Ok(v) => v
-        Err(e) => return Err(e)
-      }
-      let doc = match parse_optional_doc(tobj, ctx) {
-        Ok(v) => v
-        Err(e) => return Err(e)
-      }
-      let platform_contrast_acknowledged = match
-        tobj.get("platform_contrast_acknowledged") {
-        None => false
-        Some(True) => true
-        Some(False) => false
-        _ =>
-          return Err("\{ctx}.platform_contrast_acknowledged must be a boolean")
+        Adaptive(
+          light=lift_tok(parse_hex_color(ls), "\{ctx}.light"),
+          dark=lift_tok(parse_hex_color(ds), "\{ctx}.dark"),
+        )
       }
       tokens.push({
         name,
         value,
-        ios,
-        android,
-        platform_contrast_acknowledged,
-        doc,
+        ios: t_opt_alias(tobj, "ios", "system:", "Swift", ctx),
+        android: t_opt_alias(tobj, "android", "m3:", "Kotlin", ctx),
+        platform_contrast_acknowledged: t_opt_bool(
+          tobj, "platform_contrast_acknowledged", ctx,
+        ),
+        doc: t_opt_doc(tobj, ctx),
       })
     }
     groups.push({ group, tokens, })
   }
-  Ok(groups)
+  groups
 }
 
 ///|
-fn parse_dimensions(
+fn parse_dimensions_r(
   root : Map[String, Json],
-) -> Result[Array[DimensionGroup], String] {
+) -> Array[DimensionGroup] raise TokErr {
   let groups : Array[DimensionGroup] = []
   let seen_groups : Map[String, Bool] = Map([])
   let arr = match root.get("dimensions") {
-    None => return Ok(groups)
+    None => return groups
     Some(Array(a)) => a
-    _ => return Err("dimensions must be an array")
+    _ => raise TokErr("dimensions must be an array")
   }
   for item in arr {
     guard item is Object(gobj) else {
-      return Err("dimension group must be an object")
+      raise TokErr("dimension group must be an object")
     }
     let group = match gobj.get("group") {
       Some(String(s)) if is_valid_token_ident(s) => s
-      Some(String(s)) => return Err("invalid dimension group name '\{s}'")
-      _ => return Err("dimension group missing 'group' name")
+      Some(String(s)) => raise TokErr("invalid dimension group name '\{s}'")
+      _ => raise TokErr("dimension group missing 'group' name")
     }
     if seen_groups.contains(group) {
-      return Err("duplicate dimension group '\{group}'")
+      raise TokErr("duplicate dimension group '\{group}'")
     }
     seen_groups[group] = true
     let unit = match gobj.get("unit") {
       None => "pt"
-      Some(String(u)) if u == "pt" || u == "px" || u == "rem" => u
+      Some(String(u)) if u is ("pt" | "px" | "rem") => u
       Some(String(u)) =>
-        return Err(
+        raise TokErr(
           "unsupported unit '\{u}' in dimension group '\{group}' (use pt|px|rem)",
         )
-      _ => return Err("dimension group '\{group}' unit must be a string")
+      _ => raise TokErr("dimension group '\{group}' unit must be a string")
     }
     guard gobj.get("tokens") is Some(Array(tarr)) else {
-      return Err("dimension group '\{group}' missing 'tokens' array")
+      raise TokErr("dimension group '\{group}' missing 'tokens' array")
     }
     let tokens : Array[DimensionToken] = []
     let seen_tokens : Map[String, Bool] = Map([])
     for titem in tarr {
       guard titem is Object(tobj) else {
-        return Err("dimension token in '\{group}' must be an object")
+        raise TokErr("dimension token in '\{group}' must be an object")
       }
       let name = match tobj.get("name") {
         Some(String(s)) if is_valid_token_ident(s) => s
         Some(String(s)) =>
-          return Err("invalid dimension token name '\{s}' in group '\{group}'")
-        _ => return Err("dimension token in '\{group}' missing 'name'")
+          raise TokErr(
+            "invalid dimension token name '\{s}' in group '\{group}'",
+          )
+        _ => raise TokErr("dimension token in '\{group}' missing 'name'")
       }
       if seen_tokens.contains(name) {
-        return Err("duplicate dimension token '\{group}.\{name}'")
+        raise TokErr("duplicate dimension token '\{group}.\{name}'")
       }
       seen_tokens[name] = true
       let ctx = "dimension '\{group}.\{name}'"
       let value = match tobj.get("value") {
-        Some(Number(n, ..)) =>
-          if n < 0.0 {
-            return Err("\{ctx} value must be non-negative")
-          } else {
-            n
-          }
-        _ => return Err("\{ctx} missing numeric 'value'")
+        Some(Number(n, ..)) if n >= 0.0 => n
+        Some(Number(_, ..)) => raise TokErr("\{ctx} value must be non-negative")
+        _ => raise TokErr("\{ctx} missing numeric 'value'")
       }
-      let doc = match parse_optional_doc(tobj, ctx) {
-        Ok(v) => v
-        Err(e) => return Err(e)
-      }
-      tokens.push({ name, value, doc, })
+      tokens.push({ name, value, doc: t_opt_doc(tobj, ctx), })
     }
     groups.push({ group, unit, tokens, })
   }
-  Ok(groups)
+  groups
 }
 
 ///|
-fn parse_typography(
+fn parse_typography_r(
   root : Map[String, Json],
-) -> Result[Array[TypographyToken], String] {
+) -> Array[TypographyToken] raise TokErr {
   let out : Array[TypographyToken] = []
   let seen : Map[String, Bool] = Map([])
   let arr = match root.get("typography") {
-    None => return Ok(out)
+    None => return out
     Some(Array(a)) => a
-    _ => return Err("typography must be an array")
+    _ => raise TokErr("typography must be an array")
   }
   for item in arr {
     guard item is Object(tobj) else {
-      return Err("typography token must be an object")
+      raise TokErr("typography token must be an object")
     }
     let name = match tobj.get("name") {
       Some(String(s)) if is_valid_token_ident(s) => s
-      Some(String(s)) => return Err("invalid typography token name '\{s}'")
-      _ => return Err("typography token missing 'name'")
+      Some(String(s)) => raise TokErr("invalid typography token name '\{s}'")
+      _ => raise TokErr("typography token missing 'name'")
     }
     if seen.contains(name) {
-      return Err("duplicate typography token '\{name}'")
+      raise TokErr("duplicate typography token '\{name}'")
     }
     seen[name] = true
     let ctx = "typography '\{name}'"
     let size = match tobj.get("size") {
       Some(Number(n, ..)) if n > 0.0 => n
-      Some(Number(_, ..)) => return Err("\{ctx}.size must be > 0")
-      _ => return Err("\{ctx} missing numeric 'size'")
+      Some(Number(_, ..)) => raise TokErr("\{ctx}.size must be > 0")
+      _ => raise TokErr("\{ctx} missing numeric 'size'")
     }
     let weight = match tobj.get("weight") {
       Some(Number(n, ..)) => {
         let w = n.to_int()
         if w.to_double() != n || w < 100 || w > 900 {
-          return Err("\{ctx}.weight must be an integer in 100..900")
+          raise TokErr("\{ctx}.weight must be an integer in 100..900")
         }
         w
       }
-      _ => return Err("\{ctx} missing integer 'weight'")
+      _ => raise TokErr("\{ctx} missing integer 'weight'")
     }
     let line_height = match tobj.get("line_height") {
       Some(Number(n, ..)) if n > 0.0 => n
-      Some(Number(_, ..)) => return Err("\{ctx}.line_height must be > 0")
-      _ => return Err("\{ctx} missing numeric 'line_height'")
-    }
-    let monospaced = match tobj.get("monospaced") {
-      None => false
-      Some(True) => true
-      Some(False) => false
-      _ => return Err("\{ctx}.monospaced must be a boolean")
-    }
-    let monospaced_digit = match tobj.get("monospaced_digit") {
-      None => false
-      Some(True) => true
-      Some(False) => false
-      _ => return Err("\{ctx}.monospaced_digit must be a boolean")
+      Some(Number(_, ..)) => raise TokErr("\{ctx}.line_height must be > 0")
+      _ => raise TokErr("\{ctx} missing numeric 'line_height'")
     }
     let ios = match tobj.get("ios") {
       None => None
+      Some(String(s)) if is_valid_swift_text_style(s) => Some(s)
       Some(String(s)) =>
-        if !is_valid_swift_text_style(s) {
-          return Err("\{ctx}.ios '\{s}' is not a valid SwiftUI Font.TextStyle")
-        } else {
-          Some(s)
-        }
-      _ => return Err("\{ctx}.ios must be a string")
+        raise TokErr("\{ctx}.ios '\{s}' is not a valid SwiftUI Font.TextStyle")
+      _ => raise TokErr("\{ctx}.ios must be a string")
     }
     let android = match tobj.get("android") {
       None => None
+      Some(String(s)) if is_valid_m3_typography(s) => Some(s)
       Some(String(s)) =>
-        if !is_valid_m3_typography(s) {
-          return Err(
-            "\{ctx}.android '\{s}' is not a valid Material 3 Typography style",
-          )
-        } else {
-          Some(s)
-        }
-      _ => return Err("\{ctx}.android must be a string")
-    }
-    let doc = match parse_optional_doc(tobj, ctx) {
-      Ok(v) => v
-      Err(e) => return Err(e)
+        raise TokErr(
+          "\{ctx}.android '\{s}' is not a valid Material 3 Typography style",
+        )
+      _ => raise TokErr("\{ctx}.android must be a string")
     }
     out.push({
       name,
       size,
       weight,
       line_height,
-      monospaced,
-      monospaced_digit,
+      monospaced: t_opt_bool(tobj, "monospaced", ctx),
+      monospaced_digit: t_opt_bool(tobj, "monospaced_digit", ctx),
       ios,
       android,
-      doc,
+      doc: t_opt_doc(tobj, ctx),
     })
   }
-  Ok(out)
+  out
 }
 
 ///|
-fn parse_contrast_checks(
+fn parse_contrast_checks_r(
   root : Map[String, Json],
-) -> Result[Array[ContrastCheck], String] {
+) -> Array[ContrastCheck] raise TokErr {
   let out : Array[ContrastCheck] = []
   let arr = match root.get("contrast_checks") {
-    None => return Ok(out)
+    None => return out
     Some(Array(a)) => a
-    _ => return Err("contrast_checks must be an array")
+    _ => raise TokErr("contrast_checks must be an array")
   }
   for i, item in arr {
     guard item is Object(obj) else {
-      return Err("contrast_checks[\{i}] must be an object")
+      raise TokErr("contrast_checks[\{i}] must be an object")
     }
     let fg = match obj.get("fg") {
       Some(String(s)) if s != "" => s
-      _ => return Err("contrast_checks[\{i}] missing 'fg'")
+      _ => raise TokErr("contrast_checks[\{i}] missing 'fg'")
     }
     let bg = match obj.get("bg") {
       Some(String(s)) if s != "" => s
-      _ => return Err("contrast_checks[\{i}] missing 'bg'")
+      _ => raise TokErr("contrast_checks[\{i}] missing 'bg'")
     }
     let mode = match obj.get("mode") {
-      None => Both
+      None | Some(String("both")) => Both
       Some(String("light")) => Light
       Some(String("dark")) => Dark
-      Some(String("both")) => Both
       Some(String(m)) =>
-        return Err(
+        raise TokErr(
           "contrast_checks[\{i}].mode '\{m}' must be 'light', 'dark', or 'both'",
         )
-      _ => return Err("contrast_checks[\{i}].mode must be a string")
+      _ => raise TokErr("contrast_checks[\{i}].mode must be a string")
     }
     let min_ratio = match obj.get("min_ratio") {
       None => 4.5
       Some(Number(n, ..)) if n >= 1.0 && n <= 21.0 => n
       Some(Number(n, ..)) =>
-        return Err(
+        raise TokErr(
           "contrast_checks[\{i}].min_ratio \{n} must be between 1.0 and 21.0",
         )
-      _ => return Err("contrast_checks[\{i}].min_ratio must be a number")
+      _ => raise TokErr("contrast_checks[\{i}].min_ratio must be a number")
     }
     out.push({ fg, bg, mode, min_ratio, })
   }
-  Ok(out)
+  out
 }
 
 ///|
 pub fn parse_tokens(raw : String) -> Result[TokenSpec, String] {
-  let parsed = @json.parse(raw) catch {
-    err => return Err("invalid tokens JSON: \{err}")
-  }
-  guard parsed is Object(root) else {
-    return Err("tokens root must be a JSON object")
-  }
-  let name = match root.get("name") {
-    Some(String(s)) if is_valid_token_ident(s) => s
-    Some(String(s)) => return Err("invalid tokens name '\{s}'")
-    _ => return Err("tokens spec missing 'name'")
-  }
-  let css_prefix = match root.get("css_prefix") {
-    None => ""
-    Some(String("")) => ""
-    Some(String(s)) if is_valid_token_ident(s) => s
-    Some(String(s)) => return Err("invalid css_prefix '\{s}'")
-    _ => return Err("css_prefix must be a string")
-  }
-  let colors = match parse_colors(root) {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let dimensions = match parse_dimensions(root) {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let typography = match parse_typography(root) {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let contrast_checks = match parse_contrast_checks(root) {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  Ok({ name, css_prefix, colors, dimensions, typography, contrast_checks, })
+  run_tok(() => {
+    let parsed = @json.parse(raw) catch {
+      err => raise TokErr("invalid tokens JSON: \{err}")
+    }
+    guard parsed is Object(root) else {
+      raise TokErr("tokens root must be a JSON object")
+    }
+    let name = match root.get("name") {
+      Some(String(s)) if is_valid_token_ident(s) => s
+      Some(String(s)) => raise TokErr("invalid tokens name '\{s}'")
+      _ => raise TokErr("tokens spec missing 'name'")
+    }
+    let css_prefix = match root.get("css_prefix") {
+      None | Some(String("")) => ""
+      Some(String(s)) if is_valid_token_ident(s) => s
+      Some(String(s)) => raise TokErr("invalid css_prefix '\{s}'")
+      _ => raise TokErr("css_prefix must be a string")
+    }
+    {
+      name,
+      css_prefix,
+      colors: parse_colors_r(root),
+      dimensions: parse_dimensions_r(root),
+      typography: parse_typography_r(root),
+      contrast_checks: parse_contrast_checks_r(root),
+    }
+  })
 }
 
 ///|

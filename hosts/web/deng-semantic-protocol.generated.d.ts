@@ -14,20 +14,10 @@ export type DengUiScrollAnchor = "start" | "center" | "end";
 export type DengUiCurve = "linear" | "ease_out" | "ease_in_out";
 export type DengUiSheetPlacement = "modal" | "bottom" | "fullscreen";
 export type DengUiPopoverEdge = "top" | "bottom" | "leading" | "trailing";
-export type DengUiNodeKind = "column" | "row" | "overlay" | "wrap" | "scroll" | "pager" | "refresh" | "spacer" | "text" | "image" | "custom" | "item";
-export type DengUiNodeAlign = "start" | "center" | "end" | "stretch";
-export type DengUiNodeAxis = "none" | "horizontal" | "vertical";
-export type DengUiScrollSnap = "none" | "page" | "aligned";
-export type DengUiModifierCurve = "linear" | "ease_in" | "ease_out" | "ease_in_out" | "spring";
-export type DengUiHostSourceKind = "gesture" | "scroll" | "geometry" | "interaction" | "clock";
-export type DengUiA11yRole = "button" | "header" | "link" | "image" | "summary";
 export type DengUiBuiltinIcon = "sparkles" | "person" | "globe" | "buildings" | "chat" | "wrench" | "sign_out" | "search" | "check" | "refresh" | "info" | "warning" | "shield" | "clock" | "home" | "bookmark" | "settings" | "heart" | "plus" | "trash" | "calendar" | "mail";
 
 export const PROTOCOL_VERSION: number;
 export const BUILTIN_ICON_NAMES: readonly DengUiBuiltinIcon[];
-export const ENUM_CASES: Readonly<Record<string, readonly string[]>>;
-export function enumFromOrdinal(name: string, ordinal: number): string | null;
-export function builtinIconAt(ordinal: number): DengUiBuiltinIcon | null;
 export const SVG_PATH_MAX_LENGTH: number;
 export const ASSET_PATH_MAX_LENGTH: number;
 

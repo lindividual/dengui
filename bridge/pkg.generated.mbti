@@ -11,11 +11,7 @@ pub fn debug(String) -> String
 
 pub fn dispatch(String) -> String
 
-pub fn dispatch_bin(Bytes) -> Bytes
-
 pub fn read_rows(String, Int32, Int32, Int32) -> String
-
-pub fn read_rows_bin(String, Int32, Int32, Int32) -> Bytes
 
 pub fn read_rows_value(String, Int32, Int32, Int32) -> @json.Json
 
@@ -25,15 +21,9 @@ pub fn[Model, Event] register_core(@core.Core[Model, Event]) -> Unit
 
 pub fn resolve(Int32, String) -> String
 
-pub fn resolve_bin(Int32, Bytes) -> Bytes
-
 pub fn set_env(String) -> String
 
-pub fn set_env_bin(Bytes) -> Bytes
-
 pub fn snapshot() -> String
-
-pub fn snapshot_bin() -> Bytes
 
 // Errors
 

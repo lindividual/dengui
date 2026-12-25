@@ -267,7 +267,7 @@ final class HostConformanceTests: XCTestCase {
     for (index, literal) in ["0.125", "1.234567890123456789", "9007199254740993", "2.5e-30"].enumerated() {
       let step = #"{"rev":\#(index + 1),"changed":true,"slices":{"flags":[true,false],"numbers":[0,1,-5,\#(literal)],"a.b":{"empty":[],"inner":[{},null,"\#(padding)"]}},"effects":[],"pending_effects":0}"#
       XCTAssertGreaterThan(step.utf8.count, 1024)
-      core.applyBridgeStepJSON(step)
+      core.applyStepJSON(step)
       reference.applyStepJSON(step)
       XCTAssertEqual(core.slices, reference.slices)
       XCTAssertEqual(flags.value, [true, false])
@@ -275,7 +275,7 @@ final class HostConformanceTests: XCTestCase {
       XCTAssertEqual(core.slices["numbers"], .array(numbers.value.map { .number($0) }))
       XCTAssertEqual(core.slice("a.b", initial: JSONValue.null).value, reference.slices["a.b"])
     }
-    core.applyBridgeStepJSON(#"{"rev":5,"changed":true,"slices":{"flags":null,"padding":"\#(padding)"},"effects":[],"pending_effects":0}"#)
+    core.applyStepJSON(#"{"rev":5,"changed":true,"slices":{"flags":null,"padding":"\#(padding)"},"effects":[],"pending_effects":0}"#)
     XCTAssertNil(core.slices["flags"])
     XCTAssertEqual(flags.value, [])
     XCTAssertEqual(core.slices["numbers"], reference.slices["numbers"])
@@ -289,14 +289,14 @@ final class HostConformanceTests: XCTestCase {
     let count = core.slice("count", initial: 0)
     let broken = core.slice("count", initial: "fallback")
     let payload = #""slices":{"count":42,"padding":"\#(padding)"}"#
-    core.applyBridgeStepJSON(#"{"rev":1,"changed":true,\#(payload),"effects":false,"pending_effects":0}"#)
+    core.applyStepJSON(#"{"rev":1,"changed":true,\#(payload),"effects":false,"pending_effects":0}"#)
     XCTAssertEqual(core.rev, 0)
     XCTAssertEqual(count.value, 0)
     XCTAssertTrue(core.slices.isEmpty)
     var late: SliceBox<Int>?
     let revision = core.$rev.dropFirst().sink { _ in late = core.slice("count", initial: -1) }
     defer { revision.cancel() }
-    core.applyBridgeStepJSON(#"{"rev":2,"changed":true,\#(payload),"effects":[],"pending_effects":0}"#)
+    core.applyStepJSON(#"{"rev":2,"changed":true,\#(payload),"effects":[],"pending_effects":0}"#)
     XCTAssertEqual(core.rev, 2)
     XCTAssertEqual(late?.value, 42)
     XCTAssertEqual(count.value, 42)
@@ -481,5 +481,62 @@ final class HostConformanceTests: XCTestCase {
     }
     XCTAssertEqual(uObj["ok"], .bool(false))
     XCTAssertEqual(uErr["code"], .string("unsupported"))
+  }
+
+  func testSupportedCapabilitiesAndSystemPluginGuards() async {
+    let runtime = EffectRuntime()
+    XCTAssertTrue(runtime.supportedCapabilities.contains("secure_storage.get"))
+    XCTAssertTrue(runtime.supportedCapabilities.contains("permission.check"))
+    XCTAssertTrue(runtime.supportedCapabilities.contains("clipboard.read"))
+    XCTAssertTrue(runtime.supportedCapabilities.contains("url.open"))
+    XCTAssertFalse(runtime.supportedCapabilities.contains("iap.purchase"))
+    XCTAssertFalse(runtime.supportedCapabilities.contains("biometrics.authenticate"))
+
+    HostPlugins.register(on: runtime)
+    XCTAssertFalse(runtime.supportedCapabilities.contains("auth.apple_signin"))
+    XCTAssertFalse(runtime.supportedCapabilities.contains("iap.purchase"))
+
+    struct DummyStoreKit: StoreKitPlugin {
+      func purchase(productId: String) async -> JSONValue {
+        HostCapabilities.ok(.object(["product_id": .string(productId)]))
+      }
+    }
+    DengCapabilityRegistrar.registerStoreKitPlugin(on: runtime, plugin: DummyStoreKit())
+    XCTAssertTrue(runtime.supportedCapabilities.contains("iap.purchase"))
+    let missingId = await runtime.run(
+      EffectRequestModel(id: 99, kind: "iap.purchase", payload: .object([:]), expectsResult: true)
+    )
+    XCTAssertEqual(missingId["ok"], .bool(false))
+    XCTAssertEqual(missingId["error"]?["code"], .string("invalid_input"))
+
+    let purchased = await runtime.run(
+      EffectRequestModel(
+        id: 100,
+        kind: "iap.purchase",
+        payload: .object(["product_id": .string("pro.annual")]),
+        expectsResult: true
+      )
+    )
+    XCTAssertEqual(purchased["ok"], .bool(true))
+    XCTAssertEqual(purchased["value"]?["product_id"], .string("pro.annual"))
+
+    let opener = AppleUrlOpenerPlugin()
+    let badUrl = await opener.open(url: "javascript:alert(1)")
+    XCTAssertEqual(badUrl["ok"], .bool(false))
+    XCTAssertEqual(badUrl["error"]?["code"], .string("invalid_input"))
+
+    let notif = AppleNotificationsPlugin()
+    let schedRes = await notif.schedule(id: "t1", title: "Hi", body: nil, delayMs: 1000)
+    if Bundle.main.bundleURL.pathExtension != "app" {
+      XCTAssertEqual(schedRes["ok"], .bool(false))
+      XCTAssertEqual(schedRes["error"]?["code"], .string("unavailable"))
+      let cancelRes = await notif.cancel(id: "t1")
+      XCTAssertEqual(cancelRes["ok"], .bool(false))
+      XCTAssertEqual(cancelRes["error"]?["code"], .string("unavailable"))
+    }
+
+    let clip = AppleClipboardReadPlugin()
+    let clipRes = await clip.read()
+    XCTAssertEqual(clipRes["ok"], .bool(true))
   }
 }

@@ -29,6 +29,31 @@ fn safe_duration_ms(payload : Json) -> Double? {
 }
 
 ///|
+fn safe_permission_name(payload : Json) -> String? {
+  guard payload is { "permission": String(raw), .. } else { return None }
+  let trimmed = raw.trim().to_owned()
+  if trimmed.is_empty() || trimmed.length() > 64 {
+    return None
+  }
+  for c in trimmed {
+    guard c is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '.' | '_' | '-') else {
+      return None
+    }
+  }
+  Some(trimmed)
+}
+
+///|
+fn safe_delay_ms(payload : Json) -> Double? {
+  guard payload is { "delay_ms": Number(ms, ..), .. } &&
+    ms >= 0.0 &&
+    ms.is_finite() else {
+    return None
+  }
+  Some(ms)
+}
+
+///|
 fn[Model, Event] Driver::requests(
   self : Driver[Model, Event],
   input : Json,
@@ -80,6 +105,18 @@ fn[Model, Event] Driver::requests(
         safe_http_method(x.payload) is Some(http_method) {
         entry["method"] = Json(http_method)
       }
+      if x.kind is ("permission.check" | "permission.request") &&
+        safe_permission_name(x.payload) is Some(perm) {
+        entry["permission"] = Json(perm)
+      }
+      if x.kind == "notifications.schedule" &&
+        safe_delay_ms(x.payload) is Some(delay_ms) {
+        entry["delay_ms"] = Json(delay_ms)
+      }
+      if x.kind == "file_picker.pick" &&
+        x.payload is { "multiple": True | False as mult, .. } {
+        entry["multiple"] = mult
+      }
       filtered.push(Json::object(entry))
     } else {
       let x = subs[s]
@@ -95,6 +132,10 @@ fn[Model, Event] Driver::requests(
       }
       if x.kind == "interval" && safe_duration_ms(x.payload) is Some(ms) {
         entry["ms"] = Json(ms)
+      }
+      if x.kind == "http.stream" &&
+        safe_http_method(x.payload) is Some(http_method) {
+        entry["method"] = Json(http_method)
       }
       filtered.push(Json::object(entry))
     }
@@ -142,6 +183,24 @@ fn[Model, Event] Driver::audit_fields(
     }
     if missing > 0 {
       out["missing_custom_slot_fallbacks"] = Json(missing)
+    }
+  }
+  if self.strings is Some(spec) {
+    if self.core.slice_raw(self.key) is Some(raw) {
+      let parsed = @json.parse(raw) catch { _ => Json::null() }
+      if @ui.UiScreen::from_json_value(parsed) is Ok(screen) {
+        let missing_keys : Array[String] = []
+        for key in @ui.collect_i18n_keys(screen) {
+          if spec.find_entry(key) is None && !missing_keys.contains(key) {
+            missing_keys.push(key)
+          }
+        }
+        if !missing_keys.is_empty() {
+          missing_keys.sort_by(fn(a, b) { a.lexical_compare(b) })
+          out["missing_i18n_keys"] = Json::array(missing_keys.map(Json::string))
+          out["passed"] = Json(false)
+        }
+      }
     }
   }
 }

@@ -120,6 +120,7 @@ final class EffectRuntime: @unchecked Sendable {
 
   private let lock = NSLock()
   private var handlers: [String: Handler] = [:]
+  private var supportedKinds: Set<String> = []
   let database: DengResource<SQLiteStore>
   let network: DengResource<URLSession>
   var sqlite: SQLiteStore { database.value }
@@ -144,10 +145,21 @@ final class EffectRuntime: @unchecked Sendable {
     registerBuiltins()
   }
 
-  func register(kind: String, handler: @escaping Handler) {
+  func register(kind: String, supported: Bool = true, handler: @escaping Handler) {
     lock.lock()
     handlers[kind] = handler
+    if supported {
+      supportedKinds.insert(kind)
+    } else {
+      supportedKinds.remove(kind)
+    }
     lock.unlock()
+  }
+
+  var supportedCapabilities: [String] {
+    lock.lock()
+    defer { lock.unlock() }
+    return supportedKinds.sorted()
   }
 
   private func handler(for kind: String) -> Handler? {
@@ -197,6 +209,8 @@ final class EffectRuntime: @unchecked Sendable {
     HostPlugins.registerSecureStorage(on: self)
     HostPlugins.registerPermissions(on: self, plugin: AppleSystemPermissions())
     HostPlugins.registerExtendedCapabilities(on: self)
+    DengCapabilityRegistrar.registerClipboardReadPlugin(on: self, plugin: AppleClipboardReadPlugin())
+    DengCapabilityRegistrar.registerUrlOpenerPlugin(on: self, plugin: AppleUrlOpenerPlugin())
 
     register(kind: "timer.after") { payload in
       let ms = max(0, Int(payload["ms"]?.doubleValue ?? 0))

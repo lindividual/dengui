@@ -84,7 +84,10 @@ test "scroll, wrap, weight, padding_edges, elevation, and patterns compose clean
               gap=12,
             ),
           ),
-          @ui.composed_section("layout-sec", @ui.column([chips, weighted], gap=10)),
+          @ui.composed_section(
+            "layout-sec",
+            @ui.column([chips, weighted], gap=10),
+          ),
         ],
         columns=2,
       ),
@@ -155,7 +158,11 @@ test "slider, date_picker, menu, row actions, and refresh integrate with UiSessi
                 "more",
                 Literal("More"),
                 [
-                  @ui.ui_button("export", Literal("Export"), @ui.ui_event(Export)),
+                  @ui.ui_button(
+                    "export",
+                    Literal("Export"),
+                    @ui.ui_event(Export),
+                  ),
                   @ui.ui_button(
                     "delete_all",
                     Literal("Delete all"),
@@ -176,7 +183,11 @@ test "slider, date_picker, menu, row actions, and refresh integrate with UiSessi
                 Literal(if pinned { "Pinned task" } else { "Task 1" }),
                 action=@ui.ui_event(Pin),
                 actions=[
-                  @ui.ui_button("pin-btn", Literal("Toggle pin"), @ui.ui_event(Pin)),
+                  @ui.ui_button(
+                    "pin-btn",
+                    Literal("Toggle pin"),
+                    @ui.ui_event(Pin),
+                  ),
                 ],
               ),
             ]),
@@ -208,8 +219,7 @@ test "slider, date_picker, menu, row actions, and refresh integrate with UiSessi
     msg=inspected.stringify(),
   )
   assert_true(
-    session.command({ "cmd": "control", "id": "volume" })
-    is { "value": 25, .. },
+    session.command({ "cmd": "control", "id": "volume" }) is { "value": 25, .. },
   )
   assert_true(
     session.command({ "cmd": "control", "id": "due" })
@@ -266,11 +276,7 @@ test "slider, date_picker, menu, row actions, and refresh integrate with UiSessi
   assert_true(app.dispatch_json(pin_ev.stringify()) is Ok(_))
   assert_eq(app.model().2, true)
   guard session.command({ "cmd": "activate", "rev": 4, "id": "$refresh" })
-    is {
-      "event_json": { "event": "Refresh", .. },
-      "rev": 5,
-      ..
-    } else {
+    is { "event_json": { "event": "Refresh", .. }, "rev": 5, .. } else {
     fail("expected refresh event")
   }
   assert_true(
@@ -292,18 +298,14 @@ test "audit_safety rejects invalid slider, date_picker, empty menu, and unconfir
       @ui.slider("sl", Literal("S"), 150.0, min=0.0, max=100.0),
       @ui.date_picker("dp", Literal("D"), "2026-13-40", mode=Date),
       @ui.menu("mn", Literal("M"), []),
-      @ui.ui_row(
-        "r",
-        Literal("R"),
-        actions=[
-          @ui.ui_button(
-            "rm",
-            Literal("Remove"),
-            @ui.ui_event(Delete),
-            role=Destructive,
-          ),
-        ],
-      ),
+      @ui.ui_row("r", Literal("R"), actions=[
+        @ui.ui_button(
+          "rm",
+          Literal("Remove"),
+          @ui.ui_event(Delete),
+          role=Destructive,
+        ),
+      ]),
     ]),
   ])
   assert_eq(@ui.audit_safety(bad).length(), 4)
@@ -327,7 +329,12 @@ test "gradients and materials encode, validate, and reject malformed wire specs"
     cy=40,
   )
   let node = @ui.column([
-      @ui.text("hero-title", Literal("Gradient Hero"), size=24, gradient=grad_text),
+      @ui.text(
+        "hero-title",
+        Literal("Gradient Hero"),
+        size=24,
+        gradient=grad_text,
+      ),
       @ui.text("thin", Literal("Thin")).material(Thin),
       @ui.text("regular", Literal("Regular")).material(Regular),
       @ui.text("thick", Literal("Thick")).material(Thick),
@@ -376,7 +383,12 @@ test "gradients and materials encode, validate, and reject malformed wire specs"
                 "angle": 135,
                 "cx": 50,
                 "cy": 50,
-                "stops": [{ "position": 0, "paint": { "light": 0, "dark": 0, "opacity": 100 } }],
+                "stops": [
+                  {
+                    "position": 0,
+                    "paint": { "light": 0, "dark": 0, "opacity": 100 },
+                  },
+                ],
               },
             },
           ],
@@ -444,8 +456,18 @@ test "gradients and materials encode, validate, and reject malformed wire specs"
                 "cx": 50,
                 "cy": 50,
                 "stops": [
-                  { "position": 0, "paint": { "light": 0, "dark": 0, "opacity": 100 } },
-                  { "position": 100, "paint": { "light": 16777215, "dark": 16777215, "opacity": 100 } },
+                  {
+                    "position": 0,
+                    "paint": { "light": 0, "dark": 0, "opacity": 100 },
+                  },
+                  {
+                    "position": 100,
+                    "paint": {
+                      "light": 16777215,
+                      "dark": 16777215,
+                      "opacity": 100,
+                    },
+                  },
                 ],
               },
             },
@@ -461,7 +483,12 @@ test "gradients and materials encode, validate, and reject malformed wire specs"
 ///|
 test "custom_slot and ui_toast encode, validate, and integrate with UiSession and patch diffing" {
   let slot_node = @ui.column([
-    @ui.custom_slot("waveform", "telemetry", Literal("Native waveform canvas"), ratio=1.8),
+    @ui.custom_slot(
+      "waveform",
+      "telemetry",
+      Literal("Native waveform canvas"),
+      ratio=1.8,
+    ),
   ])
   let undo_btn = @ui.ui_button("undo-pin", Literal("Undo"), @ui.ui_event(Pin))
   let toast1 = @ui.ui_toast(
@@ -511,8 +538,8 @@ test "custom_slot and ui_toast encode, validate, and integrate with UiSession an
     toast=@ui.ui_toast("t2", Literal("Updated"), tone=Warning),
   )
   assert_true(
-    page1.diff_values_patch(page2) is Some((_, wire)) &&
-    wire.contains("\"$toast\":"),
+    page1.diff_values_patch(page2) is Some(patch) &&
+    patch.stringify().contains("\"$toast\":"),
   )
 
   let bad_custom : Json = {
@@ -612,11 +639,9 @@ test "page and submit targets cannot overwrite controls during presentation" {
 
 ///|
 test "page search, programmatic focus, and shortcuts wire parity and validation" {
-  let plain = @ui.ui_page(
-    "plain",
-    Literal("Plain"),
-    [@ui.stack([@ui.ui_section("sec", [Divider])])],
-  )
+  let plain = @ui.ui_page("plain", Literal("Plain"), [
+    @ui.stack([@ui.ui_section("sec", [Divider])]),
+  ])
   let plain_wire = plain.to_json_string()
   assert_eq(plain_wire, plain.to_json_value().stringify())
   assert_true(!plain_wire.contains("\"search\":"))
@@ -737,8 +762,10 @@ test "page search, programmatic focus, and shortcuts wire parity and validation"
     shortcuts=[sc1, sc2],
   )
   assert_true(
-    page_slid.diff_values_patch(page_refocus) is Some((_, wire)) &&
-    wire.contains("\"$focus\":{\"id\":\"channel-search\",\"seq\":2}"),
+    page_slid.diff_values_patch(page_refocus) is Some(patch) &&
+    patch
+    .stringify()
+    .contains("\"$focus\":{\"id\":\"channel-search\",\"seq\":2}"),
   )
 
   fn screen_with(key : String, val : Json) -> Json {

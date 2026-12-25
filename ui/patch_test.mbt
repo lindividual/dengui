@@ -59,11 +59,9 @@ fn build_patch_page(m : PatchModel) -> @ui.UiLayout {
   if m.show_extra {
     items.push(@ui.ui_row("extra", Literal("Extra")))
   }
-  @ui.ui_page(
-    "panel",
-    Literal(m.title),
-    [@ui.stack([@ui.ui_section("sec", items)])],
-  )
+  @ui.ui_page("panel", Literal(m.title), [
+    @ui.stack([@ui.ui_section("sec", items)]),
+  ])
 }
 
 ///|
@@ -101,10 +99,9 @@ test "UiLayout::diff_values_patch emits compact patches and falls back on struct
   let p1 = build_patch_page(base)
   let p2 = build_patch_page(updated)
   assert_true(@ui.UiLayout::diff_values_patch(p1, p1) is None)
-  guard @ui.UiLayout::diff_values_patch(p1, p2) is Some((patch_json, patch_wire)) else {
+  guard @ui.UiLayout::diff_values_patch(p1, p2) is Some(patch_json) else {
     fail("expected values patch")
   }
-  assert_eq(patch_json.stringify(), patch_wire)
   guard patch_json is { "$values": Object(values), .. } else {
     fail("missing $values envelope")
   }
@@ -136,18 +133,18 @@ test "UiLayout::diff_values_patch emits compact patches and falls back on struct
   assert_true(
     @ui.UiLayout::diff_values_patch(
       p1,
-      build_patch_page({ ..base, disabled: true }),
+      build_patch_page({ ..base, disabled: true, }),
     )
     is None,
   )
   guard @ui.UiLayout::diff_values_patch(
       p1,
-      build_patch_page({ ..base, show_extra: true }),
+      build_patch_page({ ..base, show_extra: true, }),
     )
-    is Some((insert_json, insert_wire)) else {
+    is Some(insert_json) else {
     fail("expected $lists insert patch for show_extra")
   }
-  assert_eq(insert_json.stringify(), insert_wire)
+  let insert_wire = insert_json.stringify()
   assert_true(insert_wire.contains("\"$lists\":"))
   assert_true(insert_wire.contains("\"op\":\"insert\""))
   assert_true(insert_wire.contains("\"extra\""))
@@ -157,7 +154,7 @@ test "UiLayout::diff_values_patch emits compact patches and falls back on struct
   }
   assert_eq(
     p1.screen.apply_values_patch(insert_vals),
-    Ok(build_patch_page({ ..base, show_extra: true }).screen),
+    Ok(build_patch_page({ ..base, show_extra: true, }).screen),
   )
 }
 
@@ -183,19 +180,18 @@ test "core emits $values on value-only steps and still materializes full slice a
     init=() => @core.pure(base),
     update=(op, m) => {
       match op {
-        "slide" => @core.pure({ ..m, slider: 0.8, count: m.count + 1 })
-        "tick_telemetry" => @core.pure({ ..m, telemetry: m.telemetry + 1 })
-        "add_row" => @core.pure({ ..m, show_extra: true })
+        "slide" => @core.pure({ ..m, slider: 0.8, count: m.count + 1, })
+        "tick_telemetry" => @core.pure({ ..m, telemetry: m.telemetry + 1, })
+        "add_row" => @core.pure({ ..m, show_extra: true, })
         _ => @core.pure(m)
       }
     },
-    select=(m, _) => { ..m, telemetry: 0 },
+    select=(m, _) => { ..m, telemetry: 0, },
     view=build_patch_page,
     slices={
-      "telemetry": @core.Slice::select(
-        (m, _) => m.telemetry,
-        v => Json::object({ "fps": Json(v) }),
-      ),
+      "telemetry": @core.Slice::select((m, _) => m.telemetry, v => {
+        Json::object({ "fps": Json(v) })
+      }),
     },
   )
   let first = runtime.host_step(Snapshot)
@@ -205,8 +201,12 @@ test "core emits $values on value-only steps and still materializes full slice a
   let patch_wire = runtime.host_step(Dispatch("{\"event\":\"slide\"}"))
   assert_true(patch_wire.contains("\"$values\":"))
   assert_true(!patch_wire.contains("\"sections\":"))
-  let debug_slice = runtime.debug_command("{\"cmd\":\"slice\",\"key\":\"main\"}")
-  assert_true(debug_slice.contains("\"sections\"") && debug_slice.contains("0.8"))
+  let debug_slice = runtime.debug_command(
+    "{\"cmd\":\"slice\",\"key\":\"main\"}",
+  )
+  assert_true(
+    debug_slice.contains("\"sections\"") && debug_slice.contains("0.8"),
+  )
   assert_true(
     runtime.slice_raw("main") is Some(full_raw) &&
     full_raw.contains("\"sections\"") &&
@@ -215,7 +215,9 @@ test "core emits $values on value-only steps and still materializes full slice a
   let _ = runtime.debug_command("{\"cmd\":\"trace_start\"}")
   let _ = runtime.host_step(Dispatch("{\"event\":\"slide\"}"))
   let add_wire = runtime.host_step(Dispatch("{\"event\":\"add_row\"}"))
-  assert_true(add_wire.contains("\"$lists\":") && add_wire.contains("\"extra\""))
+  assert_true(
+    add_wire.contains("\"$lists\":") && add_wire.contains("\"extra\""),
+  )
   assert_true(!add_wire.contains("\"sections\":"))
   let _ = runtime.debug_command("{\"cmd\":\"trace_stop\"}")
   let replay = runtime.debug_command("{\"cmd\":\"trace_replay\"}")
@@ -233,9 +235,7 @@ test "UiLayout::diff_values_patch emits $selected_row, $toast, and $focus withou
     Literal("Inbox"),
     [
       @ui.stack([
-        @ui.ui_section("sec", [
-          @ui.text_field("compose", Literal("Reply"), ""),
-        ]),
+        @ui.ui_section("sec", [@ui.text_field("compose", Literal("Reply"), "")]),
       ]),
     ],
     rows="items",
@@ -245,9 +245,7 @@ test "UiLayout::diff_values_patch emits $selected_row, $toast, and $focus withou
     Literal("Inbox"),
     [
       @ui.stack([
-        @ui.ui_section("sec", [
-          @ui.text_field("compose", Literal("Reply"), ""),
-        ]),
+        @ui.ui_section("sec", [@ui.text_field("compose", Literal("Reply"), "")]),
       ]),
     ],
     rows="items",
@@ -261,10 +259,10 @@ test "UiLayout::diff_values_patch emits $selected_row, $toast, and $focus withou
     focus=@ui.ui_focus("compose", 1),
   )
   guard @ui.UiLayout::diff_values_patch(base_layout, with_transient)
-    is Some((patch_json, patch_wire)) else {
+    is Some(patch_json) else {
     fail("expected transient $values patch")
   }
-  assert_eq(patch_json.stringify(), patch_wire)
+  let patch_wire = patch_json.stringify()
   assert_true(patch_wire.contains("\"$selected_row\":\"row-42\""))
   assert_true(patch_wire.contains("\"$toast\":"))
   assert_true(patch_wire.contains("\"$focus\":"))
@@ -277,10 +275,10 @@ test "UiLayout::diff_values_patch emits $selected_row, $toast, and $focus withou
   }
   assert_eq(patched_transient.to_json_value(), with_transient.to_json_value())
   guard @ui.UiLayout::diff_values_patch(with_transient, base_layout)
-    is Some((clear_json, clear_wire)) else {
+    is Some(clear_json) else {
     fail("expected transient clear patch")
   }
-  assert_eq(clear_json.stringify(), clear_wire)
+  let clear_wire = clear_json.stringify()
   assert_true(clear_wire.contains("\"$selected_row\":null"))
   assert_true(clear_wire.contains("\"$toast\":null"))
   assert_true(clear_wire.contains("\"$focus\":null"))
@@ -322,17 +320,21 @@ test "UiLayout::diff_values_patch emits minimal LIS $lists ops, handles sheets, 
   let list_p2 = @ui.ui_page("list", Literal("List"), [
     @ui.stack([@ui.ui_section("sec", moved10)]),
   ])
-  guard @ui.UiLayout::diff_values_patch(list_p1, list_p2)
-    is Some((move_json, move_wire)) else {
+  guard @ui.UiLayout::diff_values_patch(list_p1, list_p2) is Some(move_json) else {
     fail("expected $lists move patch")
   }
-  assert_eq(move_json.stringify(), move_wire)
+  let move_wire = move_json.stringify()
   guard move_json
-    is { "$values": { "$lists": [{ "section": "sec", "ops": Array(ops), .. }], .. }, .. } else {
+    is {
+      "$values": { "$lists": [{ "section": "sec", "ops": Array(ops), .. }], .. },
+      ..
+    } else {
     fail("expected single section ops array: " + move_wire)
   }
   assert_eq(ops.length(), 1)
-  assert_true(ops[0] is { "op": "move", "id": "r-9", "index": Number(0.0, ..), .. })
+  assert_true(
+    ops[0] is { "op": "move", "id": "r-9", "index": Number(0.0, ..), .. },
+  )
   guard move_json is { "$values": Object(move_vals), .. } else { fail("shape") }
   assert_eq(list_p1.screen.apply_values_patch(move_vals), Ok(list_p2.screen))
 
@@ -384,16 +386,17 @@ test "UiLayout::diff_values_patch emits minimal LIS $lists ops, handles sheets, 
       },
     ],
   )
-  guard @ui.UiLayout::diff_values_patch(combo_p1, combo_p2)
-    is Some((combo_json, combo_wire)) else {
+  guard @ui.UiLayout::diff_values_patch(combo_p1, combo_p2) is Some(combo_json) else {
     fail("expected combo $lists patch")
   }
-  assert_eq(combo_json.stringify(), combo_wire)
+  let combo_wire = combo_json.stringify()
   assert_true(combo_wire.contains("\"sheet\":\"editor\""))
   assert_true(combo_wire.contains("\"op\":\"remove\""))
   assert_true(combo_wire.contains("\"op\":\"move\""))
   assert_true(combo_wire.contains("\"op\":\"insert\""))
-  guard combo_json is { "$values": Object(combo_vals), .. } else { fail("shape") }
+  guard combo_json is { "$values": Object(combo_vals), .. } else {
+    fail("shape")
+  }
   assert_eq(combo_p1.screen.apply_values_patch(combo_vals), Ok(combo_p2.screen))
 
   let session = @ui.UiSession::new()
@@ -473,10 +476,18 @@ test "UiLayout::diff_values_patch emits minimal LIS $lists ops, handles sheets, 
 
   let bad_cases : Array[Map[String, Json]] = [
     { "$lists": Json::array([]) },
-    { "$lists": [{ "section": "missing", "ops": [{ "op": "remove", "id": "t-1" }] }] },
     {
       "$lists": [
-        { "sheet": "nope", "section": "items", "ops": [{ "op": "remove", "id": "s-1" }] },
+        { "section": "missing", "ops": [{ "op": "remove", "id": "t-1" }] },
+      ],
+    },
+    {
+      "$lists": [
+        {
+          "sheet": "nope",
+          "section": "items",
+          "ops": [{ "op": "remove", "id": "s-1" }],
+        },
       ],
     },
     {
@@ -487,12 +498,18 @@ test "UiLayout::diff_values_patch emits minimal LIS $lists ops, handles sheets, 
     },
     {
       "$lists": [
-        { "section": "tasks", "ops": [{ "op": "move", "id": "t-1", "index": 99 }] },
+        {
+          "section": "tasks",
+          "ops": [{ "op": "move", "id": "t-1", "index": 99 }],
+        },
       ],
     },
     {
       "$lists": [
-        { "section": "tasks", "ops": [{ "op": "remove", "id": "does-not-exist" }] },
+        {
+          "section": "tasks",
+          "ops": [{ "op": "remove", "id": "does-not-exist" }],
+        },
       ],
     },
     {
@@ -511,7 +528,10 @@ test "UiLayout::diff_values_patch emits minimal LIS $lists ops, handles sheets, 
     },
     {
       "$lists": [
-        { "section": "tasks", "ops": [{ "op": "insert", "index": 0, "item": { "kind": "unknown" } }] },
+        {
+          "section": "tasks",
+          "ops": [{ "op": "insert", "index": 0, "item": { "kind": "unknown" } }],
+        },
       ],
     },
   ]
@@ -539,12 +559,20 @@ test "core batch dispatch merges multiple events into one $values + $lists patch
     view=(st, _) => {
       let (vol, items) = st
       let ui_items : Array[@ui.UiItem] = [
-        @ui.slider("vol", Literal("Volume"), vol.to_double(), min=0.0, max=100.0),
+        @ui.slider(
+          "vol",
+          Literal("Volume"),
+          vol.to_double(),
+          min=0.0,
+          max=100.0,
+        ),
       ]
       for id in items {
         ui_items.push(@ui.ui_row(id, Literal(id)))
       }
-      @ui.ui_page("b", Literal("Batch"), [@ui.stack([@ui.ui_section("s", ui_items)])])
+      @ui.ui_page("b", Literal("Batch"), [
+        @ui.stack([@ui.ui_section("s", ui_items)]),
+      ])
     },
   )
   ignore(rt.host_step(Snapshot))
@@ -560,13 +588,15 @@ test "core batch dispatch merges multiple events into one $values + $lists patch
 
 ///|
 test "scroll_to emits $scroll_to values patch on set, update, and clear" {
-  let rt : @core.Core[Int, String] = @ui.app(
+  let rt : @core.Core[Int32, String] = @ui.app(
     init=() => @core.pure(0),
-    update=(ev, st) => match ev {
-      "scroll1" => @core.pure(1)
-      "scroll2" => @core.pure(2)
-      "clear" => @core.pure(0)
-      _ => @core.pure(st)
+    update=(ev, st) => {
+      match ev {
+        "scroll1" => @core.pure(1)
+        "scroll2" => @core.pure(2)
+        "clear" => @core.pure(0)
+        _ => @core.pure(st)
+      }
     },
     view=(st, _) => {
       let scroll_to : @ui.UiScrollTarget? = match st {
@@ -646,10 +676,18 @@ test "UiText::Rich round-trips JSON, validates links, and patches via $values" {
 
   let rt : @core.Core[Bool, String] = @ui.app(
     init=() => @core.pure(false),
-    update=(ev, st) => if ev == "enrich" { @core.pure(true) } else { @core.pure(st) },
+    update=(ev, st) => {
+      if ev == "enrich" {
+        @core.pure(true)
+      } else {
+        @core.pure(st)
+      }
+    },
     view=(st, _) => {
       let title : @ui.UiText = if st { rich } else { Literal("Plain") }
-      @ui.ui_page("r", Literal("Rich"), [@ui.stack([@ui.ui_section("s", [@ui.ui_row("row1", title)])])])
+      @ui.ui_page("r", Literal("Rich"), [
+        @ui.stack([@ui.ui_section("s", [@ui.ui_row("row1", title)])]),
+      ])
     },
   )
   ignore(rt.host_step(Snapshot))
@@ -665,10 +703,7 @@ test "UiText::Rich round-trips JSON, validates links, and patches via $values" {
 test "ui_lazy_grid round-trips JSON, preserves wire parity, and patches items via $values" {
   let sec_fixed = @ui.ui_lazy_grid(
     "cards",
-    [
-      @ui.ui_row("c1", Literal("Alpha")),
-      @ui.ui_row("c2", Literal("Beta")),
-    ],
+    [@ui.ui_row("c1", Literal("Alpha")), @ui.ui_row("c2", Literal("Beta"))],
     columns=3,
     spacing=16,
     header=Some(Literal("Catalog")),
@@ -677,7 +712,9 @@ test "ui_lazy_grid round-trips JSON, preserves wire parity, and patches items vi
   assert_eq(@ui.UiSection::from_json_value(json), Ok(sec_fixed))
   assert_eq(
     @ui.ui_page("g", Literal("Grid"), [@ui.stack([sec_fixed])]).to_json_string(),
-    @ui.ui_page("g", Literal("Grid"), [@ui.stack([sec_fixed])]).to_json_value().stringify(),
+    @ui.ui_page("g", Literal("Grid"), [@ui.stack([sec_fixed])])
+    .to_json_value()
+    .stringify(),
   )
 
   let sec_adaptive = @ui.ui_lazy_grid(
@@ -694,17 +731,18 @@ test "ui_lazy_grid round-trips JSON, preserves wire parity, and patches items vi
   let bad = Json::object({ "spacing": Json::number(12.0) })
   assert_true(@ui.UiGridLayout::from_json_value(bad) is Err(_))
 
-  let rt : @core.Core[(Int, Int), String] = @ui.app(
+  let rt : @core.Core[(Int32, Int32), String] = @ui.app(
     init=() => @core.pure((2, 1)),
-    update=(ev, st) =>
+    update=(ev, st) => {
       if ev == "tick" {
         @core.pure((st.0, st.1 + 1))
       } else if ev == "cols" {
         @core.pure((3, st.1))
       } else {
         @core.pure(st)
-      },
-    view=(st, _) =>
+      }
+    },
+    view=(st, _) => {
       @ui.ui_page("g", Literal("Grid"), [
         @ui.stack([
           @ui.ui_lazy_grid(
@@ -717,7 +755,8 @@ test "ui_lazy_grid round-trips JSON, preserves wire parity, and patches items vi
             spacing=12,
           ),
         ]),
-      ]),
+      ])
+    },
   )
   let snap = rt.host_step(Snapshot)
   assert_true(snap.contains("\"grid\":{\"spacing\":12,\"columns\":2}"))
@@ -746,7 +785,11 @@ fn sanitize_patch_text(raw : String, fallback : String) -> String {
     }
   }
   let s = buf.to_string().trim().to_owned()
-  if s == "" { fallback } else { s }
+  if s == "" {
+    fallback
+  } else {
+    s
+  }
 }
 
 ///|
@@ -780,9 +823,17 @@ test "quickcheck diff_values_patch and apply_values_patch round-trip for arbitra
         ..base,
         title: next_title,
         count: next_count,
-        subtitle: if next_checked { Some(next_query) } else { None },
+        subtitle: if next_checked {
+          Some(next_query)
+        } else {
+          None
+        },
         slider: next_slider,
-        slider_label: if next_checked { None } else { Some("\{step * 5}%") },
+        slider_label: if next_checked {
+          None
+        } else {
+          Some("\{step * 5}%")
+        },
         query: next_query,
         checked: next_checked,
         completed: Some(next_completed),
@@ -793,11 +844,7 @@ test "quickcheck diff_values_patch and apply_values_patch round-trip for arbitra
       if p1.screen == p2.screen {
         return @ui.UiLayout::diff_values_patch(p1, p2) is None
       }
-      guard @ui.UiLayout::diff_values_patch(p1, p2)
-        is Some((patch_json, patch_wire)) else {
-        return false
-      }
-      if patch_json.stringify() != patch_wire {
+      guard @ui.UiLayout::diff_values_patch(p1, p2) is Some(patch_json) else {
         return false
       }
       guard patch_json is { "$values": Object(values), .. } else {

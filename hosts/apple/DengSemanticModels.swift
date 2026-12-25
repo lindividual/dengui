@@ -224,62 +224,46 @@ enum DengUiIcon: Codable, Equatable, Sendable {
   case svg(String)
   case asset(String)
 
+  private static let builtins: [(icon: DengUiIcon, wire: String, sf: String)] = [
+    (.sparkles, "sparkles", "sparkles"),
+    (.person, "person", "person.crop.circle.fill"),
+    (.globe, "globe", "globe.americas.fill"),
+    (.buildings, "buildings", "building.2.fill"),
+    (.chat, "chat", "bubble.left.and.bubble.right.fill"),
+    (.wrench, "wrench", "wrench.and.screwdriver"),
+    (.signOut, "sign_out", "rectangle.portrait.and.arrow.right"),
+    (.search, "search", "magnifyingglass"),
+    (.check, "check", "checkmark.circle.fill"),
+    (.refresh, "refresh", "arrow.triangle.2.circlepath"),
+    (.info, "info", "info.circle"),
+    (.warning, "warning", "exclamationmark.triangle"),
+    (.shield, "shield", "shield.fill"),
+    (.clock, "clock", "clock"),
+    (.home, "home", "house"),
+    (.bookmark, "bookmark", "bookmark"),
+    (.settings, "settings", "gearshape"),
+    (.heart, "heart", "heart"),
+    (.plus, "plus", "plus"),
+    (.trash, "trash", "trash"),
+    (.calendar, "calendar", "calendar"),
+    (.mail, "mail", "envelope"),
+  ]
+  private static let byWire: [String: DengUiIcon] = Dictionary(uniqueKeysWithValues: builtins.map { ($0.wire, $0.icon) })
+
   var rawValue: String { wireValue }
 
   var wireValue: String {
     switch self {
-    case .sparkles: return "sparkles"
-    case .person: return "person"
-    case .globe: return "globe"
-    case .buildings: return "buildings"
-    case .chat: return "chat"
-    case .wrench: return "wrench"
-    case .signOut: return "sign_out"
-    case .search: return "search"
-    case .check: return "check"
-    case .refresh: return "refresh"
-    case .info: return "info"
-    case .warning: return "warning"
-    case .shield: return "shield"
-    case .clock: return "clock"
-    case .home: return "home"
-    case .bookmark: return "bookmark"
-    case .settings: return "settings"
-    case .heart: return "heart"
-    case .plus: return "plus"
-    case .trash: return "trash"
-    case .calendar: return "calendar"
-    case .mail: return "mail"
     case .svg(let path): return "svg:" + path
     case .asset(let src): return "asset:" + src
+    default: return Self.builtins.first { $0.icon == self }?.wire ?? ""
     }
   }
 
   var sfSymbolName: String {
     switch self {
-    case .sparkles: return "sparkles"
-    case .person: return "person.crop.circle.fill"
-    case .globe: return "globe.americas.fill"
-    case .buildings: return "building.2.fill"
-    case .chat: return "bubble.left.and.bubble.right.fill"
-    case .wrench: return "wrench.and.screwdriver"
-    case .signOut: return "rectangle.portrait.and.arrow.right"
-    case .search: return "magnifyingglass"
-    case .check: return "checkmark.circle.fill"
-    case .refresh: return "arrow.triangle.2.circlepath"
-    case .info: return "info.circle"
-    case .warning: return "exclamationmark.triangle"
-    case .shield: return "shield.fill"
-    case .clock: return "clock"
-    case .home: return "house"
-    case .bookmark: return "bookmark"
-    case .settings: return "gearshape"
-    case .heart: return "heart"
-    case .plus: return "plus"
-    case .trash: return "trash"
-    case .calendar: return "calendar"
-    case .mail: return "envelope"
     case .svg, .asset: return ""
+    default: return Self.builtins.first { $0.icon == self }?.sf ?? ""
     }
   }
 
@@ -300,40 +284,15 @@ enum DengUiIcon: Codable, Equatable, Sendable {
         throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid svg icon path")
       }
       self = .svg(path)
-      return
-    }
-    if raw.hasPrefix("asset:") {
+    } else if raw.hasPrefix("asset:") {
       let src = String(raw.dropFirst(6))
       guard Self.isValidAssetPath(src) else {
         throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid asset icon path")
       }
       self = .asset(src)
-      return
-    }
-    switch raw {
-    case "sparkles": self = .sparkles
-    case "person": self = .person
-    case "globe": self = .globe
-    case "buildings": self = .buildings
-    case "chat": self = .chat
-    case "wrench": self = .wrench
-    case "sign_out": self = .signOut
-    case "search": self = .search
-    case "check": self = .check
-    case "refresh": self = .refresh
-    case "info": self = .info
-    case "warning": self = .warning
-    case "shield": self = .shield
-    case "clock": self = .clock
-    case "home": self = .home
-    case "bookmark": self = .bookmark
-    case "settings": self = .settings
-    case "heart": self = .heart
-    case "plus": self = .plus
-    case "trash": self = .trash
-    case "calendar": self = .calendar
-    case "mail": self = .mail
-    default:
+    } else if let icon = Self.byWire[raw] {
+      self = icon
+    } else {
       throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unknown icon: \(raw)")
     }
   }
@@ -652,14 +611,9 @@ struct DengUiTableRow: Codable, Equatable, Sendable, Identifiable {
     case id, cells, action
     case cellContents = "cell_contents"
   }
+}
 
-  init(id: String, cells: [DengUiText], action: DengUiAction? = nil, cellContents: [Int: DengNode]? = nil) {
-    self.id = id
-    self.cells = cells
-    self.action = action
-    self.cellContents = cellContents
-  }
-
+extension DengUiTableRow {
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     id = try c.decode(String.self, forKey: .id)
@@ -716,29 +670,13 @@ struct DengUiShortcut: Codable, Equatable, Sendable, Identifiable {
   let id: String
   let key: String
   let modifiers: [DengUiKeyModifier]
-  let label: DengUiText?
+  var label: DengUiText? = nil
   let action: DengUiAction
-  let allowInInput: Bool
+  var allowInInput: Bool = false
 
   private enum CodingKeys: String, CodingKey {
     case id, key, modifiers, label, action
     case allowInInput = "allow_in_input"
-  }
-
-  init(
-    id: String,
-    key: String,
-    modifiers: [DengUiKeyModifier] = [.primary],
-    label: DengUiText? = nil,
-    action: DengUiAction,
-    allowInInput: Bool = false
-  ) {
-    self.id = id
-    self.key = key
-    self.modifiers = modifiers
-    self.label = label
-    self.action = action
-    self.allowInInput = allowInInput
   }
 
   static func validKey(_ k: String) -> Bool {
@@ -747,7 +685,9 @@ struct DengUiShortcut: Codable, Equatable, Sendable, Identifiable {
     }
     return k == "enter" || k == "escape" || k == "slash" || k == "backspace" || k == "tab"
   }
+}
 
+extension DengUiShortcut {
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     let id = try c.decode(String.self, forKey: .id)
@@ -1806,94 +1746,59 @@ struct DengNode: Codable, Equatable, Sendable {
     }
 
     func valid(passive: Bool, allowInteractiveSlot: Bool = false) -> Bool {
+      func optIn(_ v: Int?, _ r: ClosedRange<Int>) -> Bool { v.map { r.contains($0) } ?? true }
+      func reqIn(_ v: Int?, _ r: ClosedRange<Int>) -> Bool { v.map { r.contains($0) } ?? false }
+      func optFin(_ v: CGFloat?, _ r: ClosedRange<CGFloat>) -> Bool { v.map { $0.isFinite && r.contains($0) } ?? true }
+      func reqFin(_ v: CGFloat?, _ r: ClosedRange<CGFloat>) -> Bool { v.map { $0.isFinite && r.contains($0) } ?? false }
       switch kind {
-      case "padding":
-        return [top, trailing, bottom, leading].allSatisfy { $0 == nil || (0...512).contains($0!) }
-      case "background":
-        return paint?.valid == true
-      case "gradient":
-        return gradient?.valid == true
-      case "material":
-        return material != nil && ["thin", "regular", "thick"].contains(material!)
-      case "border":
-        return paint?.valid == true &&
-          (width == nil || (1...16).contains(width!)) &&
-          (radius == nil || (0...512).contains(radius!))
-      case "clip_rounded":
-        return radius.map { (0...512).contains($0) } ?? false
-      case "clip_circle":
-        return true
-      case "shadow":
-        return elevation.map { (0...3).contains($0) } ?? false
+      case "padding": return [top, trailing, bottom, leading].allSatisfy { optIn($0, 0...512) }
+      case "background": return paint?.valid == true
+      case "gradient": return gradient?.valid == true
+      case "material": return material.map { ["thin", "regular", "thick"].contains($0) } ?? false
+      case "border": return paint?.valid == true && optIn(width, 1...16) && optIn(radius, 0...512)
+      case "clip_rounded": return reqIn(radius, 0...512)
+      case "clip_circle": return true
+      case "shadow": return reqIn(elevation, 0...3)
       case "size", "min_size", "max_size":
-        return (width != nil || height != nil) &&
-          (width == nil || (0...8192).contains(width!)) &&
-          (height == nil || (0...8192).contains(height!))
-      case "aspect_ratio":
-        return ratio.map { $0.isFinite && (0.05...20).contains($0) } ?? false
-      case "opacity":
-        return alpha.map { $0.isFinite && (0...1).contains($0) } ?? false
-      case "offset":
-        return (x == nil || (-2048...2048).contains(x!)) &&
-          (y == nil || (-2048...2048).contains(y!))
-      case "scale":
-        return factor.map { $0.isFinite && (0.01...10).contains($0) } ?? false
-      case "rotation":
-        return degrees.map { $0.isFinite && (-3600...3600).contains($0) } ?? false
-      case "on_tap":
-        return (!passive || allowInteractiveSlot) && id.map(DengGestureSpec.validID) == true && action != nil
+        return (width != nil || height != nil) && optIn(width, 0...8192) && optIn(height, 0...8192)
+      case "aspect_ratio": return reqFin(ratio, 0.05...20)
+      case "opacity": return reqFin(alpha, 0...1)
+      case "offset": return optIn(x, -2048...2048) && optIn(y, -2048...2048)
+      case "scale": return reqFin(factor, 0.01...10)
+      case "rotation": return reqFin(degrees, -3600...3600)
+      case "on_tap": return (!passive || allowInteractiveSlot) && id.map(DengGestureSpec.validID) == true && action != nil
       case "context_menu":
         guard (!passive || allowInteractiveSlot), let btns = actions, !btns.isEmpty else { return false }
         var seen = Set<String>()
         return Self.validButtons(btns, maxCount: 16, seen: &seen)
       case "swipe_actions":
         guard !passive else { return false }
-        let leadingList = leading_actions ?? []
-        let trailingList = trailing_actions ?? []
-        guard !leadingList.isEmpty || !trailingList.isEmpty else { return false }
+        let l = leading_actions ?? [], t = trailing_actions ?? []
+        guard !l.isEmpty || !t.isEmpty else { return false }
         var seen = Set<String>()
-        return Self.validButtons(leadingList, maxCount: 4, seen: &seen) &&
-          Self.validButtons(trailingList, maxCount: 4, seen: &seen)
-      case "animate":
-        return Self.validAnimCurve(curve: curve, ms: ms, stiffness: stiffness, damping: damping)
+        return Self.validButtons(l, maxCount: 4, seen: &seen) && Self.validButtons(t, maxCount: 4, seen: &seen)
+      case "animate": return Self.validAnimCurve(curve: curve, ms: ms, stiffness: stiffness, damping: damping)
       case "transition":
         return Self.validAnimCurve(curve: curve, ms: ms, stiffness: stiffness, damping: damping) &&
-          (x == nil || (-512...512).contains(x!)) &&
-          (y == nil || (-512...512).contains(y!)) &&
-          (factor == nil || (factor!.isFinite && (0.1...2.0).contains(factor!)))
-      case "matched_id":
-        guard let id, DengGestureSpec.validID(id) else { return false }
-        return group == nil || DengGestureSpec.validID(group!)
+          optIn(x, -512...512) && optIn(y, -512...512) && optFin(factor, 0.1...2.0)
+      case "matched_id": return id.map(DengGestureSpec.validID) == true && (group.map(DengGestureSpec.validID) ?? true)
       case "draggable":
-        return !passive &&
-          id.map(DengGestureSpec.validID) == true &&
-          drag_type.map(DengGestureSpec.validID) == true &&
+        return !passive && id.map(DengGestureSpec.validID) == true && drag_type.map(DengGestureSpec.validID) == true &&
           (payload.map { !$0.isEmpty && $0.utf8.count <= 4096 } ?? false)
       case "drop_target":
-        return !passive &&
-          id.map(DengGestureSpec.validID) == true &&
+        return !passive && id.map(DengGestureSpec.validID) == true &&
           (accepts.map { !$0.isEmpty && $0.count <= 16 && $0.allSatisfy(DengGestureSpec.validID) } ?? false)
-      case "host_bind":
-        guard let list = bindings, !list.isEmpty, list.count <= 16 else { return false }
-        return list.allSatisfy(\.valid)
+      case "host_bind": return bindings.map { !$0.isEmpty && $0.count <= 16 && $0.allSatisfy(\.valid) } ?? false
       case "effect":
-        guard let id, DengGestureSpec.validID(id) else { return false }
-        let us = uniforms ?? []
-        guard us.count <= 16 else { return false }
+        guard id.map(DengGestureSpec.validID) == true else { return false }
+        let us = uniforms ?? [], bs = bindings ?? []
         var seenNames = Set<String>()
-        for u in us {
-          guard u.valid, seenNames.insert(u.name).inserted else { return false }
-        }
-        let bs = bindings ?? []
-        guard bs.count <= 8, bs.allSatisfy(\.valid) else { return false }
-        return true
-      case "safe_area_inset":
-        return [safe_top, safe_trailing, safe_bottom, safe_leading].contains(true)
+        return us.count <= 16 && us.allSatisfy { $0.valid && seenNames.insert($0.name).inserted } &&
+          bs.count <= 8 && bs.allSatisfy(\.valid)
+      case "safe_area_inset": return [safe_top, safe_trailing, safe_bottom, safe_leading].contains(true)
       case "hover_style":
         return (paint != nil || factor != nil || alpha != nil) &&
-          (paint?.valid ?? true) &&
-          (factor.map { $0.isFinite && (0.01...10).contains($0) } ?? true) &&
-          (alpha.map { $0.isFinite && (0...1).contains($0) } ?? true)
+          (paint?.valid ?? true) && optFin(factor, 0.01...10) && optFin(alpha, 0...1)
       case "accessibility":
         return (label != nil || hint != nil || role != nil) &&
           (role == nil || ["button", "header", "link", "image", "summary"].contains(role!))
@@ -1910,9 +1815,31 @@ struct DengNode: Codable, Equatable, Sendable {
   let snap: String?
 
   func valid(for items: [DengUiItem]) -> Bool {
+    validTree(for: items, passiveRoot: false, allowInteractiveSlot: false)
+  }
+
+  var hasExplicitHeight: Bool {
+    modifiers?.contains(where: { $0.kind == "size" && ($0.height ?? 0) > 0 }) ?? false
+  }
+
+  var hasExplicitWidth: Bool {
+    modifiers?.contains(where: { $0.kind == "size" && ($0.width ?? 0) > 0 }) ?? false
+  }
+
+  var validPassive: Bool {
+    validTree(for: [], passiveRoot: true, allowInteractiveSlot: false)
+  }
+
+  var validInteractiveSlot: Bool {
+    validTree(for: [], passiveRoot: true, allowInteractiveSlot: true)
+  }
+
+  private func validTree(for items: [DengUiItem], passiveRoot: Bool, allowInteractiveSlot: Bool) -> Bool {
     var next = 0
     var count = 0
-    func visit(_ node: DengNode, depth: Int, passive: Bool = false, inside: Bool = false) -> Bool {
+    let maxNodes = passiveRoot ? 256 : 512
+    let maxDepth = passiveRoot ? 24 : 32
+    func visit(_ node: DengNode, depth: Int, passive: Bool, inside: Bool = false) -> Bool {
       if let gesture = node.gesture, passive || inside || !gesture.valid { return false }
       let surface = inside || node.gesture != nil
       if surface && ["pager", "refresh", "scroll", "custom"].contains(node.kind) { return false }
@@ -1928,7 +1855,7 @@ struct DengNode: Codable, Equatable, Sendable {
               node.children.count == 1, r.action.isContainerEvent else { return false }
       }
       count += 1
-      guard count <= 512, depth <= 32,
+      guard count <= maxNodes, depth <= maxDepth,
             node.control == nil || (node.kind == "item" && !passive),
             (node.caption != nil) == (passive && (node.kind == "text" || node.kind == "image")),
             ["start", "center", "end", "stretch"].contains(node.align),
@@ -1936,19 +1863,20 @@ struct DengNode: Codable, Equatable, Sendable {
             (0...8192).contains(node.below),
             [node.gap, node.run_gap].allSatisfy({ (0...512).contains($0) }),
             node.kind == "scroll" || node.snap == nil,
-            node.modifiers == nil || (node.modifiers!.count <= 32 && node.modifiers!.allSatisfy { $0.valid(passive: passive) }),
+            node.modifiers == nil || (node.modifiers!.count <= 32 && node.modifiers!.allSatisfy { $0.valid(passive: passive, allowInteractiveSlot: allowInteractiveSlot) }),
             (node.kind == "text") == (node.typography != nil),
             (node.kind == "image") == (node.image != nil), node.image?.valid != false,
             (node.kind == "custom") == (node.custom != nil), node.custom?.valid != false
       else { return false }
-      if let t = node.typography {
+      if !passiveRoot, let t = node.typography {
         guard (8...256).contains(t.size), (100...900).contains(t.weight),
               (1...4).contains(t.line_height), (-8...32).contains(t.tracking),
               (0...6).contains(t.heading), t.color?.valid != false, t.gradient?.valid != false else { return false }
       }
       switch node.kind {
       case "row", "column", "overlay", "wrap", "pager", "refresh":
-        return node.slot == -1 && node.children.allSatisfy { visit($0, depth: depth + 1, passive: passive, inside: surface) }
+        return (!passive || (node.kind != "pager" && node.kind != "refresh")) &&
+          node.slot == -1 && node.children.allSatisfy { visit($0, depth: depth + 1, passive: passive, inside: surface) }
       case "scroll":
         return node.slot == -1 && ["horizontal", "vertical"].contains(node.axis) &&
           (node.snap == nil || ["page", "aligned"].contains(node.snap!)) &&
@@ -1984,57 +1912,7 @@ struct DengNode: Codable, Equatable, Sendable {
       default: return false
       }
     }
-    return visit(self, depth: 1) && next == items.count
-  }
-
-  var hasExplicitHeight: Bool {
-    modifiers?.contains(where: { $0.kind == "size" && ($0.height ?? 0) > 0 }) ?? false
-  }
-
-  var hasExplicitWidth: Bool {
-    modifiers?.contains(where: { $0.kind == "size" && ($0.width ?? 0) > 0 }) ?? false
-  }
-
-  var validPassive: Bool {
-    valid(for: [], passiveRoot: true)
-  }
-
-  var validInteractiveSlot: Bool {
-    valid(for: [], passiveRoot: true, allowInteractiveSlot: true)
-  }
-
-  private func valid(for items: [DengUiItem], passiveRoot: Bool, allowInteractiveSlot: Bool = false) -> Bool {
-    if !passiveRoot { return valid(for: items) }
-    var count = 0
-    func visit(_ node: DengNode, depth: Int) -> Bool {
-      count += 1
-      guard count <= 256, depth <= 24,
-            node.gesture == nil, node.pager == nil, node.refresh == nil,
-            node.control == nil, node.custom == nil, node.slot == -1,
-            (node.caption != nil) == (node.kind == "text" || node.kind == "image"),
-            ["start", "center", "end", "stretch"].contains(node.align),
-            (0...12).contains(node.weight),
-            (0...8192).contains(node.below),
-            [node.gap, node.run_gap].allSatisfy({ (0...512).contains($0) }),
-            node.kind == "scroll" || node.snap == nil,
-            node.modifiers == nil || (node.modifiers!.count <= 32 && node.modifiers!.allSatisfy { $0.valid(passive: true, allowInteractiveSlot: allowInteractiveSlot) }),
-            (node.kind == "text") == (node.typography != nil),
-            (node.kind == "image") == (node.image != nil), node.image?.valid != false
-      else { return false }
-      switch node.kind {
-      case "row", "column", "overlay", "wrap":
-        return node.children.allSatisfy { visit($0, depth: depth + 1) }
-      case "scroll":
-        return ["horizontal", "vertical"].contains(node.axis) &&
-          (node.snap == nil || ["page", "aligned"].contains(node.snap!)) &&
-          node.children.count == 1 && visit(node.children[0], depth: depth + 1)
-      case "spacer", "text", "image":
-        return node.children.isEmpty
-      default:
-        return false
-      }
-    }
-    return visit(self, depth: 1)
+    return visit(self, depth: 1, passive: passiveRoot) && (passiveRoot || next == items.count)
   }
 }
 
@@ -3182,83 +3060,42 @@ public extension View {
 @Observable
 final class DengSlotCell {
   var title: DengUiText?
-  var subtitle: DengUiText?
-  var hasSubtitle = false
-  var valueText: DengUiText?
-  var hasValueText = false
+  var subtitle: DengUiText?; var hasSubtitle = false
+  var valueText: DengUiText?; var hasValueText = false
   var numberValue: Double?
-  var labelText: DengUiText?
-  var hasLabelText = false
+  var labelText: DengUiText?; var hasLabelText = false
   var stringValue: String?
   var boolValue: Bool?
-  var progressCompleted: Int32?
-  var hasProgressCompleted = false
+  var progressCompleted: Int32?; var hasProgressCompleted = false
   var progressLabel: DengUiText?
-  var errorText: DengUiText?
-  var hasErrorText = false
-  var choiceValue: String?
-  var hasChoiceValue = false
+  var errorText: DengUiText?; var hasErrorText = false
+  var choiceValue: String?; var hasChoiceValue = false
 
-  func setTitle(_ v: DengUiText?) { if title != v { title = v } }
-  func setSubtitle(_ v: DengUiText?) {
-    if !hasSubtitle || subtitle != v {
-      hasSubtitle = true
-      subtitle = v
-    }
+  private func assign<T: Equatable>(_ cur: inout T, _ next: T) { if cur != next { cur = next } }
+  private func assignTracked<T: Equatable>(_ cur: inout T, _ has: inout Bool, _ next: T) {
+    if !has || cur != next { has = true; cur = next }
   }
-  func setValueText(_ v: DengUiText?) {
-    if !hasValueText || valueText != v {
-      hasValueText = true
-      valueText = v
-    }
-  }
-  func setNumberValue(_ v: Double?) { if numberValue != v { numberValue = v } }
-  func setLabelText(_ v: DengUiText?) {
-    if !hasLabelText || labelText != v {
-      hasLabelText = true
-      labelText = v
-    }
-  }
-  func setStringValue(_ v: String?) { if stringValue != v { stringValue = v } }
-  func setBoolValue(_ v: Bool?) { if boolValue != v { boolValue = v } }
-  func setProgressCompleted(_ v: Int32?) {
-    if !hasProgressCompleted || progressCompleted != v {
-      hasProgressCompleted = true
-      progressCompleted = v
-    }
-  }
-  func setProgressLabel(_ v: DengUiText?) { if progressLabel != v { progressLabel = v } }
-  func setErrorText(_ v: DengUiText?) {
-    if !hasErrorText || errorText != v {
-      hasErrorText = true
-      errorText = v
-    }
-  }
-  func setChoiceValue(_ v: String?) {
-    if !hasChoiceValue || choiceValue != v {
-      hasChoiceValue = true
-      choiceValue = v
-    }
-  }
+
+  func setTitle(_ v: DengUiText?) { assign(&title, v) }
+  func setSubtitle(_ v: DengUiText?) { assignTracked(&subtitle, &hasSubtitle, v) }
+  func setValueText(_ v: DengUiText?) { assignTracked(&valueText, &hasValueText, v) }
+  func setNumberValue(_ v: Double?) { assign(&numberValue, v) }
+  func setLabelText(_ v: DengUiText?) { assignTracked(&labelText, &hasLabelText, v) }
+  func setStringValue(_ v: String?) { assign(&stringValue, v) }
+  func setBoolValue(_ v: Bool?) { assign(&boolValue, v) }
+  func setProgressCompleted(_ v: Int32?) { assignTracked(&progressCompleted, &hasProgressCompleted, v) }
+  func setProgressLabel(_ v: DengUiText?) { assign(&progressLabel, v) }
+  func setErrorText(_ v: DengUiText?) { assignTracked(&errorText, &hasErrorText, v) }
+  func setChoiceValue(_ v: String?) { assignTracked(&choiceValue, &hasChoiceValue, v) }
 
   func reset() {
-    setTitle(nil)
-    hasSubtitle = false
-    subtitle = nil
-    hasValueText = false
-    valueText = nil
-    setNumberValue(nil)
-    hasLabelText = false
-    labelText = nil
-    setStringValue(nil)
-    setBoolValue(nil)
-    hasProgressCompleted = false
-    progressCompleted = nil
-    setProgressLabel(nil)
-    hasErrorText = false
-    errorText = nil
-    hasChoiceValue = false
-    choiceValue = nil
+    setTitle(nil); setNumberValue(nil); setStringValue(nil); setBoolValue(nil); setProgressLabel(nil)
+    hasSubtitle = false; subtitle = nil
+    hasValueText = false; valueText = nil
+    hasLabelText = false; labelText = nil
+    hasProgressCompleted = false; progressCompleted = nil
+    hasErrorText = false; errorText = nil
+    hasChoiceValue = false; choiceValue = nil
   }
 }
 
@@ -3271,33 +3108,13 @@ final class DengTransientSlots {
   var focus: DengUiFocus?
   var scrollTo: DengUiScrollTarget?
 
-  func setSelectedRow(_ v: String?) {
-    if !hasSynced || selectedRow != v {
-      hasSynced = true
-      selectedRow = v
-    }
+  private func set<T: Equatable>(_ cur: inout T, _ v: T) {
+    if !hasSynced || cur != v { hasSynced = true; cur = v }
   }
-
-  func setToast(_ v: DengUiToast?) {
-    if !hasSynced || toast != v {
-      hasSynced = true
-      toast = v
-    }
-  }
-
-  func setFocus(_ v: DengUiFocus?) {
-    if !hasSynced || focus != v {
-      hasSynced = true
-      focus = v
-    }
-  }
-
-  func setScrollTo(_ v: DengUiScrollTarget?) {
-    if !hasSynced || scrollTo != v {
-      hasSynced = true
-      scrollTo = v
-    }
-  }
+  func setSelectedRow(_ v: String?) { set(&selectedRow, v) }
+  func setToast(_ v: DengUiToast?) { set(&toast, v) }
+  func setFocus(_ v: DengUiFocus?) { set(&focus, v) }
+  func setScrollTo(_ v: DengUiScrollTarget?) { set(&scrollTo, v) }
 
   func sync(from screen: DengUiScreen) {
     setSelectedRow(screen.selectedRow)
@@ -3307,11 +3124,7 @@ final class DengTransientSlots {
   }
 
   func reset() {
-    hasSynced = false
-    selectedRow = nil
-    toast = nil
-    focus = nil
-    scrollTo = nil
+    hasSynced = false; selectedRow = nil; toast = nil; focus = nil; scrollTo = nil
   }
 }
 
@@ -3377,119 +3190,52 @@ final class DengSlotStore {
   }
 
   func applyPatch(_ values: [String: JSONValue]) {
-    for (key, raw) in values {
-      if key == "$title" {
-        if let t = DengUiScreen.decodeCompactText(raw) { titleCell.setTitle(t) }
-        continue
-      }
-      if key == "$selected_row" {
-        if raw == .null {
-          transient.setSelectedRow(nil)
-        } else if case .string(let s) = raw {
-          transient.setSelectedRow(s)
-        }
-        continue
-      }
-      if key == "$toast" {
-        if raw == .null {
-          transient.setToast(nil)
-        } else if let decoded = DengUiScreen.decodeValue(DengUiToast.self, from: raw) {
-          transient.setToast(decoded)
-        }
-        continue
-      }
-      if key == "$focus" {
-        if raw == .null {
-          transient.setFocus(nil)
-        } else if let decoded = DengUiScreen.decodeValue(DengUiFocus.self, from: raw) {
-          transient.setFocus(decoded)
-        }
-        continue
-      }
-      if key == "$scroll_to" {
-        if raw == .null {
-          transient.setScrollTo(nil)
-        } else if let decoded = DengUiScreen.decodeValue(DengUiScrollTarget.self, from: raw) {
-          transient.setScrollTo(decoded)
-        }
-        continue
-      }
-      if key.hasSuffix(".$subtitle") {
-        let id = String(key.dropLast(".$subtitle".count))
-        if let opt = DengUiScreen.decodeCompactOptText(raw) { cell(for: id).setSubtitle(opt) }
-        continue
-      }
-      if key.hasSuffix(".$value") {
-        let id = String(key.dropLast(".$value".count))
-        if let opt = DengUiScreen.decodeCompactOptText(raw) { cell(for: id).setValueText(opt) }
-        continue
-      }
-      if key.hasSuffix(".$label") {
-        let id = String(key.dropLast(".$label".count))
-        if let opt = DengUiScreen.decodeCompactOptText(raw) { cell(for: id).setLabelText(opt) }
-        continue
-      }
-      if key.hasSuffix(".$error") {
-        let id = String(key.dropLast(".$error".count))
-        if let opt = DengUiScreen.decodeCompactOptText(raw) { cell(for: id).setErrorText(opt) }
-        continue
-      }
-      let c = cell(for: key)
-      switch raw {
-      case .null:
-        c.setChoiceValue(nil)
-      case .bool(let b):
-        c.setBoolValue(b)
-      case .number(let n):
-        c.setNumberValue(n)
-      case .string(let s):
-        c.setStringValue(s)
-        c.setChoiceValue(s)
-        c.setTitle(.literal(s))
-      case .object(let obj):
-        if obj["completed"] != nil || obj["label"] != nil {
-          if let completedRaw = obj["completed"] {
-            if case .number(let n) = completedRaw {
-              c.setProgressCompleted(Int32(n))
-            } else if completedRaw == .null {
-              c.setProgressCompleted(nil)
-            }
-          }
-          if let labelRaw = obj["label"], let lbl = DengUiScreen.decodeCompactText(labelRaw) {
-            c.setProgressLabel(lbl)
-          }
-        } else if let text = DengUiScreen.decodeCompactText(raw) {
-          c.setTitle(text)
-        }
-      default:
-        break
-      }
+    func applyTransient<T: Decodable>(_ raw: JSONValue, _ setter: (T?) -> Void) {
+      if raw == .null { setter(nil) }
+      else if let decoded = DengUiScreen.decodeValue(T.self, from: raw) { setter(decoded) }
     }
-  }
-
-  func applyBinaryPatch(_ patch: DengBinaryValuesPatch) {
-    for op in patch.ops {
-      switch op {
-      case .screenTitle(let t): titleCell.setTitle(t)
-      case .selectedRow(let sr): transient.setSelectedRow(sr)
-      case .toast(let t): transient.setToast(t)
-      case .focus(let f): transient.setFocus(f)
-      case .scrollTo(let st): transient.setScrollTo(st)
-      case .slotTitle(let id, let t): cell(for: id).setTitle(t)
-      case .slotSubtitle(let id, let s): cell(for: id).setSubtitle(s)
-      case .slotValueText(let id, let v): cell(for: id).setValueText(v)
-      case .slotNumber(let id, let n): cell(for: id).setNumberValue(n)
-      case .slotLabelText(let id, let l): cell(for: id).setLabelText(l)
-      case .slotString(let id, let s): cell(for: id).setStringValue(s)
-      case .slotErrorText(let id, let e): cell(for: id).setErrorText(e)
-      case .slotChoice(let id, let c): cell(for: id).setChoiceValue(c)
-      case .slotBool(let id, let b): cell(for: id).setBoolValue(b)
-      case .slotProgress(let id, let completed, let label):
-        let c = cell(for: id)
-        c.setProgressCompleted(completed)
-        c.setProgressLabel(label)
-      case .listOps:
-        break
+    func applyOptText(_ key: String, suffix: String, _ raw: JSONValue, _ setter: (DengSlotCell, DengUiText?) -> Void) -> Bool {
+      guard key.hasSuffix(suffix) else { return false }
+      let id = String(key.dropLast(suffix.count))
+      if let opt = DengUiScreen.decodeCompactOptText(raw) { setter(cell(for: id), opt) }
+      return true
+    }
+    for (key, raw) in values {
+      switch key {
+      case "$title": if let t = DengUiScreen.decodeCompactText(raw) { titleCell.setTitle(t) }
+      case "$selected_row":
+        if raw == .null { transient.setSelectedRow(nil) }
+        else if case .string(let s) = raw { transient.setSelectedRow(s) }
+      case "$toast": applyTransient(raw, transient.setToast)
+      case "$focus": applyTransient(raw, transient.setFocus)
+      case "$scroll_to": applyTransient(raw, transient.setScrollTo)
+      default:
+        if applyOptText(key, suffix: ".$subtitle", raw, { $0.setSubtitle($1) }) ||
+           applyOptText(key, suffix: ".$value", raw, { $0.setValueText($1) }) ||
+           applyOptText(key, suffix: ".$label", raw, { $0.setLabelText($1) }) ||
+           applyOptText(key, suffix: ".$error", raw, { $0.setErrorText($1) }) {
+          continue
+        }
+        let c = cell(for: key)
+        switch raw {
+        case .null: c.setChoiceValue(nil)
+        case .bool(let b): c.setBoolValue(b)
+        case .number(let n): c.setNumberValue(n)
+        case .string(let s): c.setStringValue(s); c.setChoiceValue(s); c.setTitle(.literal(s))
+        case .object(let obj):
+          if obj["completed"] != nil || obj["label"] != nil {
+            if let completedRaw = obj["completed"] {
+              if case .number(let n) = completedRaw { c.setProgressCompleted(Int32(n)) }
+              else if completedRaw == .null { c.setProgressCompleted(nil) }
+            }
+            if let labelRaw = obj["label"], let lbl = DengUiScreen.decodeCompactText(labelRaw) {
+              c.setProgressLabel(lbl)
+            }
+          } else if let text = DengUiScreen.decodeCompactText(raw) {
+            c.setTitle(text)
+          }
+        default: break
+        }
       }
     }
   }
@@ -3545,19 +3291,6 @@ final class DengScreenBox: ObservableObject {
     currentScreen = decoded
     if screen != decoded {
       screen = decoded
-    }
-  }
-
-  func apply(binaryPatch: DengBinaryValuesPatch) {
-    guard !currentScreen.id.isEmpty else { return }
-    currentScreen = currentScreen.applyingBinaryPatch(binaryPatch)
-    if binaryPatch.hasListOps {
-      slots.sync(from: currentScreen)
-      if screen != currentScreen {
-        screen = currentScreen
-      }
-    } else {
-      slots.applyBinaryPatch(binaryPatch)
     }
   }
 }
@@ -3712,61 +3445,9 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
     case selectedRow = "selected_row"
     case titleMode = "title_mode"
   }
+}
 
-  init(
-    id: String,
-    title: DengUiText,
-    titleMode: DengUiTitleMode,
-    sections: [DengUiSection],
-    sheets: [DengUiSheet],
-    style: DengUiStyle? = nil,
-    layout: [DengUiGroup]? = nil,
-    sheetRows: [String: String]? = nil,
-    rowSource: String? = nil,
-    selectedRow: String? = nil,
-    presentation: DengUiPresentation? = nil,
-    navigation: DengUiNavigation? = nil,
-    floatingBars: DengUiFloatingBars? = nil,
-    route: DengRoutePath? = nil,
-    allowsExit: Bool? = nil,
-    motionTheme: DengMotionTheme? = nil,
-    labels: DengUiLabels? = nil,
-    refresh: DengUiRefresh? = nil,
-    toast: DengUiToast? = nil,
-    search: DengUiSearch? = nil,
-    focus: DengUiFocus? = nil,
-    scrollTo: DengUiScrollTarget? = nil,
-    shortcuts: [DengUiShortcut] = [],
-    navStack: DengUiNavStack? = nil,
-    popover: DengUiPopover? = nil
-  ) {
-    self.id = id
-    self.title = title
-    self.titleMode = titleMode
-    self.sections = sections
-    self.sheets = sheets
-    self.style = style
-    self.layout = layout
-    self.sheetRows = sheetRows
-    self.rowSource = rowSource
-    self.selectedRow = selectedRow
-    self.presentation = presentation
-    self.navigation = navigation
-    self.floatingBars = floatingBars
-    self.route = route
-    self.allowsExit = allowsExit
-    self.motionTheme = motionTheme
-    self.labels = labels
-    self.refresh = refresh
-    self.toast = toast
-    self.search = search
-    self.focus = focus
-    self.scrollTo = scrollTo
-    self.shortcuts = shortcuts
-    self.navStack = navStack
-    self.popover = popover
-  }
-
+extension DengUiScreen {
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     id = try c.decode(String.self, forKey: .id)
@@ -3829,40 +3510,20 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
   }
 
   func applyingValuesPatch(_ values: [String: JSONValue]) -> DengUiScreen {
-    let nextTitle: DengUiText = if let rawTitle = values["$title"],
-                                   let decoded = Self.decodeCompactText(rawTitle) {
-      decoded
-    } else {
-      title
+    func patchOpt<T: Decodable>(_ key: String, _ fallback: T?) -> T? {
+      guard let raw = values[key] else { return fallback }
+      if raw == .null { return nil }
+      return Self.decodeValue(T.self, from: raw) ?? fallback
     }
-    let nextSelectedRow: String? = if let rawSelected = values["$selected_row"] {
-      if rawSelected == .null { nil }
-      else if case .string(let s) = rawSelected { s }
-      else { selectedRow }
-    } else {
-      selectedRow
-    }
-    let nextToast: DengUiToast? = if let rawToast = values["$toast"] {
-      if rawToast == .null { nil }
-      else if let decoded = Self.decodeValue(DengUiToast.self, from: rawToast) { decoded }
-      else { toast }
-    } else {
-      toast
-    }
-    let nextFocus: DengUiFocus? = if let rawFocus = values["$focus"] {
-      if rawFocus == .null { nil }
-      else if let decoded = Self.decodeValue(DengUiFocus.self, from: rawFocus) { decoded }
-      else { focus }
-    } else {
-      focus
-    }
-    let nextScrollTo: DengUiScrollTarget? = if let rawScrollTo = values["$scroll_to"] {
-      if rawScrollTo == .null { nil }
-      else if let decoded = Self.decodeValue(DengUiScrollTarget.self, from: rawScrollTo) { decoded }
-      else { scrollTo }
-    } else {
-      scrollTo
-    }
+    let nextTitle = values["$title"].flatMap(Self.decodeCompactText) ?? title
+    let nextSelectedRow: String? = values["$selected_row"].map {
+      if $0 == .null { return nil }
+      if case .string(let s) = $0 { return s }
+      return selectedRow
+    } ?? selectedRow
+    let nextToast = patchOpt("$toast", toast)
+    let nextFocus = patchOpt("$focus", focus)
+    let nextScrollTo = patchOpt("$scroll_to", scrollTo)
     func patchItems(_ items: [DengUiItem]) -> [DengUiItem] {
       items.map { item in
         switch item {
@@ -3984,144 +3645,15 @@ struct DengUiScreen: Codable, Equatable, Sendable, Identifiable {
       }
       return nil
     }
-    let nextSections = sections.map { sec -> DengUiSection in
-      let baseItems = findListOps(sheetID: nil, sectionID: sec.id).map { applyListOps(sec.items, ops: $0) } ?? sec.items
-      return DengUiSection(id: sec.id, header: sec.header, footer: sec.footer, items: patchItems(baseItems),
-                           stickyHeader: sec.stickyHeader, reorderable: sec.reorderable, grid: sec.grid, composition: sec.composition)
-    }
-    let nextSheets = sheets.map { sheet in
-      DengUiSheet(
-        id: sheet.id,
-        title: sheet.title,
-        sections: sheet.sections.map { sec -> DengUiSection in
-          let baseItems = findListOps(sheetID: sheet.id, sectionID: sec.id).map { applyListOps(sec.items, ops: $0) } ?? sec.items
-          return DengUiSection(id: sec.id, header: sec.header, footer: sec.footer, items: patchItems(baseItems),
-                               stickyHeader: sec.stickyHeader, reorderable: sec.reorderable, grid: sec.grid, composition: sec.composition)
-        }
-      )
-    }
-    return DengUiScreen(
-      id: id, title: nextTitle, titleMode: titleMode, sections: nextSections, sheets: nextSheets,
-      style: style, layout: layout, sheetRows: sheetRows, rowSource: rowSource, selectedRow: nextSelectedRow,
-      presentation: presentation, navigation: navigation, floatingBars: floatingBars, route: route, allowsExit: allowsExit,
-      motionTheme: motionTheme, labels: labels, refresh: refresh, toast: nextToast,
-      search: search, focus: nextFocus, scrollTo: nextScrollTo, shortcuts: shortcuts,
-      navStack: navStack, popover: popover
-    )
-  }
-
-  func applyingBinaryPatch(_ patch: DengBinaryValuesPatch) -> DengUiScreen {
-    var nextTitle = title
-    var nextSelectedRow = selectedRow
-    var nextToast = toast
-    var nextFocus = focus
-    var nextScrollTo = scrollTo
-    var listPatches: [DengBinaryListSectionPatch] = []
-    var titles: [String: DengUiText] = [:]
-    var subtitles: [String: DengUiText?] = [:]
-    var valueTexts: [String: DengUiText?] = [:]
-    var numbers: [String: Double] = [:]
-    var labelsMap: [String: DengUiText?] = [:]
-    var stringsMap: [String: String] = [:]
-    var errorsMap: [String: DengUiText?] = [:]
-    var choicesMap: [String: String?] = [:]
-    var boolsMap: [String: Bool] = [:]
-    var progressMap: [String: (Int32?, DengUiText)] = [:]
-
-    for op in patch.ops {
-      switch op {
-      case .screenTitle(let t): nextTitle = t
-      case .selectedRow(let sr): nextSelectedRow = sr
-      case .toast(let t): nextToast = t
-      case .focus(let f): nextFocus = f
-      case .scrollTo(let st): nextScrollTo = st
-      case .slotTitle(let id, let t): titles[id] = t
-      case .slotSubtitle(let id, let s): subtitles[id] = s
-      case .slotValueText(let id, let v): valueTexts[id] = v
-      case .slotNumber(let id, let n): numbers[id] = n
-      case .slotLabelText(let id, let l): labelsMap[id] = l
-      case .slotString(let id, let s): stringsMap[id] = s
-      case .slotErrorText(let id, let e): errorsMap[id] = e
-      case .slotChoice(let id, let c): choicesMap[id] = c
-      case .slotBool(let id, let b): boolsMap[id] = b
-      case .slotProgress(let id, let completed, let lbl): progressMap[id] = (completed, lbl)
-      case .listOps(let lp): listPatches.append(lp)
-      }
-    }
-
-    func applyListOps(_ items: [DengUiItem], ops: [DengBinaryListOp]) -> [DengUiItem] {
-      var out = items
-      for lop in ops {
-        switch lop {
-        case .remove(let targetId):
-          if let idx = out.firstIndex(where: { $0.itemKey == targetId }) { out.remove(at: idx) }
-        case .move(let targetId, let newIdx):
-          if let oldIdx = out.firstIndex(where: { $0.itemKey == targetId }), newIdx >= 0 && newIdx < out.count {
-            let moved = out.remove(at: oldIdx)
-            out.insert(moved, at: newIdx)
-          }
-        case .insert(let idx, let item):
-          if let newId = item.itemKey, idx >= 0 && idx <= out.count, !out.contains(where: { $0.itemKey == newId }) {
-            out.insert(item, at: idx)
-          }
-        }
-      }
-      return out
-    }
-
-    let hasLeafEdits = !titles.isEmpty || !subtitles.isEmpty || !valueTexts.isEmpty || !numbers.isEmpty ||
-      !labelsMap.isEmpty || !stringsMap.isEmpty || !errorsMap.isEmpty || !choicesMap.isEmpty ||
-      !boolsMap.isEmpty || !progressMap.isEmpty
-
-    func patchItems(_ items: [DengUiItem]) -> [DengUiItem] {
-      guard hasLeafEdits else { return items }
-      return items.map { item in
-        switch item {
-        case .row(let id, let rowTitle, let subtitle, let value, let icon, let tone, let accessory, let disabled, let action, let actions, let content):
-          let t = titles[id] ?? rowTitle
-          let sub = subtitles[id] ?? subtitle
-          let val = valueTexts[id] ?? value
-          return .row(id: id, title: t, subtitle: sub, value: val, icon: icon, tone: tone, accessory: accessory, disabled: disabled, action: action, actions: actions, content: content)
-        case .slider(let id, let stitle, let value, let minV, let maxV, let step, let label, let disabled):
-          let n = numbers[id] ?? value
-          let lbl = labelsMap[id] ?? label
-          return .slider(id: id, title: stitle, value: n, min: minV, max: maxV, step: step, label: lbl, disabled: disabled)
-        case .textField(let id, let ftitle, let value, let placeholder, let disabled, let minLines, let maxLines, let secure, let keyboard, let submitLabel, let onSubmit, let error):
-          let v = stringsMap[id] ?? value
-          let e = errorsMap[id] ?? error
-          return .textField(id: id, title: ftitle, value: v, placeholder: placeholder, disabled: disabled, minLines: minLines, maxLines: maxLines, secure: secure, keyboard: keyboard, submitLabel: submitLabel, onSubmit: onSubmit, error: e)
-        case .searchPicker(let id, let ptitle, let selected, let options, let placeholder, let clearable, let disabled):
-          let sel = choicesMap[id] ?? selected
-          return .searchPicker(id: id, title: ptitle, selected: sel, options: options, placeholder: placeholder, clearable: clearable, disabled: disabled)
-        case .datePicker(let id, let ptitle, let value, let mode, let minV, let maxV, let disabled):
-          let v = stringsMap[id] ?? value
-          return .datePicker(id: id, title: ptitle, value: v, mode: mode, min: minV, max: maxV, disabled: disabled)
-        case .toggle(let id, let ttitle, let subtitle, let checked, let action):
-          let b = boolsMap[id] ?? checked
-          return .toggle(id: id, title: ttitle, subtitle: subtitle, checked: b, action: action)
-        case .progress(let id, let ptitle, _, _, let total):
-          guard let (c, l) = progressMap[id] else { return item }
-          return .progress(id: id, title: ptitle, label: l, completed: c, total: total)
-        default:
-          return item
-        }
-      }
-    }
-
-    let nextSections = sections.map { sec -> DengUiSection in
-      let lp = listPatches.first { $0.sheetID == nil && $0.sectionID == sec.id }
-      let baseItems = lp.map { applyListOps(sec.items, ops: $0.ops) } ?? sec.items
-      return DengUiSection(id: sec.id, header: sec.header, footer: sec.footer, items: patchItems(baseItems),
-                           stickyHeader: sec.stickyHeader, reorderable: sec.reorderable, grid: sec.grid, composition: sec.composition)
-    }
-    let nextSheets = sheets.map { sheet in
-      DengUiSheet(id: sheet.id, title: sheet.title, sections: sheet.sections.map { sec -> DengUiSection in
-        let lp = listPatches.first { $0.sheetID == sheet.id && $0.sectionID == sec.id }
-        let baseItems = lp.map { applyListOps(sec.items, ops: $0.ops) } ?? sec.items
+    func patchSections(_ input: [DengUiSection], sheetID: String?) -> [DengUiSection] {
+      input.map { sec in
+        let baseItems = findListOps(sheetID: sheetID, sectionID: sec.id).map { applyListOps(sec.items, ops: $0) } ?? sec.items
         return DengUiSection(id: sec.id, header: sec.header, footer: sec.footer, items: patchItems(baseItems),
                              stickyHeader: sec.stickyHeader, reorderable: sec.reorderable, grid: sec.grid, composition: sec.composition)
-      })
+      }
     }
+    let nextSections = patchSections(sections, sheetID: nil)
+    let nextSheets = sheets.map { DengUiSheet(id: $0.id, title: $0.title, sections: patchSections($0.sections, sheetID: $0.id)) }
     return DengUiScreen(
       id: id, title: nextTitle, titleMode: titleMode, sections: nextSections, sheets: nextSheets,
       style: style, layout: layout, sheetRows: sheetRows, rowSource: rowSource, selectedRow: nextSelectedRow,

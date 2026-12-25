@@ -1,6 +1,6 @@
 ///|
-/// to the 6-function foreign ABI (`snapshot`, `dispatch`, `resolve`, `set_env`,
-/// for native C-ABI and JS ESM.
+/// Registers a single active app instance and exposes it through the
+/// minimal 6-symbol + `read_rows` foreign ABI.
 priv struct Binding {
   snapshot : () -> String
   dispatch : (String) -> String
@@ -8,11 +8,6 @@ priv struct Binding {
   set_env : (String) -> String
   debug : (String) -> String
   read_rows : (String, Int32, Int32, Int32) -> Json
-  snapshot_bin : () -> Bytes
-  dispatch_bin : (Bytes) -> Bytes
-  resolve_bin : (Int32, Bytes) -> Bytes
-  set_env_bin : (Bytes) -> Bytes
-  read_rows_bin : (String, Int32, Int32, Int32) -> Bytes
 }
 
 ///|
@@ -41,18 +36,6 @@ pub fn[Model, Event] register(
   core
 }
 
-fn unregistered_bin() -> Bytes {
-  @core.encode_binary_error("no dengui app registered")
-}
-
-///|
-fn decode_bridge_utf8(bytes : Bytes) -> Result[String, Bytes] {
-  let text = @utf8.decode(bytes) catch {
-    _ => return Err(@core.encode_binary_error("invalid UTF-8 bridge input"))
-  }
-  Ok(text)
-}
-
 ///|
 pub fn[Model, Event] register_core(core : @core.Core[Model, Event]) -> Unit {
   current.val = Some({
@@ -66,28 +49,6 @@ pub fn[Model, Event] register_core(core : @core.Core[Model, Event]) -> Unit {
         Ok(page) => page.to_json_value()
         Err(message) => Json::object({ "ok": false, "error": Json(message) })
       }
-    },
-    snapshot_bin: () => core.host_step_binary(Snapshot),
-    dispatch_bin: fn(input) {
-      match decode_bridge_utf8(input) {
-        Ok(text) => core.host_step_binary(Dispatch(text))
-        Err(err) => err
-      }
-    },
-    resolve_bin: fn(id, result) {
-      match decode_bridge_utf8(result) {
-        Ok(text) => core.host_step_binary(Resolve(id, text))
-        Err(err) => err
-      }
-    },
-    set_env_bin: fn(env) {
-      match decode_bridge_utf8(env) {
-        Ok(text) => core.host_step_binary(SetEnvironment(text))
-        Err(err) => err
-      }
-    },
-    read_rows_bin: fn(key, offset, limit, generation) {
-      core.read_rows_binary(key, offset~, limit~, generation~)
     },
   })
 }
@@ -152,50 +113,5 @@ pub fn debug(command_json : String) -> String {
   match current.val {
     Some(b) => (b.debug)(command_json)
     None => unregistered_json()
-  }
-}
-
-///|
-pub fn snapshot_bin() -> Bytes {
-  match current.val {
-    Some(b) => (b.snapshot_bin)()
-    None => unregistered_bin()
-  }
-}
-
-///|
-pub fn dispatch_bin(event_utf8 : Bytes) -> Bytes {
-  match current.val {
-    Some(b) => (b.dispatch_bin)(event_utf8)
-    None => unregistered_bin()
-  }
-}
-
-///|
-pub fn resolve_bin(effect_id : Int32, result_utf8 : Bytes) -> Bytes {
-  match current.val {
-    Some(b) => (b.resolve_bin)(effect_id, result_utf8)
-    None => unregistered_bin()
-  }
-}
-
-///|
-pub fn set_env_bin(env_utf8 : Bytes) -> Bytes {
-  match current.val {
-    Some(b) => (b.set_env_bin)(env_utf8)
-    None => unregistered_bin()
-  }
-}
-
-///|
-pub fn read_rows_bin(
-  key : String,
-  offset : Int32,
-  limit : Int32,
-  generation : Int32,
-) -> Bytes {
-  match current.val {
-    Some(b) => (b.read_rows_bin)(key, offset, limit, generation)
-    None => unregistered_bin()
   }
 }

@@ -39,7 +39,7 @@ pub fn ui_nav_entry(
   title : UiText,
   sections : Array[UiSection],
 ) -> UiNavEntry {
-  { id, title, sections: sections.copy() }
+  { id, title, sections: sections.copy(), }
 }
 
 ///|
@@ -54,7 +54,7 @@ pub fn ui_nav_stack(
   entries : Array[UiNavEntry],
   on_pop~ : UiAction,
 ) -> UiNavStack {
-  { entries: entries.copy(), on_pop }
+  { entries: entries.copy(), on_pop, }
 }
 
 ///|
@@ -105,7 +105,7 @@ pub fn ui_popover(
   on_dismiss~ : UiAction,
   edge~ : UiPopoverEdge = Bottom,
 ) -> UiPopover {
-  { id, anchor_id, edge, sections: sections.copy(), on_dismiss }
+  { id, anchor_id, edge, sections: sections.copy(), on_dismiss, }
 }
 
 ///|
@@ -140,7 +140,7 @@ pub fn UiNavEntry::from_json_value(value : Json) -> Result[UiNavEntry, String] {
       Err(msg) => return Err("invalid nav_entry section: " + msg)
     }
   }
-  Ok({ id, title, sections })
+  Ok({ id, title, sections, })
 }
 
 ///|
@@ -178,7 +178,7 @@ pub fn UiNavStack::from_json_value(value : Json) -> Result[UiNavStack, String] {
       Err(msg) => return Err(msg)
     }
   }
-  Ok({ entries, on_pop })
+  Ok({ entries, on_pop, })
 }
 
 ///|
@@ -228,40 +228,5 @@ pub fn UiPopover::from_json_value(value : Json) -> Result[UiPopover, String] {
     Ok(a) => a
     Err(msg) => return Err("invalid popover on_dismiss: " + msg)
   }
-  Ok({ id, anchor_id, edge, sections, on_dismiss })
-}
-
-///|
-fn write_ui_nav_stack(buf : StringBuilder, stack : UiNavStack) -> Unit {
-  buf.write_string("{\"entries\":[")
-  for i, entry in stack.entries {
-    if i > 0 {
-      buf.write_char(',')
-    }
-    buf.write_string("{\"id\":")
-    write_json_string(buf, entry.id)
-    buf.write_string(",\"title\":")
-    write_ui_text(buf, entry.title)
-    buf.write_string(",\"sections\":")
-    write_ui_sections(buf, entry.sections)
-    buf.write_char('}')
-  }
-  buf.write_string("],\"on_pop\":")
-  write_ui_action(buf, stack.on_pop)
-  buf.write_char('}')
-}
-
-///|
-fn write_ui_popover(buf : StringBuilder, pop : UiPopover) -> Unit {
-  buf.write_string("{\"id\":")
-  write_json_string(buf, pop.id)
-  buf.write_string(",\"anchor_id\":")
-  write_json_string(buf, pop.anchor_id)
-  buf.write_string(",\"edge\":")
-  write_json_string(buf, pop.edge.to_wire())
-  buf.write_string(",\"sections\":")
-  write_ui_sections(buf, pop.sections)
-  buf.write_string(",\"on_dismiss\":")
-  write_ui_action(buf, pop.on_dismiss)
-  buf.write_char('}')
+  Ok({ id, anchor_id, edge, sections, on_dismiss, })
 }

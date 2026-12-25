@@ -160,67 +160,55 @@ test "declarative gesture bindings and spring snap validate and round trip" {
   )
   assert_true(
     present(
-      label.gestures(
-        "card",
-        [Drag],
-        bindings=[
-          @ui.ui_gesture_binding(OffsetX),
-          @ui.ui_gesture_binding(OffsetX),
-        ],
-      ),
+      label.gestures("card", [Drag], bindings=[
+        @ui.ui_gesture_binding(OffsetX),
+        @ui.ui_gesture_binding(OffsetX),
+      ]),
     )
-      is Err(_),
+    is Err(_),
   )
   assert_true(
     present(
-      label.gestures(
-        "card",
-        [Drag],
-        bindings=[@ui.ui_gesture_binding(Scale, source=Pinch, min=0.5, max=2.0)],
-      ),
+      label.gestures("card", [Drag], bindings=[
+        @ui.ui_gesture_binding(Scale, source=Pinch, min=0.5, max=2.0),
+      ]),
     )
-      is Err(_),
+    is Err(_),
   )
   assert_true(
     present(
-      label.gestures(
-        "card",
-        [Tap],
-        bindings=[@ui.ui_gesture_binding(OffsetX, source=Tap)],
-      ),
+      label.gestures("card", [Tap], bindings=[
+        @ui.ui_gesture_binding(OffsetX, source=Tap),
+      ]),
     )
-      is Err(_),
+    is Err(_),
   )
   assert_true(
     present(
-      label.gestures(
-        "card",
-        [Pinch],
-        bindings=[@ui.ui_gesture_binding(Scale, source=Pinch, min=0.0, max=2.0)],
-      ),
+      label.gestures("card", [Pinch], bindings=[
+        @ui.ui_gesture_binding(Scale, source=Pinch, min=0.0, max=2.0),
+      ]),
     )
-      is Err(_),
+    is Err(_),
   )
   assert_true(
     present(
-      label.gestures(
-        "card",
-        [Drag],
-        bindings=[@ui.ui_gesture_binding(Opacity, min=-0.1, max=1.0)],
-      ),
+      label.gestures("card", [Drag], bindings=[
+        @ui.ui_gesture_binding(Opacity, min=-0.1, max=1.0),
+      ]),
     )
-      is Err(_),
+    is Err(_),
   )
   assert_true(
     present(
       label.gestures("card", [Drag], snap=@ui.ui_spring_snap(threshold=0.0)),
     )
-      is Err(_),
+    is Err(_),
   )
   assert_true(
     present(
       label.gestures("card", [Drag], snap=@ui.ui_spring_snap(damping=0.0)),
     )
-      is Err(_),
+    is Err(_),
   )
 }

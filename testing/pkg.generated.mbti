@@ -48,6 +48,9 @@ pub fn[Model, Event] TestApp::dispatch(Self[Model, Event], Event) -> Unit
 pub fn[Model, Event] TestApp::dispatch_batch(Self[Model, Event], Array[Event]) -> Unit
 pub fn[Model, Event] TestApp::dispatch_json(Self[Model, Event], String) -> Unit raise
 pub fn[Model, Event] TestApp::elapsed_ms(Self[Model, Event]) -> Int64
+pub fn[Model, Event] TestApp::emit_http_stream_done(Self[Model, Event], String) -> Unit raise
+pub fn[Model, Event] TestApp::emit_http_stream_error(Self[Model, Event], String, @core.CapabilityErrorCode, message? : String, retryable? : Bool) -> Unit raise
+pub fn[Model, Event] TestApp::emit_http_stream_event(Self[Model, Event], String, String, event? : String, id? : String) -> Unit raise
 pub fn[Model, Event] TestApp::emit_sub(Self[Model, Event], String, @json.Json) -> Unit raise
 pub fn[Model, Event] TestApp::flush_storage(Self[Model, Event], max_steps? : Int32) -> Result[Int32, String]
 pub fn[Model, Event] TestApp::from_core(@core.Core[Model, Event], intervals? : Bool, storage? : MemoryStorage) -> Self[Model, Event]
@@ -56,10 +59,15 @@ pub fn[Model, Event] TestApp::model(Self[Model, Event]) -> Model
 pub fn[Model, Event] TestApp::next_ms(Self[Model, Event]) -> Int64?
 pub fn[Model, Event] TestApp::now_ms(Self[Model, Event]) -> Int32
 pub fn[Model, Event] TestApp::resolve(Self[Model, Event], Int32, @json.Json) -> Unit
+pub fn[Model, Event] TestApp::resolve_biometrics(Self[Model, Event], Bool) -> Unit raise
+pub fn[Model, Event] TestApp::resolve_capability_error(Self[Model, Event], String, @core.CapabilityErrorCode, message? : String, retryable? : Bool) -> Unit raise
+pub fn[Model, Event] TestApp::resolve_capability_ok(Self[Model, Event], String, @json.Json) -> Unit raise
 pub fn[Model, Event] TestApp::resolve_db_batch(Self[Model, Event], ok? : Bool, applied? : Int32, error? : String) -> Unit raise
 pub fn[Model, Event] TestApp::resolve_db_migrate(Self[Model, Event], from_version? : Int32, to_version? : Int32, applied? : Int32) -> Unit raise
 pub fn[Model, Event] TestApp::resolve_db_query(Self[Model, Event], Array[@json.Json]) -> Unit raise
 pub fn[Model, Event] TestApp::resolve_effect(Self[Model, Event], String, @json.Json) -> Unit raise
+pub fn[Model, Event] TestApp::resolve_permission(Self[Model, Event], @core.PermissionStatus, kind? : String) -> Unit raise
+pub fn[Model, Event] TestApp::resolve_secure_storage_get(Self[Model, Event], String?) -> Unit raise
 pub fn[Model, Event] TestApp::resolve_storage_get(Self[Model, Event], String?) -> Unit raise
 pub fn[Model, Event] TestApp::resolve_storage_set(Self[Model, Event], ok? : Bool, error? : String) -> Unit raise
 pub fn[Model, Event] TestApp::set_env(Self[Model, Event], @core.Environment) -> Unit

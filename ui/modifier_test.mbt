@@ -36,11 +36,10 @@ test "UiNode deterministic modifier chain round-trips JSON, DGW2, and exposes on
     update=(_, st) => @core.pure(st),
     view=(_, _) => @ui.ui_page("home", Literal("Home"), [@ui.stack([sec])]),
   )
-  let snap = rt.host_step_binary(Snapshot)
-  guard @core.decode_step_dgw2(snap) is Ok(frame) else {
-    fail("decode DGW2 modifier snapshot failed")
-  }
-  assert_true(frame.ok && frame.slices.length() == 1 && frame.slices[0] is Screen("main", _))
+  let snap = rt.host_step(Snapshot)
+  assert_true(
+    snap.contains("\"slices\":{\"main\":") && snap.contains("\"rev\":"),
+  )
 
   let session = @ui.UiSession::new()
   assert_eq(
@@ -49,7 +48,11 @@ test "UiNode deterministic modifier chain round-trips JSON, DGW2, and exposes on
     ),
     Ok(()),
   )
-  let res = session.command({ "cmd": "activate", "id": "portfolio-card", "rev": 1 })
+  let res = session.command({
+    "cmd": "activate",
+    "id": "portfolio-card",
+    "rev": 1,
+  })
   assert_true(res is { "event_json": { "type": "open_portfolio", .. }, .. })
 }
 
@@ -117,11 +120,10 @@ test "Phase C-1 micro-interactions and declarative animations round-trip JSON, D
     update=(_, st) => @core.pure(st),
     view=(_, _) => @ui.ui_page("inbox", Literal("Inbox"), [@ui.stack([sec])]),
   )
-  let snap = rt.host_step_binary(Snapshot)
-  guard @core.decode_step_dgw2(snap) is Ok(frame) else {
-    fail("decode DGW2 Phase C-1 snapshot failed")
-  }
-  assert_true(frame.ok && frame.slices.length() == 1)
+  let snap = rt.host_step(Snapshot)
+  assert_true(
+    snap.contains("\"slices\":{\"main\":") && snap.contains("\"rev\":"),
+  )
 
   let session = @ui.UiSession::new()
   assert_eq(
@@ -140,7 +142,11 @@ test "Phase C-1 micro-interactions and declarative animations round-trip JSON, D
   assert_true(r1 is { "event_json": { "type": "pin", .. }, .. })
   let r2 = session.command({ "cmd": "activate", "id": "swipe_flag", "rev": 2 })
   assert_true(r2 is { "event_json": { "type": "flag", .. }, .. })
-  let r3 = session.command({ "cmd": "activate", "id": "swipe_archive", "rev": 3 })
+  let r3 = session.command({
+    "cmd": "activate",
+    "id": "swipe_archive",
+    "rev": 3,
+  })
   assert_true(r3 is { "event_json": { "type": "archive", .. }, .. })
 }
 
@@ -184,29 +190,28 @@ test "Phase C-1 rejects interactive modifiers in passive slots but allows animat
 ///|
 test "P1-A scroll snap, safe_area_inset, hover_style, and accessibility round-trip JSON, DGW2, and Session" {
   let card = @ui.scroll(
-      @ui.row(
-        [
-          @ui.text("c1", Literal("Slide 1"), size=16, weight=600)
-          .padding(x=12, y=8)
-          .hover_style(
-            background=@ui.paint(0xEEF2FF, dark=0x1E293B),
-            scale=1.03,
-            opacity=0.92,
-          )
-          .accessibility(
-            label=Literal("Featured slide 1"),
-            hint=Literal("Activates featured slide"),
-            role=Button,
-          )
-          .on_tap("slide-1", @ui.ui_dispatch({ "type": "open_slide", "n": 1 })),
-          @ui.text("c2", Literal("Slide 2"), size=16, weight=600),
-        ],
-        gap=12,
-      ),
-      axis=Horizontal,
-      snap=Page,
-    )
-    .safe_area_inset(top=false, trailing=false, bottom=true, leading=false)
+    @ui.row(
+      [
+        @ui.text("c1", Literal("Slide 1"), size=16, weight=600)
+        .padding(x=12, y=8)
+        .hover_style(
+          background=@ui.paint(0xEEF2FF, dark=0x1E293B),
+          scale=1.03,
+          opacity=0.92,
+        )
+        .accessibility(
+          label=Literal("Featured slide 1"),
+          hint=Literal("Activates featured slide"),
+          role=Button,
+        )
+        .on_tap("slide-1", @ui.ui_dispatch({ "type": "open_slide", "n": 1 })),
+        @ui.text("c2", Literal("Slide 2"), size=16, weight=600),
+      ],
+      gap=12,
+    ),
+    axis=Horizontal,
+    snap=Page,
+  ).safe_area_inset(top=false, trailing=false, bottom=true, leading=false)
 
   let sec = @ui.composed_section("carousel", card)
   let json = sec.to_json_value()
@@ -225,11 +230,10 @@ test "P1-A scroll snap, safe_area_inset, hover_style, and accessibility round-tr
     update=(_, st) => @core.pure(st),
     view=(_, _) => @ui.ui_page("home", Literal("Home"), [@ui.stack([sec])]),
   )
-  let snap = rt.host_step_binary(Snapshot)
-  guard @core.decode_step_dgw2(snap) is Ok(frame) else {
-    fail("decode DGW2 P1-A snapshot failed")
-  }
-  assert_true(frame.ok && frame.slices.length() == 1)
+  let snap = rt.host_step(Snapshot)
+  assert_true(
+    snap.contains("\"slices\":{\"main\":") && snap.contains("\"rev\":"),
+  )
 
   let session = @ui.UiSession::new()
   assert_eq(
@@ -243,13 +247,12 @@ test "P1-A scroll snap, safe_area_inset, hover_style, and accessibility round-tr
   assert_true(inspected.contains("Featured slide 1"))
 
   let passive_ok = @ui.scroll(
-      @ui.text("p1", Literal("Chip"))
-      .hover_style(opacity=0.8)
-      .accessibility(label=Literal("Chip label"), role=Summary),
-      axis=Horizontal,
-      snap=Aligned,
-    )
-    .safe_area_inset()
+    @ui.text("p1", Literal("Chip"))
+    .hover_style(opacity=0.8)
+    .accessibility(label=Literal("Chip label"), role=Summary),
+    axis=Horizontal,
+    snap=Aligned,
+  ).safe_area_inset()
   let btn_ok = @ui.ui_button(
     "b_p1a",
     Literal("Open"),

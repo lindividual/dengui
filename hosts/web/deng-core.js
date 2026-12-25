@@ -196,6 +196,43 @@ export function capabilityError(code, message, retryable = false) {
   };
 }
 
+const ALLOWED_URL_SCHEMES = new Set(['http:', 'https:', 'mailto:', 'tel:']);
+
+export function detectCapabilities(customEffects = null) {
+  const caps = new Set([
+    'storage.get',
+    'storage.set',
+    'storage.remove',
+    'timer.after',
+    'http.request',
+    'http.stream',
+    'ws.send',
+    'haptic.impact',
+  ]);
+  if (typeof navigator !== 'undefined' && navigator.clipboard) {
+    if (typeof navigator.clipboard.writeText === 'function') caps.add('clipboard.write');
+    if (typeof navigator.clipboard.readText === 'function') caps.add('clipboard.read');
+  }
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    caps.add('share.sheet');
+  }
+  if (typeof navigator !== 'undefined' && typeof navigator.permissions?.query === 'function') {
+    caps.add('permission.check');
+  }
+  if (typeof window !== 'undefined' && typeof window.open === 'function') {
+    caps.add('url.open');
+  }
+  if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+    caps.add('file_picker.pick');
+  }
+  if (customEffects && typeof customEffects === 'object') {
+    for (const [kind, handler] of Object.entries(customEffects)) {
+      if (typeof handler === 'function') caps.add(kind);
+    }
+  }
+  return Array.from(caps).sort();
+}
+
 function defaultEffects(subs) {
   return {
     'storage.get': async (payload) => {
@@ -347,7 +384,79 @@ function defaultEffects(subs) {
         return capabilityError('io_error', String(err?.message ?? err), false);
       }
     },
-    'file_picker.pick': async () => capabilityError('unsupported', 'file_picker.pick requires a custom web file input handler or native host', false),
+    'clipboard.read': async () => {
+      if (typeof navigator === 'undefined' || !navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+        return capabilityError('unsupported', 'clipboard.read unavailable in this environment', false);
+      }
+      try {
+        const text = await navigator.clipboard.readText();
+        return capabilityOk({ found: true, text: String(text) });
+      } catch (err) {
+        if (err?.name === 'NotAllowedError') {
+          return capabilityError('permission_denied', 'clipboard read permission denied', false);
+        }
+        return capabilityError('io_error', String(err?.message ?? err), false);
+      }
+    },
+    'url.open': async (payload) => {
+      const raw = String(payload?.url ?? '').trim();
+      if (!raw) return capabilityError('invalid_input', 'missing url', false);
+      let parsed;
+      try {
+        parsed = new URL(raw);
+      } catch {
+        return capabilityError('invalid_input', 'invalid url', false);
+      }
+      if (!ALLOWED_URL_SCHEMES.has(parsed.protocol.toLowerCase())) {
+        return capabilityError('invalid_input', `disallowed url scheme: ${parsed.protocol}`, false);
+      }
+      if (typeof window === 'undefined' || typeof window.open !== 'function') {
+        return capabilityError('unsupported', 'window.open unavailable', false);
+      }
+      try {
+        const handle = window.open(parsed.toString(), '_blank', 'noopener,noreferrer');
+        return capabilityOk({ opened: handle !== null });
+      } catch (err) {
+        return capabilityError('io_error', String(err?.message ?? err), false);
+      }
+    },
+    'file_picker.pick': (payload) => {
+      if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+        return Promise.resolve(
+          capabilityError('unsupported', 'file_picker.pick requires a DOM environment or custom handler', false)
+        );
+      }
+      return new Promise((resolve) => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        if (payload?.multiple) input.multiple = true;
+        if (payload?.mime_types) input.accept = String(payload.mime_types);
+        let settled = false;
+        const finish = (res) => {
+          if (settled) return;
+          settled = true;
+          input.remove?.();
+          resolve(res);
+        };
+        input.addEventListener?.('change', () => {
+          const files = Array.from(input.files ?? []).map((f) => ({
+            name: String(f.name ?? ''),
+            uri: '',
+            mime_type: f.type ? String(f.type) : null,
+            size_bytes: typeof f.size === 'number' ? f.size : null,
+          }));
+          finish(capabilityOk({ files }));
+        }, { once: true });
+        input.addEventListener?.('cancel', () => {
+          finish(capabilityError('cancelled', 'file selection cancelled', false));
+        }, { once: true });
+        try {
+          input.click();
+        } catch (err) {
+          finish(capabilityError('io_error', String(err?.message ?? err), false));
+        }
+      });
+    },
     'notifications.schedule': async () => capabilityError('unsupported', 'notifications.schedule requires a native host or service worker handler', false),
     'notifications.cancel': async () => capabilityError('unsupported', 'notifications.cancel requires a native host or service worker handler', false),
     'db.batch': async () => ({ ok: false, error: 'sqlite db.batch requires native host or custom web handler' }),
@@ -364,7 +473,6 @@ import {
   isValidDateValue,
   applyValuesPatchToScreen,
 } from './deng-semantic-protocol.generated.js';
-import { decodeBinaryStep, decodeBinaryRowPage } from './deng-wire-binary.js';
 
 export { isValuesPatch, decodeCompactUiText, isValidDateValue, applyValuesPatchToScreen };
 
@@ -422,45 +530,152 @@ export function createFrameCoalescer(onFlush, scheduleFrame) {
   };
 }
 
-const utf8Encoder = new TextEncoder();
-
-function bridgeCalls(bundle, options) {
-  const useBinary =
-    options.binary !== false &&
-    typeof bundle.deng_snapshot_bin === 'function' &&
-    typeof bundle.deng_dispatch_bin === 'function' &&
-    typeof bundle.deng_resolve_bin === 'function' &&
-    typeof bundle.deng_set_env_bin === 'function';
+function bridgeCalls(bundle) {
   return {
-    snapshot: () =>
-      useBinary ? decodeBinaryStep(bundle.deng_snapshot_bin()) : JSON.parse(bundle.deng_snapshot()),
-    dispatch: (json) =>
-      useBinary
-        ? decodeBinaryStep(bundle.deng_dispatch_bin(utf8Encoder.encode(json)))
-        : JSON.parse(bundle.deng_dispatch(json)),
-    resolve: (id, json) =>
-      useBinary
-        ? decodeBinaryStep(bundle.deng_resolve_bin(id, utf8Encoder.encode(json)))
-        : JSON.parse(bundle.deng_resolve(id, json)),
-    setEnv: (json) =>
-      useBinary
-        ? decodeBinaryStep(bundle.deng_set_env_bin(utf8Encoder.encode(json)))
-        : JSON.parse(bundle.deng_set_env(json)),
+    snapshot: () => JSON.parse(bundle.deng_snapshot()),
+    dispatch: (json) => JSON.parse(bundle.deng_dispatch(json)),
+    resolve: (id, json) => JSON.parse(bundle.deng_resolve(id, json)),
+    setEnv: (json) => JSON.parse(bundle.deng_set_env(json)),
+  };
+}
+
+function createEffectRunner(subs, customEffects, onResolve, isCancelled = () => false) {
+  const inFlightEffects = new Map();
+  const handlers = { ...defaultEffects(subs), ...(customEffects ?? {}) };
+  return {
+    run(eff) {
+      const handler = handlers[eff.kind];
+      const controller = new AbortController();
+      inFlightEffects.set(eff.id, controller);
+      Promise.resolve()
+        .then(() =>
+          handler
+            ? handler(eff.payload, controller.signal)
+            : { ok: false, error: `unhandled effect kind: ${eff.kind}` }
+        )
+        .catch((err) => ({
+          ok: false,
+          error: String(err?.message ?? err ?? 'effect error'),
+        }))
+        .then((result) => {
+          inFlightEffects.delete(eff.id);
+          if (controller.signal.aborted || isCancelled()) return;
+          if (eff.expects_result) onResolve(eff.id, result);
+        });
+    },
+    cancel(ids) {
+      if (!Array.isArray(ids)) return;
+      for (const effId of ids) {
+        const controller = inFlightEffects.get(effId);
+        if (controller) {
+          controller.abort();
+          inFlightEffects.delete(effId);
+        }
+      }
+    },
+    cancelAll() {
+      for (const controller of inFlightEffects.values()) {
+        controller.abort();
+      }
+      inFlightEffects.clear();
+    },
+  };
+}
+
+function applyStepSlices(slices, stepSlices) {
+  if (!stepSlices || typeof stepSlices !== 'object') return { slices, updated: [] };
+  const entries = Object.entries(stepSlices);
+  if (entries.length === 0) return { slices, updated: [] };
+  const next = { ...slices };
+  const updated = [];
+  for (const [key, value] of entries) {
+    if (value === null) {
+      delete next[key];
+    } else if (isValuesPatch(value) && next[key] && typeof next[key] === 'object') {
+      next[key] = applyValuesPatchToScreen(next[key], value.$values);
+    } else {
+      next[key] = value;
+    }
+    updated.push([key, value]);
+  }
+  return { slices: next, updated };
+}
+
+function createListenerHub(getState) {
+  const listeners = new Set();
+  const sliceListeners = new Map();
+  return {
+    notifyViewModel(viewModel, meta) {
+      for (const listener of listeners) listener(viewModel, meta);
+    },
+    notifySlice(key, value, rev, slices) {
+      const set = sliceListeners.get(key);
+      if (!set) return;
+      for (const listener of set) listener(value, { rev, key, slices });
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      const st = getState();
+      if (st.viewModel !== null) {
+        listener(st.viewModel, {
+          rev: st.rev,
+          pendingEffects: st.pendingEffects,
+          activeSubscriptions: st.activeSubscriptions,
+          changedSlices: [],
+          slices: st.slices,
+        });
+      }
+      return () => listeners.delete(listener);
+    },
+    subscribeSlice(key, listener) {
+      let set = sliceListeners.get(key);
+      if (!set) {
+        set = new Set();
+        sliceListeners.set(key, set);
+      }
+      set.add(listener);
+      const st = getState();
+      if (Object.prototype.hasOwnProperty.call(st.slices, key)) {
+        listener(st.slices[key], { rev: st.rev, key, slices: st.slices });
+      }
+      return () => {
+        const current = sliceListeners.get(key);
+        if (!current) return;
+        current.delete(listener);
+        if (current.size === 0) sliceListeners.delete(key);
+      };
+    },
+  };
+}
+
+function createDispatchCoalescer(sendSingle, sendBatch, scheduleFrame) {
+  let flushing = false;
+  const coalescer = createFrameCoalescer((batch) => {
+    flushing = true;
+    try {
+      if (batch.length === 1) sendSingle(batch[0]);
+      else sendBatch(batch);
+    } finally {
+      flushing = false;
+    }
+  }, scheduleFrame);
+  return {
+    coalescer,
+    isFlushing: () => flushing,
+    flush: () => coalescer.flush(),
   };
 }
 
 export function createDengCore(bundle, options = {}) {
   const directRows = bundle.deng_web_host?.().readRows;
   const { snapshot: callSnapshot, dispatch: callDispatch, resolve: callResolve, setEnv: callSetEnv } =
-    bridgeCalls(bundle, options);
+    bridgeCalls(bundle);
   let viewModel = null;
   let rev = 0;
   let pendingEffects = 0;
   let activeSubscriptions = 0;
   let slices = {};
-  const listeners = new Set();
-  const sliceListeners = new Map();
-  const inFlightEffects = new Map();
+  const hub = createListenerHub(() => ({ viewModel, rev, pendingEffects, activeSubscriptions, slices }));
   let isDraining = false;
   const opQueue = [];
 
@@ -483,99 +698,45 @@ export function createDengCore(bundle, options = {}) {
     return null;
   }
 
-  const subs = createSubscriptions((subId, payload) => {
+  const resolveEffect = (id, payload) => {
     runSerialized(() => {
-      const step = callResolve(subId, JSON.stringify(payload ?? null));
+      const step = callResolve(id, JSON.stringify(payload ?? null));
       applyStep(step);
     });
-  });
-  const handlers = { ...defaultEffects(subs), ...(options.effects ?? {}) };
-
-  function runEffect(eff) {
-    const handler = handlers[eff.kind];
-    const controller = new AbortController();
-    inFlightEffects.set(eff.id, controller);
-    Promise.resolve()
-      .then(() =>
-        handler
-          ? handler(eff.payload, controller.signal)
-          : { ok: false, error: `unhandled effect kind: ${eff.kind}` }
-      )
-      .catch((err) => ({
-        ok: false,
-        error: String(err?.message ?? err ?? 'effect error'),
-      }))
-      .then((result) => {
-        inFlightEffects.delete(eff.id);
-        if (controller.signal.aborted) return;
-        if (eff.expects_result) {
-          runSerialized(() => {
-            const step = callResolve(eff.id, JSON.stringify(result ?? null));
-            applyStep(step);
-          });
-        }
-      });
-  }
+  };
+  const subs = createSubscriptions(resolveEffect);
+  const effects = createEffectRunner(subs, options.effects, resolveEffect);
 
   function applyStep(step) {
     if (!step || typeof step.rev !== 'number') return;
     rev = step.rev;
     pendingEffects = step.pending_effects ?? 0;
     activeSubscriptions = step.active_subscriptions ?? activeSubscriptions;
-    if (Array.isArray(step.cancelled_effects)) {
-      for (const effId of step.cancelled_effects) {
-        const controller = inFlightEffects.get(effId);
-        if (controller) {
-          controller.abort();
-          inFlightEffects.delete(effId);
-        }
-      }
-    }
-    const updatedSlices = [];
-    if (step.slices && typeof step.slices === 'object') {
-      const entries = Object.entries(step.slices);
-      if (entries.length > 0) {
-        slices = { ...slices };
-        for (const [key, value] of entries) {
-          if (value === null) {
-            delete slices[key];
-          } else if (isValuesPatch(value) && slices[key] && typeof slices[key] === 'object') {
-            slices[key] = applyValuesPatchToScreen(slices[key], value.$values);
-          } else {
-            slices[key] = value;
-          }
-          updatedSlices.push([key, value]);
-        }
-      }
-    }
+    effects.cancel(step.cancelled_effects);
+    const merged = applyStepSlices(slices, step.slices);
+    slices = merged.slices;
     const hadViewModel = viewModel !== null;
     if (step.view_model !== undefined && (step.changed || viewModel === null)) {
       viewModel = step.view_model;
     }
     if (step.changed || (!hadViewModel && viewModel !== null)) {
-      for (const listener of listeners) {
-        listener(viewModel, {
-          rev,
-          pendingEffects,
-          activeSubscriptions,
-          changedSlices: step.changed_slices ?? [],
-          slices,
-        });
-      }
+      hub.notifyViewModel(viewModel, {
+        rev,
+        pendingEffects,
+        activeSubscriptions,
+        changedSlices: step.changed_slices ?? [],
+        slices,
+      });
     }
-    for (const [key, value] of updatedSlices) {
-      const subsForKey = sliceListeners.get(key);
-      if (!subsForKey) continue;
-      for (const listener of subsForKey) {
-        listener(value, { rev, key, slices });
-      }
+    for (const [key, value] of merged.updated) {
+      hub.notifySlice(key, value, rev, slices);
     }
     if (Array.isArray(step.sub_ops)) {
       subs.apply(step.sub_ops);
     }
     if (Array.isArray(step.effects)) {
       for (const eff of step.effects) {
-        runEffect(eff);
+        effects.run(eff);
       }
     }
   }
@@ -593,23 +754,15 @@ export function createDengCore(bundle, options = {}) {
 
   function start() { return bootstrap(); }
 
-  let isFlushingCoalesced = false;
-  const coalescer = createFrameCoalescer((batch) => {
-    isFlushingCoalesced = true;
-    try {
-      if (batch.length === 1) dispatch(batch[0]);
-      else dispatchBatch(batch);
-    } finally {
-      isFlushingCoalesced = false;
-    }
-  }, options.scheduleFrame);
-
-  function flushCoalesced() {
-    coalescer.flush();
-  }
+  const dc = createDispatchCoalescer(
+    (ev) => dispatch(ev),
+    (batch) => dispatchBatch(batch),
+    options.scheduleFrame
+  );
+  const { coalescer, flush: flushCoalesced } = dc;
 
   function dispatch(event) {
-    if (!isFlushingCoalesced) coalescer.flush();
+    if (!dc.isFlushing()) coalescer.flush();
     return runSerialized(() => {
       const step = callDispatch(JSON.stringify(event));
       applyStep(step);
@@ -626,7 +779,7 @@ export function createDengCore(bundle, options = {}) {
   }
 
   function dispatchBatch(events) {
-    if (!isFlushingCoalesced) coalescer.flush();
+    if (!dc.isFlushing()) coalescer.flush();
     return runSerialized(() => {
       const step = callDispatch(JSON.stringify(events));
       applyStep(step);
@@ -635,8 +788,7 @@ export function createDengCore(bundle, options = {}) {
   }
 
   function readRows(key, offset = 0, limit = 20, generation = slices[key]?.generation) {
-    const hasBinRows = options.binary !== false && typeof bundle.deng_rows_bin === 'function';
-    if (!directRows && !hasBinRows && typeof bundle.deng_rows !== 'function') {
+    if (!directRows && typeof bundle.deng_rows !== 'function') {
       throw new Error('Bundle has no row binding');
     }
     if (!Object.hasOwn(slices, key) || typeof key !== 'string' ||
@@ -646,9 +798,7 @@ export function createDengCore(bundle, options = {}) {
         !Number.isInteger(limit) || limit < 1 || limit > 100) throw new RangeError('Invalid row range');
     const reply = directRows
       ? directRows(key, offset, limit, generation)
-      : hasBinRows
-        ? decodeBinaryRowPage(bundle.deng_rows_bin(key, offset, limit, generation))
-        : JSON.parse(bundle.deng_rows(key, offset, limit, generation));
+      : JSON.parse(bundle.deng_rows(key, offset, limit, generation));
     if (!reply.ok || reply.generation !== generation || reply.offset !== offset ||
         reply.total !== slices[key].count || !Array.isArray(reply.items) ||
         reply.items.length !== Math.min(limit,Math.max(0,reply.total - offset))) {
@@ -658,7 +808,7 @@ export function createDengCore(bundle, options = {}) {
   }
 
   function setEnv(env) {
-    if (!isFlushingCoalesced) coalescer.flush();
+    if (!dc.isFlushing()) coalescer.flush();
     return runSerialized(() => {
       const step = callSetEnv(JSON.stringify(env));
       applyStep(step);
@@ -685,39 +835,7 @@ export function createDengCore(bundle, options = {}) {
     return runSerialized(execute);
   }
 
-  function subscribe(listener) {
-    listeners.add(listener);
-    if (viewModel !== null) {
-      listener(viewModel, {
-        rev,
-        pendingEffects,
-        activeSubscriptions,
-        changedSlices: [],
-        slices,
-      });
-    }
-    return () => listeners.delete(listener);
-  }
-
-  function subscribeSlice(key, listener) {
-    let set = sliceListeners.get(key);
-    if (!set) {
-      set = new Set();
-      sliceListeners.set(key, set);
-    }
-    set.add(listener);
-    if (Object.prototype.hasOwnProperty.call(slices, key)) {
-      listener(slices[key], { rev, key, slices });
-    }
-    return () => {
-      const current = sliceListeners.get(key);
-      if (!current) return;
-      current.delete(listener);
-      if (current.size === 0) {
-        sliceListeners.delete(key);
-      }
-    };
-  }
+  const { subscribe, subscribeSlice } = hub;
 
   function bindBrowserEnvironment(viewport = null, {start = false, locale = '', manageDocument = false} = {}) {
     const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -775,6 +893,7 @@ export function createDengCore(bundle, options = {}) {
         reduce_motion: motionQuery.matches,
         lifecycle: document.visibilityState === 'hidden' ? 'background' : 'active',
         locale: tag,
+        capabilities: detectCapabilities(options.effects),
       };
       if (last && Object.keys(env).every(key => env[key] === last[key])) return;
       const first = last == null;
@@ -863,12 +982,13 @@ export function createDengCore(bundle, options = {}) {
     getViewModel: () => viewModel,
     getSlices: () => slices,
     getRev: () => rev,
+    getCapabilities: () => detectCapabilities(options.effects),
   };
 }
 
-export function attachDengCoreWorker(bundle, selfScope = globalThis, options = {}) {
+export function attachDengCoreWorker(bundle, selfScope = globalThis) {
   const { snapshot: callSnapshot, dispatch: callDispatch, resolve: callResolve, setEnv: callSetEnv } =
-    bridgeCalls(bundle, options);
+    bridgeCalls(bundle);
 
   let started = false;
 
@@ -931,9 +1051,7 @@ export function createWorkerDengCore(worker, options = {}) {
   let pendingEffects = 0;
   let activeSubscriptions = 0;
   let slices = {};
-  const listeners = new Set();
-  const sliceListeners = new Map();
-  const inFlightEffects = new Map();
+  const hub = createListenerHub(() => ({ viewModel, rev, pendingEffects, activeSubscriptions, slices }));
   let nextReqId = 1;
   let inFlightRequests = 0;
   const idleWaiters = [];
@@ -956,16 +1074,10 @@ export function createWorkerDengCore(worker, options = {}) {
     const changed = Array.from(dirtyChangedSlices);
     dirtyChangedSlices.clear();
     const meta = { rev, pendingEffects, activeSubscriptions, changedSlices: changed, slices };
-    for (const listener of listeners) {
-      listener(viewModel, meta);
-    }
+    hub.notifyViewModel(viewModel, meta);
     for (const key of changed) {
-      const set = sliceListeners.get(key);
-      if (!set) continue;
       const value = Object.prototype.hasOwnProperty.call(slices, key) ? slices[key] : null;
-      for (const listener of set) {
-        listener(value, { rev, key, slices });
-      }
+      hub.notifySlice(key, value, rev, slices);
     }
     notifyIdleIfReady();
   };
@@ -987,64 +1099,22 @@ export function createWorkerDengCore(worker, options = {}) {
     worker.postMessage({ $deng_worker: 1, reqId, ...payload });
   }
 
-  const subs = createSubscriptions((subId, payload) => {
-    postWorker({ type: 'resolve', effectId: subId, json: JSON.stringify(payload ?? null) });
-  });
-  const handlers = { ...defaultEffects(subs), ...(options.effects ?? {}) };
-
-  function runEffect(eff) {
-    const handler = handlers[eff.kind];
-    const controller = new AbortController();
-    inFlightEffects.set(eff.id, controller);
-    Promise.resolve()
-      .then(() =>
-        handler
-          ? handler(eff.payload, controller.signal)
-          : { ok: false, error: `unhandled effect kind: ${eff.kind}` }
-      )
-      .catch((err) => ({
-        ok: false,
-        error: String(err?.message ?? err ?? 'effect error'),
-      }))
-      .then((result) => {
-        inFlightEffects.delete(eff.id);
-        if (controller.signal.aborted || destroyed) return;
-        if (eff.expects_result) {
-          postWorker({ type: 'resolve', effectId: eff.id, json: JSON.stringify(result ?? null) });
-        }
-      });
-  }
+  const resolveEffect = (id, payload) => {
+    postWorker({ type: 'resolve', effectId: id, json: JSON.stringify(payload ?? null) });
+  };
+  const subs = createSubscriptions(resolveEffect);
+  const effects = createEffectRunner(subs, options.effects, resolveEffect, () => destroyed);
 
   function applyStep(step) {
     if (!step || typeof step.rev !== 'number') return;
     rev = step.rev;
     pendingEffects = step.pending_effects ?? 0;
     activeSubscriptions = step.active_subscriptions ?? activeSubscriptions;
-    if (Array.isArray(step.cancelled_effects)) {
-      for (const effId of step.cancelled_effects) {
-        const controller = inFlightEffects.get(effId);
-        if (controller) {
-          controller.abort();
-          inFlightEffects.delete(effId);
-        }
-      }
-    }
-    if (step.slices && typeof step.slices === 'object') {
-      const entries = Object.entries(step.slices);
-      if (entries.length > 0) {
-        const nextSlices = { ...slices };
-        for (const [key, value] of entries) {
-          if (value === null) {
-            delete nextSlices[key];
-          } else if (isValuesPatch(value) && nextSlices[key] && typeof nextSlices[key] === 'object') {
-            nextSlices[key] = applyValuesPatchToScreen(nextSlices[key], value.$values);
-          } else {
-            nextSlices[key] = value;
-          }
-          dirtyChangedSlices.add(key);
-        }
-        slices = nextSlices;
-      }
+    effects.cancel(step.cancelled_effects);
+    const merged = applyStepSlices(slices, step.slices);
+    slices = merged.slices;
+    for (const [key] of merged.updated) {
+      dirtyChangedSlices.add(key);
     }
     if (step.changed || viewModel === null) {
       viewModel = step.view_model ?? viewModel;
@@ -1054,7 +1124,7 @@ export function createWorkerDengCore(worker, options = {}) {
     }
     if (Array.isArray(step.effects)) {
       for (const eff of step.effects) {
-        runEffect(eff);
+        effects.run(eff);
       }
     }
     hasPendingCommit = true;
@@ -1083,26 +1153,19 @@ export function createWorkerDengCore(worker, options = {}) {
     worker.onmessage = onMessage;
   }
 
-  let isFlushingCoalesced = false;
-  const coalescer = createFrameCoalescer((batch) => {
-    isFlushingCoalesced = true;
-    try {
-      if (batch.length === 1) {
-        postWorker({ type: 'dispatch', json: JSON.stringify(batch[0]) });
-      } else {
-        postWorker({ type: 'dispatch', json: JSON.stringify(batch) });
-      }
-    } finally {
-      isFlushingCoalesced = false;
-    }
-  }, scheduleFrame);
+  const dc = createDispatchCoalescer(
+    (ev) => postWorker({ type: 'dispatch', json: JSON.stringify(ev) }),
+    (batch) => postWorker({ type: 'dispatch', json: JSON.stringify(batch) }),
+    scheduleFrame
+  );
+  const { coalescer } = dc;
 
   function start() {
     postWorker({ type: 'start' });
   }
 
   function dispatch(event) {
-    if (!isFlushingCoalesced) coalescer.flush();
+    if (!dc.isFlushing()) coalescer.flush();
     postWorker({ type: 'dispatch', json: JSON.stringify(event) });
   }
 
@@ -1121,48 +1184,16 @@ export function createWorkerDengCore(worker, options = {}) {
 
   function dispatchBatch(events) {
     if (!Array.isArray(events) || events.length === 0) return;
-    if (!isFlushingCoalesced) coalescer.flush();
+    if (!dc.isFlushing()) coalescer.flush();
     postWorker({ type: 'dispatch', json: JSON.stringify(events) });
   }
 
   function setEnv(env) {
-    if (!isFlushingCoalesced) coalescer.flush();
+    if (!dc.isFlushing()) coalescer.flush();
     postWorker({ type: 'setEnv', json: JSON.stringify(env) });
   }
 
-  function subscribe(listener) {
-    listeners.add(listener);
-    if (viewModel !== null) {
-      listener(viewModel, {
-        rev,
-        pendingEffects,
-        activeSubscriptions,
-        changedSlices: [],
-        slices,
-      });
-    }
-    return () => listeners.delete(listener);
-  }
-
-  function subscribeSlice(key, listener) {
-    let set = sliceListeners.get(key);
-    if (!set) {
-      set = new Set();
-      sliceListeners.set(key, set);
-    }
-    set.add(listener);
-    if (Object.prototype.hasOwnProperty.call(slices, key)) {
-      listener(slices[key], { rev, key, slices });
-    }
-    return () => {
-      const current = sliceListeners.get(key);
-      if (!current) return;
-      current.delete(listener);
-      if (current.size === 0) {
-        sliceListeners.delete(key);
-      }
-    };
-  }
+  const { subscribe, subscribeSlice } = hub;
 
   function awaitIdle() {
     if (inFlightRequests === 0 && !hasPendingCommit && coalescer.pendingCount === 0) {
@@ -1178,10 +1209,7 @@ export function createWorkerDengCore(worker, options = {}) {
     destroyed = true;
     coalescer.cancel();
     commitCoalescer.cancel();
-    for (const controller of inFlightEffects.values()) {
-      controller.abort();
-    }
-    inFlightEffects.clear();
+    effects.cancelAll();
     subs.stopAll();
     if (typeof worker.removeEventListener === 'function') {
       worker.removeEventListener('message', onMessage);
@@ -1210,5 +1238,6 @@ export function createWorkerDengCore(worker, options = {}) {
     getViewModel: () => viewModel,
     getSlices: () => slices,
     getRev: () => rev,
+    getCapabilities: () => detectCapabilities(options.effects),
   };
 }

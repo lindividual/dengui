@@ -95,370 +95,177 @@ pub(all) struct ProtocolSchema {
 }
 
 ///|
-fn parse_exact_int(val : Json, context : String) -> Result[Int32, String] {
-  match val {
-    Number(n, ..) => {
-      let i = n.to_int()
-      if i.to_double() == n {
-        Ok(i)
-      } else {
-        Err("\{context} must be an integer")
-      }
-    }
-    _ => Err("\{context} must be an integer")
+fn s_req_int(
+  obj : Map[String, Json],
+  key : String,
+  ctx : String,
+) -> Int32 raise SchemaErr {
+  match obj.get(key) {
+    Some(v) => s_exact_int(v, "\{ctx}.\{key}")
+    None => raise SchemaErr("\{ctx} missing \{key}")
   }
 }
 
 ///|
-fn parse_non_empty_string_array(
-  arr : Array[Json],
-  context : String,
-) -> Result[Array[String], String] {
-  let out : Array[String] = []
-  let seen : Map[String, Bool] = Map([])
-  for item in arr {
-    guard item is String(s) && s != "" else {
-      return Err("\{context} entries must be non-empty strings")
-    }
-    if seen.contains(s) {
-      return Err("\{context} contains duplicate entry '\{s}'")
-    }
-    seen[s] = true
-    out.push(s)
+fn s_opt_int(
+  obj : Map[String, Json],
+  key : String,
+  ctx : String,
+) -> Int32? raise SchemaErr {
+  match obj.get(key) {
+    None | Some(Null) => None
+    Some(v) => Some(s_exact_int(v, "\{ctx}.\{key}"))
   }
-  if out.length() == 0 {
-    return Err("\{context} must not be empty")
-  }
-  Ok(out)
 }
 
 ///|
 fn is_valid_field_transform(t : String) -> Bool {
-  match t {
-    "raw" | "compact_text" | "compact_opt_text" | "opt_string" | "bool" => true
-    _ => false
-  }
+  t is ("raw" | "compact_text" | "compact_opt_text" | "opt_string" | "bool")
 }
 
 ///|
 fn is_valid_object_field_transform(t : String) -> Bool {
-  match t {
-    "raw" | "compact_text" | "compact_opt_text" => true
-    _ => false
-  }
+  t is ("raw" | "compact_text" | "compact_opt_text")
 }
 
 ///|
-fn parse_optional_bool(
-  obj : Map[String, Json],
-  key : String,
-  context : String,
-) -> Result[Bool, String] {
-  match obj.get(key) {
-    None => Ok(false)
-    Some(True) => Ok(true)
-    Some(False) => Ok(false)
-    _ => Err("\{context}.\{key} must be a boolean")
-  }
-}
-
-///|
-fn parse_optional_string(
-  obj : Map[String, Json],
-  key : String,
-  context : String,
-) -> Result[String?, String] {
-  match obj.get(key) {
-    None | Some(Null) => Ok(None)
-    Some(String(s)) if s != "" => Ok(Some(s))
-    _ => Err("\{context}.\{key} must be a non-empty string")
-  }
-}
-
-///|
-fn parse_protocol_enum(item : Json) -> Result[ProtocolEnumDef, String] {
-  guard item is Object(eobj) else { return Err("protocol enum must be an object") }
-  let name = match eobj.get("name") {
-    Some(String(s)) if s != "" => s
-    _ => return Err("protocol enum missing name")
-  }
+fn parse_protocol_enum_r(item : Json) -> ProtocolEnumDef raise SchemaErr {
+  let eobj = s_obj(item, "protocol enum")
+  let name = s_str(eobj, "name", "protocol enum")
+  let ctx = "enum \{name}"
   guard eobj.get("cases") is Some(Array(carr)) else {
-    return Err("protocol enum \{name} missing cases")
+    raise SchemaErr("protocol enum \{name} missing cases")
   }
-  let cases = match parse_non_empty_string_array(carr, "enum \{name}.cases") {
-    Ok(cs) => cs
-    Err(e) => return Err(e)
-  }
+  let cases = s_non_empty_strs(carr, "\{ctx}.cases")
   let seen_pascal : Map[String, Bool] = Map([])
   for c in cases {
     let p = to_pascal_case(c)
     if p == "" {
-      return Err("protocol enum \{name} case '\{c}' has empty identifier")
+      raise SchemaErr("protocol enum \{name} case '\{c}' has empty identifier")
     }
     if seen_pascal.contains(p) {
-      return Err("protocol enum \{name} has colliding identifier '\{p}'")
+      raise SchemaErr("protocol enum \{name} has colliding identifier '\{p}'")
     }
     seen_pascal[p] = true
   }
-  let fallback = match parse_optional_string(eobj, "fallback", "enum \{name}") {
-    Ok(fb) => fb
-    Err(e) => return Err(e)
-  }
+  let fallback = s_opt_str(eobj, "fallback", ctx)
   if fallback is Some(fb) && !cases.contains(fb) {
-    return Err("protocol enum \{name} fallback '\{fb}' is not in cases")
+    raise SchemaErr("protocol enum \{name} fallback '\{fb}' is not in cases")
   }
-  let swift_public = match parse_optional_bool(eobj, "swift_public", "enum \{name}") {
-    Ok(v) => v
-    Err(e) => return Err(e)
+  {
+    name,
+    cases,
+    fallback,
+    swift_public: s_opt_bool(eobj, "swift_public", ctx),
+    swift_hashable: s_opt_bool(eobj, "swift_hashable", ctx),
+    kotlin_error: s_opt_str(eobj, "kotlin_error", ctx),
   }
-  let swift_hashable = match parse_optional_bool(eobj, "swift_hashable", "enum \{name}") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let kotlin_error = match parse_optional_string(eobj, "kotlin_error", "enum \{name}") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  Ok({ name, cases, fallback, swift_public, swift_hashable, kotlin_error })
 }
 
 ///|
-fn parse_protocol_icons(val : Json) -> Result[ProtocolIconSpec, String] {
-  guard val is Object(obj) else { return Err("icons must be an object") }
+fn parse_protocol_icons_r(val : Json) -> ProtocolIconSpec raise SchemaErr {
+  let obj = s_obj(val, "icons")
   guard obj.get("builtin") is Some(Array(barr)) else {
-    return Err("icons missing builtin array")
+    raise SchemaErr("icons missing builtin array")
   }
-  let builtin = match parse_non_empty_string_array(barr, "icons.builtin") {
-    Ok(bs) => bs
-    Err(e) => return Err(e)
+  let builtin = s_non_empty_strs(barr, "icons.builtin")
+  let svg_max_length = s_req_int(obj, "svg_max_length", "icons")
+  if svg_max_length <= 0 {
+    raise SchemaErr("icons.svg_max_length must be > 0")
   }
-  let svg_max_length = match obj.get("svg_max_length") {
-    Some(v) =>
-      match parse_exact_int(v, "icons.svg_max_length") {
-        Ok(n) if n > 0 => n
-        Ok(_) => return Err("icons.svg_max_length must be > 0")
-        Err(e) => return Err(e)
-      }
-    None => return Err("icons missing svg_max_length")
+  let asset_max_length = s_req_int(obj, "asset_max_length", "icons")
+  if asset_max_length <= 0 {
+    raise SchemaErr("icons.asset_max_length must be > 0")
   }
-  let asset_max_length = match obj.get("asset_max_length") {
-    Some(v) =>
-      match parse_exact_int(v, "icons.asset_max_length") {
-        Ok(n) if n > 0 => n
-        Ok(_) => return Err("icons.asset_max_length must be > 0")
-        Err(e) => return Err(e)
-      }
-    None => return Err("icons missing asset_max_length")
-  }
-  Ok({ builtin, svg_max_length, asset_max_length })
+  { builtin, svg_max_length, asset_max_length, }
 }
 
 ///|
-fn parse_protocol_date_spec(val : Json) -> Result[ProtocolDateSpec, String] {
-  guard val is Object(obj) else {
-    return Err("date_validation must be an object")
-  }
-  let min_year = match obj.get("min_year") {
-    Some(v) =>
-      match parse_exact_int(v, "date_validation.min_year") {
-        Ok(n) => n
-        Err(e) => return Err(e)
-      }
-    None => return Err("date_validation missing min_year")
-  }
-  let max_year = match obj.get("max_year") {
-    Some(v) =>
-      match parse_exact_int(v, "date_validation.max_year") {
-        Ok(n) => n
-        Err(e) => return Err(e)
-      }
-    None => return Err("date_validation missing max_year")
-  }
+fn parse_protocol_date_spec_r(val : Json) -> ProtocolDateSpec raise SchemaErr {
+  let obj = s_obj(val, "date_validation")
+  let min_year = s_req_int(obj, "min_year", "date_validation")
+  let max_year = s_req_int(obj, "max_year", "date_validation")
   if min_year < 1 || min_year > max_year || max_year > 9999 {
-    return Err("date_validation requires 1 <= min_year <= max_year <= 9999")
+    raise SchemaErr(
+      "date_validation requires 1 <= min_year <= max_year <= 9999",
+    )
   }
-  Ok({ min_year, max_year })
+  { min_year, max_year, }
 }
 
 ///|
-fn parse_protocol_patch_item(item : Json) -> Result[ProtocolPatchItem, String] {
-  guard item is Object(obj) else {
-    return Err("values_patch.items entry must be an object")
-  }
+fn parse_protocol_patch_item_r(
+  item : Json,
+) -> ProtocolPatchItem raise SchemaErr {
+  let obj = s_obj(item, "values_patch.items entry")
   guard obj.get("kinds") is Some(Array(karr)) else {
-    return Err("values_patch item missing kinds array")
+    raise SchemaErr("values_patch item missing kinds array")
   }
-  let kinds = match parse_non_empty_string_array(karr, "values_patch.item.kinds") {
-    Ok(ks) => ks
-    Err(e) => return Err(e)
-  }
+  let kinds = s_non_empty_strs(karr, "values_patch.item.kinds")
   let fields : Array[ProtocolPatchField] = []
   match obj.get("fields") {
     None => ()
     Some(Array(farr)) =>
       for f in farr {
-        guard f is Object(fobj) else {
-          return Err("values_patch field must be an object")
-        }
+        let fobj = s_obj(f, "values_patch field")
         let suffix = match fobj.get("suffix") {
           Some(String(s)) => s
-          _ => return Err("values_patch field missing suffix string")
+          _ => raise SchemaErr("values_patch field missing suffix string")
         }
-        let target = match fobj.get("target") {
-          Some(String(s)) if s != "" => s
-          _ => return Err("values_patch field missing target")
-        }
+        let target = s_str(fobj, "target", "values_patch field")
         let transform = match fobj.get("transform") {
           Some(String(s)) if is_valid_field_transform(s) => s
           Some(String(s)) =>
-            return Err("invalid values_patch field transform '\{s}'")
-          _ => return Err("values_patch field missing transform")
+            raise SchemaErr("invalid values_patch field transform '\{s}'")
+          _ => raise SchemaErr("values_patch field missing transform")
         }
-        fields.push({ suffix, target, transform })
+        fields.push({ suffix, target, transform, })
       }
-    _ => return Err("values_patch.item.fields must be an array")
+    _ => raise SchemaErr("values_patch.item.fields must be an array")
   }
   let object_fields : Array[ProtocolPatchObjectField] = []
   match obj.get("object_fields") {
     None => ()
     Some(Array(oarr)) =>
       for of in oarr {
-        guard of is Object(ofobj) else {
-          return Err("values_patch object_field must be an object")
-        }
-        let source = match ofobj.get("source") {
-          Some(String(s)) if s != "" => s
-          _ => return Err("values_patch object_field missing source")
-        }
-        let target = match ofobj.get("target") {
-          Some(String(s)) if s != "" => s
-          _ => return Err("values_patch object_field missing target")
-        }
+        let ofobj = s_obj(of, "values_patch object_field")
+        let source = s_str(ofobj, "source", "values_patch object_field")
+        let target = s_str(ofobj, "target", "values_patch object_field")
         let transform = match ofobj.get("transform") {
           Some(String(s)) if is_valid_object_field_transform(s) => s
           Some(String(s)) =>
-            return Err("invalid values_patch object_field transform '\{s}'")
-          _ => return Err("values_patch object_field missing transform")
+            raise SchemaErr(
+              "invalid values_patch object_field transform '\{s}'",
+            )
+          _ => raise SchemaErr("values_patch object_field missing transform")
         }
-        object_fields.push({ source, target, transform })
+        object_fields.push({ source, target, transform, })
       }
-    _ => return Err("values_patch.item.object_fields must be an array")
+    _ => raise SchemaErr("values_patch.item.object_fields must be an array")
   }
-  if fields.length() == 0 && object_fields.length() == 0 {
-    return Err("values_patch item must define fields or object_fields")
+  if fields.is_empty() && object_fields.is_empty() {
+    raise SchemaErr("values_patch item must define fields or object_fields")
   }
-  Ok({ kinds, fields, object_fields })
+  { kinds, fields, object_fields, }
 }
 
 ///|
-fn parse_protocol_values_patch(
+fn parse_protocol_values_patch_r(
   val : Json,
-) -> Result[ProtocolValuesPatchSpec, String] {
-  guard val is Object(obj) else {
-    return Err("values_patch must be an object")
-  }
-  let screen_title_key = match obj.get("screen_title_key") {
-    Some(String(s)) if s != "" => s
-    _ => return Err("values_patch missing screen_title_key")
-  }
+) -> ProtocolValuesPatchSpec raise SchemaErr {
+  let obj = s_obj(val, "values_patch")
+  let screen_title_key = s_str(obj, "screen_title_key", "values_patch")
   guard obj.get("items") is Some(Array(iarr)) else {
-    return Err("values_patch missing items array")
+    raise SchemaErr("values_patch missing items array")
   }
   let items : Array[ProtocolPatchItem] = []
   for item in iarr {
-    match parse_protocol_patch_item(item) {
-      Ok(pi) => items.push(pi)
-      Err(e) => return Err(e)
-    }
+    items.push(parse_protocol_patch_item_r(item))
   }
-  if items.length() == 0 {
-    return Err("values_patch.items must not be empty")
+  if items.is_empty() {
+    raise SchemaErr("values_patch.items must not be empty")
   }
-  Ok({ screen_title_key, items })
-}
-
-///|
-pub fn parse_protocol_schema(json_text : String) -> Result[ProtocolSchema, String] {
-  let parsed = @json.parse(json_text) catch {
-    err => return Err("invalid protocol schema JSON: \{err}")
-  }
-  guard parsed is Object(root) else {
-    return Err("protocol schema root must be a JSON object")
-  }
-  let version = match root.get("version") {
-    Some(v) =>
-      match parse_exact_int(v, "version") {
-        Ok(n) if n > 0 => n
-        Ok(_) => return Err("version must be > 0")
-        Err(e) => return Err(e)
-      }
-    None => return Err("protocol schema missing version")
-  }
-  let name = match root.get("name") {
-    Some(String(s)) if s != "" => s
-    _ => return Err("protocol schema missing name")
-  }
-  let enums : Array[ProtocolEnumDef] = []
-  let seen_enums : Map[String, Bool] = Map([])
-  guard root.get("enums") is Some(Array(earr)) else {
-    return Err("protocol schema missing enums array")
-  }
-  for item in earr {
-    match parse_protocol_enum(item) {
-      Ok(e) => {
-        if seen_enums.contains(e.name) {
-          return Err("duplicate protocol enum '\{e.name}'")
-        }
-        seen_enums[e.name] = true
-        enums.push(e)
-      }
-      Err(err) => return Err(err)
-    }
-  }
-  let icons = match root.get("icons") {
-    Some(v) =>
-      match parse_protocol_icons(v) {
-        Ok(ic) => ic
-        Err(e) => return Err(e)
-      }
-    None => return Err("protocol schema missing icons")
-  }
-  let date_validation = match root.get("date_validation") {
-    Some(v) =>
-      match parse_protocol_date_spec(v) {
-        Ok(dv) => dv
-        Err(e) => return Err(e)
-      }
-    None => return Err("protocol schema missing date_validation")
-  }
-  let values_patch = match root.get("values_patch") {
-    Some(v) =>
-      match parse_protocol_values_patch(v) {
-        Ok(vp) => vp
-        Err(e) => return Err(e)
-      }
-    None => return Err("protocol schema missing values_patch")
-  }
-  let dtos : Array[ProtocolDtoDef] = []
-  let seen_dtos : Map[String, Bool] = Map([])
-  match root.get("dtos") {
-    None => ()
-    Some(Array(darr)) =>
-      for item in darr {
-        match parse_protocol_dto(item, seen_enums, seen_dtos) {
-          Ok(dto) => {
-            if seen_dtos.contains(dto.name) {
-              return Err("duplicate protocol dto '\{dto.name}'")
-            }
-            seen_dtos[dto.name] = true
-            dtos.push(dto)
-          }
-          Err(err) => return Err(err)
-        }
-      }
-    _ => return Err("protocol schema dtos must be an array")
-  }
-  Ok({ version, name, enums, icons, date_validation, values_patch, dtos })
+  { screen_title_key, items, }
 }
 
 ///|
@@ -467,18 +274,18 @@ fn is_valid_dto_base_type(
   seen_enums : Map[String, Bool],
   seen_dtos : Map[String, Bool],
 ) -> Bool {
-  match t {
-    "string"
-    | "int"
-    | "bool"
-    | "double"
-    | "DengUiText"
-    | "DengUiIcon"
-    | "DengUiAction"
-    | "DengUiButton"
-    | "DengUiSection" => true
-    _ => seen_enums.contains(t) || seen_dtos.contains(t)
-  }
+  t
+  is ("string"
+  | "int"
+  | "bool"
+  | "double"
+  | "DengUiText"
+  | "DengUiIcon"
+  | "DengUiAction"
+  | "DengUiButton"
+  | "DengUiSection") ||
+  seen_enums.contains(t) ||
+  seen_dtos.contains(t)
 }
 
 ///|
@@ -493,137 +300,125 @@ fn is_valid_dto_field_type(
     raw
   }
   if inner.has_prefix("[") && inner.has_suffix("]") {
-    let elem = inner[1:inner.length() - 1].to_owned()
-    return is_valid_dto_base_type(elem, seen_enums, seen_dtos)
-  }
-  is_valid_dto_base_type(inner, seen_enums, seen_dtos)
-}
-
-///|
-fn parse_optional_exact_int(
-  obj : Map[String, Json],
-  key : String,
-  context : String,
-) -> Result[Int32?, String] {
-  match obj.get(key) {
-    None | Some(Null) => Ok(None)
-    Some(v) =>
-      match parse_exact_int(v, "\{context}.\{key}") {
-        Ok(n) => Ok(Some(n))
-        Err(e) => Err(e)
-      }
+    is_valid_dto_base_type(
+      inner[1:inner.length() - 1].to_owned(),
+      seen_enums,
+      seen_dtos,
+    )
+  } else {
+    is_valid_dto_base_type(inner, seen_enums, seen_dtos)
   }
 }
 
 ///|
-fn parse_protocol_dto(
+fn parse_protocol_dto_r(
   item : Json,
   seen_enums : Map[String, Bool],
   seen_dtos : Map[String, Bool],
-) -> Result[ProtocolDtoDef, String] {
-  guard item is Object(obj) else { return Err("protocol dto must be an object") }
-  let name = match obj.get("name") {
-    Some(String(s)) if s != "" => s
-    _ => return Err("protocol dto missing name")
-  }
-  let kotlin_immutable = match
-    parse_optional_bool(obj, "kotlin_immutable", "dto \{name}") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let kotlin_nullable_from_json = match
-    parse_optional_bool(obj, "kotlin_nullable_from_json", "dto \{name}") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let swift_hashable = match
-    parse_optional_bool(obj, "swift_hashable", "dto \{name}") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let swift_custom_init = match
-    parse_optional_bool(obj, "swift_custom_init", "dto \{name}") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
+) -> ProtocolDtoDef raise SchemaErr {
+  let obj = s_obj(item, "protocol dto")
+  let name = s_str(obj, "name", "protocol dto")
+  let dctx = "dto \{name}"
   guard obj.get("fields") is Some(Array(farr)) && farr.length() > 0 else {
-    return Err("protocol dto \{name} must define non-empty fields array")
+    raise SchemaErr("protocol dto \{name} must define non-empty fields array")
   }
   let fields : Array[ProtocolDtoField] = []
   let seen_fields : Map[String, Bool] = Map([])
   for f in farr {
-    guard f is Object(fobj) else {
-      return Err("protocol dto \{name} field must be an object")
-    }
-    let fname = match fobj.get("name") {
-      Some(String(s)) if s != "" => s
-      _ => return Err("protocol dto \{name} field missing name")
-    }
+    let fobj = s_obj(f, "protocol dto \{name} field")
+    let fname = s_str(fobj, "name", "protocol dto \{name} field")
     if seen_fields.contains(fname) {
-      return Err("protocol dto \{name} duplicate field '\{fname}'")
+      raise SchemaErr("protocol dto \{name} duplicate field '\{fname}'")
     }
     seen_fields[fname] = true
-    let wire = match parse_optional_string(fobj, "wire", "dto \{name}.\{fname}") {
-      Ok(Some(s)) => s
-      Ok(None) => fname
-      Err(e) => return Err(e)
-    }
+    let ctx = "dto \{name}.\{fname}"
+    let wire = s_opt_str(fobj, "wire", ctx).unwrap_or(fname)
     let field_type = match fobj.get("type") {
       Some(String(s)) if is_valid_dto_field_type(s, seen_enums, seen_dtos) => s
       Some(String(s)) =>
-        return Err("protocol dto \{name}.\{fname} has invalid type '\{s}'")
-      _ => return Err("protocol dto \{name}.\{fname} missing type")
-    }
-    let default_value = fobj.get("default")
-    let ctx = "dto \{name}.\{fname}"
-    let exact_int = match parse_optional_bool(fobj, "exact_int", ctx) {
-      Ok(v) => v
-      Err(e) => return Err(e)
-    }
-    let min_int = match parse_optional_exact_int(fobj, "min", ctx) {
-      Ok(v) => v
-      Err(e) => return Err(e)
-    }
-    let max_int = match parse_optional_exact_int(fobj, "max", ctx) {
-      Ok(v) => v
-      Err(e) => return Err(e)
-    }
-    let slot_id = match parse_optional_bool(fobj, "slot_id", ctx) {
-      Ok(v) => v
-      Err(e) => return Err(e)
-    }
-    let single_line = match parse_optional_bool(fobj, "single_line", ctx) {
-      Ok(v) => v
-      Err(e) => return Err(e)
-    }
-    let non_empty = match parse_optional_bool(fobj, "non_empty", ctx) {
-      Ok(v) => v
-      Err(e) => return Err(e)
-    }
-    let swift_optional = match parse_optional_bool(fobj, "swift_optional", ctx) {
-      Ok(v) => v
-      Err(e) => return Err(e)
+        raise SchemaErr("protocol dto \{name}.\{fname} has invalid type '\{s}'")
+      _ => raise SchemaErr("protocol dto \{name}.\{fname} missing type")
     }
     fields.push({
       name: fname,
       wire,
       field_type,
-      default_value,
-      exact_int,
-      min_int,
-      max_int,
-      slot_id,
-      single_line,
-      non_empty,
-      swift_optional,
+      default_value: fobj.get("default"),
+      exact_int: s_opt_bool(fobj, "exact_int", ctx),
+      min_int: s_opt_int(fobj, "min", ctx),
+      max_int: s_opt_int(fobj, "max", ctx),
+      slot_id: s_opt_bool(fobj, "slot_id", ctx),
+      single_line: s_opt_bool(fobj, "single_line", ctx),
+      non_empty: s_opt_bool(fobj, "non_empty", ctx),
+      swift_optional: s_opt_bool(fobj, "swift_optional", ctx),
     })
   }
-  Ok({
+  {
     name,
     fields,
-    kotlin_immutable,
-    kotlin_nullable_from_json,
-    swift_hashable,
-    swift_custom_init,
+    kotlin_immutable: s_opt_bool(obj, "kotlin_immutable", dctx),
+    kotlin_nullable_from_json: s_opt_bool(
+      obj, "kotlin_nullable_from_json", dctx,
+    ),
+    swift_hashable: s_opt_bool(obj, "swift_hashable", dctx),
+    swift_custom_init: s_opt_bool(obj, "swift_custom_init", dctx),
+  }
+}
+
+///|
+pub fn parse_protocol_schema(
+  json_text : String,
+) -> Result[ProtocolSchema, String] {
+  run_schema(() => {
+    let parsed = @json.parse(json_text) catch {
+      err => raise SchemaErr("invalid protocol schema JSON: \{err}")
+    }
+    let root = s_obj(parsed, "protocol schema root")
+    let version = s_req_int(root, "version", "protocol schema")
+    if version <= 0 {
+      raise SchemaErr("version must be > 0")
+    }
+    let name = s_str(root, "name", "protocol schema")
+    let enums : Array[ProtocolEnumDef] = []
+    let seen_enums : Map[String, Bool] = Map([])
+    guard root.get("enums") is Some(Array(earr)) else {
+      raise SchemaErr("protocol schema missing enums array")
+    }
+    for item in earr {
+      let e = parse_protocol_enum_r(item)
+      if seen_enums.contains(e.name) {
+        raise SchemaErr("duplicate protocol enum '\{e.name}'")
+      }
+      seen_enums[e.name] = true
+      enums.push(e)
+    }
+    guard root.get("icons") is Some(iv) else {
+      raise SchemaErr("protocol schema missing icons")
+    }
+    let icons = parse_protocol_icons_r(iv)
+    guard root.get("date_validation") is Some(dv) else {
+      raise SchemaErr("protocol schema missing date_validation")
+    }
+    let date_validation = parse_protocol_date_spec_r(dv)
+    guard root.get("values_patch") is Some(vp) else {
+      raise SchemaErr("protocol schema missing values_patch")
+    }
+    let values_patch = parse_protocol_values_patch_r(vp)
+    let dtos : Array[ProtocolDtoDef] = []
+    let seen_dtos : Map[String, Bool] = Map([])
+    match root.get("dtos") {
+      None => ()
+      Some(Array(darr)) =>
+        for item in darr {
+          let dto = parse_protocol_dto_r(item, seen_enums, seen_dtos)
+          if seen_dtos.contains(dto.name) {
+            raise SchemaErr("duplicate protocol dto '\{dto.name}'")
+          }
+          seen_dtos[dto.name] = true
+          dtos.push(dto)
+        }
+      _ => raise SchemaErr("protocol schema dtos must be an array")
+    }
+    { version, name, enums, icons, date_validation, values_patch, dtos, }
   })
 }

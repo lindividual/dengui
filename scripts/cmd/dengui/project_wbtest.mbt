@@ -45,10 +45,15 @@ test "validate UI metadata before generating files or invoking tools" {
   for slice in ["", "one/two", "__proto__", "a\"b"] {
     @test.assert_raise(() => Project::validate({ ..p, slice, }))
   }
-  Project::validate({ ..p, web_slots: Some("web/slots.js") })
-  Project::validate({ ..p, web_slots: Some("slots.mjs") })
-  for bad_slots in ["", "../slots.js", "/abs/slots.js", "web/slots.ts", "-slots.js", "a//b.js"] {
-    @test.assert_raise(() => Project::validate({ ..p, web_slots: Some(bad_slots), }))
+  Project::validate({ ..p, web_slots: Some("web/slots.js"), })
+  Project::validate({ ..p, web_slots: Some("slots.mjs"), })
+  for
+    bad_slots in [
+      "", "../slots.js", "/abs/slots.js", "web/slots.ts", "-slots.js", "a//b.js",
+    ] {
+    @test.assert_raise(() => {
+      Project::validate({ ..p, web_slots: Some(bad_slots), })
+    })
   }
   assert_eq(escape_markup("\"甲<&>'"), "&quot;甲&lt;&amp;&gt;&#39;")
   assert_true(p.plist(mac=true).contains("Moon &amp; 星"))

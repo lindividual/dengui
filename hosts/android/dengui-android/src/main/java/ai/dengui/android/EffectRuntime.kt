@@ -3,10 +3,12 @@ package ai.dengui.android
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
+import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -310,6 +312,7 @@ class EffectRuntime(
   private var db: SQLiteDatabase? = null
   private val dbLock = Any()
   private val handlers = ConcurrentHashMap<String, EffectHandler>()
+  private val supportedKinds = ConcurrentHashMap.newKeySet<String>()
 
   var subscriptionRuntime: SubscriptionRuntime? = null
 
@@ -335,8 +338,19 @@ class EffectRuntime(
   }
 
   fun register(kind: String, handler: EffectHandler) {
-    handlers[kind] = handler
+    register(kind, supported = true, handler = handler)
   }
+
+  fun register(kind: String, supported: Boolean, handler: EffectHandler) {
+    handlers[kind] = handler
+    if (supported) {
+      supportedKinds.add(kind)
+    } else {
+      supportedKinds.remove(kind)
+    }
+  }
+
+  fun supportedCapabilities(): List<String> = supportedKinds.toList().sorted()
 
   suspend fun run(kind: String, payload: JSONObject): JSONObject {
     val handler = handlers[kind]
@@ -425,20 +439,50 @@ class EffectRuntime(
 
     registerPermissionPlugin(AndroidSystemPermissions(context))
 
-    register(DengCapabilityKinds.BIOMETRICS_AUTHENTICATE) { _ ->
+    register(DengCapabilityKinds.BIOMETRICS_AUTHENTICATE, supported = false) { _ ->
       capabilityError(DengCapabilityErrorCode.Unsupported, "biometrics.authenticate requires a host plugin")
     }
-    register(DengCapabilityKinds.SHARE_SHEET) { _ ->
+    register(DengCapabilityKinds.SHARE_SHEET, supported = false) { _ ->
       capabilityError(DengCapabilityErrorCode.Unsupported, "share.sheet requires a host plugin")
     }
-    register(DengCapabilityKinds.FILE_PICKER_PICK) { _ ->
+    register(DengCapabilityKinds.FILE_PICKER_PICK, supported = false) { _ ->
       capabilityError(DengCapabilityErrorCode.Unsupported, "file_picker.pick requires a host plugin")
     }
-    register(DengCapabilityKinds.NOTIFICATIONS_SCHEDULE) { _ ->
+    register(DengCapabilityKinds.NOTIFICATIONS_SCHEDULE, supported = false) { _ ->
       capabilityError(DengCapabilityErrorCode.Unsupported, "notifications.schedule requires a host plugin")
     }
-    register(DengCapabilityKinds.NOTIFICATIONS_CANCEL) { _ ->
+    register(DengCapabilityKinds.NOTIFICATIONS_CANCEL, supported = false) { _ ->
       capabilityError(DengCapabilityErrorCode.Unsupported, "notifications.cancel requires a host plugin")
+    }
+
+    register(DengCapabilityKinds.CLIPBOARD_READ) { _ ->
+      val text = withContext(Dispatchers.Main) {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+      }
+      if (text != null) {
+        capabilityOk(JSONObject().put("found", true).put("text", text))
+      } else {
+        capabilityOk(JSONObject().put("found", false).put("text", JSONObject.NULL))
+      }
+    }
+
+    register(DengCapabilityKinds.URL_OPEN) { payload ->
+      val raw = payload.optString("url", "")
+      val uri = runCatching { Uri.parse(raw) }.getOrNull()
+      val scheme = uri?.scheme?.lowercase()
+      if (uri == null || scheme !in setOf("http", "https", "mailto", "tel")) {
+        return@register capabilityError(DengCapabilityErrorCode.InvalidInput, "unsupported or invalid url scheme")
+      }
+      runCatching {
+        withContext(Dispatchers.Main) {
+          val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          context.startActivity(intent)
+        }
+        capabilityOk(JSONObject().put("opened", true))
+      }.getOrElse { err ->
+        capabilityError(DengCapabilityErrorCode.Unavailable, err.message ?: "unable to open url")
+      }
     }
 
     register("timer.after") { payload ->
@@ -602,7 +646,7 @@ class EffectRuntime(
 
     register("db.exec") { payload ->
       val sql = payload.optString("sql", "")
-      if (sql.isEmpty()) return@register JSONObject().put("ok", false).put("error", "missing sql")
+      if (sql.isEmpty()) return@register errJson("missing sql")
       withContext(Dispatchers.IO) {
         try {
           synchronized(dbLock) {
@@ -610,81 +654,62 @@ class EffectRuntime(
             val args = bindArgs(payload.optJSONArray("params"))
             if (args.isEmpty()) database.execSQL(sql) else database.execSQL(sql, args)
           }
-          JSONObject().put("ok", true)
-        } catch (t: Throwable) {
-          JSONObject().put("ok", false).put("error", t.message ?: "db.exec failed")
-        }
+          okJson()
+        } catch (t: Throwable) { errJson(t.message ?: "db.exec failed") }
       }
     }
 
     register("db.query") { payload ->
       val sql = payload.optString("sql", "")
-      if (sql.isEmpty()) return@register JSONObject().put("ok", false).put("error", "missing sql")
+      if (sql.isEmpty()) return@register errJson("missing sql")
       withContext(Dispatchers.IO) {
         try {
           val rows = JSONArray()
           synchronized(dbLock) {
             val database = openDb()
             val arr = payload.optJSONArray("params")
-            val strArgs = if (arr == null || arr.length() == 0) {
-              null
-            } else {
-              Array(arr.length()) { idx -> arr.optString(idx, "") }
-            }
+            val strArgs = if (arr == null || arr.length() == 0) null else Array(arr.length()) { arr.optString(it, "") }
             database.rawQuery(sql, strArgs).use { cursor ->
               while (cursor.moveToNext()) {
                 val row = JSONObject()
                 for (c in 0 until cursor.columnCount) {
                   val name = cursor.getColumnName(c)
-                  when (cursor.getType(c)) {
-                    Cursor.FIELD_TYPE_NULL -> row.put(name, JSONObject.NULL)
-                    Cursor.FIELD_TYPE_INTEGER -> row.put(name, cursor.getLong(c))
-                    Cursor.FIELD_TYPE_FLOAT -> row.put(name, cursor.getDouble(c))
-                    Cursor.FIELD_TYPE_STRING -> row.put(name, cursor.getString(c))
-                    else -> row.put(name, cursor.getString(c) ?: "")
-                  }
+                  row.put(name, when (cursor.getType(c)) {
+                    Cursor.FIELD_TYPE_NULL -> JSONObject.NULL
+                    Cursor.FIELD_TYPE_INTEGER -> cursor.getLong(c)
+                    Cursor.FIELD_TYPE_FLOAT -> cursor.getDouble(c)
+                    Cursor.FIELD_TYPE_STRING -> cursor.getString(c)
+                    else -> cursor.getString(c) ?: ""
+                  })
                 }
                 rows.put(row)
               }
             }
           }
-          JSONObject().put("ok", true).put("rows", rows)
-        } catch (t: Throwable) {
-          JSONObject().put("ok", false).put("error", t.message ?: "db.query failed")
-        }
+          okJson("rows" to rows)
+        } catch (t: Throwable) { errJson(t.message ?: "db.query failed") }
       }
     }
 
     register("db.batch") { payload ->
-      val stmts = payload.optJSONArray("statements")
-        ?: return@register JSONObject().put("ok", false).put("error", "missing statements")
+      val stmts = payload.optJSONArray("statements") ?: return@register errJson("missing statements")
       withContext(Dispatchers.IO) {
         try {
           synchronized(dbLock) {
             val database = openDb()
             database.beginTransaction()
             try {
-              for (i in 0 until stmts.length()) {
-                val st = stmts.getJSONObject(i)
-                val sql = st.optString("sql", "")
-                val args = bindArgs(st.optJSONArray("params"))
-                if (args.isEmpty()) database.execSQL(sql) else database.execSQL(sql, args)
-              }
+              execStatements(database, stmts)
               database.setTransactionSuccessful()
-            } finally {
-              database.endTransaction()
-            }
+            } finally { database.endTransaction() }
           }
-          JSONObject().put("ok", true).put("applied", stmts.length())
-        } catch (t: Throwable) {
-          JSONObject().put("ok", false).put("error", t.message ?: "db.batch failed")
-        }
+          okJson("applied" to stmts.length())
+        } catch (t: Throwable) { errJson(t.message ?: "db.batch failed") }
       }
     }
 
     register("db.migrate") { payload ->
-      val migs = payload.optJSONArray("migrations")
-        ?: return@register JSONObject().put("ok", false).put("error", "missing migrations")
+      val migs = payload.optJSONArray("migrations") ?: return@register errJson("missing migrations")
       withContext(Dispatchers.IO) {
         try {
           synchronized(dbLock) {
@@ -692,59 +717,33 @@ class EffectRuntime(
             val fromVer = database.version
             var toVer = fromVer
             var applied = 0
-            val list = (0 until migs.length())
-              .map { migs.getJSONObject(it) }
-              .filter { it.optInt("version", 0) > fromVer }
-              .sortedBy { it.optInt("version", 0) }
+            val list = (0 until migs.length()).map(migs::getJSONObject).filter { it.optInt("version", 0) > fromVer }.sortedBy { it.optInt("version", 0) }
             if (list.isNotEmpty()) {
               database.beginTransaction()
               try {
                 for (mig in list) {
-                  val ver = mig.optInt("version", 0)
-                  val stmts = mig.optJSONArray("statements") ?: JSONArray()
-                  for (i in 0 until stmts.length()) {
-                    val st = stmts.getJSONObject(i)
-                    val sql = st.optString("sql", "")
-                    val args = bindArgs(st.optJSONArray("params"))
-                    if (args.isEmpty()) database.execSQL(sql) else database.execSQL(sql, args)
-                  }
-                  database.version = ver
-                  toVer = ver
+                  mig.optJSONArray("statements")?.let { execStatements(database, it) }
+                  toVer = mig.optInt("version", 0)
+                  database.version = toVer
                   applied += 1
                 }
                 database.setTransactionSuccessful()
-              } finally {
-                database.endTransaction()
-              }
+              } finally { database.endTransaction() }
             }
-            JSONObject()
-              .put("ok", true)
-              .put("from_version", fromVer)
-              .put("to_version", toVer)
-              .put("applied", applied)
+            okJson("from_version" to fromVer, "to_version" to toVer, "applied" to applied)
           }
-        } catch (t: Throwable) {
-          JSONObject().put("ok", false).put("error", t.message ?: "db.migrate failed")
-        }
+        } catch (t: Throwable) { errJson(t.message ?: "db.migrate failed") }
       }
     }
 
     register("ws.send") { payload ->
-      val key = payload.optString("key", "")
-      val subs = subscriptionRuntime
-        ?: return@register JSONObject().put("ok", false).put("error", "missing subscription runtime")
-      val msg = if (payload.has("message")) payload.get("message") else JSONObject.NULL
-      subs.send(key, msg)
+      val subs = subscriptionRuntime ?: return@register errJson("missing subscription runtime")
+      subs.send(payload.optString("key", ""), if (payload.has("message")) payload.get("message") else JSONObject.NULL)
     }
 
     register("haptic.impact") { payload ->
       try {
-        val style = payload.optString("style", "medium")
-        val amp = when (style) {
-          "light" -> 60
-          "heavy" -> 220
-          else -> 128
-        }
+        val amp = when (payload.optString("style", "medium")) { "light" -> 60; "heavy" -> 220; else -> 128 }
         val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
           (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
         } else {
@@ -752,103 +751,60 @@ class EffectRuntime(
           context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
         vibrator?.vibrate(VibrationEffect.createOneShot(18L, amp))
-      } catch (_: Throwable) {
-      }
-      JSONObject().put("ok", true)
+      } catch (_: Throwable) {}
+      okJson()
     }
   }
 
-  fun registerPermissionPlugin(plugin: DengPermissionPlugin) {
-    register(DengCapabilityKinds.PERMISSION_CHECK) { payload ->
-      val permission = payload.optString("permission", "")
-      if (permission.isEmpty()) return@register capabilityError(DengCapabilityErrorCode.InvalidInput, "missing permission")
-      plugin.check(permission)
-    }
-    register(DengCapabilityKinds.PERMISSION_REQUEST) { payload ->
-      val permission = payload.optString("permission", "")
-      if (permission.isEmpty()) return@register capabilityError(DengCapabilityErrorCode.InvalidInput, "missing permission")
-      plugin.request(permission)
+  private fun execStatements(database: SQLiteDatabase, stmts: JSONArray) {
+    for (i in 0 until stmts.length()) {
+      val st = stmts.getJSONObject(i)
+      val sql = st.optString("sql", "")
+      val args = bindArgs(st.optJSONArray("params"))
+      if (args.isEmpty()) database.execSQL(sql) else database.execSQL(sql, args)
     }
   }
 
-  fun registerSecureStoragePlugin(plugin: DengSecureStoragePlugin) {
-    register(DengCapabilityKinds.SECURE_STORAGE_GET) { payload ->
-      val key = payload.optString("key", "")
-      if (key.isEmpty()) return@register capabilityError(DengCapabilityErrorCode.InvalidInput, "missing key")
-      plugin.get(key)
-    }
-    register(DengCapabilityKinds.SECURE_STORAGE_SET) { payload ->
-      val key = payload.optString("key", "")
-      if (key.isEmpty() || !payload.has("value") || payload.isNull("value")) {
-        return@register capabilityError(DengCapabilityErrorCode.InvalidInput, "missing key or value")
-      }
-      plugin.set(key, payload.getString("value"))
-    }
-    register(DengCapabilityKinds.SECURE_STORAGE_REMOVE) { payload ->
-      val key = payload.optString("key", "")
-      if (key.isEmpty()) return@register capabilityError(DengCapabilityErrorCode.InvalidInput, "missing key")
-      plugin.remove(key)
-    }
-  }
+  private fun okJson(vararg pairs: Pair<String, Any?>): JSONObject =
+    JSONObject().put("ok", true).apply { for ((k, v) in pairs) put(k, v ?: JSONObject.NULL) }
 
-  fun registerBiometricsPlugin(plugin: DengBiometricsPlugin) {
-    register(DengCapabilityKinds.BIOMETRICS_AUTHENTICATE) { payload ->
-      val reason = payload.optString("reason", "")
-      if (reason.isEmpty()) return@register capabilityError(DengCapabilityErrorCode.InvalidInput, "missing reason")
-      val allowFallback = if (payload.has("allow_fallback") && !payload.isNull("allow_fallback")) {
-        payload.optBoolean("allow_fallback")
-      } else {
-        null
-      }
-      plugin.authenticate(reason, allowFallback)
-    }
-  }
+  private fun errJson(message: String): JSONObject =
+    JSONObject().put("ok", false).put("error", message)
 
-  fun registerSharePlugin(plugin: DengSharePlugin) {
-    register(DengCapabilityKinds.SHARE_SHEET) { payload ->
-      val text = if (payload.has("text") && !payload.isNull("text")) payload.optString("text") else null
-      val url = if (payload.has("url") && !payload.isNull("url")) payload.optString("url") else null
-      val title = if (payload.has("title") && !payload.isNull("title")) payload.optString("title") else null
-      plugin.share(text, url, title)
-    }
-  }
+  fun registerPermissionPlugin(plugin: DengPermissionPlugin) =
+    DengCapabilityRegistrar.registerPermissionPlugin(this, plugin)
 
-  fun registerFilePickerPlugin(plugin: DengFilePickerPlugin) {
-    register(DengCapabilityKinds.FILE_PICKER_PICK) { payload ->
-      val mimeTypes = if (payload.has("mime_types") && !payload.isNull("mime_types")) payload.optString("mime_types") else null
-      val multiple = if (payload.has("multiple") && !payload.isNull("multiple")) payload.optBoolean("multiple") else null
-      plugin.pick(mimeTypes, multiple)
-    }
-  }
+  fun registerSecureStoragePlugin(plugin: DengSecureStoragePlugin) =
+    DengCapabilityRegistrar.registerSecureStoragePlugin(this, plugin)
 
-  fun registerNotificationsPlugin(plugin: DengNotificationsPlugin) {
-    register(DengCapabilityKinds.NOTIFICATIONS_SCHEDULE) { payload ->
-      val id = payload.optString("id", "")
-      val title = payload.optString("title", "")
-      if (id.isEmpty() || title.isEmpty()) {
-        return@register capabilityError(DengCapabilityErrorCode.InvalidInput, "missing id or title")
-      }
-      val body = if (payload.has("body") && !payload.isNull("body")) payload.optString("body") else null
-      val delayMs = if (payload.has("delay_ms") && !payload.isNull("delay_ms")) payload.optInt("delay_ms") else null
-      plugin.schedule(id, title, body, delayMs)
-    }
-    register(DengCapabilityKinds.NOTIFICATIONS_CANCEL) { payload ->
-      val id = payload.optString("id", "")
-      if (id.isEmpty()) return@register capabilityError(DengCapabilityErrorCode.InvalidInput, "missing id")
-      plugin.cancel(id)
-    }
-  }
+  fun registerBiometricsPlugin(plugin: DengBiometricsPlugin) =
+    DengCapabilityRegistrar.registerBiometricsPlugin(this, plugin)
 
-  private fun capabilityOk(value: JSONObject): JSONObject =
+  fun registerSharePlugin(plugin: DengSharePlugin) =
+    DengCapabilityRegistrar.registerSharePlugin(this, plugin)
+
+  fun registerFilePickerPlugin(plugin: DengFilePickerPlugin) =
+    DengCapabilityRegistrar.registerFilePickerPlugin(this, plugin)
+
+  fun registerNotificationsPlugin(plugin: DengNotificationsPlugin) =
+    DengCapabilityRegistrar.registerNotificationsPlugin(this, plugin)
+
+  fun registerClipboardReadPlugin(plugin: DengClipboardReadPlugin) =
+    DengCapabilityRegistrar.registerClipboardReadPlugin(this, plugin)
+
+  fun registerUrlOpenerPlugin(plugin: DengUrlOpenerPlugin) =
+    DengCapabilityRegistrar.registerUrlOpenerPlugin(this, plugin)
+
+  internal fun capabilityOk(value: JSONObject): JSONObject =
     JSONObject().put("ok", true).put("value", value)
 
-  private fun capabilityError(
+  internal fun capabilityError(
     code: DengCapabilityErrorCode,
     message: String,
     retryable: Boolean = false,
   ): JSONObject = capabilityError(code.wire, message, retryable)
 
-  private fun capabilityError(
+  internal fun capabilityError(
     code: String,
     message: String,
     retryable: Boolean = false,
@@ -909,45 +865,25 @@ class AndroidSystemPermissions(private val context: Context) : DengPermissionPlu
     }
   }
 
+  private fun unsupported(message: String) = JSONObject().put("ok", false).put(
+    "error", JSONObject().put("code", DengCapabilityErrorCode.Unsupported.wire).put("message", message).put("retryable", false),
+  )
+
+  private fun granted() = JSONObject().put("ok", true).put("value", JSONObject().put("status", "granted"))
+
   override suspend fun check(permission: String): JSONObject {
     val (known, androidPerm) = resolveAndroidPermission(permission)
-    if (!known) {
-      return JSONObject().put("ok", false).put(
-        "error",
-        JSONObject()
-          .put("code", DengCapabilityErrorCode.Unsupported.wire)
-          .put("message", "unsupported permission: $permission")
-          .put("retryable", false),
-      )
-    }
-    if (androidPerm == null) {
-      return JSONObject().put("ok", true).put("value", JSONObject().put("status", "granted"))
-    }
+    if (!known) return unsupported("unsupported permission: $permission")
+    if (androidPerm == null) return granted()
     return runCatching {
-      val granted = context.checkSelfPermission(androidPerm) == android.content.pm.PackageManager.PERMISSION_GRANTED
-      JSONObject().put("ok", true).put("value", JSONObject().put("status", if (granted) "granted" else "denied"))
-    }.getOrElse { err ->
-      JSONObject().put("ok", false).put(
-        "error",
-        JSONObject()
-          .put("code", DengCapabilityErrorCode.Unsupported.wire)
-          .put("message", "android permission check unavailable: ${err.message ?: "unknown"}")
-          .put("retryable", false),
-      )
-    }
+      val ok = context.checkSelfPermission(androidPerm) == android.content.pm.PackageManager.PERMISSION_GRANTED
+      JSONObject().put("ok", true).put("value", JSONObject().put("status", if (ok) "granted" else "denied"))
+    }.getOrElse { unsupported("android permission check unavailable: ${it.message ?: "unknown"}") }
   }
 
   override suspend fun request(permission: String): JSONObject {
     val checked = check(permission)
-    if (checked.optBoolean("ok", false) && checked.optJSONObject("value")?.optString("status") == "granted") {
-      return checked
-    }
-    return JSONObject().put("ok", false).put(
-      "error",
-      JSONObject()
-        .put("code", DengCapabilityErrorCode.Unsupported.wire)
-        .put("message", "permission.request requires an Activity-bound DengPermissionPlugin for $permission")
-        .put("retryable", false),
-    )
+    if (checked.optBoolean("ok", false) && checked.optJSONObject("value")?.optString("status") == "granted") return checked
+    return unsupported("permission.request requires an Activity-bound DengPermissionPlugin for $permission")
   }
 }

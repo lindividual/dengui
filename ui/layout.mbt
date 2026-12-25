@@ -88,6 +88,7 @@ pub(all) struct UiLabels {
   retry : String
 }
 
+///|
 #derive(Eq)
 priv struct RefreshSpec {
   action : UiAction
@@ -210,7 +211,7 @@ pub fn ui_page(
     row_source: rows,
     selected_row,
     sheet_rows: sheet_rows.copy(),
-    refresh: on_refresh.map(action => { action, refreshing }),
+    refresh: on_refresh.map(action => { action, refreshing, }),
     toast,
     search,
     focus,
@@ -246,15 +247,21 @@ pub fn[Event : ToJson] UiLayout::present_fullscreen(
   on_dismiss~ : Event,
   rows? : String,
 ) -> UiLayout {
-  self.presented(sheet, Json(on_dismiss), rows, split=false, placement=Fullscreen)
+  self.presented(
+    sheet,
+    Json(on_dismiss),
+    rows,
+    split=false,
+    placement=Fullscreen,
+  )
 }
 
 ///|
 pub fn UiLayout::nav_stack(self : UiLayout, stack : UiNavStack) -> UiLayout {
   if stack.entries.is_empty() {
-    { ..self, nav_stack: None }
+    { ..self, nav_stack: None, }
   } else {
-    { ..self, nav_stack: Some(stack) }
+    { ..self, nav_stack: Some(stack), }
   }
 }
 
@@ -263,7 +270,7 @@ pub fn UiLayout::present_popover(
   self : UiLayout,
   popover : UiPopover,
 ) -> UiLayout {
-  { ..self, popover: Some(popover) }
+  { ..self, popover: Some(popover), }
 }
 
 ///|
@@ -386,7 +393,9 @@ pub fn UiLayout::to_json_value(self : UiLayout) -> Json {
       obj["scroll_to"] = st.to_json_value()
     }
     if !self.shortcuts.is_empty() {
-      obj["shortcuts"] = Json::array(self.shortcuts.map(sc => sc.to_json_value()))
+      obj["shortcuts"] = Json::array(
+        self.shortcuts.map(sc => sc.to_json_value()),
+      )
     }
   }
   json
@@ -446,6 +455,19 @@ fn read_groups(
 }
 
 ///|
+fn[T] opt_field_decoded(
+  value : Json,
+  key : String,
+  decode : (Json) -> Result[T, String],
+) -> T? raise CodecErr {
+  guard value is Object(obj) else { return None }
+  match obj.get(key) {
+    None | Some(Null) => None
+    Some(raw) => Some(lift_ctx(decode(raw), "invalid page " + key))
+  }
+}
+
+///|
 pub fn UiSession::present_json(
   self : UiSession,
   value : Json,
@@ -486,225 +508,178 @@ pub fn UiSession::present_json(
         }
     }
   }
-  let screen = match UiScreen::from_json_value(value) {
-    Err(msg) => return Err(msg)
-    Ok(screen) => screen
-  }
-  let style = match UiStyle::read(value) {
-    Err(msg) => return Err(msg)
-    Ok(style) => style
-  }
-  let groups = match read_groups(value, screen, style) {
-    Err(msg) => return Err(msg)
-    Ok(groups) => groups
-  }
-  let labels : UiLabels? = match value {
-    { "labels": raw, .. } => {
-      let labels : UiLabels = @json.from_json(raw) catch {
-        _ => return Err("invalid page labels")
+  run_codec(() => {
+    let screen = lift(UiScreen::from_json_value(value))
+    let style = lift(UiStyle::read(value))
+    let groups = lift(read_groups(value, screen, style))
+    let labels : UiLabels? = match value {
+      { "labels": raw, .. } =>
+        Some(
+          @json.from_json(raw) catch {
+            _ => raise CodecErr("invalid page labels")
+          },
+        )
+      _ => None
+    }
+    let navigation : NavigationSpec? = match value {
+      { "navigation": raw, "layout": _, .. } =>
+        Some(
+          @json.from_json(raw) catch {
+            _ => raise CodecErr("invalid navigation")
+          },
+        )
+      { "navigation": _, .. } => raise CodecErr("navigation requires layout")
+      _ => None
+    }
+    let floating_bars : FloatingBars? = match value {
+      { "floating_bars": raw, "layout": _, .. } =>
+        Some(
+          @json.from_json(raw) catch {
+            _ => raise CodecErr("invalid floating bars")
+          },
+        )
+      { "floating_bars": _, .. } =>
+        raise CodecErr("floating bars require layout")
+      _ => None
+    }
+    let route : @navigation.Projection? = match
+      lift(@navigation.Projection::read(value)) {
+      Some(proj) => {
+        guard value is { "layout": _, .. } else {
+          raise CodecErr("route requires layout")
+        }
+        Some(proj)
       }
-      Some(labels)
+      None => None
     }
-    _ => None
-  }
-  let navigation : NavigationSpec? = match value {
-    { "navigation": raw, "layout": _, .. } => {
-      let spec : NavigationSpec = @json.from_json(raw) catch {
-        _ => return Err("invalid navigation")
+    let allows_exit = match value {
+      { "allows_exit": True, .. } => {
+        guard route is Some(_) else {
+          raise CodecErr("allows_exit requires route")
+        }
+        true
       }
-      Some(spec)
+      { "allows_exit": False, .. } => false
+      { "allows_exit": _, .. } => raise CodecErr("invalid allows_exit")
+      _ => false
     }
-    { "navigation": _, .. } => return Err("navigation requires layout")
-    _ => None
-  }
-  let floating_bars : FloatingBars? = match value {
-    { "floating_bars": raw, "layout": _, .. } => {
-      let bars : FloatingBars = @json.from_json(raw) catch {
-        _ => return Err("invalid floating bars")
-      }
-      Some(bars)
+    let motion_theme = lift(@motion.MotionTheme::read(value))
+    let row_source = match value {
+      { "row_source": String(key), .. } => Some(key)
+      { "row_source": _, .. } => raise CodecErr("invalid page row source")
+      _ => None
     }
-    { "floating_bars": _, .. } => return Err("floating bars require layout")
-    _ => None
-  }
-  let route : @navigation.Projection? = match
-    @navigation.Projection::read(value) {
-    Err(msg) => return Err(msg)
-    Ok(Some(proj)) => {
-      guard value is { "layout": _, .. } else {
-        return Err("route requires layout")
-      }
-      Some(proj)
+    let selected_row = match value {
+      { "selected_row": String(id), .. } => Some(id)
+      { "selected_row": _, .. } => raise CodecErr("invalid selected row")
+      _ => None
     }
-    Ok(None) => None
-  }
-  let allows_exit = match value {
-    { "allows_exit": True, .. } => {
-      guard route is Some(_) else { return Err("allows_exit requires route") }
-      true
-    }
-    { "allows_exit": False, .. } => false
-    { "allows_exit": _, .. } => return Err("invalid allows_exit")
-    _ => false
-  }
-  let motion_theme = match @motion.MotionTheme::read(value) {
-    Err(msg) => return Err(msg)
-    Ok(theme) => theme
-  }
-  let row_source = match value {
-    { "row_source": String(key), .. } => Some(key)
-    { "row_source": _, .. } => return Err("invalid page row source")
-    _ => None
-  }
-  let selected_row = match value {
-    { "selected_row": String(id), .. } => Some(id)
-    { "selected_row": _, .. } => return Err("invalid selected row")
-    _ => None
-  }
-  let presentation : SheetPresentation? = match value {
-    {
-      "presentation": {
-        "id": String(id),
-        "on_dismiss": on_dismiss,
-        "split"? : value,
-        "placement"? : raw_placement,
+    let presentation : SheetPresentation? = match value {
+      {
+        "presentation": {
+          "id": String(id),
+          "on_dismiss": on_dismiss,
+          "split"? : sp,
+          "placement"? : raw_placement,
+          ..
+        },
         ..
-      },
-      ..
-    } => {
-      let split = match value {
-        Some(True) => true
-        None | Some(False) => false
-        _ => return Err("invalid split presentation")
+      } => {
+        let split = match sp {
+          Some(True) => true
+          None | Some(False) => false
+          _ => raise CodecErr("invalid split presentation")
+        }
+        let placement = match raw_placement {
+          None | Some(Null) => UiSheetPlacement::Modal
+          Some(String(s)) =>
+            match UiSheetPlacement::from_wire(s) {
+              Some(pl) => pl
+              None => raise CodecErr("invalid sheet placement: " + s)
+            }
+          _ => raise CodecErr("invalid sheet placement")
+        }
+        Some({ id, on_dismiss, split, placement, })
       }
-      let placement = match raw_placement {
-        None | Some(Null) => UiSheetPlacement::Modal
-        Some(String(s)) =>
-          match UiSheetPlacement::from_wire(s) {
-            Some(pl) => pl
-            None => return Err("invalid sheet placement: " + s)
-          }
-        _ => return Err("invalid sheet placement")
-      }
-      Some({ id, on_dismiss, split, placement, })
+      { "presentation": _, .. } => raise CodecErr("invalid sheet presentation")
+      _ => None
     }
-    { "presentation": _, .. } => return Err("invalid sheet presentation")
-    _ => None
-  }
-  let nav_stack : UiNavStack? = match value {
-    { "nav_stack": Null, .. } => None
-    { "nav_stack": raw_ns, .. } =>
-      match UiNavStack::from_json_value(raw_ns) {
-        Ok(ns) => if ns.entries.is_empty() { None } else { Some(ns) }
-        Err(msg) => return Err("invalid page nav_stack: " + msg)
-      }
-    _ => None
-  }
-  let popover : UiPopover? = match value {
-    { "popover": Null, .. } => None
-    { "popover": raw_pop, .. } =>
-      match UiPopover::from_json_value(raw_pop) {
-        Ok(pop) => Some(pop)
-        Err(msg) => return Err("invalid page popover: " + msg)
-      }
-    _ => None
-  }
-  let sheet_rows : Map[String, String] = if value is { "sheet_rows": raw, .. } {
-    @json.from_json(raw) catch {
-      _ => return Err("invalid sheet row sources")
+    let nav_stack = match
+      opt_field_decoded(value, "nav_stack", UiNavStack::from_json_value) {
+      Some(ns) if !ns.entries.is_empty() => Some(ns)
+      _ => None
     }
-  } else {
-    Map([])
-  }
-  let refresh : RefreshSpec? = match value {
-    { "refresh": { "action": raw_action, "refreshing": True, .. }, .. } => {
-      let action = match UiAction::from_json_value(raw_action) {
-        Ok(a) => a
-        Err(msg) => return Err("invalid page refresh action: " + msg)
+    let popover = opt_field_decoded(
+      value,
+      "popover",
+      UiPopover::from_json_value,
+    )
+    let sheet_rows : Map[String, String] = if value is { "sheet_rows": raw, .. } {
+      @json.from_json(raw) catch {
+        _ => raise CodecErr("invalid sheet row sources")
       }
-      Some({ action, refreshing: true })
+    } else {
+      Map([])
     }
-    { "refresh": { "action": raw_action, "refreshing": False, .. }, .. } => {
-      let action = match UiAction::from_json_value(raw_action) {
-        Ok(a) => a
-        Err(msg) => return Err("invalid page refresh action: " + msg)
-      }
-      Some({ action, refreshing: false })
+    let refresh : RefreshSpec? = match value {
+      { "refresh": { "action": raw_action, "refreshing": True, .. }, .. } =>
+        Some({
+          action: lift_ctx(
+            UiAction::from_json_value(raw_action),
+            "invalid page refresh action",
+          ),
+          refreshing: true,
+        })
+      { "refresh": { "action": raw_action, "refreshing": False, .. }, .. } =>
+        Some({
+          action: lift_ctx(
+            UiAction::from_json_value(raw_action),
+            "invalid page refresh action",
+          ),
+          refreshing: false,
+        })
+      { "refresh": _, .. } => raise CodecErr("invalid page refresh")
+      _ => None
     }
-    { "refresh": _, .. } => return Err("invalid page refresh")
-    _ => None
-  }
-  let toast : UiToast? = match value {
-    { "toast": Null, .. } => None
-    { "toast": raw_toast, .. } =>
-      match UiToast::from_json_value(raw_toast) {
-        Ok(t) => Some(t)
-        Err(msg) => return Err("invalid page toast: " + msg)
-      }
-    _ => None
-  }
-  let search : UiSearch? = match value {
-    { "search": Null, .. } => None
-    { "search": raw_search, .. } =>
-      match UiSearch::from_json_value(raw_search) {
-        Ok(s) => Some(s)
-        Err(msg) => return Err("invalid page search: " + msg)
-      }
-    _ => None
-  }
-  let focus : UiFocus? = match value {
-    { "focus": Null, .. } => None
-    { "focus": raw_focus, .. } =>
-      match UiFocus::from_json_value(raw_focus) {
-        Ok(f) => Some(f)
-        Err(msg) => return Err("invalid page focus: " + msg)
-      }
-    _ => None
-  }
-  let scroll_to : UiScrollTarget? = match value {
-    { "scroll_to": Null, .. } => None
-    { "scroll_to": raw_scroll_to, .. } =>
-      match UiScrollTarget::from_json_value(raw_scroll_to) {
-        Ok(st) => Some(st)
-        Err(msg) => return Err("invalid page scroll_to: " + msg)
-      }
-    _ => None
-  }
-  let shortcuts : Array[UiShortcut] = match value {
-    { "shortcuts": Null, .. } => []
-    { "shortcuts": raw_shortcuts, .. } =>
-      match decode_shortcuts(raw_shortcuts) {
-        Ok(list) => list
-        Err(msg) => return Err("invalid page shortcuts: " + msg)
-      }
-    _ => []
-  }
-  self.install_layout(
-    {
-      screen,
-      labels,
-      navigation,
-      floating_bars,
-      route,
-      allows_exit,
-      motion_theme,
-      presentation,
-      nav_stack,
-      popover,
-      row_source,
-      selected_row,
-      sheet_rows,
-      refresh,
-      toast,
-      search,
-      focus,
-      scroll_to,
-      shortcuts,
-      style: style.unwrap_or(UiStyle::default()),
-      groups,
-    },
-    styled=style is Some(_),
-  )
+    let toast = opt_field_decoded(value, "toast", UiToast::from_json_value)
+    let search = opt_field_decoded(value, "search", UiSearch::from_json_value)
+    let focus = opt_field_decoded(value, "focus", UiFocus::from_json_value)
+    let scroll_to = opt_field_decoded(
+      value,
+      "scroll_to",
+      UiScrollTarget::from_json_value,
+    )
+    let shortcuts = opt_field_decoded(value, "shortcuts", decode_shortcuts).unwrap_or([],
+    )
+    lift(
+      self.install_layout(
+        {
+          screen,
+          labels,
+          navigation,
+          floating_bars,
+          route,
+          allows_exit,
+          motion_theme,
+          presentation,
+          nav_stack,
+          popover,
+          row_source,
+          selected_row,
+          sheet_rows,
+          refresh,
+          toast,
+          search,
+          focus,
+          scroll_to,
+          shortcuts,
+          style: style.unwrap_or(UiStyle::default()),
+          groups,
+        },
+        styled=style is Some(_),
+      ),
+    )
+  })
 }
 
 ///|

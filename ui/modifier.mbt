@@ -173,6 +173,31 @@ fn anim_curve_wire(curve : UiAnimCurve) -> (String, Double?, Double?) {
 }
 
 ///|
+fn in_range_f(v : Double, lo : Double, hi : Double) -> Bool {
+  v.is_finite() && v >= lo && v <= hi
+}
+
+///|
+fn opt_in_range_i(v : Int32?, lo : Int32, hi : Int32) -> Bool {
+  v.map(n => n >= lo && n <= hi).unwrap_or(true)
+}
+
+///|
+fn opt_in_range_f(v : Double?, lo : Double, hi : Double) -> Bool {
+  v.map(n => in_range_f(n, lo, hi)).unwrap_or(true)
+}
+
+///|
+fn req_in_range_i(v : Int32?, lo : Int32, hi : Int32) -> Bool {
+  v.map(n => n >= lo && n <= hi).unwrap_or(false)
+}
+
+///|
+fn req_in_range_f(v : Double?, lo : Double, hi : Double) -> Bool {
+  v.map(n => in_range_f(n, lo, hi)).unwrap_or(false)
+}
+
+///|
 fn valid_anim_curve(
   curve : String?,
   ms : Int32?,
@@ -181,15 +206,11 @@ fn valid_anim_curve(
 ) -> Bool {
   match curve {
     Some("linear" | "ease_in" | "ease_out" | "ease_in_out") =>
-      ms.map(v => v >= 0 && v <= 5000).unwrap_or(false)
+      req_in_range_i(ms, 0, 5000)
     Some("spring") =>
-      ms.map(v => v >= 0 && v <= 5000).unwrap_or(true) &&
-      stiffness
-        .map(v => !v.is_nan() && !v.is_inf() && v >= 10.0 && v <= 2000.0)
-        .unwrap_or(false) &&
-      damping
-        .map(v => !v.is_nan() && !v.is_inf() && v >= 1.0 && v <= 100.0)
-        .unwrap_or(false)
+      opt_in_range_i(ms, 0, 5000) &&
+      req_in_range_f(stiffness, 10.0, 2000.0) &&
+      req_in_range_f(damping, 1.0, 100.0)
     _ => false
   }
 }
@@ -197,7 +218,7 @@ fn valid_anim_curve(
 ///|
 fn valid_modifier_buttons(
   raw : Array[Json],
-  max_count : Int,
+  max_count : Int32,
   seen : Map[String, Bool],
 ) -> Bool {
   if raw.length() > max_count {
@@ -228,7 +249,7 @@ fn ModifierSpec::from_ui(m : UiModifier) -> ModifierSpec {
         bottom: Some(bottom.clamp(min=0, max=512)),
         leading: Some(leading.clamp(min=0, max=512)),
       }
-    Background(p) => { ..empty_modifier_spec("background"), paint: Some(p) }
+    Background(p) => { ..empty_modifier_spec("background"), paint: Some(p), }
     Gradient(g) =>
       {
         ..empty_modifier_spec("gradient"),
@@ -240,7 +261,7 @@ fn ModifierSpec::from_ui(m : UiModifier) -> ModifierSpec {
         Regular => "regular"
         Thick => "thick"
       }
-      { ..empty_modifier_spec("material"), material: Some(wire) }
+      { ..empty_modifier_spec("material"), material: Some(wire), }
     }
     Border(paint~, width~, radius~) =>
       {
@@ -284,7 +305,10 @@ fn ModifierSpec::from_ui(m : UiModifier) -> ModifierSpec {
         ratio: Some(r.clamp(min=0.05, max=20.0)),
       }
     Opacity(a) =>
-      { ..empty_modifier_spec("opacity"), alpha: Some(a.clamp(min=0.0, max=1.0)) }
+      {
+        ..empty_modifier_spec("opacity"),
+        alpha: Some(a.clamp(min=0.0, max=1.0)),
+      }
     Offset(x~, y~) =>
       {
         ..empty_modifier_spec("offset"),
@@ -351,7 +375,7 @@ fn ModifierSpec::from_ui(m : UiModifier) -> ModifierSpec {
       }
     }
     MatchedId(id~, group~) =>
-      { ..empty_modifier_spec("matched_id"), id: Some(id), group: Some(group) }
+      { ..empty_modifier_spec("matched_id"), id: Some(id), group: Some(group), }
     Draggable(id~, drag_type~, payload~) =>
       {
         ..empty_modifier_spec("draggable"),
@@ -389,10 +413,26 @@ fn ModifierSpec::from_ui(m : UiModifier) -> ModifierSpec {
     SafeAreaInset(top~, trailing~, bottom~, leading~) =>
       {
         ..empty_modifier_spec("safe_area_inset"),
-        safe_top: if top { Some(true) } else { None },
-        safe_trailing: if trailing { Some(true) } else { None },
-        safe_bottom: if bottom { Some(true) } else { None },
-        safe_leading: if leading { Some(true) } else { None },
+        safe_top: if top {
+          Some(true)
+        } else {
+          None
+        },
+        safe_trailing: if trailing {
+          Some(true)
+        } else {
+          None
+        },
+        safe_bottom: if bottom {
+          Some(true)
+        } else {
+          None
+        },
+        safe_leading: if leading {
+          Some(true)
+        } else {
+          None
+        },
       }
     HoverStyle(background~, scale~, opacity~) =>
       {
@@ -427,183 +467,112 @@ fn ModifierSpec::valid(
 ) -> Bool {
   match self.kind {
     "padding" =>
-      self.top.map(v => v >= 0 && v <= 512).unwrap_or(true) &&
-      self.trailing.map(v => v >= 0 && v <= 512).unwrap_or(true) &&
-      self.bottom.map(v => v >= 0 && v <= 512).unwrap_or(true) &&
-      self.leading.map(v => v >= 0 && v <= 512).unwrap_or(true)
+      opt_in_range_i(self.top, 0, 512) &&
+      opt_in_range_i(self.trailing, 0, 512) &&
+      opt_in_range_i(self.bottom, 0, 512) &&
+      opt_in_range_i(self.leading, 0, 512)
     "background" => self.paint.map(p => p.valid()).unwrap_or(false)
     "gradient" => self.gradient.map(GradientSpec::valid).unwrap_or(false)
-    "material" =>
-      self.material
-        .map(m => m is ("thin" | "regular" | "thick"))
-        .unwrap_or(false)
+    "material" => self.material is Some("thin" | "regular" | "thick")
     "border" =>
       self.paint.map(p => p.valid()).unwrap_or(false) &&
-      self.width.map(v => v >= 1 && v <= 16).unwrap_or(true) &&
-      self.radius.map(v => v >= 0 && v <= 512).unwrap_or(true)
-    "clip_rounded" => self.radius.map(v => v >= 0 && v <= 512).unwrap_or(false)
+      opt_in_range_i(self.width, 1, 16) &&
+      opt_in_range_i(self.radius, 0, 512)
+    "clip_rounded" => req_in_range_i(self.radius, 0, 512)
     "clip_circle" => true
-    "shadow" => self.elevation.map(v => v >= 0 && v <= 3).unwrap_or(false)
+    "shadow" => req_in_range_i(self.elevation, 0, 3)
     "size" | "min_size" | "max_size" =>
       (self.width is Some(_) || self.height is Some(_)) &&
-      self.width.map(v => v >= 0 && v <= 8192).unwrap_or(true) &&
-      self.height.map(v => v >= 0 && v <= 8192).unwrap_or(true)
-    "aspect_ratio" =>
-      self.ratio
-        .map(v => !v.is_nan() && !v.is_inf() && v >= 0.05 && v <= 20.0)
-        .unwrap_or(false)
-    "opacity" =>
-      self.alpha
-        .map(v => !v.is_nan() && !v.is_inf() && v >= 0.0 && v <= 1.0)
-        .unwrap_or(false)
+      opt_in_range_i(self.width, 0, 8192) &&
+      opt_in_range_i(self.height, 0, 8192)
+    "aspect_ratio" => req_in_range_f(self.ratio, 0.05, 20.0)
+    "opacity" => req_in_range_f(self.alpha, 0.0, 1.0)
     "offset" =>
-      self.x.map(v => v >= -2048 && v <= 2048).unwrap_or(true) &&
-      self.y.map(v => v >= -2048 && v <= 2048).unwrap_or(true)
-    "scale" =>
-      self.factor
-        .map(v => !v.is_nan() && !v.is_inf() && v >= 0.01 && v <= 10.0)
-        .unwrap_or(false)
-    "rotation" =>
-      self.degrees
-        .map(v => !v.is_nan() && !v.is_inf() && v >= -3600.0 && v <= 3600.0)
-        .unwrap_or(false)
+      opt_in_range_i(self.x, -2048, 2048) && opt_in_range_i(self.y, -2048, 2048)
+    "scale" => req_in_range_f(self.factor, 0.01, 10.0)
+    "rotation" => req_in_range_f(self.degrees, -3600.0, 3600.0)
     "on_tap" =>
-      if passive && !allow_interactive_slot {
-        false
-      } else {
-        match (self.id, self.action) {
-          (Some(id), Some(raw_act)) =>
-            valid_slot_ident(id) && UiAction::from_json_value(raw_act) is Ok(_)
-          _ => false
-        }
-      }
+      (!passive || allow_interactive_slot) &&
+      self.id.map(valid_slot_ident).unwrap_or(false) &&
+      self.action
+      .map(r => UiAction::from_json_value(r) is Ok(_))
+      .unwrap_or(false)
     "context_menu" =>
-      if passive && !allow_interactive_slot {
-        false
-      } else {
-        match self.actions {
-          Some(arr) =>
-            !arr.is_empty() && valid_modifier_buttons(arr, 16, Map([]))
-          None => false
-        }
-      }
-    "swipe_actions" =>
+      (!passive || allow_interactive_slot) &&
+      self.actions
+      .map(arr => !arr.is_empty() && valid_modifier_buttons(arr, 16, Map([])))
+      .unwrap_or(false)
+    "swipe_actions" => {
       if passive {
-        false
-      } else {
-        let leading = self.leading_actions.unwrap_or([])
-        let trailing = self.trailing_actions.unwrap_or([])
-        if leading.is_empty() && trailing.is_empty() {
-          false
-        } else {
-          let seen : Map[String, Bool] = Map([])
-          valid_modifier_buttons(leading, 4, seen) &&
-          valid_modifier_buttons(trailing, 4, seen)
-        }
+        return false
       }
+      let leading = self.leading_actions.unwrap_or([])
+      let trailing = self.trailing_actions.unwrap_or([])
+      let seen : Map[String, Bool] = Map([])
+      (!leading.is_empty() || !trailing.is_empty()) &&
+      valid_modifier_buttons(leading, 4, seen) &&
+      valid_modifier_buttons(trailing, 4, seen)
+    }
     "animate" =>
       valid_anim_curve(self.curve, self.ms, self.stiffness, self.damping)
     "transition" =>
       valid_anim_curve(self.curve, self.ms, self.stiffness, self.damping) &&
-      self.x.map(v => v >= -512 && v <= 512).unwrap_or(true) &&
-      self.y.map(v => v >= -512 && v <= 512).unwrap_or(true) &&
-      self.factor
-        .map(v => !v.is_nan() && !v.is_inf() && v >= 0.1 && v <= 2.0)
-        .unwrap_or(true)
+      opt_in_range_i(self.x, -512, 512) &&
+      opt_in_range_i(self.y, -512, 512) &&
+      opt_in_range_f(self.factor, 0.1, 2.0)
     "matched_id" =>
-      match (self.id, self.group) {
-        (Some(id), Some(group)) =>
-          valid_slot_ident(id) && valid_slot_ident(group)
-        (Some(id), None) => valid_slot_ident(id)
-        _ => false
-      }
+      self.id.map(valid_slot_ident).unwrap_or(false) &&
+      self.group.map(valid_slot_ident).unwrap_or(true)
     "draggable" =>
-      if passive {
-        false
-      } else {
-        match (self.id, self.drag_type, self.payload) {
-          (Some(id), Some(dt), Some(payload)) =>
-            valid_slot_ident(id) &&
-            !dt.trim().is_empty() &&
-            dt.length() <= 64 &&
-            single_line(dt) &&
-            payload.length() <= 4096
-          _ => false
-        }
-      }
+      !passive &&
+      self.id.map(valid_slot_ident).unwrap_or(false) &&
+      self.drag_type
+      .map(dt => !dt.trim().is_empty() && dt.length() <= 64 && single_line(dt))
+      .unwrap_or(false) &&
+      self.payload.map(p => p.length() <= 4096).unwrap_or(false)
     "drop_target" =>
-      if passive {
-        false
-      } else {
-        match (self.id, self.accepts) {
-          (Some(id), Some(arr)) =>
-            if !valid_slot_ident(id) || arr.is_empty() || arr.length() > 16 {
-              false
-            } else {
-              let mut ok = true
-              for dt in arr {
-                if dt.trim().is_empty() || dt.length() > 64 || !single_line(dt) {
-                  ok = false
-                  break
-                }
-              }
-              let act_ok = match self.action {
-                None => true
-                Some(raw_act) => UiAction::from_json_value(raw_act) is Ok(_)
-              }
-              ok && act_ok
-            }
-          _ => false
-        }
-      }
+      !passive &&
+      self.id.map(valid_slot_ident).unwrap_or(false) &&
+      self.accepts
+      .map(arr => {
+        !arr.is_empty() &&
+        arr.length() <= 16 &&
+        arr
+        .iter()
+        .all(dt => !dt.trim().is_empty() && dt.length() <= 64 && single_line(dt))
+      })
+      .unwrap_or(false) &&
+      self.action
+      .map(r => UiAction::from_json_value(r) is Ok(_))
+      .unwrap_or(true)
     "host_bind" =>
-      match self.bindings {
-        Some(arr) if !arr.is_empty() && arr.length() <= 16 => {
-          let mut ok = true
-          for b in arr {
-            if !b.valid() {
-              ok = false
-              break
-            }
-          }
-          ok
-        }
-        _ => false
-      }
+      self.bindings
+      .map(arr => {
+        !arr.is_empty() && arr.length() <= 16 && arr.iter().all(b => b.valid())
+      })
+      .unwrap_or(false)
     "effect" =>
-      match self.id {
-        Some(id) if valid_slot_ident(id) => {
-          let mut ok = true
-          if self.uniforms is Some(us) {
-            if us.length() > 16 {
-              ok = false
-            } else {
-              let seen : Map[String, Bool] = Map([])
-              for u in us {
-                if !u.valid() || seen.contains(u.name) {
-                  ok = false
-                  break
-                }
-                seen[u.name] = true
-              }
-            }
-          }
-          if ok && self.bindings is Some(bs) {
-            if bs.length() > 8 {
-              ok = false
-            } else {
-              for b in bs {
-                if !b.valid() {
-                  ok = false
-                  break
-                }
-              }
-            }
-          }
-          ok
+      self.id.map(valid_slot_ident).unwrap_or(false) &&
+      self.uniforms
+      .map(us => {
+        if us.length() > 16 {
+          return false
         }
-        _ => false
-      }
+        let seen : Map[String, Bool] = Map([])
+        us
+        .iter()
+        .all(u => {
+          if !u.valid() || seen.contains(u.name) {
+            return false
+          }
+          seen[u.name] = true
+          true
+        })
+      })
+      .unwrap_or(true) &&
+      self.bindings
+      .map(bs => bs.length() <= 8 && bs.iter().all(b => b.valid()))
+      .unwrap_or(true)
     "safe_area_inset" =>
       self.safe_top == Some(true) ||
       self.safe_trailing == Some(true) ||
@@ -612,23 +581,15 @@ fn ModifierSpec::valid(
     "hover_style" =>
       (self.paint is Some(_) || self.factor is Some(_) || self.alpha is Some(_)) &&
       self.paint.map(p => p.valid()).unwrap_or(true) &&
-      self.factor
-        .map(v => !v.is_nan() && !v.is_inf() && v >= 0.01 && v <= 10.0)
-        .unwrap_or(true) &&
-      self.alpha
-        .map(v => !v.is_nan() && !v.is_inf() && v >= 0.0 && v <= 1.0)
-        .unwrap_or(true)
+      opt_in_range_f(self.factor, 0.01, 10.0) &&
+      opt_in_range_f(self.alpha, 0.0, 1.0)
     "accessibility" =>
       (self.label is Some(_) || self.hint is Some(_) || self.role is Some(_)) &&
-      self.label
-        .map(raw => UiText::from_json_value(raw) is Ok(_))
-        .unwrap_or(true) &&
-      self.hint
-        .map(raw => UiText::from_json_value(raw) is Ok(_))
-        .unwrap_or(true) &&
+      self.label.map(r => UiText::from_json_value(r) is Ok(_)).unwrap_or(true) &&
+      self.hint.map(r => UiText::from_json_value(r) is Ok(_)).unwrap_or(true) &&
       self.role
-        .map(r => r is ("button" | "header" | "link" | "image" | "summary"))
-        .unwrap_or(true)
+      .map(r => r is ("button" | "header" | "link" | "image" | "summary"))
+      .unwrap_or(true)
     _ => false
   }
 }
@@ -645,7 +606,7 @@ pub fn UiNode::modify(self : UiNode, mods : Array[UiModifier]) -> UiNode {
   for m in mods {
     next.push(ModifierSpec::from_ui(m))
   }
-  { ..self, spec: { ..self.spec, modifiers: Some(next) } }
+  { ..self, spec: { ..self.spec, modifiers: Some(next), }, }
 }
 
 ///|
@@ -718,11 +679,7 @@ pub fn UiNode::elevation(self : UiNode, level : Int32) -> UiNode {
 }
 
 ///|
-pub fn UiNode::size(
-  self : UiNode,
-  width? : Int32,
-  height? : Int32,
-) -> UiNode {
+pub fn UiNode::size(self : UiNode, width? : Int32, height? : Int32) -> UiNode {
   self.modify([Size(width~, height~)])
 }
 
@@ -876,10 +833,7 @@ pub fn UiNode::bind_host_vars(
 }
 
 ///|
-pub fn UiNode::bind_host_var(
-  self : UiNode,
-  binding : UiHostBinding,
-) -> UiNode {
+pub fn UiNode::bind_host_var(self : UiNode, binding : UiHostBinding) -> UiNode {
   self.modify([HostBind([binding])])
 }
 
@@ -931,4 +885,61 @@ pub fn UiNode::accessibility(
     return self
   }
   self.modify([Accessibility(label~, hint~, role~)])
+}
+
+///|
+pub fn UiNode::padding_all(self : UiNode, amount : Int32) -> UiNode {
+  self.padding(x=amount, y=amount)
+}
+
+///|
+pub fn UiNode::when(
+  self : UiNode,
+  cond : Bool,
+  transform : (UiNode) -> UiNode,
+) -> UiNode {
+  if cond {
+    transform(self)
+  } else {
+    self
+  }
+}
+
+///|
+pub fn[T] UiNode::when_some(
+  self : UiNode,
+  value : T?,
+  transform : (UiNode, T) -> UiNode,
+) -> UiNode {
+  match value {
+    Some(v) => transform(self, v)
+    None => self
+  }
+}
+
+///|
+pub fn UiNode::frame(
+  self : UiNode,
+  width? : Int32,
+  height? : Int32,
+  min_width? : Int32,
+  max_width? : Int32,
+  min_height? : Int32,
+  max_height? : Int32,
+) -> UiNode {
+  let mods : Array[UiModifier] = []
+  if width is Some(_) || height is Some(_) {
+    mods.push(Size(width~, height~))
+  }
+  if min_width is Some(_) || min_height is Some(_) {
+    mods.push(MinSize(width=min_width, height=min_height))
+  }
+  if max_width is Some(_) || max_height is Some(_) {
+    mods.push(MaxSize(width=max_width, height=max_height))
+  }
+  if mods.is_empty() {
+    self
+  } else {
+    self.modify(mods)
+  }
 }

@@ -12,6 +12,10 @@ pub fn sort_orders(model : @gui_bench.Orders) -> Unit {
 
 ///|
 #export_name("rows")
-pub fn rows(model : @gui_bench.Orders, scroll : Double, height : Int32) -> String {
+pub fn rows(
+  model : @gui_bench.Orders,
+  scroll : Double,
+  height : Int32,
+) -> String {
   model.window(scroll, height).stringify()
 }

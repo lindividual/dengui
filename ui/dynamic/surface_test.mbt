@@ -107,3 +107,76 @@ test "limit chain depth and component count" {
   })
   assert_true(rejected(None, create(labels.join(","))))
 }
+
+///|
+test "describe catalog and render rich A2UI components safely" {
+  let desc = catalog.describe()
+  assert_true(
+    desc
+    is { "version": "1.0", "catalogId": "urn:test", "components": Array(_), .. },
+  )
+  let rich_catalog : @dynamic.Catalog = {
+    id: "urn:rich",
+    paths: ["/amount", "/done", "/pct"],
+    actions: ["open", "retry", "toggle"],
+    allow_label: s => s != "reserved",
+  }
+  let rich_nodes =
+    #|{"id":"root","component":"Column","gap":12,"align":"stretch","children":["wrap","metric","prog","banner","toggle","rowitem","div","btn"]},
+    #|{"id":"wrap","component":"Wrap","gap":6,"children":["b1","mono","sp"]},
+    #|{"id":"b1","component":"Badge","text":"Beta","tone":"positive"},
+    #|{"id":"mono","component":"Text","text":"v1.0","variant":"mono","tone":"secondary"},
+    #|{"id":"sp","component":"Spacer"},
+    #|{"id":"metric","component":"Metric","label":"Revenue","value":{"@path":"/amount"},"tone":"accent"},
+    #|{"id":"prog","component":"Progress","label":"Sync","completed":{"@path":"/pct"},"total":100},
+    #|{"id":"banner","component":"Banner","text":"Heads up","tone":"warning","retryAction":{"event":{"name":"retry"}}},
+    #|{"id":"toggle","component":"Toggle","label":"Auto","checked":{"@path":"/done"},"action":{"event":{"name":"toggle"}}},
+    #|{"id":"rowitem","component":"RowItem","title":"Item","subtitle":"Sub","value":"42","icon":"settings","tone":"default","action":{"event":{"name":"open"}}},
+    #|{"id":"div","component":"Divider"},
+    #|{"id":"btn","component":"Button","variant":"destructive","icon":"trash","disabled":false,"action":{"event":{"name":"open"}}}
+  let msg = "{\"version\":\"1.0\",\"createSurface\":{\"catalogId\":\"urn:rich\",\"surfaceId\":\"rich\",\"components\":[" +
+    rich_nodes +
+    "]}}"
+  let surface = @dynamic.apply(rich_catalog, None, msg).unwrap()
+  let node = surface.render(
+    read=fn(p) {
+      match p {
+        "/amount" => Some("$42")
+        "/done" => Some("true")
+        "/pct" => Some("75")
+        _ => None
+      }
+    },
+    action=fn(name) { Some((name, @ui.ui_event(name))) },
+  )
+  let page = @ui.ui_page("dyn", Literal("Dynamic"), [@ui.compose("s", node)])
+  let session = @ui.UiSession::new()
+  assert_eq(session.present_layout(page), Ok(()))
+  let wire = page.to_json_string()
+  assert_true(wire.contains("$42"))
+  assert_true(wire.contains("Beta"))
+  assert_true(wire.contains("Heads up"))
+  assert_true(wire.contains("settings"))
+  assert_true(wire.contains("trash"))
+
+  // Reject unsafe svg:/asset: icons and out-of-range props in dynamic surfaces.
+  for
+    bad in [
+      "{\"id\":\"root\",\"component\":\"Button\",\"icon\":\"svg:M0 0 L10 10\",\"action\":{\"event\":{\"name\":\"open\"}}}",
+      "{\"id\":\"root\",\"component\":\"Button\",\"icon\":\"asset:evil.png\",\"action\":{\"event\":{\"name\":\"open\"}}}",
+      "{\"id\":\"root\",\"component\":\"Row\",\"gap\":999,\"children\":[\"root\"]}",
+      "{\"id\":\"root\",\"component\":\"Progress\",\"label\":\"X\",\"completed\":200,\"total\":10000,\"bad\":1}",
+      "{\"id\":\"root\",\"component\":\"Card\",\"tone\":\"paper\",\"elevation\":9,\"child\":\"root\"}",
+    ] {
+    let bad_msg = "{\"version\":\"1.0\",\"createSurface\":{\"catalogId\":\"urn:rich\",\"surfaceId\":\"bad\",\"components\":[" +
+      bad +
+      "]}}"
+    let failed = try {
+      ignore(@dynamic.apply(rich_catalog, None, bad_msg))
+      false
+    } catch {
+      _ => true
+    }
+    assert_true(failed)
+  }
+}

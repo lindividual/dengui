@@ -104,9 +104,9 @@ test "composition accepts https images and rejects unsafe sources and oversized 
   }
   for
     path in [
-      "../file", "/root", "http://example.org/a", "javascript:alert(1)",
-      "data:image/png;base64,AAAA", "https://example.org/bad space.png",
-      "https://example.org/\"quoted\"", "%2e%2e/file", "",
+      "../file", "/root", "http://example.org/a", "javascript:alert(1)", "data:image/png;base64,AAAA",
+      "https://example.org/bad space.png", "https://example.org/\"quoted\"", "%2e%2e/file",
+      "",
     ] {
     rejected(@ui.image("photo", "art.png", Literal("Art"), dark=path))
   }
@@ -144,4 +144,76 @@ test "responsive breakpoints respect accessible font scale and safe width" {
     safe_area_trailing: 24,
   }
   assert_eq(@ui.responsive(inset, compact=1, medium=2, expanded=3), 1)
+}
+
+///|
+test "fluent UiNode helpers and composable patterns serialize and validate" {
+  let active = true
+  let opt_note : String? = Some("Updated")
+  let none_note : String? = None
+  let header = @ui.section_header(
+    "hdr",
+    Literal("Overview"),
+    subtitle=Literal("Last 24h"),
+    trailing=@ui.badge("live", Literal("Live"), tone=Positive),
+  )
+  let metrics = @ui.row(
+    [
+      @ui.stat_card(
+        "m1",
+        Literal("Users"),
+        Literal("1,240"),
+        delta=Literal("+8%"),
+        tone=Positive,
+      ).grow(),
+      @ui.avatar("av", "HL", size=44, tone=Accent),
+    ],
+    gap=12,
+  )
+  let body = @ui.card(
+    @ui.column(
+      [
+        header,
+        metrics,
+        @ui.callout(
+          "note",
+          Literal("Tip"),
+          Literal("Keep updates compact."),
+          tone=Warning,
+          action=@ui.ui_button("tip-ok", Literal("Got it"), @ui.ui_event(1)),
+        ),
+        @ui.key_value_row(
+          "kv",
+          Literal("Status"),
+          Literal("Healthy"),
+          tone=Positive,
+        ),
+        @ui.action_bar([
+          @ui.ui_button("save", Literal("Save"), @ui.ui_event(2), role=Primary),
+          @ui.ui_button("cancel", Literal("Cancel"), @ui.ui_event(3)),
+        ]),
+      ],
+      gap=12,
+    )
+    .padding_all(4)
+    .frame(min_width=200, max_width=800, min_height=120)
+    .when(active, n => n.opacity(0.98))
+    .when_some(opt_note, (n, _) => n.radius(14))
+    .when_some(none_note, (n, _) => n.scale(0.5)),
+  )
+  let page = @ui.ui_page("patterns", Literal("Patterns"), [
+    @ui.compose("showcase", body),
+  ])
+  let session = @ui.UiSession::new()
+  assert_eq(session.present_layout(page), Ok(()))
+  assert_eq(session.present_json(page.to_json_value()), Ok(()))
+  let wire = page.to_json_string()
+  assert_true(wire.contains("Overview"))
+  assert_true(wire.contains("1,240"))
+  assert_true(wire.contains("HL"))
+  assert_true(wire.contains("Healthy"))
+  assert_true(
+    session.command({ "cmd": "activate", "id": "save", "rev": 2 })
+    is { "ok": true, .. },
+  )
 }

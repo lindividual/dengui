@@ -8,49 +8,11 @@ enum DengUiTone: String, Codable, Equatable, Sendable {
   case destructive
   case positive
   case warning
-
-  var binaryOrdinal: UInt8 {
-    switch self {
-    case .`default`: return 0
-    case .secondary: return 1
-    case .accent: return 2
-    case .destructive: return 3
-    case .positive: return 4
-    case .warning: return 5
-    }
-  }
-
-  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
-    switch ordinal {
-    case 0: return Self.`default`
-    case 1: return Self.secondary
-    case 2: return Self.accent
-    case 3: return Self.destructive
-    case 4: return Self.positive
-    case 5: return Self.warning
-    default: return Self.`default`
-    }
-  }
 }
 
 enum DengUiTitleMode: String, Codable, Equatable, Sendable {
   case large
   case inline
-
-  var binaryOrdinal: UInt8 {
-    switch self {
-    case .large: return 0
-    case .inline: return 1
-    }
-  }
-
-  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
-    switch ordinal {
-    case 0: return Self.large
-    case 1: return Self.inline
-    default: return Self.large
-    }
-  }
 }
 
 enum DengUiButtonRole: String, Codable, Equatable, Sendable {
@@ -58,68 +20,17 @@ enum DengUiButtonRole: String, Codable, Equatable, Sendable {
   case secondary
   case destructive
   case plain
-
-  var binaryOrdinal: UInt8 {
-    switch self {
-    case .primary: return 0
-    case .secondary: return 1
-    case .destructive: return 2
-    case .plain: return 3
-    }
-  }
-
-  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
-    switch ordinal {
-    case 0: return Self.primary
-    case 1: return Self.secondary
-    case 2: return Self.destructive
-    case 3: return Self.plain
-    default: return Self.secondary
-    }
-  }
 }
 
 enum DengUiPickerStyle: String, Codable, Equatable, Sendable {
   case segmented
   case menu
-
-  var binaryOrdinal: UInt8 {
-    switch self {
-    case .segmented: return 0
-    case .menu: return 1
-    }
-  }
-
-  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
-    switch ordinal {
-    case 0: return Self.segmented
-    case 1: return Self.menu
-    default: return Self.segmented
-    }
-  }
 }
 
 public enum DengUiDateMode: String, Codable, Equatable, Sendable {
   case date
   case time
   case dateTime = "date_time"
-
-  var binaryOrdinal: UInt8 {
-    switch self {
-    case .date: return 0
-    case .time: return 1
-    case .dateTime: return 2
-    }
-  }
-
-  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
-    switch ordinal {
-    case 0: return Self.date
-    case 1: return Self.time
-    case 2: return Self.dateTime
-    default: return nil
-    }
-  }
 }
 
 enum DengUiKeyboard: String, Codable, Equatable, Sendable {
@@ -129,29 +40,6 @@ enum DengUiKeyboard: String, Codable, Equatable, Sendable {
   case decimal
   case phone
   case url
-
-  var binaryOrdinal: UInt8 {
-    switch self {
-    case .`default`: return 0
-    case .email: return 1
-    case .number: return 2
-    case .decimal: return 3
-    case .phone: return 4
-    case .url: return 5
-    }
-  }
-
-  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
-    switch ordinal {
-    case 0: return Self.`default`
-    case 1: return Self.email
-    case 2: return Self.number
-    case 3: return Self.decimal
-    case 4: return Self.phone
-    case 5: return Self.url
-    default: return nil
-    }
-  }
 }
 
 enum DengUiSubmitLabel: String, Codable, Equatable, Sendable {
@@ -161,164 +49,41 @@ enum DengUiSubmitLabel: String, Codable, Equatable, Sendable {
   case go
   case search
   case send
-
-  var binaryOrdinal: UInt8 {
-    switch self {
-    case .`default`: return 0
-    case .done: return 1
-    case .next: return 2
-    case .go: return 3
-    case .search: return 4
-    case .send: return 5
-    }
-  }
-
-  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
-    switch ordinal {
-    case 0: return Self.`default`
-    case 1: return Self.done
-    case 2: return Self.next
-    case 3: return Self.go
-    case 4: return Self.search
-    case 5: return Self.send
-    default: return nil
-    }
-  }
 }
 
 enum DengUiColumnAlign: String, Codable, Equatable, Sendable {
   case start
   case center
   case end
-
-  var binaryOrdinal: UInt8 {
-    switch self {
-    case .start: return 0
-    case .center: return 1
-    case .end: return 2
-    }
-  }
-
-  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
-    switch ordinal {
-    case 0: return Self.start
-    case 1: return Self.center
-    case 2: return Self.end
-    default: return nil
-    }
-  }
 }
 
 enum DengUiSortDirection: String, Codable, Equatable, Sendable {
   case asc
   case desc
-
-  var binaryOrdinal: UInt8 {
-    switch self {
-    case .asc: return 0
-    case .desc: return 1
-    }
-  }
-
-  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
-    switch ordinal {
-    case 0: return Self.asc
-    case 1: return Self.desc
-    default: return nil
-    }
-  }
 }
 
 enum DengUiKeyModifier: String, Codable, Equatable, Hashable, Sendable {
   case primary
   case shift
   case alt
-
-  var binaryOrdinal: UInt8 {
-    switch self {
-    case .primary: return 0
-    case .shift: return 1
-    case .alt: return 2
-    }
-  }
-
-  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
-    switch ordinal {
-    case 0: return Self.primary
-    case 1: return Self.shift
-    case 2: return Self.alt
-    default: return nil
-    }
-  }
 }
 
 enum DengUiScrollAnchor: String, Codable, Equatable, Sendable {
   case start
   case center
   case end
-
-  var binaryOrdinal: UInt8 {
-    switch self {
-    case .start: return 0
-    case .center: return 1
-    case .end: return 2
-    }
-  }
-
-  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
-    switch ordinal {
-    case 0: return Self.start
-    case 1: return Self.center
-    case 2: return Self.end
-    default: return nil
-    }
-  }
 }
 
 enum DengUiCurve: String, Codable, Equatable, Sendable {
   case linear
   case easeOut = "ease_out"
   case easeInOut = "ease_in_out"
-
-  var binaryOrdinal: UInt8 {
-    switch self {
-    case .linear: return 0
-    case .easeOut: return 1
-    case .easeInOut: return 2
-    }
-  }
-
-  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
-    switch ordinal {
-    case 0: return Self.linear
-    case 1: return Self.easeOut
-    case 2: return Self.easeInOut
-    default: return Self.easeInOut
-    }
-  }
 }
 
 enum DengUiSheetPlacement: String, Codable, Equatable, Sendable {
   case modal
   case bottom
   case fullscreen
-
-  var binaryOrdinal: UInt8 {
-    switch self {
-    case .modal: return 0
-    case .bottom: return 1
-    case .fullscreen: return 2
-    }
-  }
-
-  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
-    switch ordinal {
-    case 0: return Self.modal
-    case 1: return Self.bottom
-    case 2: return Self.fullscreen
-    default: return Self.modal
-    }
-  }
 }
 
 enum DengUiPopoverEdge: String, Codable, Equatable, Sendable {
@@ -326,242 +91,14 @@ enum DengUiPopoverEdge: String, Codable, Equatable, Sendable {
   case bottom
   case leading
   case trailing
-
-  var binaryOrdinal: UInt8 {
-    switch self {
-    case .top: return 0
-    case .bottom: return 1
-    case .leading: return 2
-    case .trailing: return 3
-    }
-  }
-
-  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
-    switch ordinal {
-    case 0: return Self.top
-    case 1: return Self.bottom
-    case 2: return Self.leading
-    case 3: return Self.trailing
-    default: return Self.bottom
-    }
-  }
-}
-
-enum DengUiNodeKind: String, Codable, Equatable, Sendable {
-  case column
-  case row
-  case overlay
-  case wrap
-  case scroll
-  case pager
-  case refresh
-  case spacer
-  case text
-  case image
-  case custom
-  case item
-
-  var binaryOrdinal: UInt8 {
-    switch self {
-    case .column: return 0
-    case .row: return 1
-    case .overlay: return 2
-    case .wrap: return 3
-    case .scroll: return 4
-    case .pager: return 5
-    case .refresh: return 6
-    case .spacer: return 7
-    case .text: return 8
-    case .image: return 9
-    case .custom: return 10
-    case .item: return 11
-    }
-  }
-
-  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
-    switch ordinal {
-    case 0: return Self.column
-    case 1: return Self.row
-    case 2: return Self.overlay
-    case 3: return Self.wrap
-    case 4: return Self.scroll
-    case 5: return Self.pager
-    case 6: return Self.refresh
-    case 7: return Self.spacer
-    case 8: return Self.text
-    case 9: return Self.image
-    case 10: return Self.custom
-    case 11: return Self.item
-    default: return Self.item
-    }
-  }
-}
-
-enum DengUiNodeAlign: String, Codable, Equatable, Sendable {
-  case start
-  case center
-  case end
-  case stretch
-
-  var binaryOrdinal: UInt8 {
-    switch self {
-    case .start: return 0
-    case .center: return 1
-    case .end: return 2
-    case .stretch: return 3
-    }
-  }
-
-  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
-    switch ordinal {
-    case 0: return Self.start
-    case 1: return Self.center
-    case 2: return Self.end
-    case 3: return Self.stretch
-    default: return Self.stretch
-    }
-  }
-}
-
-enum DengUiNodeAxis: String, Codable, Equatable, Sendable {
-  case none
-  case horizontal
-  case vertical
-
-  var binaryOrdinal: UInt8 {
-    switch self {
-    case .none: return 0
-    case .horizontal: return 1
-    case .vertical: return 2
-    }
-  }
-
-  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
-    switch ordinal {
-    case 0: return Self.none
-    case 1: return Self.horizontal
-    case 2: return Self.vertical
-    default: return Self.none
-    }
-  }
-}
-
-enum DengUiScrollSnap: String, Codable, Equatable, Sendable {
-  case none
-  case page
-  case aligned
-
-  var binaryOrdinal: UInt8 {
-    switch self {
-    case .none: return 0
-    case .page: return 1
-    case .aligned: return 2
-    }
-  }
-
-  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
-    switch ordinal {
-    case 0: return Self.none
-    case 1: return Self.page
-    case 2: return Self.aligned
-    default: return Self.none
-    }
-  }
-}
-
-enum DengUiModifierCurve: String, Codable, Equatable, Sendable {
-  case linear
-  case easeIn = "ease_in"
-  case easeOut = "ease_out"
-  case easeInOut = "ease_in_out"
-  case spring
-
-  var binaryOrdinal: UInt8 {
-    switch self {
-    case .linear: return 0
-    case .easeIn: return 1
-    case .easeOut: return 2
-    case .easeInOut: return 3
-    case .spring: return 4
-    }
-  }
-
-  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
-    switch ordinal {
-    case 0: return Self.linear
-    case 1: return Self.easeIn
-    case 2: return Self.easeOut
-    case 3: return Self.easeInOut
-    case 4: return Self.spring
-    default: return Self.spring
-    }
-  }
-}
-
-enum DengUiHostSourceKind: String, Codable, Equatable, Sendable {
-  case gesture
-  case scroll
-  case geometry
-  case interaction
-  case clock
-
-  var binaryOrdinal: UInt8 {
-    switch self {
-    case .gesture: return 0
-    case .scroll: return 1
-    case .geometry: return 2
-    case .interaction: return 3
-    case .clock: return 4
-    }
-  }
-
-  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
-    switch ordinal {
-    case 0: return Self.gesture
-    case 1: return Self.scroll
-    case 2: return Self.geometry
-    case 3: return Self.interaction
-    case 4: return Self.clock
-    default: return Self.clock
-    }
-  }
-}
-
-enum DengUiA11yRole: String, Codable, Equatable, Sendable {
-  case button
-  case header
-  case link
-  case image
-  case summary
-
-  var binaryOrdinal: UInt8 {
-    switch self {
-    case .button: return 0
-    case .header: return 1
-    case .link: return 2
-    case .image: return 3
-    case .summary: return 4
-    }
-  }
-
-  static func fromBinaryOrdinal(_ ordinal: UInt8) -> Self? {
-    switch ordinal {
-    case 0: return Self.button
-    case 1: return Self.header
-    case 2: return Self.link
-    case 3: return Self.image
-    case 4: return Self.summary
-    default: return Self.summary
-    }
-  }
 }
 
 struct DengUiConfirm: Codable, Equatable, Sendable {
   let title: DengUiText
-  let body: DengUiText?
+  var body: DengUiText? = nil
   let confirmLabel: DengUiText
-  let cancelLabel: DengUiText?
-  let destructive: Bool
+  var cancelLabel: DengUiText? = nil
+  var destructive: Bool = true
 
   private enum CodingKeys: String, CodingKey {
     case title
@@ -575,10 +112,10 @@ struct DengUiConfirm: Codable, Equatable, Sendable {
 struct DengUiBanner: Codable, Equatable, Sendable {
   let id: String
   let text: DengUiText
-  let tone: DengUiTone
-  let icon: DengUiIcon?
-  let retryAction: DengUiAction?
-  let retryLabel: DengUiText?
+  var tone: DengUiTone = .`default`
+  var icon: DengUiIcon? = nil
+  var retryAction: DengUiAction? = nil
+  var retryLabel: DengUiText? = nil
 
   private enum CodingKeys: String, CodingKey {
     case id
@@ -595,7 +132,7 @@ struct DengUiTableColumn: Codable, Equatable, Sendable {
   let title: DengUiText
   var align: DengUiColumnAlign? = nil
   var sortable: Bool? = nil
-  let width: Int?
+  var width: Int? = nil
 }
 
 struct DengUiTableSort: Codable, Equatable, Sendable {
@@ -606,15 +143,8 @@ struct DengUiTableSort: Codable, Equatable, Sendable {
 struct DengUiChoice: Codable, Equatable, Sendable {
   let value: String
   let label: DengUiText
-  let detail: DengUiText?
-  let icon: DengUiIcon?
-
-  init(value: String, label: DengUiText, detail: DengUiText? = nil, icon: DengUiIcon? = nil) {
-    self.value = value
-    self.label = label
-    self.detail = detail
-    self.icon = icon
-  }
+  var detail: DengUiText? = nil
+  var icon: DengUiIcon? = nil
 }
 
 struct DengUiRefresh: Codable, Equatable, Sendable {
@@ -625,10 +155,10 @@ struct DengUiRefresh: Codable, Equatable, Sendable {
 struct DengUiToast: Codable, Equatable, Sendable {
   let id: String
   let message: DengUiText
-  let tone: DengUiTone
-  let durationMs: Int
-  let action: DengUiButton?
-  let onDismiss: DengUiAction?
+  var tone: DengUiTone = .`default`
+  var durationMs: Int = 3000
+  var action: DengUiButton? = nil
+  var onDismiss: DengUiAction? = nil
 
   private enum CodingKeys: String, CodingKey {
     case id
@@ -638,16 +168,9 @@ struct DengUiToast: Codable, Equatable, Sendable {
     case action
     case onDismiss = "on_dismiss"
   }
+}
 
-  init(id: String, message: DengUiText, tone: DengUiTone = .`default`, durationMs: Int = 3000, action: DengUiButton? = nil, onDismiss: DengUiAction? = nil) {
-    self.id = id
-    self.message = message
-    self.tone = tone
-    self.durationMs = durationMs
-    self.action = action
-    self.onDismiss = onDismiss
-  }
-
+extension DengUiToast {
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     let id = try c.decode(String.self, forKey: .id)
@@ -671,9 +194,9 @@ struct DengUiToast: Codable, Equatable, Sendable {
 struct DengUiSearch: Codable, Equatable, Sendable {
   let id: String
   let value: String
-  let placeholder: DengUiText?
-  let disabled: Bool
-  let onSubmit: DengUiAction?
+  var placeholder: DengUiText? = nil
+  var disabled: Bool = false
+  var onSubmit: DengUiAction? = nil
 
   private enum CodingKeys: String, CodingKey {
     case id
@@ -682,15 +205,9 @@ struct DengUiSearch: Codable, Equatable, Sendable {
     case disabled
     case onSubmit = "on_submit"
   }
+}
 
-  init(id: String, value: String, placeholder: DengUiText? = nil, disabled: Bool = false, onSubmit: DengUiAction? = nil) {
-    self.id = id
-    self.value = value
-    self.placeholder = placeholder
-    self.disabled = disabled
-    self.onSubmit = onSubmit
-  }
-
+extension DengUiSearch {
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     let id = try c.decode(String.self, forKey: .id)
@@ -717,12 +234,9 @@ struct DengUiFocus: Codable, Equatable, Sendable {
     case id
     case seq
   }
+}
 
-  init(id: String, seq: Int) {
-    self.id = id
-    self.seq = seq
-  }
-
+extension DengUiFocus {
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     let id = try c.decode(String.self, forKey: .id)
@@ -737,8 +251,8 @@ struct DengUiFocus: Codable, Equatable, Sendable {
 
 struct DengUiScrollTarget: Codable, Equatable, Sendable {
   let id: String
-  let anchor: DengUiScrollAnchor
-  let animated: Bool
+  var anchor: DengUiScrollAnchor = .start
+  var animated: Bool = true
   let seq: Int
 
   private enum CodingKeys: String, CodingKey {
@@ -747,14 +261,9 @@ struct DengUiScrollTarget: Codable, Equatable, Sendable {
     case animated
     case seq
   }
+}
 
-  init(id: String, anchor: DengUiScrollAnchor = .start, animated: Bool = true, seq: Int) {
-    self.id = id
-    self.anchor = anchor
-    self.animated = animated
-    self.seq = seq
-  }
-
+extension DengUiScrollTarget {
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     let id = try c.decode(String.self, forKey: .id)
@@ -779,43 +288,28 @@ struct DengUiOption: Codable, Equatable, Sendable {
 
 struct DengUiTextSpan: Codable, Equatable, Hashable, Sendable {
   let text: String
-  let bold: Bool
-  let italic: Bool
-  let code: Bool
-  let strikethrough: Bool
-  let underline: Bool
-  let tone: DengUiTone?
-  let link: String?
-
-  init(text: String, bold: Bool = false, italic: Bool = false, code: Bool = false, strikethrough: Bool = false, underline: Bool = false, tone: DengUiTone? = nil, link: String? = nil) {
-    self.text = text
-    self.bold = bold
-    self.italic = italic
-    self.code = code
-    self.strikethrough = strikethrough
-    self.underline = underline
-    self.tone = tone
-    self.link = link
-  }
+  var bold: Bool = false
+  var italic: Bool = false
+  var code: Bool = false
+  var strikethrough: Bool = false
+  var underline: Bool = false
+  var tone: DengUiTone? = nil
+  var link: String? = nil
 }
 
 struct DengUiGridLayout: Codable, Equatable, Hashable, Sendable {
-  let columns: Int?
-  let minWidth: Int?
-  let spacing: Int
+  var columns: Int? = nil
+  var minWidth: Int? = nil
+  var spacing: Int = 12
 
   private enum CodingKeys: String, CodingKey {
     case columns
     case minWidth = "min_width"
     case spacing
   }
+}
 
-  init(columns: Int? = nil, minWidth: Int? = nil, spacing: Int = 12) {
-    self.columns = columns
-    self.minWidth = minWidth
-    self.spacing = spacing
-  }
-
+extension DengUiGridLayout {
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     let columns = try c.decodeIfPresent(Int.self, forKey: .columns)
@@ -837,13 +331,8 @@ struct DengUiLabels: Codable, Equatable, Sendable {
 }
 
 struct DengUiFloatingBars: Codable, Equatable, Sendable {
-  let navigation: String?
-  let toolbar: String?
-
-  init(navigation: String? = nil, toolbar: String? = nil) {
-    self.navigation = navigation
-    self.toolbar = toolbar
-  }
+  var navigation: String? = nil
+  var toolbar: String? = nil
 }
 
 struct DengUiSheet: Codable, Equatable, Sendable {
@@ -862,13 +351,9 @@ struct DengUiNavEntry: Codable, Equatable, Sendable {
     case title
     case sections
   }
+}
 
-  init(id: String, title: DengUiText, sections: [DengUiSection]) {
-    self.id = id
-    self.title = title
-    self.sections = sections
-  }
-
+extension DengUiNavEntry {
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     let id = try c.decode(String.self, forKey: .id)
@@ -896,7 +381,7 @@ struct DengUiNavStack: Codable, Equatable, Sendable {
 struct DengUiPopover: Codable, Equatable, Sendable {
   let id: String
   let anchorId: String
-  let edge: String
+  var edge: String = "bottom"
   let sections: [DengUiSection]
   let onDismiss: DengUiAction
 
@@ -907,15 +392,9 @@ struct DengUiPopover: Codable, Equatable, Sendable {
     case sections
     case onDismiss = "on_dismiss"
   }
+}
 
-  init(id: String, anchorId: String, edge: String = "bottom", sections: [DengUiSection], onDismiss: DengUiAction) {
-    self.id = id
-    self.anchorId = anchorId
-    self.edge = edge
-    self.sections = sections
-    self.onDismiss = onDismiss
-  }
-
+extension DengUiPopover {
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     let id = try c.decode(String.self, forKey: .id)
@@ -938,8 +417,8 @@ struct DengUiNavigation: Codable, Equatable, Sendable {
   let section: String
   let selected: String
   let railWidth: Int
-  let style: String?
-  let destinations: [String]?
+  var style: String? = nil
+  var destinations: [String]? = nil
 
   private enum CodingKeys: String, CodingKey {
     case section
@@ -948,24 +427,12 @@ struct DengUiNavigation: Codable, Equatable, Sendable {
     case style
     case destinations
   }
-
-  init(section: String, selected: String, railWidth: Int, style: String? = nil, destinations: [String]? = nil) {
-    self.section = section
-    self.selected = selected
-    self.railWidth = railWidth
-    self.style = style
-    self.destinations = destinations
-  }
 }
 
 enum DengSemanticProtocol {
   static let protocolVersion: Int = 1
   static let builtinIconsList: [String] = ["sparkles", "person", "globe", "buildings", "chat", "wrench", "sign_out", "search", "check", "refresh", "info", "warning", "shield", "clock", "home", "bookmark", "settings", "heart", "plus", "trash", "calendar", "mail"]
   static let builtinIcons: Set<String> = Set(builtinIconsList)
-  static func builtinIcon(at ordinal: UInt8) -> String? {
-    let idx = Int(ordinal)
-    return idx >= 0 && idx < builtinIconsList.count ? builtinIconsList[idx] : nil
-  }
   static let svgPathMaxLength: Int = 2048
   static let assetPathMaxLength: Int = 512
 
@@ -1156,51 +623,32 @@ enum DengSemanticProtocol {
     if let title = values["$title"] {
       screen["title"] = compactTextJSON(title)
     }
-    if let selectedRow = values["$selected_row"] {
-      if selectedRow == .null { screen.removeValue(forKey: "selected_row") }
-      else { screen["selected_row"] = selectedRow }
-    }
-    if let toast = values["$toast"] {
-      if toast == .null { screen.removeValue(forKey: "toast") }
-      else { screen["toast"] = toast }
-    }
-    if let focus = values["$focus"] {
-      if focus == .null { screen.removeValue(forKey: "focus") }
-      else { screen["focus"] = focus }
-    }
-    if let scrollTo = values["$scroll_to"] {
-      if scrollTo == .null { screen.removeValue(forKey: "scroll_to") }
-      else { screen["scroll_to"] = scrollTo }
+    for (src, dst) in [("$selected_row", "selected_row"), ("$toast", "toast"),
+                      ("$focus", "focus"), ("$scroll_to", "scroll_to")] {
+      if let v = values[src] {
+        if v == .null { screen.removeValue(forKey: dst) } else { screen[dst] = v }
+      }
     }
     let listEntries: [JSONValue]? = {
       if case .array(let arr)? = values["$lists"] { return arr }
       return nil
     }()
-    if case .array(var sections)? = screen["sections"] {
-      if let listEntries {
-        sections = applyListPatchesJSON(sections, sheetID: nil, entries: listEntries)
-      }
-      screen["sections"] = .array(sections.map { sec in
-        guard case .object(var secObj) = sec,
-              case .array(let items)? = secObj["items"] else { return sec }
+    func patchSections(_ input: [JSONValue], sheetID: String?) -> [JSONValue] {
+      let listed = listEntries.map { applyListPatchesJSON(input, sheetID: sheetID, entries: $0) } ?? input
+      return listed.map { sec in
+        guard case .object(var secObj) = sec, case .array(let items)? = secObj["items"] else { return sec }
         secObj["items"] = .array(patchJSONItems(items, values: values))
         return .object(secObj)
-      })
+      }
+    }
+    if case .array(let sections)? = screen["sections"] {
+      screen["sections"] = .array(patchSections(sections, sheetID: nil))
     }
     if case .array(let sheets)? = screen["sheets"] {
       screen["sheets"] = .array(sheets.map { sheet in
-        guard case .object(var sheetObj) = sheet,
-              case .string(let sheetID)? = sheetObj["id"],
-              case .array(var sections)? = sheetObj["sections"] else { return sheet }
-        if let listEntries {
-          sections = applyListPatchesJSON(sections, sheetID: sheetID, entries: listEntries)
-        }
-        sheetObj["sections"] = .array(sections.map { sec in
-          guard case .object(var secObj) = sec,
-                case .array(let items)? = secObj["items"] else { return sec }
-          secObj["items"] = .array(patchJSONItems(items, values: values))
-          return .object(secObj)
-        })
+        guard case .object(var sheetObj) = sheet, case .string(let sheetID)? = sheetObj["id"],
+              case .array(let sections)? = sheetObj["sections"] else { return sheet }
+        sheetObj["sections"] = .array(patchSections(sections, sheetID: sheetID))
         return .object(sheetObj)
       })
     }

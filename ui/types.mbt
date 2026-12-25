@@ -22,7 +22,7 @@ pub fn ui_span(
   tone? : UiTone,
   link? : String,
 ) -> UiTextSpan {
-  { text, bold, italic, code, strikethrough, underline, tone, link }
+  { text, bold, italic, code, strikethrough, underline, tone, link, }
 }
 
 ///|
@@ -51,7 +51,7 @@ pub fn ui_rich(
     Some(n) if n >= 1 => Some(n)
     _ => None
   }
-  Rich({ spans, line_limit: clamped_limit, selectable })
+  Rich({ spans, line_limit: clamped_limit, selectable, })
 }
 
 ///|
@@ -229,7 +229,15 @@ pub fn ui_button(
   disabled~ : Bool = false,
   content? : UiNode,
 ) -> UiButton {
-  { id, label, icon, role, disabled, action, content: opt_slot_from_node(content) }
+  {
+    id,
+    label,
+    icon,
+    role,
+    disabled,
+    action,
+    content: opt_slot_from_node(content),
+  }
 }
 
 ///|
@@ -349,7 +357,7 @@ pub(all) struct UiTableRow {
   id : String
   cells : Array[UiText]
   action : UiAction?
-  cell_contents : Map[Int, UiSlot]
+  cell_contents : Map[Int32, UiSlot]
 }
 
 ///|
@@ -357,9 +365,9 @@ pub fn table_row(
   id : String,
   cells : Array[UiText],
   action? : UiAction,
-  cell_contents~ : Map[Int, UiNode] = {},
+  cell_contents~ : Map[Int32, UiNode] = {},
 ) -> UiTableRow {
-  let slots : Map[Int, UiSlot] = Map([])
+  let slots : Map[Int32, UiSlot] = Map([])
   for col_index, node in cell_contents {
     if col_index >= 0 {
       if ui_slot(node) is Some(slot) {
@@ -367,7 +375,7 @@ pub fn table_row(
       }
     }
   }
-  { id, cells: cells.copy(), action, cell_contents: slots }
+  { id, cells: cells.copy(), action, cell_contents: slots, }
 }
 
 ///|
@@ -535,23 +543,32 @@ pub fn ui_row(
 ///|
 #derive(Eq, Debug)
 pub(all) struct UiGridLayout {
-  columns : Int?
-  min_width : Int?
-  spacing : Int
+  columns : Int32?
+  min_width : Int32?
+  spacing : Int32
 }
 
 ///|
-pub fn ui_grid_fixed(columns : Int, spacing~ : Int = 12) -> UiGridLayout {
+pub fn ui_grid_fixed(columns : Int32, spacing~ : Int32 = 12) -> UiGridLayout {
   let cols = if columns < 1 { 1 } else if columns > 12 { 12 } else { columns }
   let gap = if spacing < 0 { 0 } else if spacing > 64 { 64 } else { spacing }
-  { columns: Some(cols), min_width: None, spacing: gap }
+  { columns: Some(cols), min_width: None, spacing: gap, }
 }
 
 ///|
-pub fn ui_grid_adaptive(min_width : Int, spacing~ : Int = 12) -> UiGridLayout {
-  let w = if min_width < 40 { 40 } else if min_width > 1200 { 1200 } else { min_width }
+pub fn ui_grid_adaptive(
+  min_width : Int32,
+  spacing~ : Int32 = 12,
+) -> UiGridLayout {
+  let w = if min_width < 40 {
+    40
+  } else if min_width > 1200 {
+    1200
+  } else {
+    min_width
+  }
   let gap = if spacing < 0 { 0 } else if spacing > 64 { 64 } else { spacing }
-  { columns: None, min_width: Some(w), spacing: gap }
+  { columns: None, min_width: Some(w), spacing: gap, }
 }
 
 ///|
@@ -595,9 +612,9 @@ pub fn ui_section(
 pub fn ui_lazy_grid(
   id : String,
   items : Array[UiItem],
-  columns? : Int,
-  min_width? : Int,
-  spacing~ : Int = 12,
+  columns? : Int32,
+  min_width? : Int32,
+  spacing~ : Int32 = 12,
   header~ : UiText? = None,
   footer~ : UiText? = None,
   sticky_header~ : Bool = false,
@@ -704,7 +721,7 @@ pub fn ui_scroll_to(
   anchor~ : UiScrollAnchor = Start,
   animated~ : Bool = true,
 ) -> UiScrollTarget {
-  { id, anchor, animated, seq: if seq < 1 { 1 } else { seq } }
+  { id, anchor, animated, seq: if seq < 1 { 1 } else { seq }, }
 }
 
 ///|

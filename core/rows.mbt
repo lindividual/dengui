@@ -98,10 +98,8 @@ fn[Model, Key : Eq] row_slice(
 ) -> Slice[Model] {
   {
     source,
-    evaluate_wire: None,
     evaluate_patch: None,
-    materialize_wire: None,
-    encode_dgw2: None,
+    materialize: None,
     evaluate: fn(m, env) {
       let key = select(m, env)
       if previous is Some(old) && old == key {

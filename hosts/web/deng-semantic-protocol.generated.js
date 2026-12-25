@@ -2,36 +2,6 @@
 
 export const PROTOCOL_VERSION = 1;
 export const BUILTIN_ICON_NAMES = Object.freeze(['sparkles', 'person', 'globe', 'buildings', 'chat', 'wrench', 'sign_out', 'search', 'check', 'refresh', 'info', 'warning', 'shield', 'clock', 'home', 'bookmark', 'settings', 'heart', 'plus', 'trash', 'calendar', 'mail']);
-export const ENUM_CASES = Object.freeze({
-  DengUiTone: Object.freeze(['default', 'secondary', 'accent', 'destructive', 'positive', 'warning']),
-  DengUiTitleMode: Object.freeze(['large', 'inline']),
-  DengUiButtonRole: Object.freeze(['primary', 'secondary', 'destructive', 'plain']),
-  DengUiPickerStyle: Object.freeze(['segmented', 'menu']),
-  DengUiDateMode: Object.freeze(['date', 'time', 'date_time']),
-  DengUiKeyboard: Object.freeze(['default', 'email', 'number', 'decimal', 'phone', 'url']),
-  DengUiSubmitLabel: Object.freeze(['default', 'done', 'next', 'go', 'search', 'send']),
-  DengUiColumnAlign: Object.freeze(['start', 'center', 'end']),
-  DengUiSortDirection: Object.freeze(['asc', 'desc']),
-  DengUiKeyModifier: Object.freeze(['primary', 'shift', 'alt']),
-  DengUiScrollAnchor: Object.freeze(['start', 'center', 'end']),
-  DengUiCurve: Object.freeze(['linear', 'ease_out', 'ease_in_out']),
-  DengUiSheetPlacement: Object.freeze(['modal', 'bottom', 'fullscreen']),
-  DengUiPopoverEdge: Object.freeze(['top', 'bottom', 'leading', 'trailing']),
-  DengUiNodeKind: Object.freeze(['column', 'row', 'overlay', 'wrap', 'scroll', 'pager', 'refresh', 'spacer', 'text', 'image', 'custom', 'item']),
-  DengUiNodeAlign: Object.freeze(['start', 'center', 'end', 'stretch']),
-  DengUiNodeAxis: Object.freeze(['none', 'horizontal', 'vertical']),
-  DengUiScrollSnap: Object.freeze(['none', 'page', 'aligned']),
-  DengUiModifierCurve: Object.freeze(['linear', 'ease_in', 'ease_out', 'ease_in_out', 'spring']),
-  DengUiHostSourceKind: Object.freeze(['gesture', 'scroll', 'geometry', 'interaction', 'clock']),
-  DengUiA11yRole: Object.freeze(['button', 'header', 'link', 'image', 'summary']),
-});
-export function enumFromOrdinal(name, ordinal) {
-  const list = ENUM_CASES[name];
-  return list && ordinal >= 0 && ordinal < list.length ? list[ordinal] : null;
-}
-export function builtinIconAt(ordinal) {
-  return ordinal >= 0 && ordinal < BUILTIN_ICON_NAMES.length ? BUILTIN_ICON_NAMES[ordinal] : null;
-}
 export const SVG_PATH_MAX_LENGTH = 2048;
 export const ASSET_PATH_MAX_LENGTH = 512;
 
@@ -224,38 +194,29 @@ export function applyValuesPatchToScreen(prev, values) {
   if (Object.hasOwn(values, '$selected_row')) {
     next.selected_row = values['$selected_row'] == null ? null : String(values['$selected_row']);
   }
-  if (Object.hasOwn(values, '$toast')) {
-    next.toast = values['$toast'] ?? null;
-  }
-  if (Object.hasOwn(values, '$focus')) {
-    next.focus = values['$focus'] ?? null;
-  }
-  if (Object.hasOwn(values, '$scroll_to')) {
-    next.scroll_to = values['$scroll_to'] ?? null;
+  for (const [src, dst] of [['$toast', 'toast'], ['$focus', 'focus'], ['$scroll_to', 'scroll_to']]) {
+    if (Object.hasOwn(values, src)) next[dst] = values[src] ?? null;
   }
   const listEntries = Array.isArray(values.$lists) ? values.$lists : null;
-  if (Array.isArray(prev.sections)) {
-    next.sections = prev.sections.map((sec) => {
-      const ops = findListOps(listEntries, null, sec.id);
+  const patchSectionList = (sections, sheetId) => {
+    let changed = false;
+    const out = sections.map((sec) => {
+      const ops = findListOps(listEntries, sheetId, sec.id);
       const baseItems = ops && Array.isArray(sec.items) ? applyListOps(sec.items, ops) : sec.items;
       const nextItems = patchUiItems(baseItems, values);
-      return (ops == null && nextItems === sec.items) ? sec : { ...sec, items: nextItems };
+      if (ops == null && nextItems === sec.items) return sec;
+      changed = true;
+      return { ...sec, items: nextItems };
     });
-  }
+    return changed ? out : sections;
+  };
+  if (Array.isArray(prev.sections)) next.sections = patchSectionList(prev.sections, null);
   if (Array.isArray(prev.sheets)) {
     next.sheets = prev.sheets.map((sheet) => {
       if (!Array.isArray(sheet.sections)) return sheet;
       const sheetId = typeof sheet.id === 'string' && sheet.id ? sheet.id : null;
-      let changed = false;
-      const nextSections = sheet.sections.map((sec) => {
-        const ops = findListOps(listEntries, sheetId, sec.id);
-        const baseItems = ops && Array.isArray(sec.items) ? applyListOps(sec.items, ops) : sec.items;
-        const nextItems = patchUiItems(baseItems, values);
-        const secChanged = ops != null || nextItems !== sec.items;
-        if (secChanged) changed = true;
-        return secChanged ? { ...sec, items: nextItems } : sec;
-      });
-      return changed ? { ...sheet, sections: nextSections } : sheet;
+      const nextSections = patchSectionList(sheet.sections, sheetId);
+      return nextSections === sheet.sections ? sheet : { ...sheet, sections: nextSections };
     });
   }
   return next;

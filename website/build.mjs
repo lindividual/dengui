@@ -23,7 +23,7 @@ if (!process.env.DENGUI_WEB_BUILD) {
 fs.cpSync('public','dist',{recursive:true});
 await build({entryPoints:[site],minify:true,format:'esm',outfile:'dist/site.js'});
 for (const name of ['semantic','measured']) fs.copyFileSync(host+'/'+name+'/'+name+'.js','dist/'+name+'.js');
-for (const file of ['deng-core.js','deng-wire-binary.js','deng-semantic-protocol.generated.js','deng-keyed.js','deng-icons.js','deng-graphic.js','deng-composition.js','deng-navigation.mjs','deng-semantic-models.js','deng-semantic-controls.js','deng-semantic.css','deng-semantic.js']) fs.copyFileSync('../hosts/web/'+file,'dist/'+file);
+for (const file of ['deng-core.js','deng-semantic-protocol.generated.js','deng-keyed.js','deng-icons.js','deng-graphic.js','deng-composition.js','deng-navigation.mjs','deng-semantic-models.js','deng-semantic-controls.js','deng-semantic.css','deng-semantic.js']) fs.copyFileSync('../hosts/web/'+file,'dist/'+file);
 fs.copyFileSync('../LICENSE','dist/LICENSE.txt');
 fs.copyFileSync(std+'/LICENSE','dist/core-license.txt');
 fs.copyFileSync('../docs/assets/reading-layout.png','dist/reading.png');

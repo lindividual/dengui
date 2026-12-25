@@ -193,20 +193,8 @@ test "rows discovers the current source and returns actionable metadata without 
       "total": 1000000,
       "next_offset": 2,
       "items": [
-        {
-          "role": "row",
-          "id": "row-0",
-          "index": 0,
-          "disabled": false,
-          ..
-        },
-        {
-          "role": "row",
-          "id": "row-1",
-          "index": 1,
-          "disabled": true,
-          ..
-        },
+        { "role": "row", "id": "row-0", "index": 0, "disabled": false, .. },
+        { "role": "row", "id": "row-1", "index": 1, "disabled": true, .. },
       ],
       ..
     } else {

@@ -33,6 +33,8 @@ object DengCapabilityKinds {
   const val AUTH_GOOGLE_SIGNIN = "auth.google_signin"
   const val PHOTOS_PICK = "photos.pick"
   const val IAP_PURCHASE = "iap.purchase"
+  const val CLIPBOARD_READ = "clipboard.read"
+  const val URL_OPEN = "url.open"
   const val HTTP_STREAM = "http.stream"
 }
 
@@ -78,4 +80,142 @@ interface DengPhotoPickerPlugin {
 
 interface DengStoreKitPlugin {
   suspend fun purchase(productId: String): JSONObject
+}
+
+interface DengClipboardReadPlugin {
+  suspend fun read(): JSONObject
+}
+
+interface DengUrlOpenerPlugin {
+  suspend fun open(url: String): JSONObject
+}
+
+private object HostCapabilitiesEnvelope {
+  fun error(code: DengCapabilityErrorCode, message: String, retryable: Boolean = false): JSONObject =
+    JSONObject()
+      .put("ok", false)
+      .put("error", JSONObject().put("code", code.wire).put("message", message).put("retryable", retryable))
+}
+
+object DengCapabilityRegistrar {
+  fun registerSecureStoragePlugin(runtime: EffectRuntime, plugin: DengSecureStoragePlugin?) {
+    runtime.register(DengCapabilityKinds.SECURE_STORAGE_GET, supported = plugin != null) { payload ->
+      if (plugin == null) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.Unsupported, "capability not registered: ${DengCapabilityKinds.SECURE_STORAGE_GET}")
+      val key = payload.optString("key", "")
+      if (key.isEmpty()) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.InvalidInput, "missing key")
+      plugin.get(key)
+    }
+    runtime.register(DengCapabilityKinds.SECURE_STORAGE_SET, supported = plugin != null) { payload ->
+      if (plugin == null) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.Unsupported, "capability not registered: ${DengCapabilityKinds.SECURE_STORAGE_SET}")
+      val key = payload.optString("key", "")
+      if (key.isEmpty()) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.InvalidInput, "missing key")
+      val value = payload.optString("value", "")
+      if (value.isEmpty()) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.InvalidInput, "missing value")
+      plugin.set(key, value)
+    }
+    runtime.register(DengCapabilityKinds.SECURE_STORAGE_REMOVE, supported = plugin != null) { payload ->
+      if (plugin == null) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.Unsupported, "capability not registered: ${DengCapabilityKinds.SECURE_STORAGE_REMOVE}")
+      val key = payload.optString("key", "")
+      if (key.isEmpty()) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.InvalidInput, "missing key")
+      plugin.remove(key)
+    }
+  }
+  fun registerPermissionPlugin(runtime: EffectRuntime, plugin: DengPermissionPlugin?) {
+    runtime.register(DengCapabilityKinds.PERMISSION_CHECK, supported = plugin != null) { payload ->
+      if (plugin == null) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.Unsupported, "capability not registered: ${DengCapabilityKinds.PERMISSION_CHECK}")
+      val permission = payload.optString("permission", "")
+      if (permission.isEmpty()) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.InvalidInput, "missing permission")
+      plugin.check(permission)
+    }
+    runtime.register(DengCapabilityKinds.PERMISSION_REQUEST, supported = plugin != null) { payload ->
+      if (plugin == null) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.Unsupported, "capability not registered: ${DengCapabilityKinds.PERMISSION_REQUEST}")
+      val permission = payload.optString("permission", "")
+      if (permission.isEmpty()) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.InvalidInput, "missing permission")
+      plugin.request(permission)
+    }
+  }
+  fun registerBiometricsPlugin(runtime: EffectRuntime, plugin: DengBiometricsPlugin?) {
+    runtime.register(DengCapabilityKinds.BIOMETRICS_AUTHENTICATE, supported = plugin != null) { payload ->
+      if (plugin == null) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.Unsupported, "capability not registered: ${DengCapabilityKinds.BIOMETRICS_AUTHENTICATE}")
+      val reason = payload.optString("reason", "")
+      if (reason.isEmpty()) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.InvalidInput, "missing reason")
+      val allowFallback = if (payload.has("allow_fallback") && !payload.isNull("allow_fallback")) payload.optBoolean("allow_fallback") else null
+      plugin.authenticate(reason, allowFallback)
+    }
+  }
+  fun registerSharePlugin(runtime: EffectRuntime, plugin: DengSharePlugin?) {
+    runtime.register(DengCapabilityKinds.SHARE_SHEET, supported = plugin != null) { payload ->
+      if (plugin == null) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.Unsupported, "capability not registered: ${DengCapabilityKinds.SHARE_SHEET}")
+      val text = if (payload.has("text") && !payload.isNull("text")) payload.optString("text") else null
+      val url = if (payload.has("url") && !payload.isNull("url")) payload.optString("url") else null
+      val title = if (payload.has("title") && !payload.isNull("title")) payload.optString("title") else null
+      plugin.share(text, url, title)
+    }
+  }
+  fun registerFilePickerPlugin(runtime: EffectRuntime, plugin: DengFilePickerPlugin?) {
+    runtime.register(DengCapabilityKinds.FILE_PICKER_PICK, supported = plugin != null) { payload ->
+      if (plugin == null) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.Unsupported, "capability not registered: ${DengCapabilityKinds.FILE_PICKER_PICK}")
+      val mimeTypes = if (payload.has("mime_types") && !payload.isNull("mime_types")) payload.optString("mime_types") else null
+      val multiple = if (payload.has("multiple") && !payload.isNull("multiple")) payload.optBoolean("multiple") else null
+      plugin.pick(mimeTypes, multiple)
+    }
+  }
+  fun registerNotificationsPlugin(runtime: EffectRuntime, plugin: DengNotificationsPlugin?) {
+    runtime.register(DengCapabilityKinds.NOTIFICATIONS_SCHEDULE, supported = plugin != null) { payload ->
+      if (plugin == null) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.Unsupported, "capability not registered: ${DengCapabilityKinds.NOTIFICATIONS_SCHEDULE}")
+      val id = payload.optString("id", "")
+      if (id.isEmpty()) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.InvalidInput, "missing id")
+      val title = payload.optString("title", "")
+      if (title.isEmpty()) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.InvalidInput, "missing title")
+      val body = if (payload.has("body") && !payload.isNull("body")) payload.optString("body") else null
+      val delayMs = if (payload.has("delay_ms") && !payload.isNull("delay_ms")) payload.optInt("delay_ms") else null
+      plugin.schedule(id, title, body, delayMs)
+    }
+    runtime.register(DengCapabilityKinds.NOTIFICATIONS_CANCEL, supported = plugin != null) { payload ->
+      if (plugin == null) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.Unsupported, "capability not registered: ${DengCapabilityKinds.NOTIFICATIONS_CANCEL}")
+      val id = payload.optString("id", "")
+      if (id.isEmpty()) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.InvalidInput, "missing id")
+      plugin.cancel(id)
+    }
+  }
+  fun registerAppleSignInPlugin(runtime: EffectRuntime, plugin: DengAppleSignInPlugin?) {
+    runtime.register(DengCapabilityKinds.AUTH_APPLE_SIGNIN, supported = plugin != null) { payload ->
+      if (plugin == null) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.Unsupported, "capability not registered: ${DengCapabilityKinds.AUTH_APPLE_SIGNIN}")
+      plugin.signIn()
+    }
+  }
+  fun registerGoogleSignInPlugin(runtime: EffectRuntime, plugin: DengGoogleSignInPlugin?) {
+    runtime.register(DengCapabilityKinds.AUTH_GOOGLE_SIGNIN, supported = plugin != null) { payload ->
+      if (plugin == null) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.Unsupported, "capability not registered: ${DengCapabilityKinds.AUTH_GOOGLE_SIGNIN}")
+      plugin.signIn()
+    }
+  }
+  fun registerPhotoPickerPlugin(runtime: EffectRuntime, plugin: DengPhotoPickerPlugin?) {
+    runtime.register(DengCapabilityKinds.PHOTOS_PICK, supported = plugin != null) { payload ->
+      if (plugin == null) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.Unsupported, "capability not registered: ${DengCapabilityKinds.PHOTOS_PICK}")
+      plugin.pickPhoto()
+    }
+  }
+  fun registerStoreKitPlugin(runtime: EffectRuntime, plugin: DengStoreKitPlugin?) {
+    runtime.register(DengCapabilityKinds.IAP_PURCHASE, supported = plugin != null) { payload ->
+      if (plugin == null) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.Unsupported, "capability not registered: ${DengCapabilityKinds.IAP_PURCHASE}")
+      val productId = payload.optString("product_id", "")
+      if (productId.isEmpty()) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.InvalidInput, "missing product_id")
+      plugin.purchase(productId)
+    }
+  }
+  fun registerClipboardReadPlugin(runtime: EffectRuntime, plugin: DengClipboardReadPlugin?) {
+    runtime.register(DengCapabilityKinds.CLIPBOARD_READ, supported = plugin != null) { payload ->
+      if (plugin == null) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.Unsupported, "capability not registered: ${DengCapabilityKinds.CLIPBOARD_READ}")
+      plugin.read()
+    }
+  }
+  fun registerUrlOpenerPlugin(runtime: EffectRuntime, plugin: DengUrlOpenerPlugin?) {
+    runtime.register(DengCapabilityKinds.URL_OPEN, supported = plugin != null) { payload ->
+      if (plugin == null) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.Unsupported, "capability not registered: ${DengCapabilityKinds.URL_OPEN}")
+      val url = payload.optString("url", "")
+      if (url.isEmpty()) return@register HostCapabilitiesEnvelope.error(DengCapabilityErrorCode.InvalidInput, "missing url")
+      plugin.open(url)
+    }
+  }
 }

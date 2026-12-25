@@ -26,6 +26,8 @@ enum DengCapabilityKinds {
   static let authGoogleSignin = "auth.google_signin"
   static let photosPick = "photos.pick"
   static let iapPurchase = "iap.purchase"
+  static let clipboardRead = "clipboard.read"
+  static let urlOpen = "url.open"
   static let httpStream = "http.stream"
 }
 
@@ -71,4 +73,183 @@ protocol DengPhotoPickerPlugin: Sendable {
 
 protocol DengStoreKitPlugin: Sendable {
   func purchase(productId: String) async -> JSONValue
+}
+
+protocol DengClipboardReadPlugin: Sendable {
+  func read() async -> JSONValue
+}
+
+protocol DengUrlOpenerPlugin: Sendable {
+  func open(url: String) async -> JSONValue
+}
+
+enum DengCapabilityRegistrar {
+  static func registerSecureStoragePlugin(on runtime: EffectRuntime, plugin: (any DengSecureStoragePlugin)?) {
+    runtime.register(kind: DengCapabilityKinds.secureStorageGet, supported: plugin != nil) { payload in
+      guard let plugin else {
+        return HostCapabilities.unsupported(DengCapabilityKinds.secureStorageGet)
+      }
+      guard let key = payload["key"]?.stringValue, !key.isEmpty else {
+        return HostCapabilities.error(code: .invalidInput, message: "missing key")
+      }
+      return await plugin.get(key: key)
+    }
+    runtime.register(kind: DengCapabilityKinds.secureStorageSet, supported: plugin != nil) { payload in
+      guard let plugin else {
+        return HostCapabilities.unsupported(DengCapabilityKinds.secureStorageSet)
+      }
+      guard let key = payload["key"]?.stringValue, !key.isEmpty else {
+        return HostCapabilities.error(code: .invalidInput, message: "missing key")
+      }
+      guard let value = payload["value"]?.stringValue, !value.isEmpty else {
+        return HostCapabilities.error(code: .invalidInput, message: "missing value")
+      }
+      return await plugin.set(key: key, value: value)
+    }
+    runtime.register(kind: DengCapabilityKinds.secureStorageRemove, supported: plugin != nil) { payload in
+      guard let plugin else {
+        return HostCapabilities.unsupported(DengCapabilityKinds.secureStorageRemove)
+      }
+      guard let key = payload["key"]?.stringValue, !key.isEmpty else {
+        return HostCapabilities.error(code: .invalidInput, message: "missing key")
+      }
+      return await plugin.remove(key: key)
+    }
+  }
+  static func registerPermissionPlugin(on runtime: EffectRuntime, plugin: (any DengPermissionPlugin)?) {
+    runtime.register(kind: DengCapabilityKinds.permissionCheck, supported: plugin != nil) { payload in
+      guard let plugin else {
+        return HostCapabilities.unsupported(DengCapabilityKinds.permissionCheck)
+      }
+      guard let permission = payload["permission"]?.stringValue, !permission.isEmpty else {
+        return HostCapabilities.error(code: .invalidInput, message: "missing permission")
+      }
+      return await plugin.check(permission: permission)
+    }
+    runtime.register(kind: DengCapabilityKinds.permissionRequest, supported: plugin != nil) { payload in
+      guard let plugin else {
+        return HostCapabilities.unsupported(DengCapabilityKinds.permissionRequest)
+      }
+      guard let permission = payload["permission"]?.stringValue, !permission.isEmpty else {
+        return HostCapabilities.error(code: .invalidInput, message: "missing permission")
+      }
+      return await plugin.request(permission: permission)
+    }
+  }
+  static func registerBiometricsPlugin(on runtime: EffectRuntime, plugin: (any DengBiometricsPlugin)?) {
+    runtime.register(kind: DengCapabilityKinds.biometricsAuthenticate, supported: plugin != nil) { payload in
+      guard let plugin else {
+        return HostCapabilities.unsupported(DengCapabilityKinds.biometricsAuthenticate)
+      }
+      guard let reason = payload["reason"]?.stringValue, !reason.isEmpty else {
+        return HostCapabilities.error(code: .invalidInput, message: "missing reason")
+      }
+      let allowFallback = payload["allow_fallback"]?.boolValue
+      return await plugin.authenticate(reason: reason, allowFallback: allowFallback)
+    }
+  }
+  static func registerSharePlugin(on runtime: EffectRuntime, plugin: (any DengSharePlugin)?) {
+    runtime.register(kind: DengCapabilityKinds.shareSheet, supported: plugin != nil) { payload in
+      guard let plugin else {
+        return HostCapabilities.unsupported(DengCapabilityKinds.shareSheet)
+      }
+      let text = payload["text"]?.stringValue
+      let url = payload["url"]?.stringValue
+      let title = payload["title"]?.stringValue
+      return await plugin.share(text: text, url: url, title: title)
+    }
+  }
+  static func registerFilePickerPlugin(on runtime: EffectRuntime, plugin: (any DengFilePickerPlugin)?) {
+    runtime.register(kind: DengCapabilityKinds.filePickerPick, supported: plugin != nil) { payload in
+      guard let plugin else {
+        return HostCapabilities.unsupported(DengCapabilityKinds.filePickerPick)
+      }
+      let mimeTypes = payload["mime_types"]?.stringValue
+      let multiple = payload["multiple"]?.boolValue
+      return await plugin.pick(mimeTypes: mimeTypes, multiple: multiple)
+    }
+  }
+  static func registerNotificationsPlugin(on runtime: EffectRuntime, plugin: (any DengNotificationsPlugin)?) {
+    runtime.register(kind: DengCapabilityKinds.notificationsSchedule, supported: plugin != nil) { payload in
+      guard let plugin else {
+        return HostCapabilities.unsupported(DengCapabilityKinds.notificationsSchedule)
+      }
+      guard let id = payload["id"]?.stringValue, !id.isEmpty else {
+        return HostCapabilities.error(code: .invalidInput, message: "missing id")
+      }
+      guard let title = payload["title"]?.stringValue, !title.isEmpty else {
+        return HostCapabilities.error(code: .invalidInput, message: "missing title")
+      }
+      let body = payload["body"]?.stringValue
+      let delayMs = payload["delay_ms"]?.doubleValue.map({ Int($0) })
+      return await plugin.schedule(id: id, title: title, body: body, delayMs: delayMs)
+    }
+    runtime.register(kind: DengCapabilityKinds.notificationsCancel, supported: plugin != nil) { payload in
+      guard let plugin else {
+        return HostCapabilities.unsupported(DengCapabilityKinds.notificationsCancel)
+      }
+      guard let id = payload["id"]?.stringValue, !id.isEmpty else {
+        return HostCapabilities.error(code: .invalidInput, message: "missing id")
+      }
+      return await plugin.cancel(id: id)
+    }
+  }
+  static func registerAppleSignInPlugin(on runtime: EffectRuntime, plugin: (any DengAppleSignInPlugin)?) {
+    runtime.register(kind: DengCapabilityKinds.authAppleSignin, supported: plugin != nil) { payload in
+      guard let plugin else {
+        return HostCapabilities.unsupported(DengCapabilityKinds.authAppleSignin)
+      }
+      _ = payload
+      return await plugin.signIn()
+    }
+  }
+  static func registerGoogleSignInPlugin(on runtime: EffectRuntime, plugin: (any DengGoogleSignInPlugin)?) {
+    runtime.register(kind: DengCapabilityKinds.authGoogleSignin, supported: plugin != nil) { payload in
+      guard let plugin else {
+        return HostCapabilities.unsupported(DengCapabilityKinds.authGoogleSignin)
+      }
+      _ = payload
+      return await plugin.signIn()
+    }
+  }
+  static func registerPhotoPickerPlugin(on runtime: EffectRuntime, plugin: (any DengPhotoPickerPlugin)?) {
+    runtime.register(kind: DengCapabilityKinds.photosPick, supported: plugin != nil) { payload in
+      guard let plugin else {
+        return HostCapabilities.unsupported(DengCapabilityKinds.photosPick)
+      }
+      _ = payload
+      return await plugin.pickPhoto()
+    }
+  }
+  static func registerStoreKitPlugin(on runtime: EffectRuntime, plugin: (any DengStoreKitPlugin)?) {
+    runtime.register(kind: DengCapabilityKinds.iapPurchase, supported: plugin != nil) { payload in
+      guard let plugin else {
+        return HostCapabilities.unsupported(DengCapabilityKinds.iapPurchase)
+      }
+      guard let productId = payload["product_id"]?.stringValue, !productId.isEmpty else {
+        return HostCapabilities.error(code: .invalidInput, message: "missing product_id")
+      }
+      return await plugin.purchase(productId: productId)
+    }
+  }
+  static func registerClipboardReadPlugin(on runtime: EffectRuntime, plugin: (any DengClipboardReadPlugin)?) {
+    runtime.register(kind: DengCapabilityKinds.clipboardRead, supported: plugin != nil) { payload in
+      guard let plugin else {
+        return HostCapabilities.unsupported(DengCapabilityKinds.clipboardRead)
+      }
+      _ = payload
+      return await plugin.read()
+    }
+  }
+  static func registerUrlOpenerPlugin(on runtime: EffectRuntime, plugin: (any DengUrlOpenerPlugin)?) {
+    runtime.register(kind: DengCapabilityKinds.urlOpen, supported: plugin != nil) { payload in
+      guard let plugin else {
+        return HostCapabilities.unsupported(DengCapabilityKinds.urlOpen)
+      }
+      guard let url = payload["url"]?.stringValue, !url.isEmpty else {
+        return HostCapabilities.error(code: .invalidInput, message: "missing url")
+      }
+      return await plugin.open(url: url)
+    }
+  }
 }

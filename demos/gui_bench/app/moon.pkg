@@ -1,6 +1,11 @@
 import {
   "dengui/demos/gui_bench",
 }
+
 supported_targets = "js"
+
 pkgtype(kind: "foreign_library")
-options(link: { "js": { "format": "esm" } })
+
+options(
+  link: { "js": { "format": "esm" } },
+)

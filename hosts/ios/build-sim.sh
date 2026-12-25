@@ -47,18 +47,16 @@ xcrun --sdk iphonesimulator swiftc -O $SWIFT_DEBUG_FLAG \
   hosts/apple/EffectRuntime.swift \
   hosts/apple/HostPlugins.swift \
   hosts/apple/DengCore.swift \
-  hosts/apple/DengWireBinary.swift \
   hosts/apple/DengCapabilities.generated.swift \
   hosts/apple/DengSemanticProtocol.generated.swift \
   hosts/apple/DengSemanticModels.swift \
   hosts/apple/DengSemanticControls.swift \
   hosts/apple/DengSemanticUI.swift \
-  hosts/apple/DengInlineContent.swift \
   hosts/apple/DengMotion.swift \
   hosts/apple/DengBars.swift \
   hosts/apple/DengGraphic.swift \
   hosts/apple/DengGestures.swift \
-  hosts/apple/TodoModels.swift \
+  hosts/ios/TodoModels.swift \
   hosts/ios/TodoApp.swift \
   -import-objc-header "$SIM_SLICE/Headers/bridge.h" \
   -target "$TARGET" -sdk "$SDK_PATH" \

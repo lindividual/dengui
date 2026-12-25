@@ -24,142 +24,155 @@ fn push_key_from_text(
 }
 
 ///|
-fn collect_keys_opt_text(
-  opt : UiText?,
-  out : Array[String],
-  seen : Map[String, Bool],
-) -> Unit {
-  if opt is Some(t) {
-    push_key_from_text(t, out, seen)
-  }
-}
-
-///|
-fn collect_keys_action(
-  action : UiAction,
-  out : Array[String],
-  seen : Map[String, Bool],
-) -> Unit {
+fn visit_action_texts(action : UiAction, f : (UiText) -> Unit) -> Unit {
   if action.confirm is Some(c) {
-    push_key_from_text(c.title, out, seen)
-    collect_keys_opt_text(c.body, out, seen)
-    push_key_from_text(c.confirm_label, out, seen)
-    collect_keys_opt_text(c.cancel_label, out, seen)
+    f(c.title)
+    if c.body is Some(b) {
+      f(b)
+    }
+    f(c.confirm_label)
+    if c.cancel_label is Some(cl) {
+      f(cl)
+    }
   }
 }
 
 ///|
-fn collect_keys_button(
-  btn : UiButton,
-  out : Array[String],
-  seen : Map[String, Bool],
-) -> Unit {
-  push_key_from_text(btn.label, out, seen)
-  collect_keys_action(btn.action, out, seen)
+fn visit_button_texts(btn : UiButton, f : (UiText) -> Unit) -> Unit {
+  f(btn.label)
+  visit_action_texts(btn.action, f)
 }
 
 ///|
-fn collect_keys_section(
-  sec : UiSection,
-  out : Array[String],
-  seen : Map[String, Bool],
-) -> Unit {
-  collect_keys_opt_text(sec.header, out, seen)
-  collect_keys_opt_text(sec.footer, out, seen)
+fn visit_opt_text(opt : UiText?, f : (UiText) -> Unit) -> Unit {
+  if opt is Some(t) {
+    f(t)
+  }
+}
+
+///|
+fn visit_opt_action(opt : UiAction?, f : (UiAction) -> Unit) -> Unit {
+  if opt is Some(a) {
+    f(a)
+  }
+}
+
+///|
+fn visit_item_actions(item : UiItem, f : (UiAction) -> Unit) -> Unit {
+  match item {
+    Row(action~, actions~, ..) => {
+      visit_opt_action(action, f)
+      for b in actions {
+        f(b.action)
+      }
+    }
+    Toggle(action~, ..) => f(action)
+    TextField(on_submit~, ..) => visit_opt_action(on_submit, f)
+    Graphic(g) =>
+      for a in g.actions {
+        f(a)
+      }
+    Picker(options~, ..) =>
+      for opt in options {
+        f(opt.action)
+      }
+    Menu(actions~, ..) =>
+      for b in actions {
+        f(b.action)
+      }
+    Table(rows~, ..) =>
+      for row in rows {
+        visit_opt_action(row.action, f)
+      }
+    Banner(b) => visit_opt_action(b.retry_action, f)
+    Button(b) => f(b.action)
+    TextArea(..)
+    | SearchPicker(..)
+    | Slider(..)
+    | DatePicker(..)
+    | Progress(_)
+    | Divider => ()
+  }
+}
+
+///|
+fn visit_section_texts(sec : UiSection, f : (UiText) -> Unit) -> Unit {
+  visit_opt_text(sec.header, f)
+  visit_opt_text(sec.footer, f)
   for item in sec.items {
     match item {
-      Row(title~, subtitle~, value~, accessory~, action~, actions~, ..) => {
-        push_key_from_text(title, out, seen)
-        collect_keys_opt_text(subtitle, out, seen)
-        collect_keys_opt_text(value, out, seen)
-        if accessory is Badge(btext) {
-          push_key_from_text(btext, out, seen)
-        }
-        if action is Some(a) {
-          collect_keys_action(a, out, seen)
-        }
-        for b in actions {
-          collect_keys_button(b, out, seen)
+      Row(title~, subtitle~, value~, accessory~, ..) => {
+        f(title)
+        visit_opt_text(subtitle, f)
+        visit_opt_text(value, f)
+        if accessory is Badge(bt) {
+          f(bt)
         }
       }
-      TextField(title~, placeholder~, on_submit~, error~, ..) => {
-        push_key_from_text(title, out, seen)
-        collect_keys_opt_text(placeholder, out, seen)
-        collect_keys_opt_text(error, out, seen)
-        if on_submit is Some(a) {
-          collect_keys_action(a, out, seen)
-        }
-      }
-      TextArea(title~, placeholder~, error~, ..) => {
-        push_key_from_text(title, out, seen)
-        collect_keys_opt_text(placeholder, out, seen)
-        collect_keys_opt_text(error, out, seen)
+      TextField(title~, placeholder~, error~, ..)
+      | TextArea(title~, placeholder~, error~, ..) => {
+        f(title)
+        visit_opt_text(placeholder, f)
+        visit_opt_text(error, f)
       }
       SearchPicker(title~, placeholder~, options~, ..) => {
-        push_key_from_text(title, out, seen)
-        collect_keys_opt_text(placeholder, out, seen)
+        f(title)
+        visit_opt_text(placeholder, f)
         for c in options {
-          push_key_from_text(c.label, out, seen)
-          collect_keys_opt_text(c.detail, out, seen)
+          f(c.label)
+          visit_opt_text(c.detail, f)
         }
       }
-      Toggle(title~, subtitle~, action~, ..) => {
-        push_key_from_text(title, out, seen)
-        collect_keys_opt_text(subtitle, out, seen)
-        collect_keys_action(action, out, seen)
+      Toggle(title~, subtitle~, ..) => {
+        f(title)
+        visit_opt_text(subtitle, f)
       }
       Picker(title~, options~, ..) => {
-        push_key_from_text(title, out, seen)
+        f(title)
         for opt in options {
-          push_key_from_text(opt.label, out, seen)
-          collect_keys_action(opt.action, out, seen)
+          f(opt.label)
         }
       }
       Slider(title~, label~, ..) => {
-        push_key_from_text(title, out, seen)
-        collect_keys_opt_text(label, out, seen)
+        f(title)
+        visit_opt_text(label, f)
       }
-      DatePicker(title~, ..) => push_key_from_text(title, out, seen)
+      DatePicker(title~, ..) => f(title)
       Menu(title~, actions~, ..) => {
-        push_key_from_text(title, out, seen)
+        f(title)
         for b in actions {
-          collect_keys_button(b, out, seen)
+          f(b.label)
         }
       }
       Table(title~, columns~, rows~, ..) => {
-        push_key_from_text(title, out, seen)
+        f(title)
         for col in columns {
-          push_key_from_text(col.title, out, seen)
+          f(col.title)
         }
         for row in rows {
           for cell in row.cells {
-            push_key_from_text(cell, out, seen)
-          }
-          if row.action is Some(a) {
-            collect_keys_action(a, out, seen)
+            f(cell)
           }
         }
       }
       Banner(b) => {
-        push_key_from_text(b.text, out, seen)
-        collect_keys_opt_text(b.retry_label, out, seen)
-        if b.retry_action is Some(a) {
-          collect_keys_action(a, out, seen)
-        }
+        f(b.text)
+        visit_opt_text(b.retry_label, f)
       }
       Graphic(g) => {
-        push_key_from_text(g.title, out, seen)
-        push_key_from_text(g.summary, out, seen)
-        for action in g.actions {
-          collect_keys_action(action, out, seen)
-        }
+        f(g.title)
+        f(g.summary)
       }
       Progress(p) => {
-        push_key_from_text(p.title, out, seen)
-        push_key_from_text(p.label, out, seen)
+        f(p.title)
+        f(p.label)
       }
-      Button(b) => collect_keys_button(b, out, seen)
+      Button(b) => visit_button_texts(b, f)
       Divider => ()
+    }
+    match item {
+      Button(_) => ()
+      _ => visit_item_actions(item, a => visit_action_texts(a, f))
     }
   }
 }
@@ -168,14 +181,15 @@ fn collect_keys_section(
 pub fn collect_i18n_keys(screen : UiScreen) -> Array[String] {
   let out : Array[String] = []
   let seen : Map[String, Bool] = Map([])
-  push_key_from_text(screen.title, out, seen)
+  let push = (text : UiText) => push_key_from_text(text, out, seen)
+  push(screen.title)
   for sec in screen.sections {
-    collect_keys_section(sec, out, seen)
+    visit_section_texts(sec, push)
   }
   for sheet in screen.sheets {
-    push_key_from_text(sheet.title, out, seen)
+    push(sheet.title)
     for sec in sheet.sections {
-      collect_keys_section(sec, out, seen)
+      visit_section_texts(sec, push)
     }
   }
   out
@@ -183,14 +197,8 @@ pub fn collect_i18n_keys(screen : UiScreen) -> Array[String] {
 
 ///|
 fn action_matches_event(action : UiAction, event_type : String) -> Bool {
-  match action.event_json {
-    Some(Object(m)) =>
-      match m.get("type") {
-        Some(String(t)) => t == event_type
-        _ => false
-      }
-    _ => false
-  }
+  action.event_json is Some(Object({ "type": String(t), .. })) &&
+  t == event_type
 }
 
 ///|
@@ -198,64 +206,20 @@ fn find_action_in_sections(
   sections : Array[UiSection],
   event_type : String,
 ) -> UiAction? {
+  let mut found : UiAction? = None
   for sec in sections {
     for item in sec.items {
-      match item {
-        Row(action~, actions~, ..) => {
-          if action is Some(a) && action_matches_event(a, event_type) {
-            return Some(a)
-          }
-          for b in actions {
-            if action_matches_event(b.action, event_type) {
-              return Some(b.action)
-            }
-          }
+      visit_item_actions(item, a => {
+        if found is None && action_matches_event(a, event_type) {
+          found = Some(a)
         }
-        Toggle(action~, ..) =>
-          if action_matches_event(action, event_type) {
-            return Some(action)
-          }
-        TextField(on_submit=Some(a), ..) =>
-          if action_matches_event(a, event_type) {
-            return Some(a)
-          }
-        Graphic(g) =>
-          for action in g.actions {
-            if action_matches_event(action, event_type) {
-              return Some(action)
-            }
-          }
-        Picker(options~, ..) =>
-          for opt in options {
-            if action_matches_event(opt.action, event_type) {
-              return Some(opt.action)
-            }
-          }
-        Menu(actions~, ..) =>
-          for b in actions {
-            if action_matches_event(b.action, event_type) {
-              return Some(b.action)
-            }
-          }
-        Table(rows~, ..) =>
-          for row in rows {
-            if row.action is Some(a) && action_matches_event(a, event_type) {
-              return Some(a)
-            }
-          }
-        Banner(b) =>
-          if b.retry_action is Some(a) && action_matches_event(a, event_type) {
-            return Some(a)
-          }
-        Button(b) =>
-          if action_matches_event(b.action, event_type) {
-            return Some(b.action)
-          }
-        _ => ()
+      })
+      if found is Some(_) {
+        return found
       }
     }
   }
-  None
+  found
 }
 
 ///|

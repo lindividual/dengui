@@ -58,7 +58,7 @@ fn UiSlot::from_json_value_interactive(json : Json) -> Result[UiSlot, String] {
 ///|
 pub fn UiButton::with_content(self : UiButton, content : UiNode) -> UiButton {
   match ui_slot(content) {
-    Some(slot) => { ..self, content: Some(slot) }
+    Some(slot) => { ..self, content: Some(slot), }
     None => self
   }
 }
@@ -66,27 +66,27 @@ pub fn UiButton::with_content(self : UiButton, content : UiNode) -> UiButton {
 ///|
 pub fn UiTableRow::with_cell_content(
   self : UiTableRow,
-  col_index : Int,
+  col_index : Int32,
   content : UiNode,
 ) -> UiTableRow {
   guard col_index >= 0 else { return self }
   guard ui_slot(content) is Some(slot) else { return self }
   let next = self.cell_contents.copy()
   next[col_index] = slot
-  { ..self, cell_contents: next }
+  { ..self, cell_contents: next, }
 }
 
 ///|
 pub fn UiTableRow::with_interactive_cell_content(
   self : UiTableRow,
-  col_index : Int,
+  col_index : Int32,
   content : UiNode,
 ) -> UiTableRow {
   guard col_index >= 0 else { return self }
   guard ui_interactive_slot(content) is Some(slot) else { return self }
   let next = self.cell_contents.copy()
   next[col_index] = slot
-  { ..self, cell_contents: next }
+  { ..self, cell_contents: next, }
 }
 
 ///|

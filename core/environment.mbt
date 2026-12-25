@@ -21,6 +21,36 @@ pub(all) struct Environment {
   host : String
   locale : String
   now_ms : Int64
+  capabilities : Array[String]
+}
+
+///|
+fn normalize_capabilities(raw : Array[String]) -> Array[String] {
+  let seen : Map[String, Bool] = Map([])
+  let out : Array[String] = []
+  for item in raw {
+    let trimmed = item.trim().to_owned()
+    if trimmed != "" && !seen.contains(trimmed) {
+      seen[trimmed] = true
+      out.push(trimmed)
+    }
+  }
+  out.sort_by(fn(a, b) { a.lexical_compare(b) })
+  out
+}
+
+///|
+pub fn Environment::supports(self : Environment, kind : String) -> Bool {
+  let target = kind.trim().to_owned()
+  target != "" && self.capabilities.contains(target)
+}
+
+///|
+pub fn Environment::with_capabilities(
+  self : Environment,
+  capabilities : Array[String],
+) -> Environment {
+  { ..self, capabilities: normalize_capabilities(capabilities), }
 }
 
 ///|
@@ -46,6 +76,7 @@ pub fn Environment::default() -> Environment {
     host: "",
     locale: "",
     now_ms: 0L,
+    capabilities: [],
   }
 }
 
@@ -80,7 +111,7 @@ pub fn Environment::is_compact(self : Environment) -> Bool {
 ///|
 fn env_number(obj : Map[String, Json], key : String) -> Double? {
   match obj.get(key) {
-    Some(Number(n, ..)) if n.is_finite() => Some(n)
+    Some(Number(n, ..)) if n.is_finite() && n >= 0.0 => Some(n)
     _ => None
   }
 }
@@ -103,52 +134,6 @@ fn env_bool(obj : Map[String, Json], key : String) -> Bool? {
 }
 
 ///|
-fn env_nested_number(
-  obj : Map[String, Json],
-  object_key : String,
-  key : String,
-) -> Double? {
-  match obj.get(object_key) {
-    Some(Object(nested)) => env_number(nested, key)
-    _ => None
-  }
-}
-
-///|
-fn env_nested_bool(
-  obj : Map[String, Json],
-  object_key : String,
-  key : String,
-) -> Bool? {
-  match obj.get(object_key) {
-    Some(Object(nested)) => env_bool(nested, key)
-    _ => None
-  }
-}
-
-///|
-fn env_first_number(
-  obj : Map[String, Json],
-  flat_key : String,
-  nested_object : String,
-  nested_key : String,
-  fallback? : String,
-) -> Double? {
-  if env_number(obj, flat_key) is Some(n) && n >= 0 {
-    return Some(n)
-  }
-  if env_nested_number(obj, nested_object, nested_key) is Some(n) && n >= 0 {
-    return Some(n)
-  }
-  if fallback is Some(key) &&
-    env_nested_number(obj, nested_object, key) is Some(n) &&
-    n >= 0 {
-    return Some(n)
-  }
-  None
-}
-
-///|
 pub fn parse_environment(json : String) -> Environment {
   let parsed = @json.parse(json) catch { _ => return Environment::default() }
   environment_from_json(parsed)
@@ -160,45 +145,26 @@ fn environment_from_json(parsed : Json) -> Environment {
   let base = Environment::default()
   {
     values: base.values,
-    viewport_width: env_first_number(obj, "viewport_width", "screen", "width").unwrap_or(
+    viewport_width: env_number(obj, "viewport_width").unwrap_or(
       base.viewport_width,
     ),
-    viewport_height: env_first_number(
-      obj, "viewport_height", "screen", "height",
-    ).unwrap_or(base.viewport_height),
-    scale: match env_first_number(obj, "scale", "screen", "scale") {
-      Some(n) if n > 0 => n
+    viewport_height: env_number(obj, "viewport_height").unwrap_or(
+      base.viewport_height,
+    ),
+    scale: match env_number(obj, "scale") {
+      Some(n) if n > 0.0 => n
       _ => base.scale
     },
-    safe_area_top: env_first_number(obj, "safe_area_top", "safe_area", "top").unwrap_or(
+    safe_area_top: env_number(obj, "safe_area_top").unwrap_or(0.0),
+    safe_area_leading: env_number(obj, "safe_area_leading").unwrap_or(0.0),
+    safe_area_bottom: env_number(obj, "safe_area_bottom").unwrap_or(0.0),
+    safe_area_trailing: env_number(obj, "safe_area_trailing").unwrap_or(0.0),
+    keyboard_visible: env_bool(obj, "keyboard_visible").unwrap_or(false),
+    keyboard_bottom_inset: env_number(obj, "keyboard_bottom_inset").unwrap_or(
       0.0,
     ),
-    safe_area_leading: env_first_number(
-      obj,
-      "safe_area_leading",
-      "safe_area",
-      "leading",
-      fallback="left",
-    ).unwrap_or(0.0),
-    safe_area_bottom: env_first_number(
-      obj, "safe_area_bottom", "safe_area", "bottom",
-    ).unwrap_or(0.0),
-    safe_area_trailing: env_first_number(
-      obj,
-      "safe_area_trailing",
-      "safe_area",
-      "trailing",
-      fallback="right",
-    ).unwrap_or(0.0),
-    keyboard_visible: match env_bool(obj, "keyboard_visible") {
-      Some(v) => v
-      None => env_nested_bool(obj, "keyboard", "visible").unwrap_or(false)
-    },
-    keyboard_bottom_inset: env_first_number(
-      obj, "keyboard_bottom_inset", "keyboard", "bottom_inset",
-    ).unwrap_or(0.0),
     font_scale: match env_number(obj, "font_scale") {
-      Some(n) if n > 0 => n
+      Some(n) if n > 0.0 => n
       _ => base.font_scale
     },
     color_scheme: env_string(obj, "color_scheme").unwrap_or(""),
@@ -207,10 +173,7 @@ fn environment_from_json(parsed : Json) -> Environment {
       "",
     ),
     vertical_size_class: env_string(obj, "vertical_size_class").unwrap_or(""),
-    lifecycle: match env_string(obj, "lifecycle") {
-      Some(s) => s
-      None => env_string(obj, "scene_phase").unwrap_or("")
-    },
+    lifecycle: env_string(obj, "lifecycle").unwrap_or(""),
     os: env_string(obj, "os").unwrap_or(""),
     host: env_string(obj, "host").unwrap_or(""),
     locale: env_string(obj, "locale").unwrap_or(""),
@@ -218,12 +181,24 @@ fn environment_from_json(parsed : Json) -> Environment {
       Some(n) => n.to_int64()
       None => 0L
     },
+    capabilities: match obj.get("capabilities") {
+      Some(Array(items)) => {
+        let caps : Array[String] = []
+        for item in items {
+          if item is String(s) {
+            caps.push(s)
+          }
+        }
+        normalize_capabilities(caps)
+      }
+      _ => []
+    },
   }
 }
 
 ///|
 pub fn Environment::to_json_value(self : Environment) -> Json {
-  Json::object({
+  let fields : Map[String, Json] = {
     "viewport_width": Json::number(self.viewport_width),
     "viewport_height": Json::number(self.viewport_height),
     "scale": Json::number(self.scale),
@@ -244,7 +219,11 @@ pub fn Environment::to_json_value(self : Environment) -> Json {
     "locale": Json::string(self.locale),
     "now_ms": Json::number(self.now_ms.to_double()),
     "compact": Json::boolean(self.is_compact()),
-  })
+  }
+  if !self.capabilities.is_empty() {
+    fields["capabilities"] = Json::array(self.capabilities.map(Json::string))
+  }
+  Json::object(fields)
 }
 
 ///|

@@ -1,8 +1,11 @@
 package ai.dengui.android
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import org.json.JSONObject
+
+val LocalDengMotionEnabled = compositionLocalOf { true }
 
 @Immutable
 class DengMotionTheme(values: JSONObject = JSONObject()) {

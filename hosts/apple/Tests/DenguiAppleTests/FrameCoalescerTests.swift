@@ -63,18 +63,8 @@ final class FrameCoalescerTests: XCTestCase {
     XCTAssertEqual(flushed.count, 1)
   }
 
-  private static func makeMinimalDgw2Step(rev: Int32) -> Data {
-    let r = UInt32(bitPattern: rev)
-    let bytes: [UInt8] = [
-      0x44, 0x47, 0x57, 0x32, // "DGW2"
-      2, 1, 3, 0,             // version=2, kind=StepReply, flags=ok|changed
-      0x01, 4, 0, 0, 0,       // tagRev, len=4
-      UInt8(r & 0xFF),
-      UInt8((r >> 8) & 0xFF),
-      UInt8((r >> 16) & 0xFF),
-      UInt8((r >> 24) & 0xFF),
-    ]
-    return Data(bytes)
+  private static func makeMinimalStepJSON(rev: Int32) -> String {
+    #"{"ok":true,"rev":\#(rev),"changed":true,"view_model":{},"effects":[],"slices":{},"pending_effects":0,"active_subscriptions":0}"#
   }
 
   func testOffMainThreadCoreDecodesOffMainAndCommitsInOrder() async {
@@ -98,8 +88,8 @@ final class FrameCoalescerTests: XCTestCase {
 
     let recorder = Recorder()
     for rev in Int32(1)...Int32(3) {
-      let frame = Self.makeMinimalDgw2Step(rev: rev)
-      core.submitOffMainBinaryFrame {
+      let frame = Self.makeMinimalStepJSON(rev: rev)
+      core.runCoreStepOffMain {
         recorder.record(rev: rev, isMain: Thread.isMainThread)
         return frame
       }

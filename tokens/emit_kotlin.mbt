@@ -38,45 +38,15 @@ fn has_m3_color_alias(spec : TokenSpec) -> Bool {
 
 ///|
 fn is_m3_color_scheme_param(slot : String) -> Bool {
-  match slot {
-    "primary"
-    | "onPrimary"
-    | "primaryContainer"
-    | "onPrimaryContainer"
-    | "inversePrimary"
-    | "secondary"
-    | "onSecondary"
-    | "secondaryContainer"
-    | "onSecondaryContainer"
-    | "tertiary"
-    | "onTertiary"
-    | "tertiaryContainer"
-    | "onTertiaryContainer"
-    | "background"
-    | "onBackground"
-    | "surface"
-    | "onSurface"
-    | "surfaceVariant"
-    | "onSurfaceVariant"
-    | "surfaceTint"
-    | "inverseSurface"
-    | "inverseOnSurface"
-    | "error"
-    | "onError"
-    | "errorContainer"
-    | "onErrorContainer"
-    | "outline"
-    | "outlineVariant"
-    | "scrim"
-    | "surfaceBright"
-    | "surfaceDim"
-    | "surfaceContainer"
-    | "surfaceContainerHigh"
-    | "surfaceContainerHighest"
-    | "surfaceContainerLow"
-    | "surfaceContainerLowest" => true
-    _ => false
-  }
+  [
+    "primary", "onPrimary", "primaryContainer", "onPrimaryContainer", "inversePrimary",
+    "secondary", "onSecondary", "secondaryContainer", "onSecondaryContainer", "tertiary",
+    "onTertiary", "tertiaryContainer", "onTertiaryContainer", "background", "onBackground",
+    "surface", "onSurface", "surfaceVariant", "onSurfaceVariant", "surfaceTint",
+    "inverseSurface", "inverseOnSurface", "error", "onError", "errorContainer", "onErrorContainer",
+    "outline", "outlineVariant", "scrim", "surfaceBright", "surfaceDim", "surfaceContainer",
+    "surfaceContainerHigh", "surfaceContainerHighest", "surfaceContainerLow", "surfaceContainerLowest",
+  ].contains(slot)
 }
 
 ///|

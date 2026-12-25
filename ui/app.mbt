@@ -45,14 +45,11 @@ pub fn[Model, Event : FromJson, Input : Eq] app_with_selector(
 ) -> @core.Core[Model, Event] {
   let spec = ui_spec(init~, update~, on_input?, on_gesture?, subscriptions~)
   let selectors = slices.copy()
-  selectors[key] = @core.Slice::select_with_patch_dgw2(
+  selectors[key] = @core.Slice::select_with_patch(
     select,
     themed_view(view, theme),
     layout => layout.to_json_value(),
-    layout => layout.to_json_string(),
     diff_layout_patch,
-    (layout, st) => layout.encode_dgw2_screen(st),
-    (prev, next, st) => UiLayout::diff_dgw2_patch(prev, next, st),
   )
   @core.Core::with_slices(spec, selectors)
 }
@@ -156,14 +153,11 @@ pub fn[Model, Event : FromJson, Data : Eq + FromJson + ToJson, Input : Eq] store
   for name, slice in slices {
     selectors[name] = slice.contramap(state => state.model)
   }
-  selectors[key] = @core.Slice::select_with_patch_dgw2(
+  selectors[key] = @core.Slice::select_with_patch(
     (state, env) => select(state.model, state.status, env),
     themed_view(view, theme),
     layout => layout.to_json_value(),
-    layout => layout.to_json_string(),
     diff_layout_patch,
-    (layout, st) => layout.encode_dgw2_screen(st),
-    (prev, next, st) => UiLayout::diff_dgw2_patch(prev, next, st),
   )
   @core.Core::with_slices(spec, selectors)
 }

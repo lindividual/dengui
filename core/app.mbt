@@ -157,11 +157,9 @@ struct Core[Model, Event] {
   mut last_vm : Json
   mut last_vm_str : String
   mut last_slices : Map[String, String]
-  step_wire : Map[String, String]
   selectors : Map[String, Slice[Model]]
   slice_state : Map[String, Slice[Model]]
   mirror : Bool
-  mut wire_only : Bool
   mut slice_hits : Int32
   mut slice_misses : Int32
   mut next_effect_id : Int32
@@ -209,7 +207,6 @@ fn[Model, Event] Core::create(
     selectors,
     slice_state: selectors.copy(),
     mirror,
-    wire_only: false,
     slice_hits: 0,
     slice_misses: 0,
     model: initial.model,
@@ -223,7 +220,6 @@ fn[Model, Event] Core::create(
       vm.stringify()
     },
     last_slices: Map([]),
-    step_wire: Map([]),
     next_effect_id: 1,
     pending: Map([]),
     pending_key_to_id: Map([]),
@@ -246,29 +242,20 @@ fn[Model, Event] Core::create(
 }
 
 ///|
+fn[Event] copy_active_subs(
+  src : Map[String, ActiveSub[Event]],
+) -> Map[String, ActiveSub[Event]] {
+  let out : Map[String, ActiveSub[Event]] = Map([])
+  for k, sub in src {
+    out[k] = { ..sub, }
+  }
+  out
+}
+
+///|
 fn[Model, Event] Core::capture_checkpoint(
   self : Core[Model, Event],
 ) -> TraceCheckpoint[Model, Event] {
-  let last_slices : Map[String, String] = Map([])
-  for k, v in self.last_slices {
-    last_slices[k] = v
-  }
-  let pending : Map[Int32, PendingEffect[Event]] = Map([])
-  for id, entry in self.pending {
-    pending[id] = entry
-  }
-  let pending_key_to_id : Map[String, Int32] = Map([])
-  for k, id in self.pending_key_to_id {
-    pending_key_to_id[k] = id
-  }
-  let active_subs : Map[String, ActiveSub[Event]] = Map([])
-  for k, sub in self.active_subs {
-    active_subs[k] = { ..sub, }
-  }
-  let sub_id_to_key : Map[Int32, String] = Map([])
-  for id, k in self.sub_id_to_key {
-    sub_id_to_key[id] = k
-  }
   {
     model: self.model,
     env: self.env,
@@ -276,13 +263,13 @@ fn[Model, Event] Core::capture_checkpoint(
     started: self.started,
     last_vm: self.last_vm,
     last_vm_str: self.last_vm_str,
-    last_slices,
+    last_slices: self.last_slices.copy(),
     slice_state: self.slice_state.copy(),
     next_effect_id: self.next_effect_id,
-    pending,
-    pending_key_to_id,
-    active_subs,
-    sub_id_to_key,
+    pending: self.pending.copy(),
+    pending_key_to_id: self.pending_key_to_id.copy(),
+    active_subs: copy_active_subs(self.active_subs),
+    sub_id_to_key: self.sub_id_to_key.copy(),
     startup_effects: self.startup_effects.copy(),
   }
 }
@@ -292,32 +279,11 @@ fn[Model, Event] Core::from_checkpoint(
   self : Core[Model, Event],
   cp : TraceCheckpoint[Model, Event],
 ) -> Core[Model, Event] {
-  let last_slices : Map[String, String] = Map([])
-  for k, v in cp.last_slices {
-    last_slices[k] = v
-  }
-  let pending : Map[Int32, PendingEffect[Event]] = Map([])
-  for id, entry in cp.pending {
-    pending[id] = entry
-  }
-  let pending_key_to_id : Map[String, Int32] = Map([])
-  for k, id in cp.pending_key_to_id {
-    pending_key_to_id[k] = id
-  }
-  let active_subs : Map[String, ActiveSub[Event]] = Map([])
-  for k, sub in cp.active_subs {
-    active_subs[k] = { ..sub, }
-  }
-  let sub_id_to_key : Map[Int32, String] = Map([])
-  for id, k in cp.sub_id_to_key {
-    sub_id_to_key[id] = k
-  }
   {
     spec: self.spec,
     selectors: self.selectors,
     slice_state: cp.slice_state.copy(),
     mirror: self.mirror,
-    wire_only: false,
     slice_hits: 0,
     slice_misses: 0,
     model: cp.model,
@@ -326,13 +292,12 @@ fn[Model, Event] Core::from_checkpoint(
     started: cp.started,
     last_vm: cp.last_vm,
     last_vm_str: cp.last_vm_str,
-    last_slices,
-    step_wire: Map([]),
+    last_slices: cp.last_slices.copy(),
     next_effect_id: cp.next_effect_id,
-    pending,
-    pending_key_to_id,
-    active_subs,
-    sub_id_to_key,
+    pending: cp.pending.copy(),
+    pending_key_to_id: cp.pending_key_to_id.copy(),
+    active_subs: copy_active_subs(cp.active_subs),
+    sub_id_to_key: cp.sub_id_to_key.copy(),
     startup_effects: cp.startup_effects.copy(),
     dispatch_count: 0,
     resolve_count: 0,
@@ -357,51 +322,37 @@ fn[Model, Event] Core::alloc_id(self : Core[Model, Event]) -> Int32 {
 }
 
 ///|
+fn[Model, Event] Core::remove_cancel_key(
+  self : Core[Model, Event],
+  cancel_key : String?,
+  target_id : Int32,
+) -> Unit {
+  if cancel_key is Some(key) &&
+    self.pending_key_to_id.get(key) == Some(target_id) {
+    self.pending_key_to_id.remove(key)
+  }
+}
+
+///|
 fn[Model, Event] Core::cancel_pending_id(
   self : Core[Model, Event],
   target_id : Int32,
 ) -> Array[Int32] {
-  match self.pending.get(target_id) {
-    Some(entry) => {
-      self.pending.remove(target_id)
-      match entry.cancel_key {
-        Some(key) =>
-          if self.pending_key_to_id.get(key) == Some(target_id) {
-            self.pending_key_to_id.remove(key)
-          }
-        None => ()
-      }
-      let out : Array[Int32] = [target_id]
-      match entry.linked_timeout_id {
-        Some(tid) =>
-          if self.pending.contains(tid) {
-            self.pending.remove(tid)
-            out.push(tid)
-          }
-        None => ()
-      }
-      match entry.linked_parent_id {
-        Some(pid) =>
-          match self.pending.get(pid) {
-            Some(parent) => {
-              self.pending.remove(pid)
-              match parent.cancel_key {
-                Some(pkey) =>
-                  if self.pending_key_to_id.get(pkey) == Some(pid) {
-                    self.pending_key_to_id.remove(pkey)
-                  }
-                None => ()
-              }
-              out.push(pid)
-            }
-            None => ()
-          }
-        None => ()
-      }
-      out
-    }
-    None => []
+  guard self.pending.get(target_id) is Some(entry) else { return [] }
+  self.pending.remove(target_id)
+  self.remove_cancel_key(entry.cancel_key, target_id)
+  let out : Array[Int32] = [target_id]
+  if entry.linked_timeout_id is Some(tid) && self.pending.contains(tid) {
+    self.pending.remove(tid)
+    out.push(tid)
   }
+  if entry.linked_parent_id is Some(pid) &&
+    self.pending.get(pid) is Some(parent) {
+    self.pending.remove(pid)
+    self.remove_cancel_key(parent.cancel_key, pid)
+    out.push(pid)
+  }
+  out
 }
 
 ///|
@@ -455,86 +406,53 @@ fn[Model, Event] Core::materialize_effects(
     }
     let id = self.alloc_id()
     self.effects_emitted = self.effects_emitted + 1
+    requests.push({
+      id,
+      kind: eff.kind,
+      payload: eff.payload,
+      expects_result: needs_tracking,
+    })
     if needs_tracking {
-      let mapper = match eff.on_result {
-        Some(m) => m
-        None => fn(_) { None }
-      }
-      match eff.timeout {
+      let mapper = eff.on_result.unwrap_or(_ => None)
+      let linked_timeout_id = match eff.timeout {
         Some((raw_ms, on_timeout)) => {
           let ms = if raw_ms < 0 { 0 } else { raw_ms }
           let timer_id = self.alloc_id()
           self.effects_emitted = self.effects_emitted + 1
-          self.pending[id] = {
-            id,
-            kind: eff.kind,
-            payload: eff.payload,
-            on_result: mapper,
-            cancel_key: eff.cancel_key,
-            linked_timeout_id: Some(timer_id),
-            linked_parent_id: None,
-            next_effect: eff.next_effect,
-          }
-          let timer_payload = Json::object({
-            "ms": Json::number(ms.to_double()),
-          })
+          let timer_payload = Json::object({ "ms": Json(ms.to_double()) })
           self.pending[timer_id] = {
             id: timer_id,
             kind: "timer.after",
             payload: timer_payload,
-            on_result: fn(_) { on_timeout() },
+            on_result: _ => on_timeout(),
             cancel_key: None,
             linked_timeout_id: None,
             linked_parent_id: Some(id),
             next_effect: None,
           }
-          match eff.cancel_key {
-            Some(key) => self.pending_key_to_id[key] = id
-            None => ()
-          }
-          requests.push({
-            id,
-            kind: eff.kind,
-            payload: eff.payload,
-            expects_result: true,
-          })
           requests.push({
             id: timer_id,
             kind: "timer.after",
             payload: timer_payload,
             expects_result: true,
           })
+          Some(timer_id)
         }
-        None => {
-          self.pending[id] = {
-            id,
-            kind: eff.kind,
-            payload: eff.payload,
-            on_result: mapper,
-            cancel_key: eff.cancel_key,
-            linked_timeout_id: None,
-            linked_parent_id: None,
-            next_effect: eff.next_effect,
-          }
-          match eff.cancel_key {
-            Some(key) => self.pending_key_to_id[key] = id
-            None => ()
-          }
-          requests.push({
-            id,
-            kind: eff.kind,
-            payload: eff.payload,
-            expects_result: true,
-          })
-        }
+        None => None
       }
-    } else {
-      requests.push({
+      self.pending[id] = {
         id,
         kind: eff.kind,
         payload: eff.payload,
-        expects_result: false,
-      })
+        on_result: mapper,
+        cancel_key: eff.cancel_key,
+        linked_timeout_id,
+        linked_parent_id: None,
+        next_effect: eff.next_effect,
+      }
+      if eff.cancel_key is Some(key) {
+        self.pending_key_to_id[key] = id
+      }
     }
   }
   (requests, cancelled)
@@ -637,7 +555,6 @@ fn[Model, Event] Core::sync_subscriptions(
 fn[Model, Event] Core::recompute_slices(
   self : Core[Model, Event],
 ) -> (Array[String], Map[String, Json]) {
-  self.step_wire.clear()
   let slices = (self.spec.view_slices)(self.model, self.env)
   let fixed = slices.is_empty() &&
     self.last_slices.length() <= self.selectors.length()
@@ -646,7 +563,7 @@ fn[Model, Event] Core::recompute_slices(
   let delta : Map[String, Json] = Map([])
   for name, state in self.slice_state {
     if state.evaluate_patch is Some(eval_patch) {
-      match eval_patch(self.model, self.env, self.wire_only) {
+      match eval_patch(self.model, self.env) {
         None => {
           self.slice_hits += 1
           if !fixed {
@@ -660,42 +577,22 @@ fn[Model, Event] Core::recompute_slices(
             next_slices[name] = self.last_slices[name]
           }
         }
-        Some((next, Patch(patch_json, patch_wire))) => {
+        Some((next, Patch(patch_json))) => {
           self.slice_misses += 1
           self.slice_state[name] = next
           changed.push(name)
-          self.step_wire[name] = patch_wire
-          delta[name] = if self.wire_only { Json::null() } else { patch_json }
+          delta[name] = patch_json
           next_slices[name] = ""
         }
-        Some((next, Full(full_json, full_wire))) => {
+        Some((next, Full(full_json))) => {
           self.slice_misses += 1
           self.slice_state[name] = next
+          let full_wire = full_json.stringify()
           if self.last_slices.get(name) != Some(full_wire) {
             changed.push(name)
-            self.step_wire[name] = full_wire
-            delta[name] = if self.wire_only { Json::null() } else { full_json }
+            delta[name] = full_json
           }
           next_slices[name] = full_wire
-        }
-      }
-    } else if self.wire_only && state.evaluate_wire is Some(eval_wire) {
-      match eval_wire(self.model, self.env) {
-        None => {
-          self.slice_hits += 1
-          if !fixed {
-            next_slices[name] = self.last_slices[name]
-          }
-        }
-        Some((next, encoded)) => {
-          self.slice_misses += 1
-          self.slice_state[name] = next
-          if self.last_slices.get(name) != Some(encoded) {
-            changed.push(name)
-            self.step_wire[name] = encoded
-            delta[name] = Json::null()
-          }
-          next_slices[name] = encoded
         }
       }
     } else {
@@ -883,7 +780,6 @@ fn[Model, Event] Core::finish_update(
     return self.current_step(changed, effects, sub_ops, keys, delta, cancelled)
   }
   let (names, all) = if self.mirror && self.last_vm is Object(vm) {
-    self.step_wire.clear()
     let names = vm.keys().to_array()
     names.sort_by(fn(a, b) { a.lexical_compare(b) })
     (names, vm.copy())
@@ -1105,13 +1001,7 @@ fn[Model, Event] Core::resolve_json_value(
   match self.pending.get(effect_id) {
     Some(entry) => {
       self.pending.remove(effect_id)
-      match entry.cancel_key {
-        Some(key) =>
-          if self.pending_key_to_id.get(key) == Some(effect_id) {
-            self.pending_key_to_id.remove(key)
-          }
-        None => ()
-      }
+      self.remove_cancel_key(entry.cancel_key, effect_id)
       let auto_cancelled : Array[Int32] = []
       match entry.linked_timeout_id {
         Some(tid) =>
@@ -1323,8 +1213,8 @@ fn[Model, Event] Core::materialize_slice(
   match self.last_slices.get(key) {
     Some("") =>
       match self.slice_state.get(key) {
-        Some({ materialize_wire: Some(render_wire), .. }) => {
-          let encoded = render_wire()
+        Some({ materialize: Some(render), .. }) => {
+          let encoded = render()
           self.last_slices[key] = encoded
           Some(encoded)
         }
@@ -1332,6 +1222,37 @@ fn[Model, Event] Core::materialize_slice(
       }
     other => other
   }
+}
+
+///|
+pub(all) enum HostRequest {
+  Snapshot
+  Dispatch(String)
+  Resolve(Int32, String)
+  SetEnvironment(String)
+}
+
+///|
+pub fn[Model, Event] Core::host_step(
+  self : Core[Model, Event],
+  request : HostRequest,
+) -> String {
+  let step = match request {
+    Snapshot => self.snapshot()
+    Dispatch(input) =>
+      match self.dispatch_json(input) {
+        Ok(step) => step
+        Err(message) =>
+          return Json::object({
+            "version": 2,
+            "ok": false,
+            "error": Json::string(message),
+          }).stringify()
+      }
+    Resolve(id, result) => self.resolve(id, result)
+    SetEnvironment(env) => self.set_env_json(env)
+  }
+  step.to_json_string()
 }
 
 ///|

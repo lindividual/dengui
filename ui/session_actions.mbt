@@ -145,7 +145,8 @@ fn UiSession::actions(
         }),
       )
     }
-    if self.sheet is None && self.layout is Some({ popover: Some(_), .. }) &&
+    if self.sheet is None &&
+      self.layout is Some({ popover: Some(_), .. }) &&
       in_range("dismiss_popover", None) {
       items.push(
         action_entry(

@@ -11,7 +11,8 @@ fn js_key_expr(suffix : String) -> String {
 fn js_patch_rhs(transform : String, val_expr : String) -> String {
   match transform {
     "compact_text" => "decodeCompactUiText(\{val_expr})"
-    "compact_opt_text" => "\{val_expr} == null ? null : decodeCompactUiText(\{val_expr})"
+    "compact_opt_text" =>
+      "\{val_expr} == null ? null : decodeCompactUiText(\{val_expr})"
     "opt_string" => "\{val_expr} == null ? null : String(\{val_expr})"
     "bool" => "Boolean(\{val_expr})"
     _ => val_expr
@@ -25,19 +26,6 @@ pub fn emit_protocol_js(schema : ProtocolSchema) -> String {
   let icons_lit = schema.icons.builtin.map(fn(s) { "'\{s}'" }).join(", ")
   out = out +
     "export const BUILTIN_ICON_NAMES = Object.freeze([\{icons_lit}]);\n"
-  out = out + "export const ENUM_CASES = Object.freeze({\n"
-  for e in schema.enums {
-    let cases_lit = e.cases.map(fn(c) { "'\{c}'" }).join(", ")
-    out = out + "  \{e.name}: Object.freeze([\{cases_lit}]),\n"
-  }
-  out = out + "});\n"
-  out = out + "export function enumFromOrdinal(name, ordinal) {\n"
-  out = out + "  const list = ENUM_CASES[name];\n"
-  out = out + "  return list && ordinal >= 0 && ordinal < list.length ? list[ordinal] : null;\n"
-  out = out + "}\n"
-  out = out + "export function builtinIconAt(ordinal) {\n"
-  out = out + "  return ordinal >= 0 && ordinal < BUILTIN_ICON_NAMES.length ? BUILTIN_ICON_NAMES[ordinal] : null;\n"
-  out = out + "}\n"
   out = out +
     "export const SVG_PATH_MAX_LENGTH = \{schema.icons.svg_max_length};\n"
   out = out +
@@ -119,9 +107,7 @@ pub fn emit_protocol_js(schema : ProtocolSchema) -> String {
   out = out + date_and_patch_prefix + "\n"
   for i, pi in schema.values_patch.items {
     let prefix = if i == 0 { "    if (" } else { "    } else if (" }
-    let kind_cond = pi.kinds
-      .map(fn(k) { "item.kind === '\{k}'" })
-      .join(" || ")
+    let kind_cond = pi.kinds.map(fn(k) { "item.kind === '\{k}'" }).join(" || ")
     out = out + prefix + kind_cond + ") {\n"
     for f in pi.fields {
       let key_expr = js_key_expr(f.suffix)
@@ -217,38 +203,29 @@ pub fn emit_protocol_js(schema : ProtocolSchema) -> String {
     #|  if (Object.hasOwn(values, '$selected_row')) {
     #|    next.selected_row = values['$selected_row'] == null ? null : String(values['$selected_row']);
     #|  }
-    #|  if (Object.hasOwn(values, '$toast')) {
-    #|    next.toast = values['$toast'] ?? null;
-    #|  }
-    #|  if (Object.hasOwn(values, '$focus')) {
-    #|    next.focus = values['$focus'] ?? null;
-    #|  }
-    #|  if (Object.hasOwn(values, '$scroll_to')) {
-    #|    next.scroll_to = values['$scroll_to'] ?? null;
+    #|  for (const [src, dst] of [['$toast', 'toast'], ['$focus', 'focus'], ['$scroll_to', 'scroll_to']]) {
+    #|    if (Object.hasOwn(values, src)) next[dst] = values[src] ?? null;
     #|  }
     #|  const listEntries = Array.isArray(values.$lists) ? values.$lists : null;
-    #|  if (Array.isArray(prev.sections)) {
-    #|    next.sections = prev.sections.map((sec) => {
-    #|      const ops = findListOps(listEntries, null, sec.id);
+    #|  const patchSectionList = (sections, sheetId) => {
+    #|    let changed = false;
+    #|    const out = sections.map((sec) => {
+    #|      const ops = findListOps(listEntries, sheetId, sec.id);
     #|      const baseItems = ops && Array.isArray(sec.items) ? applyListOps(sec.items, ops) : sec.items;
     #|      const nextItems = patchUiItems(baseItems, values);
-    #|      return (ops == null && nextItems === sec.items) ? sec : { ...sec, items: nextItems };
+    #|      if (ops == null && nextItems === sec.items) return sec;
+    #|      changed = true;
+    #|      return { ...sec, items: nextItems };
     #|    });
-    #|  }
+    #|    return changed ? out : sections;
+    #|  };
+    #|  if (Array.isArray(prev.sections)) next.sections = patchSectionList(prev.sections, null);
     #|  if (Array.isArray(prev.sheets)) {
     #|    next.sheets = prev.sheets.map((sheet) => {
     #|      if (!Array.isArray(sheet.sections)) return sheet;
     #|      const sheetId = typeof sheet.id === 'string' && sheet.id ? sheet.id : null;
-    #|      let changed = false;
-    #|      const nextSections = sheet.sections.map((sec) => {
-    #|        const ops = findListOps(listEntries, sheetId, sec.id);
-    #|        const baseItems = ops && Array.isArray(sec.items) ? applyListOps(sec.items, ops) : sec.items;
-    #|        const nextItems = patchUiItems(baseItems, values);
-    #|        const secChanged = ops != null || nextItems !== sec.items;
-    #|        if (secChanged) changed = true;
-    #|        return secChanged ? { ...sec, items: nextItems } : sec;
-    #|      });
-    #|      return changed ? { ...sheet, sections: nextSections } : sheet;
+    #|      const nextSections = patchSectionList(sheet.sections, sheetId);
+    #|      return nextSections === sheet.sections ? sheet : { ...sheet, sections: nextSections };
     #|    });
     #|  }
     #|  return next;
@@ -269,9 +246,6 @@ pub fn emit_protocol_dts(schema : ProtocolSchema) -> String {
   let decls =
     #|export const PROTOCOL_VERSION: number;
     #|export const BUILTIN_ICON_NAMES: readonly DengUiBuiltinIcon[];
-    #|export const ENUM_CASES: Readonly<Record<string, readonly string[]>>;
-    #|export function enumFromOrdinal(name: string, ordinal: number): string | null;
-    #|export function builtinIconAt(ordinal: number): DengUiBuiltinIcon | null;
     #|export const SVG_PATH_MAX_LENGTH: number;
     #|export const ASSET_PATH_MAX_LENGTH: number;
     #|
@@ -337,7 +311,8 @@ pub fn emit_protocol_dts(schema : ProtocolSchema) -> String {
           _ => core
         }
       }
-      dto_ts = dto_ts + "  \{f.wire}: \{ts_ty}\{if is_opt { " | null" } else { "" }};\n"
+      dto_ts = dto_ts +
+        "  \{f.wire}: \{ts_ty}\{if is_opt { " | null" } else { "" }};\n"
     }
     dto_ts = dto_ts + "}\n"
   }

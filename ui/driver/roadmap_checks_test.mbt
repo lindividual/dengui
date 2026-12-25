@@ -9,7 +9,7 @@ priv struct ComposerModel {
 ///|
 fn composer_regression_app(broken~ : Bool) -> @core.Core[ComposerModel, Json] {
   @ui.app(
-    init=() => @core.pure({ peer: "ava", draft: "", sent: ["Welcome"] }),
+    init=() => @core.pure({ peer: "ava", draft: "", sent: ["Welcome"], }),
     update=(event, model) => {
       match event {
         { "kind": "send", .. } => {
@@ -20,13 +20,13 @@ fn composer_regression_app(broken~ : Bool) -> @core.Core[ComposerModel, Json] {
             let next_sent = model.sent.copy()
             next_sent.push(body)
             let next_draft = if broken { model.draft } else { "" }
-            @core.pure({ ..model, draft: next_draft, sent: next_sent })
+            @core.pure({ ..model, draft: next_draft, sent: next_sent, })
           }
         }
         { "kind": "draft", "value": String(next), .. } =>
-          @core.pure({ ..model, draft: next })
+          @core.pure({ ..model, draft: next, })
         { "kind": "peer", "value": String(next_peer), .. } =>
-          @core.pure({ ..model, peer: next_peer })
+          @core.pure({ ..model, peer: next_peer, })
         _ => @core.pure(model)
       }
     },
@@ -204,9 +204,9 @@ fn expressive_chat_app() -> @core.Core[ExpressiveModel, Json] {
     update=(event, model) => {
       match event {
         { "kind": "tab", "value": String(tab), .. } =>
-          @core.pure({ ..model, tab })
+          @core.pure({ ..model, tab, })
         { "kind": "toggle_notifications", .. } =>
-          @core.pure({ ..model, notifications: !model.notifications })
+          @core.pure({ ..model, notifications: !model.notifications, })
         { "kind": "send", .. } => {
           let body = model.draft.trim().to_owned()
           if body == "" {
@@ -214,16 +214,16 @@ fn expressive_chat_app() -> @core.Core[ExpressiveModel, Json] {
           } else {
             let next = model.messages.copy()
             next.push(body)
-            @core.pure({ ..model, draft: "", messages: next })
+            @core.pure({ ..model, draft: "", messages: next, })
           }
         }
-        { "kind": "clear", .. } => @core.pure({ ..model, messages: [] })
+        { "kind": "clear", .. } => @core.pure({ ..model, messages: [], })
         { "kind": "draft", "value": String(draft), .. } =>
-          @core.pure({ ..model, draft })
+          @core.pure({ ..model, draft, })
         { "kind": "name", "value": String(display_name), .. } =>
-          @core.pure({ ..model, display_name })
+          @core.pure({ ..model, display_name, })
         { "kind": "scale", "value": Number(text_pref, ..), .. } =>
-          @core.pure({ ..model, text_pref })
+          @core.pure({ ..model, text_pref, })
         _ => @core.pure(model)
       }
     },
@@ -259,16 +259,16 @@ fn expressive_chat_app() -> @core.Core[ExpressiveModel, Json] {
       )
       if model.tab == "chat" {
         let summary_node = @ui.text(
-            "chat_summary",
-            @ui.UiText::key("chat.summary", args={
-              "count": model.messages.length().to_string(),
-            }),
-            heading=2,
-          ).accessibility(
-            label=@ui.UiText::key("chat.header_a11y"),
-            hint=@ui.UiText::key("chat.header_hint"),
-            role=Header,
-          )
+          "chat_summary",
+          @ui.UiText::key("chat.summary", args={
+            "count": model.messages.length().to_string(),
+          }),
+          heading=2,
+        ).accessibility(
+          label=@ui.UiText::key("chat.header_a11y"),
+          hint=@ui.UiText::key("chat.header_hint"),
+          role=Header,
+        )
         let msg_items : Array[@ui.UiItem] = []
         if model.messages.is_empty() {
           msg_items.push(@ui.ui_row("msg_empty", @ui.UiText::key("chat.empty")))
@@ -328,16 +328,13 @@ fn expressive_chat_app() -> @core.Core[ExpressiveModel, Json] {
         let clear_btn = @ui.ui_button(
           "clear_history",
           @ui.UiText::key("settings.clear"),
-          @ui.ui_event(
-            ({ "kind": "clear" } : Json),
-            confirm={
-              title: @ui.UiText::key("confirm.clear_title"),
-              body: Some(@ui.UiText::key("confirm.clear_body")),
-              confirm_label: @ui.UiText::key("confirm.yes"),
-              cancel_label: Some(@ui.UiText::key("confirm.no")),
-              destructive: true,
-            },
-          ),
+          @ui.ui_event(({ "kind": "clear" } : Json), confirm={
+            title: @ui.UiText::key("confirm.clear_title"),
+            body: Some(@ui.UiText::key("confirm.clear_body")),
+            confirm_label: @ui.UiText::key("confirm.yes"),
+            cancel_label: Some(@ui.UiText::key("confirm.no")),
+            destructive: true,
+          }),
           role=Destructive,
         )
         @ui.ui_page(
@@ -392,7 +389,9 @@ test "roadmap check 4: chat, localized settings form, modal confirmation, a11y a
       },
       {
         "cmd": "content",
-        "expect": { "title": { "key": "settings.title", "text": "偏好设置" } },
+        "expect": {
+          "title": { "key": "settings.title", "text": "偏好设置" },
+        },
       },
       {
         "cmd": "layout",
@@ -412,7 +411,10 @@ test "roadmap check 4: chat, localized settings form, modal confirmation, a11y a
         "id": "clear_history",
         "expect": {
           "confirm": {
-            "title": { "key": "confirm.clear_title", "text": "确认清空所有消息？" },
+            "title": {
+              "key": "confirm.clear_title",
+              "text": "确认清空所有消息？",
+            },
             "confirm_label": { "key": "confirm.yes", "text": "确认清空" },
             "cancel_label": { "key": "confirm.no", "text": "取消" },
           },

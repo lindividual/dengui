@@ -42,10 +42,6 @@ test "Phase C-2: Multi-level NavigationStack round-trips JSON, wire, and Agent-N
   assert_eq(wire, page.to_json_value().stringify())
   assert_true(wire.contains("\"nav_stack\":"))
 
-  let st = @core.Dgw2StringTable::new()
-  let bin = page.encode_dgw2_screen(st)
-  assert_true(bin.length() > 0)
-
   let session = @ui.UiSession::new()
   assert_eq(session.present_json(page.to_json_value()), Ok(()))
   let snap = session.inspect_ui()

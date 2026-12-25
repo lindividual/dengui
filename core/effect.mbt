@@ -10,48 +10,15 @@ pub(all) struct Effect[Event] {
 
 ///|
 pub fn[A, B] Effect::map(self : Effect[A], f : (A) -> B) -> Effect[B] {
-  let on_result = match self.on_result {
-    Some(mapper) =>
-      Some(fn(json) {
-        match mapper(json) {
-          Some(ev) => Some(f(ev))
-          None => None
-        }
-      })
-    None => None
-  }
-  let timeout = match self.timeout {
-    Some((ms, on_to)) =>
-      Some(
-        (
-          ms,
-          fn() {
-            match on_to() {
-              Some(ev) => Some(f(ev))
-              None => None
-            }
-          },
-        ),
-      )
-    None => None
-  }
-  let next_effect = match self.next_effect {
-    Some(next) =>
-      Some(fn(res) {
-        match next(res) {
-          Some(follow) => Some(follow.map(f))
-          None => None
-        }
-      })
-    None => None
-  }
   {
     kind: self.kind,
     payload: self.payload,
-    on_result,
+    on_result: self.on_result.map(m => json => m(json).map(f)),
     cancel_key: self.cancel_key,
-    timeout,
-    next_effect,
+    timeout: self.timeout.map(t => (t.0, () => (t.1)().map(f))),
+    next_effect: self.next_effect.map(next => {
+      res => next(res).map(e => e.map(f))
+    }),
   }
 }
 
@@ -142,20 +109,10 @@ pub fn[Event] Effect::prefix_key(
     }
     return self
   }
-  let cancel_key = match self.cancel_key {
-    Some(k) => Some(prefix + ":" + k)
-    None => None
-  }
-  let next_effect = match self.next_effect {
-    Some(next) =>
-      Some(fn(res) {
-        match next(res) {
-          Some(follow) => Some(follow.prefix_key(prefix))
-          None => None
-        }
-      })
-    None => None
-  }
+  let cancel_key = self.cancel_key.map(k => prefix + ":" + k)
+  let next_effect = self.next_effect.map(next => {
+    res => next(res).map(f => f.prefix_key(prefix))
+  })
   { ..self, cancel_key, next_effect, }
 }
 
@@ -322,18 +279,20 @@ pub fn[Event] effect(
 }
 
 ///|
+fn headers_to_json(headers : Map[String, String]) -> Json {
+  let obj : Map[String, Json] = Map([])
+  for k, v in headers {
+    obj[k] = Json::string(v)
+  }
+  Json::object(obj)
+}
+
+///|
 pub fn[Event] effect_storage_get(
   key : String,
   on_result : (Json) -> Event?,
 ) -> Effect[Event] {
-  {
-    kind: "storage.get",
-    payload: Json::object({ "key": Json::string(key) }),
-    on_result: Some(on_result),
-    cancel_key: None,
-    timeout: None,
-    next_effect: None,
-  }
+  effect("storage.get", { "key": Json(key) }, on_result=Some(on_result))
 }
 
 ///|
@@ -342,17 +301,7 @@ pub fn[Event] effect_storage_set(
   value : String,
   on_result~ : ((Json) -> Event?)? = None,
 ) -> Effect[Event] {
-  {
-    kind: "storage.set",
-    payload: Json::object({
-      "key": Json::string(key),
-      "value": Json::string(value),
-    }),
-    on_result,
-    cancel_key: None,
-    timeout: None,
-    next_effect: None,
-  }
+  effect("storage.set", { "key": Json(key), "value": Json(value) }, on_result~)
 }
 
 ///|
@@ -360,14 +309,7 @@ pub fn[Event] effect_storage_remove(
   key : String,
   on_result~ : ((Json) -> Event?)? = None,
 ) -> Effect[Event] {
-  {
-    kind: "storage.remove",
-    payload: Json::object({ "key": Json::string(key) }),
-    on_result,
-    cancel_key: None,
-    timeout: None,
-    next_effect: None,
-  }
+  effect("storage.remove", { "key": Json(key) }, on_result~)
 }
 
 ///|
@@ -375,14 +317,11 @@ pub fn[Event] effect_timer_after(
   ms : Int32,
   on_result : (Json) -> Event?,
 ) -> Effect[Event] {
-  {
-    kind: "timer.after",
-    payload: Json::object({ "ms": Json::number(ms.to_double()) }),
-    on_result: Some(on_result),
-    cancel_key: None,
-    timeout: None,
-    next_effect: None,
-  }
+  effect(
+    "timer.after",
+    { "ms": Json(ms.to_double()) },
+    on_result=Some(on_result),
+  )
 }
 
 ///|
@@ -390,14 +329,7 @@ pub fn[Event] effect_clipboard_write(
   text : String,
   on_result~ : ((Json) -> Event?)? = None,
 ) -> Effect[Event] {
-  {
-    kind: "clipboard.write",
-    payload: Json::object({ "text": Json::string(text) }),
-    on_result,
-    cancel_key: None,
-    timeout: None,
-    next_effect: None,
-  }
+  effect("clipboard.write", { "text": Json(text) }, on_result~)
 }
 
 ///|
@@ -408,27 +340,15 @@ pub fn[Event] effect_http(
   body~ : String? = None,
   on_result : (Json) -> Event?,
 ) -> Effect[Event] {
-  let headers_obj : Map[String, Json] = Map([])
-  for k, v in headers {
-    headers_obj[k] = Json::string(v)
-  }
   let payload : Map[String, Json] = {
-    "method": Json::string(http_method),
-    "url": Json::string(url),
-    "headers": Json::object(headers_obj),
+    "method": Json(http_method),
+    "url": Json(url),
+    "headers": headers_to_json(headers),
   }
-  match body {
-    Some(b) => payload["body"] = Json::string(b)
-    None => ()
+  if body is Some(b) {
+    payload["body"] = Json(b)
   }
-  {
-    kind: "http.request",
-    payload: Json::object(payload),
-    on_result: Some(on_result),
-    cancel_key: None,
-    timeout: None,
-    next_effect: None,
-  }
+  effect("http.request", Json::object(payload), on_result=Some(on_result))
 }
 
 ///|
@@ -437,14 +357,7 @@ pub fn[Event] effect_ws_send(
   message : Json,
   on_result~ : ((Json) -> Event?)? = None,
 ) -> Effect[Event] {
-  {
-    kind: "ws.send",
-    payload: Json::object({ "key": Json::string(sub_key), "message": message }),
-    on_result,
-    cancel_key: None,
-    timeout: None,
-    next_effect: None,
-  }
+  effect("ws.send", { "key": Json(sub_key), "message": message }, on_result~)
 }
 
 ///|
@@ -453,17 +366,11 @@ pub fn[Event] effect_db_query(
   params~ : Array[Json] = [],
   on_result : (Json) -> Event?,
 ) -> Effect[Event] {
-  {
-    kind: "db.query",
-    payload: Json::object({
-      "sql": Json::string(sql),
-      "params": Json::array(params),
-    }),
-    on_result: Some(on_result),
-    cancel_key: None,
-    timeout: None,
-    next_effect: None,
-  }
+  effect(
+    "db.query",
+    { "sql": Json(sql), "params": Json::array(params) },
+    on_result=Some(on_result),
+  )
 }
 
 ///|
@@ -472,17 +379,11 @@ pub fn[Event] effect_db_exec(
   params~ : Array[Json] = [],
   on_result~ : ((Json) -> Event?)? = None,
 ) -> Effect[Event] {
-  {
-    kind: "db.exec",
-    payload: Json::object({
-      "sql": Json::string(sql),
-      "params": Json::array(params),
-    }),
-    on_result,
-    cancel_key: None,
-    timeout: None,
-    next_effect: None,
-  }
+  effect(
+    "db.exec",
+    { "sql": Json(sql), "params": Json::array(params) },
+    on_result~,
+  )
 }
 
 ///|
@@ -498,10 +399,7 @@ pub fn db_stmt(sql : String, params~ : Array[Json] = []) -> DbStatement {
 
 ///|
 fn DbStatement::to_json_value(self : DbStatement) -> Json {
-  Json::object({
-    "sql": Json::string(self.sql),
-    "params": Json::array(self.params),
-  })
+  { "sql": Json(self.sql), "params": Json::array(self.params) }
 }
 
 ///|
@@ -523,16 +421,11 @@ pub fn[Event] effect_db_batch(
   statements : Array[DbStatement],
   on_result~ : ((Json) -> Event?)? = None,
 ) -> Effect[Event] {
-  {
-    kind: "db.batch",
-    payload: Json::object({
-      "statements": Json::array(statements.map(fn(s) { s.to_json_value() })),
-    }),
-    on_result,
-    cancel_key: None,
-    timeout: None,
-    next_effect: None,
-  }
+  effect(
+    "db.batch",
+    { "statements": Json::array(statements.map(s => s.to_json_value())) },
+    on_result~,
+  )
 }
 
 ///|
@@ -541,26 +434,19 @@ pub fn[Event] effect_db_migrate(
   on_result~ : ((Json) -> Event?)? = None,
 ) -> Effect[Event] {
   let sorted = migrations.copy()
-  sorted.sort_by(fn(a, b) { a.version.compare(b.version) })
-  {
-    kind: "db.migrate",
-    payload: Json::object({
+  sorted.sort_by((a, b) => a.version.compare(b.version))
+  effect(
+    "db.migrate",
+    {
       "migrations": Json::array(
-        sorted.map(fn(m) {
-          Json::object({
-            "version": Json::number(m.version.to_double()),
-            "statements": Json::array(
-              m.statements.map(fn(s) { s.to_json_value() }),
-            ),
-          })
+        sorted.map(m => {
+          "version": Json(m.version.to_double()),
+          "statements": Json::array(m.statements.map(s => s.to_json_value())),
         }),
       ),
-    }),
-    on_result,
-    cancel_key: None,
-    timeout: None,
-    next_effect: None,
-  }
+    },
+    on_result~,
+  )
 }
 
 ///|
@@ -568,14 +454,7 @@ pub fn[Event] effect_file_stat(
   path : String,
   on_result : (Json) -> Event?,
 ) -> Effect[Event] {
-  {
-    kind: "file.stat",
-    payload: Json::object({ "path": Json::string(path) }),
-    on_result: Some(on_result),
-    cancel_key: None,
-    timeout: None,
-    next_effect: None,
-  }
+  effect("file.stat", { "path": Json(path) }, on_result=Some(on_result))
 }
 
 ///|
@@ -583,14 +462,7 @@ pub fn[Event] effect_file_delete(
   path : String,
   on_result~ : ((Json) -> Event?)? = None,
 ) -> Effect[Event] {
-  {
-    kind: "file.delete",
-    payload: Json::object({ "path": Json::string(path) }),
-    on_result,
-    cancel_key: None,
-    timeout: None,
-    next_effect: None,
-  }
+  effect("file.delete", { "path": Json(path) }, on_result~)
 }
 
 ///|
@@ -599,14 +471,7 @@ pub fn[Event] effect_file_copy(
   dst : String,
   on_result~ : ((Json) -> Event?)? = None,
 ) -> Effect[Event] {
-  {
-    kind: "file.copy",
-    payload: Json::object({ "src": Json::string(src), "dst": Json::string(dst) }),
-    on_result,
-    cancel_key: None,
-    timeout: None,
-    next_effect: None,
-  }
+  effect("file.copy", { "src": Json(src), "dst": Json(dst) }, on_result~)
 }
 
 ///|
@@ -618,24 +483,17 @@ pub fn[Event] effect_http_upload(
   headers~ : Map[String, String] = Map([]),
   on_result : (Json) -> Event?,
 ) -> Effect[Event] {
-  let headers_obj : Map[String, Json] = Map([])
-  for k, v in headers {
-    headers_obj[k] = Json::string(v)
-  }
-  {
-    kind: "http.upload",
-    payload: Json::object({
-      "method": Json::string(http_method),
-      "url": Json::string(url),
-      "file_path": Json::string(file_path),
-      "field_name": Json::string(field_name),
-      "headers": Json::object(headers_obj),
-    }),
-    on_result: Some(on_result),
-    cancel_key: None,
-    timeout: None,
-    next_effect: None,
-  }
+  effect(
+    "http.upload",
+    {
+      "method": Json(http_method),
+      "url": Json(url),
+      "file_path": Json(file_path),
+      "field_name": Json(field_name),
+      "headers": headers_to_json(headers),
+    },
+    on_result=Some(on_result),
+  )
 }
 
 ///|
@@ -645,58 +503,30 @@ pub fn[Event] effect_http_download(
   headers~ : Map[String, String] = Map([]),
   on_result : (Json) -> Event?,
 ) -> Effect[Event] {
-  let headers_obj : Map[String, Json] = Map([])
-  for k, v in headers {
-    headers_obj[k] = Json::string(v)
-  }
-  {
-    kind: "http.download",
-    payload: Json::object({
-      "url": Json::string(url),
-      "dest_path": Json::string(dest_path),
-      "headers": Json::object(headers_obj),
-    }),
-    on_result: Some(on_result),
-    cancel_key: None,
-    timeout: None,
-    next_effect: None,
-  }
+  effect(
+    "http.download",
+    {
+      "url": Json(url),
+      "dest_path": Json(dest_path),
+      "headers": headers_to_json(headers),
+    },
+    on_result=Some(on_result),
+  )
 }
 
 ///|
 pub fn[Event] effect_haptic(style : String) -> Effect[Event] {
-  {
-    kind: "haptic.impact",
-    payload: Json::object({ "style": Json::string(style) }),
-    on_result: None,
-    cancel_key: None,
-    timeout: None,
-    next_effect: None,
-  }
+  effect("haptic.impact", { "style": Json(style) })
 }
 
 ///|
 pub fn[Event] effect_cancel(effect_id : Int32) -> Effect[Event] {
-  {
-    kind: "effect.cancel",
-    payload: Json::object({ "id": Json::number(effect_id.to_double()) }),
-    on_result: None,
-    cancel_key: None,
-    timeout: None,
-    next_effect: None,
-  }
+  effect("effect.cancel", { "id": Json(effect_id.to_double()) })
 }
 
 ///|
 pub fn[Event] effect_cancel_key(key : String) -> Effect[Event] {
-  {
-    kind: "effect.cancel_key",
-    payload: Json::object({ "key": Json::string(key) }),
-    on_result: None,
-    cancel_key: None,
-    timeout: None,
-    next_effect: None,
-  }
+  effect("effect.cancel_key", { "key": Json(key) })
 }
 
 ///|

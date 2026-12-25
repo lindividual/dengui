@@ -99,11 +99,11 @@ fn wrap_phase(p : Double) -> Double {
 ///|
 pub fn reduce(ev : Event, m : Model) -> Model {
   match ev {
-    SetFreq(f) => { ..m, freq: f.clamp(min=1.0, max=12.0) }
-    SetAmp(a) => { ..m, amp: a.clamp(min=10.0, max=100.0) }
-    SetPhase(p) => { ..m, phase: wrap_phase(p) }
-    SetKind(k) => { ..m, kind: k }
-    TogglePlay => { ..m, playing: !m.playing }
+    SetFreq(f) => { ..m, freq: f.clamp(min=1.0, max=12.0), }
+    SetAmp(a) => { ..m, amp: a.clamp(min=10.0, max=100.0), }
+    SetPhase(p) => { ..m, phase: wrap_phase(p), }
+    SetKind(k) => { ..m, kind: k, }
+    TogglePlay => { ..m, playing: !m.playing, }
     ResetPhase =>
       {
         ..m,
@@ -114,11 +114,11 @@ pub fn reduce(ev : Event, m : Model) -> Model {
       }
     Tick =>
       if m.playing {
-        { ..m, phase: wrap_phase(m.phase + 0.16) }
+        { ..m, phase: wrap_phase(m.phase + 0.16), }
       } else {
         m
       }
-    DismissToast => { ..m, toast_msg: None }
+    DismissToast => { ..m, toast_msg: None, }
   }
 }
 
@@ -174,26 +174,30 @@ fn main_layout(input : MainInput) -> @ui.UiLayout {
     angle=135,
   )
   let scope_card = @ui.column(
-    [
-      @ui.text(
-        "scope-title",
-        Literal("\{kind_label(input.kind)} · \{input.freq} Hz · \{amp_pct}%"),
-        size=15,
-        weight=600,
-      ),
-      @ui.custom_slot(
-        "oscilloscope",
-        "wave",
-        Literal("Oscilloscope Canvas (drag horizontally in host to scrub phase)"),
-        ratio=2.1,
-      ),
-    ],
-    gap=10,
-  )
-  .padding(x=14, y=14)
-  .radius(16)
-  .elevation(1)
-  .background_gradient(hero_grad)
+      [
+        @ui.text(
+          "scope-title",
+          Literal(
+            "\{kind_label(input.kind)} · \{input.freq} Hz · \{amp_pct}%",
+          ),
+          size=15,
+          weight=600,
+        ),
+        @ui.custom_slot(
+          "oscilloscope",
+          "wave",
+          Literal(
+            "Oscilloscope Canvas (drag horizontally in host to scrub phase)",
+          ),
+          ratio=2.1,
+        ),
+      ],
+      gap=10,
+    )
+    .padding(x=14, y=14)
+    .radius(16)
+    .elevation(1)
+    .background_gradient(hero_grad)
 
   let controls = @ui.ui_section(
     "wave-controls",
@@ -229,7 +233,11 @@ fn main_layout(input : MainInput) -> @ui.UiLayout {
         style=Segmented,
         selected=kind_wire(input.kind),
         options=[
-          { value: "sine", label: Literal("Sine"), action: @ui.ui_event(SetKind(Sine)) },
+          {
+            value: "sine",
+            label: Literal("Sine"),
+            action: @ui.ui_event(SetKind(Sine)),
+          },
           {
             value: "square",
             label: Literal("Square"),

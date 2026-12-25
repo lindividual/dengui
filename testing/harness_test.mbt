@@ -320,3 +320,99 @@ test "testing harness flags concurrent db.migrate+query violations and verifies 
   assert_eq(good_app.model(), "timed_out")
   good_app.assert_replay_verified()
 }
+
+///|
+test "TestApp capability resolution and http stream helpers" {
+  let spec : @core.AppSpec[Array[String], String] = @core.AppSpec::new(
+    init=fn() { @core.pure([]) },
+    update=fn(ev, log) {
+      match ev {
+        "sec" =>
+          @core.with_effect(
+            log,
+            @core.effect_secure_storage_get("k", res => {
+              match res {
+                Ok(Some(v)) => Some("got:" + v)
+                Ok(None) => Some("got:none")
+                Err(e) => Some("err:" + e.code.as_wire())
+              }
+            }),
+          )
+        "perm" =>
+          @core.with_effect(
+            log,
+            @core.effect_permission_request("camera", res => {
+              match res {
+                Ok(Granted) => Some("perm:granted")
+                Ok(Denied) => Some("perm:denied")
+                Ok(Restricted) => Some("perm:restricted")
+                Ok(Undetermined) => Some("perm:undetermined")
+                Err(e) => Some("err:" + e.code.as_wire())
+              }
+            }),
+          )
+        "bio" =>
+          @core.with_effect(
+            log,
+            @core.effect_biometrics_authenticate("unlock", res => {
+              match res {
+                Ok(true) => Some("bio:ok")
+                Ok(false) => Some("bio:no")
+                Err(e) => Some("err:" + e.code.as_wire())
+              }
+            }),
+          )
+        "fail" =>
+          @core.with_effect(
+            log,
+            @core.effect_open_url("https://example.com", res => {
+              match res {
+                Ok(_) => Some("open:ok")
+                Err(e) => Some("err:" + e.code.as_wire())
+              }
+            }),
+          )
+        msg => {
+          let next = log.copy()
+          next.push(msg)
+          @core.pure(next)
+        }
+      }
+    },
+    subscriptions=fn(_, _) {
+      [
+        @core.sub_http_stream_typed("sse", "https://example.com/sse", res => {
+          match res {
+            Ok(Message(event~, data~, id~)) => {
+              let id_str = id.unwrap_or("")
+              Some("sse:\{event}:\{data}:\{id_str}")
+            }
+            Ok(Done) => Some("sse:done")
+            Err(e) => Some("sse:err:" + e.code.as_wire())
+          }
+        }),
+      ]
+    },
+    view_model=fn(m, _) { Json::array(m.map(Json::string)) },
+    decode_event=fn(_) { Err("unused") },
+  )
+  let app = @testing.TestApp::start(spec)
+  app.dispatch("sec")
+  app.resolve_secure_storage_get(Some("tok"))
+  app.dispatch("sec")
+  app.resolve_secure_storage_get(None)
+  app.dispatch("perm")
+  app.resolve_permission(Granted)
+  app.dispatch("bio")
+  app.resolve_biometrics(true)
+  app.dispatch("fail")
+  app.resolve_capability_error("url.open", Unavailable, message="offline")
+  app.emit_http_stream_event("sse", "hi", event="delta", id="7")
+  app.emit_http_stream_done("sse")
+  app.emit_http_stream_error("sse", Timeout)
+  app.assert_settled()
+  assert_eq(app.model(), [
+    "got:tok", "got:none", "perm:granted", "bio:ok", "err:unavailable", "sse:delta:hi:7",
+    "sse:done", "sse:err:timeout",
+  ])
+}

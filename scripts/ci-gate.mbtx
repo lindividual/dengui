@@ -384,7 +384,6 @@ async fn run_web_gate(state : GateState) -> Unit {
       "--test", "hosts/web/deng-navigation.test.mjs",
       "hosts/web/deng-icons.test.mjs", "hosts/web/deng-gestures.test.mjs",
       "hosts/web/semantic-conformance.test.mjs",
-      "hosts/web/deng-wire-binary.test.mjs",
     ]),
   )
   ignore(
@@ -478,25 +477,6 @@ async fn run_apple_gate(state : GateState) -> Unit {
     return
   }
 
-  let ks_swift = "/tmp/ci-gate-KitchenSink.swift"
-  if step(
-    state,
-    "codegen KitchenSink Swift",
-    state.root,
-    "moon",
-    [
-      "run", "--target", "native", "scripts/cmd/dengui", "--", "codegen",
-      "codegen/kitchen_sink_schema.json", "--swift", ks_swift,
-    ],
-  ) {
-    ignore(
-      step(state, "swiftc -typecheck KitchenSink.swift", state.root, "swiftc", [
-        "-typecheck", "-swift-version", "6", ks_swift,
-      ]),
-    )
-  }
-  ignore(run_cmd(state.root, "rm", ["-f", ks_swift]))
-
   let tokens_swift = "/tmp/ci-gate-KitchenSinkTokens.swift"
   if step(
     state,
@@ -560,13 +540,11 @@ async fn run_apple_gate(state : GateState) -> Unit {
         "hosts/apple/EffectRuntime.swift",
         "hosts/apple/HostPlugins.swift",
         "hosts/apple/DengCore.swift",
-        "hosts/apple/DengWireBinary.swift",
         "hosts/apple/DengCapabilities.generated.swift",
         "hosts/apple/DengSemanticProtocol.generated.swift",
         "hosts/apple/DengSemanticModels.swift",
         "hosts/apple/DengSemanticControls.swift",
         "hosts/apple/DengSemanticUI.swift",
-        "hosts/apple/DengInlineContent.swift",
         "hosts/apple/DengMotion.swift",
         "hosts/apple/DengBars.swift",
         "hosts/apple/DengGraphic.swift",

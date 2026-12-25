@@ -1,8 +1,14 @@
 import AVFoundation
 import Foundation
+import LocalAuthentication
 import Photos
 import Security
 import UserNotifications
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 typealias AppleSignInPlugin = DengAppleSignInPlugin
 typealias GoogleSignInPlugin = DengGoogleSignInPlugin
@@ -13,6 +19,8 @@ typealias BiometricsPlugin = DengBiometricsPlugin
 typealias SharePlugin = DengSharePlugin
 typealias FilePickerPlugin = DengFilePickerPlugin
 typealias NotificationsPlugin = DengNotificationsPlugin
+typealias ClipboardReadPlugin = DengClipboardReadPlugin
+typealias UrlOpenerPlugin = DengUrlOpenerPlugin
 
 enum HostCapabilities {
   static func ok(_ value: JSONValue) -> JSONValue {
@@ -129,25 +137,7 @@ enum HostPlugins {
     on runtime: EffectRuntime,
     plugin: (any PermissionPlugin)? = nil
   ) {
-    runtime.register(kind: DengCapabilityKinds.permissionCheck) { payload in
-      guard let plugin else {
-        return HostCapabilities.unsupported(DengCapabilityKinds.permissionCheck)
-      }
-      guard let permission = payload["permission"]?.stringValue, !permission.isEmpty else {
-        return HostCapabilities.error(code: .invalidInput, message: "missing permission")
-      }
-      return await plugin.check(permission: permission)
-    }
-
-    runtime.register(kind: DengCapabilityKinds.permissionRequest) { payload in
-      guard let plugin else {
-        return HostCapabilities.unsupported(DengCapabilityKinds.permissionRequest)
-      }
-      guard let permission = payload["permission"]?.stringValue, !permission.isEmpty else {
-        return HostCapabilities.error(code: .invalidInput, message: "missing permission")
-      }
-      return await plugin.request(permission: permission)
-    }
+    DengCapabilityRegistrar.registerPermissionPlugin(on: runtime, plugin: plugin)
   }
 
   static func registerExtendedCapabilities(
@@ -157,64 +147,19 @@ enum HostPlugins {
     filePicker: (any FilePickerPlugin)? = nil,
     notifications: (any NotificationsPlugin)? = nil
   ) {
-    runtime.register(kind: DengCapabilityKinds.biometricsAuthenticate) { payload in
-      guard let plugin = biometrics else {
-        return HostCapabilities.unsupported(DengCapabilityKinds.biometricsAuthenticate)
-      }
-      guard let reason = payload["reason"]?.stringValue, !reason.isEmpty else {
-        return HostCapabilities.error(code: .invalidInput, message: "missing reason")
-      }
-      let allowFallback = payload["allow_fallback"]?.boolValue
-      return await plugin.authenticate(reason: reason, allowFallback: allowFallback)
-    }
+    DengCapabilityRegistrar.registerBiometricsPlugin(on: runtime, plugin: biometrics)
+    DengCapabilityRegistrar.registerSharePlugin(on: runtime, plugin: share)
+    DengCapabilityRegistrar.registerFilePickerPlugin(on: runtime, plugin: filePicker)
+    DengCapabilityRegistrar.registerNotificationsPlugin(on: runtime, plugin: notifications)
+  }
 
-    runtime.register(kind: DengCapabilityKinds.shareSheet) { payload in
-      guard let plugin = share else {
-        return HostCapabilities.unsupported(DengCapabilityKinds.shareSheet)
-      }
-      return await plugin.share(
-        text: payload["text"]?.stringValue,
-        url: payload["url"]?.stringValue,
-        title: payload["title"]?.stringValue
-      )
-    }
-
-    runtime.register(kind: DengCapabilityKinds.filePickerPick) { payload in
-      guard let plugin = filePicker else {
-        return HostCapabilities.unsupported(DengCapabilityKinds.filePickerPick)
-      }
-      return await plugin.pick(
-        mimeTypes: payload["mime_types"]?.stringValue,
-        multiple: payload["multiple"]?.boolValue
-      )
-    }
-
-    runtime.register(kind: DengCapabilityKinds.notificationsSchedule) { payload in
-      guard let plugin = notifications else {
-        return HostCapabilities.unsupported(DengCapabilityKinds.notificationsSchedule)
-      }
-      guard let id = payload["id"]?.stringValue, !id.isEmpty,
-            let title = payload["title"]?.stringValue, !title.isEmpty else {
-        return HostCapabilities.error(code: .invalidInput, message: "missing id or title")
-      }
-      let delayMs = payload["delay_ms"]?.doubleValue.map { Int($0) }
-      return await plugin.schedule(
-        id: id,
-        title: title,
-        body: payload["body"]?.stringValue,
-        delayMs: delayMs
-      )
-    }
-
-    runtime.register(kind: DengCapabilityKinds.notificationsCancel) { payload in
-      guard let plugin = notifications else {
-        return HostCapabilities.unsupported(DengCapabilityKinds.notificationsCancel)
-      }
-      guard let id = payload["id"]?.stringValue, !id.isEmpty else {
-        return HostCapabilities.error(code: .invalidInput, message: "missing id")
-      }
-      return await plugin.cancel(id: id)
-    }
+  static func registerSystemDefaults(on runtime: EffectRuntime) {
+    registerSecureStorage(on: runtime)
+    registerPermissions(on: runtime, plugin: AppleSystemPermissions())
+    DengCapabilityRegistrar.registerBiometricsPlugin(on: runtime, plugin: AppleBiometricsPlugin())
+    DengCapabilityRegistrar.registerNotificationsPlugin(on: runtime, plugin: AppleNotificationsPlugin())
+    DengCapabilityRegistrar.registerClipboardReadPlugin(on: runtime, plugin: AppleClipboardReadPlugin())
+    DengCapabilityRegistrar.registerUrlOpenerPlugin(on: runtime, plugin: AppleUrlOpenerPlugin())
   }
 
   static func register(
@@ -227,7 +172,9 @@ enum HostPlugins {
     biometrics: (any BiometricsPlugin)? = nil,
     share: (any SharePlugin)? = nil,
     filePicker: (any FilePickerPlugin)? = nil,
-    notifications: (any NotificationsPlugin)? = nil
+    notifications: (any NotificationsPlugin)? = nil,
+    clipboardRead: (any ClipboardReadPlugin)? = nil,
+    urlOpener: (any UrlOpenerPlugin)? = nil
   ) {
     registerPermissions(on: runtime, plugin: permissions)
     registerExtendedCapabilities(
@@ -237,36 +184,15 @@ enum HostPlugins {
       filePicker: filePicker,
       notifications: notifications
     )
-
-    runtime.register(kind: DengCapabilityKinds.authAppleSignin) { _ in
-      guard let plugin = appleSignIn else {
-        return HostCapabilities.unsupported(DengCapabilityKinds.authAppleSignin)
-      }
-      return await plugin.signIn()
+    DengCapabilityRegistrar.registerAppleSignInPlugin(on: runtime, plugin: appleSignIn)
+    DengCapabilityRegistrar.registerGoogleSignInPlugin(on: runtime, plugin: googleSignIn)
+    DengCapabilityRegistrar.registerPhotoPickerPlugin(on: runtime, plugin: photoPicker)
+    DengCapabilityRegistrar.registerStoreKitPlugin(on: runtime, plugin: storeKit)
+    if let clipboardRead {
+      DengCapabilityRegistrar.registerClipboardReadPlugin(on: runtime, plugin: clipboardRead)
     }
-
-    runtime.register(kind: DengCapabilityKinds.authGoogleSignin) { _ in
-      guard let plugin = googleSignIn else {
-        return HostCapabilities.unsupported(DengCapabilityKinds.authGoogleSignin)
-      }
-      return await plugin.signIn()
-    }
-
-    runtime.register(kind: DengCapabilityKinds.photosPick) { _ in
-      guard let plugin = photoPicker else {
-        return HostCapabilities.unsupported(DengCapabilityKinds.photosPick)
-      }
-      return await plugin.pickPhoto()
-    }
-
-    runtime.register(kind: DengCapabilityKinds.iapPurchase) { payload in
-      guard let plugin = storeKit else {
-        return HostCapabilities.unsupported(DengCapabilityKinds.iapPurchase)
-      }
-      guard let productId = payload["product_id"]?.stringValue, !productId.isEmpty else {
-        return HostCapabilities.error(code: .invalidInput, message: "missing product_id")
-      }
-      return await plugin.purchase(productId: productId)
+    if let urlOpener {
+      DengCapabilityRegistrar.registerUrlOpenerPlugin(on: runtime, plugin: urlOpener)
     }
   }
 }
@@ -345,5 +271,102 @@ struct AppleSystemPermissions: PermissionPlugin {
     default:
       return HostCapabilities.unsupported("permission.\(permission)")
     }
+  }
+}
+
+struct AppleBiometricsPlugin: BiometricsPlugin {
+  func authenticate(reason: String, allowFallback: Bool?) async -> JSONValue {
+    let context = LAContext()
+    let policy: LAPolicy = (allowFallback ?? true)
+      ? .deviceOwnerAuthentication
+      : .deviceOwnerAuthenticationWithBiometrics
+    var authError: NSError?
+    guard context.canEvaluatePolicy(policy, error: &authError) else {
+      let msg = authError?.localizedDescription ?? "biometrics unavailable"
+      return HostCapabilities.error(code: .unavailable, message: msg, retryable: false)
+    }
+    do {
+      let success = try await context.evaluatePolicy(policy, localizedReason: reason)
+      return HostCapabilities.ok(.object(["authenticated": .bool(success)]))
+    } catch let error as LAError {
+      switch error.code {
+      case .userCancel, .appCancel, .systemCancel:
+        return HostCapabilities.error(code: .cancelled, message: error.localizedDescription, retryable: false)
+      case .biometryNotAvailable, .biometryNotEnrolled, .passcodeNotSet:
+        return HostCapabilities.error(code: .unavailable, message: error.localizedDescription, retryable: false)
+      default:
+        return HostCapabilities.error(code: .permissionDenied, message: error.localizedDescription, retryable: false)
+      }
+    } catch {
+      return HostCapabilities.error(code: .ioError, message: error.localizedDescription, retryable: false)
+    }
+  }
+}
+
+struct AppleNotificationsPlugin: NotificationsPlugin {
+  func schedule(id: String, title: String, body: String?, delayMs: Int?) async -> JSONValue {
+    guard Bundle.main.bundleURL.pathExtension == "app" else {
+      return HostCapabilities.error(code: .unavailable, message: "UNUserNotificationCenter requires an app bundle")
+    }
+    let content = UNMutableNotificationContent()
+    content.title = title
+    if let body { content.body = body }
+    let delaySeconds = max(0.0, Double(delayMs ?? 0) / 1000.0)
+    let trigger: UNNotificationTrigger? = delaySeconds > 0
+      ? UNTimeIntervalNotificationTrigger(timeInterval: max(1.0, delaySeconds), repeats: false)
+      : nil
+    let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
+    do {
+      try await UNUserNotificationCenter.current().add(request)
+      return HostCapabilities.ok(.object(["scheduled": .bool(true)]))
+    } catch {
+      return HostCapabilities.error(code: .ioError, message: error.localizedDescription)
+    }
+  }
+
+  func cancel(id: String) async -> JSONValue {
+    guard Bundle.main.bundleURL.pathExtension == "app" else {
+      return HostCapabilities.error(code: .unavailable, message: "UNUserNotificationCenter requires an app bundle")
+    }
+    UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
+    return HostCapabilities.ok(.object(["cancelled": .bool(true)]))
+  }
+}
+
+struct AppleClipboardReadPlugin: ClipboardReadPlugin {
+  func read() async -> JSONValue {
+    let text: String? = await MainActor.run {
+      #if os(macOS)
+      NSPasteboard.general.string(forType: .string)
+      #else
+      UIPasteboard.general.string
+      #endif
+    }
+    if let text {
+      return HostCapabilities.ok(.object(["found": .bool(true), "text": .string(text)]))
+    }
+    return HostCapabilities.ok(.object(["found": .bool(false), "text": .null]))
+  }
+}
+
+struct AppleUrlOpenerPlugin: UrlOpenerPlugin {
+  private static let allowedSchemes: Set<String> = ["http", "https", "mailto", "tel"]
+
+  func open(url: String) async -> JSONValue {
+    guard let parsed = URL(string: url),
+          let scheme = parsed.scheme?.lowercased(),
+          Self.allowedSchemes.contains(scheme) else {
+      return HostCapabilities.error(code: .invalidInput, message: "unsupported or invalid url scheme")
+    }
+    let opened: Bool = await MainActor.run {
+      #if os(macOS)
+      NSWorkspace.shared.open(parsed)
+      #else
+      guard UIApplication.shared.canOpenURL(parsed) else { return false }
+      UIApplication.shared.open(parsed)
+      return true
+      #endif
+    }
+    return HostCapabilities.ok(.object(["opened": .bool(opened)]))
   }
 }

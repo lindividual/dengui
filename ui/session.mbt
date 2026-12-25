@@ -115,6 +115,44 @@ fn UiSession::put_target(
 }
 
 ///|
+fn UiSession::add_trigger(
+  self : UiSession,
+  id : String,
+  role : String,
+  label : UiText,
+  action : UiAction,
+  option~ : String? = None,
+  disabled~ : Bool = false,
+  selected~ : Bool? = None,
+) -> Unit {
+  self.put_target(id, option, {
+    role,
+    label,
+    disabled,
+    selected,
+    binding: Trigger(action),
+  })
+}
+
+///|
+fn UiSession::add_input(
+  self : UiSession,
+  id : String,
+  role : String,
+  label : UiText,
+  spec : InputSpec,
+  disabled~ : Bool = false,
+) -> Unit {
+  self.put_target(id, None, {
+    role,
+    label,
+    disabled,
+    selected: None,
+    binding: Input(spec),
+  })
+}
+
+///|
 fn UiSession::get_target(
   self : UiSession,
   id : String,
@@ -174,13 +212,12 @@ fn UiSession::index(self : UiSession) -> Unit {
         }
       }
       if !ids.is_empty() {
-        self.put_target(section.id, None, {
-          role: "reorder_list",
-          label: section.header.unwrap_or(Literal(section.id)),
-          disabled: false,
-          selected: None,
-          binding: Input(ReorderInput(ids~)),
-        })
+        self.add_input(
+          section.id,
+          "reorder_list",
+          section.header.unwrap_or(Literal(section.id)),
+          ReorderInput(ids~),
+        )
       }
     }
     if section.composition is Some(tree) {
@@ -191,60 +228,55 @@ fn UiSession::index(self : UiSession) -> Unit {
         Button(b) if section_index == 0 &&
           navigation is Some(nav) &&
           nav.includes(b.id) =>
-          self.put_target(b.id, None, {
-            role: "destination",
-            label: b.label,
-            disabled: b.disabled,
-            selected: Some(b.id == nav.selected),
-            binding: Trigger(b.action),
-          })
+          self.add_trigger(
+            b.id,
+            "destination",
+            b.label,
+            b.action,
+            disabled=b.disabled,
+            selected=Some(b.id == nav.selected),
+          )
         Button(b) => self.add_button_target(b)
         Row(id~, title~, disabled~, action~, actions~, ..) => {
           if action is Some(a) {
-            self.put_target(id, None, {
-              role: "row",
-              label: title,
-              disabled,
-              selected: None,
-              binding: Trigger(a),
-            })
+            self.add_trigger(id, "row", title, a, disabled~)
           }
           for b in actions {
-            self.put_target(b.id, None, {
-              role: "row_action",
-              label: b.label,
-              disabled: disabled || b.disabled,
-              selected: None,
-              binding: Trigger(b.action),
-            })
+            self.add_trigger(
+              b.id,
+              "row_action",
+              b.label,
+              b.action,
+              disabled=disabled || b.disabled,
+            )
           }
         }
         TextField(id~, title~, value~, disabled~, secure~, on_submit~, ..) => {
-          self.put_target(id, None, {
-            role: "text_field",
-            label: title,
-            disabled,
-            selected: None,
-            binding: Input(TextInput(value, multiline=false, secure~)),
-          })
+          self.add_input(
+            id,
+            "text_field",
+            title,
+            TextInput(value, multiline=false, secure~),
+            disabled~,
+          )
           if on_submit is Some(submit) {
-            self.put_target(id + ".$submit", None, {
-              role: "submit",
-              label: title,
-              disabled,
-              selected: None,
-              binding: Trigger(submit),
-            })
+            self.add_trigger(
+              id + ".$submit",
+              "submit",
+              title,
+              submit,
+              disabled~,
+            )
           }
         }
         TextArea(id~, title~, value~, disabled~, ..) =>
-          self.put_target(id, None, {
-            role: "text_area",
-            label: title,
-            disabled,
-            selected: None,
-            binding: Input(TextInput(value, multiline=true, secure=false)),
-          })
+          self.add_input(
+            id,
+            "text_area",
+            title,
+            TextInput(value, multiline=true, secure=false),
+            disabled~,
+          )
         SearchPicker(
           id~,
           title~,
@@ -254,93 +286,65 @@ fn UiSession::index(self : UiSession) -> Unit {
           disabled~,
           ..
         ) =>
-          self.put_target(id, None, {
-            role: "search_picker",
-            label: title,
-            disabled,
-            selected: None,
-            binding: Input(
-              ChoiceInput(
-                selected~,
-                values=options.map(c => c.value),
-                clearable~,
-              ),
-            ),
-          })
+          self.add_input(
+            id,
+            "search_picker",
+            title,
+            ChoiceInput(selected~, values=options.map(c => c.value), clearable~),
+            disabled~,
+          )
         Toggle(id~, title~, checked~, action~, ..) =>
-          self.put_target(id, None, {
-            role: "toggle",
-            label: title,
-            disabled: false,
-            selected: Some(checked),
-            binding: Trigger(action),
-          })
+          self.add_trigger(id, "toggle", title, action, selected=Some(checked))
         Picker(id~, options~, selected~, ..) =>
           for option in options {
-            self.put_target(id, Some(option.value), {
-              role: "option",
-              label: option.label,
-              disabled: false,
-              selected: Some(option.value == selected),
-              binding: Trigger(option.action),
-            })
+            self.add_trigger(
+              id,
+              "option",
+              option.label,
+              option.action,
+              option=Some(option.value),
+              selected=Some(option.value == selected),
+            )
           }
         Slider(id~, title~, value~, min~, max~, disabled~, ..) =>
-          self.put_target(id, None, {
-            role: "slider",
-            label: title,
-            disabled,
-            selected: None,
-            binding: Input(SliderInput(value~, min~, max~)),
-          })
+          self.add_input(
+            id,
+            "slider",
+            title,
+            SliderInput(value~, min~, max~),
+            disabled~,
+          )
         DatePicker(id~, title~, value~, mode~, min~, max~, disabled~) =>
-          self.put_target(id, None, {
-            role: "date_picker",
-            label: title,
-            disabled,
-            selected: None,
-            binding: Input(DateInput(value~, mode~, min~, max~)),
-          })
+          self.add_input(
+            id,
+            "date_picker",
+            title,
+            DateInput(value~, mode~, min~, max~),
+            disabled~,
+          )
         Menu(id=_, title=_, icon=_, disabled~, actions~, ..) =>
           for b in actions {
-            self.put_target(b.id, None, {
-              role: "menu_item",
-              label: b.label,
-              disabled: disabled || b.disabled,
-              selected: None,
-              binding: Trigger(b.action),
-            })
+            self.add_trigger(
+              b.id,
+              "menu_item",
+              b.label,
+              b.action,
+              disabled=disabled || b.disabled,
+            )
           }
         Table(id~, title~, columns~, rows~, ..) => {
-          let sortable : Array[String] = []
-          for col in columns {
-            if col.sortable {
-              sortable.push(col.id)
-            }
-          }
+          let sortable = columns.filter(c => c.sortable).map(c => c.id)
           if !sortable.is_empty() {
-            self.put_target(id, None, {
-              role: "table_sort",
-              label: title,
-              disabled: false,
-              selected: None,
-              binding: Input(SortInput(columns=sortable)),
-            })
+            self.add_input(id, "table_sort", title, SortInput(columns=sortable))
           }
           for row in rows {
             if row.action is Some(act) {
-              let row_label = if !row.cells.is_empty() {
-                row.cells[0]
-              } else {
-                Literal(row.id)
-              }
-              self.put_target(row.id, None, {
-                role: "table_row",
-                label: row_label,
-                disabled: false,
-                selected: None,
-                binding: Trigger(act),
-              })
+              self.add_trigger(
+                row.id,
+                "table_row",
+                row.cells.get(0).unwrap_or(Literal(row.id)),
+                act,
+              )
             }
             for _, slot in row.cell_contents {
               self.add_composition_modifier_targets(slot.tree)
@@ -349,28 +353,23 @@ fn UiSession::index(self : UiSession) -> Unit {
         }
         Banner(b) =>
           if b.retry_action is Some(action) {
-            self.put_target(b.id, None, {
-              role: "retry",
-              label: match (b.retry_label, self.layout) {
-                (Some(label), _) => label
-                (_, Some({ labels: Some(labels), .. })) => Literal(labels.retry)
-                _ => UiText::key("app.retry")
-              },
-              disabled: false,
-              selected: None,
-              binding: Trigger(action),
-            })
+            let label = match (b.retry_label, self.layout) {
+              (Some(label), _) => label
+              (_, Some({ labels: Some(labels), .. })) => Literal(labels.retry)
+              _ => UiText::key("app.retry")
+            }
+            self.add_trigger(b.id, "retry", label, action)
           }
         Graphic(g) =>
           if g.chart is Some(chart) {
             for i, action in g.actions {
-              self.put_target(g.id, Some(i.to_string()), {
-                role: "chart_point",
-                label: Literal(chart.tips[i].text),
-                disabled: false,
-                selected: None,
-                binding: Trigger(action),
-              })
+              self.add_trigger(
+                g.id,
+                "chart_point",
+                Literal(chart.tips[i].text),
+                action,
+                option=Some(i.to_string()),
+              )
             }
           }
         Divider | Progress(_) => ()
@@ -378,62 +377,60 @@ fn UiSession::index(self : UiSession) -> Unit {
     }
   }
   if self.sheet is None && self.layout is Some({ refresh: Some(r), .. }) {
-    self.put_target("$refresh", None, {
-      role: "refresh",
-      label: UiText::key("app.refresh"),
-      disabled: r.refreshing,
-      selected: None,
-      binding: Trigger(r.action),
-    })
+    self.add_trigger(
+      "$refresh",
+      "refresh",
+      UiText::key("app.refresh"),
+      r.action,
+      disabled=r.refreshing,
+    )
   }
   if self.sheet is None && self.layout is Some({ toast: Some(t), .. }) {
     if t.action is Some(btn) {
-      self.put_target(btn.id, None, {
-        role: "toast_action",
-        label: btn.label,
-        disabled: btn.disabled,
-        selected: None,
-        binding: Trigger(btn.action),
-      })
+      self.add_trigger(
+        btn.id,
+        "toast_action",
+        btn.label,
+        btn.action,
+        disabled=btn.disabled,
+      )
     }
     if t.on_dismiss is Some(dismiss_act) {
-      self.put_target("$toast_dismiss", None, {
-        role: "toast_dismiss",
-        label: UiText::key("app.done"),
-        disabled: false,
-        selected: None,
-        binding: Trigger(dismiss_act),
-      })
+      self.add_trigger(
+        "$toast_dismiss",
+        "toast_dismiss",
+        UiText::key("app.done"),
+        dismiss_act,
+      )
     }
   }
   if (self.sheet is None || self.is_split()) && self.layout is Some(page) {
     if page.search is Some(s) {
       let search_label = s.placeholder.unwrap_or(UiText::key("app.search"))
-      self.put_target(s.id, None, {
-        role: "search",
-        label: search_label,
-        disabled: s.disabled,
-        selected: None,
-        binding: Input(TextInput(s.value, multiline=false, secure=false)),
-      })
+      self.add_input(
+        s.id,
+        "search",
+        search_label,
+        TextInput(s.value, multiline=false, secure=false),
+        disabled=s.disabled,
+      )
       if s.on_submit is Some(submit_act) {
-        self.put_target("$search_submit", None, {
-          role: "search_submit",
-          label: search_label,
-          disabled: s.disabled,
-          selected: None,
-          binding: Trigger(submit_act),
-        })
+        self.add_trigger(
+          "$search_submit",
+          "search_submit",
+          search_label,
+          submit_act,
+          disabled=s.disabled,
+        )
       }
     }
     for sc in page.shortcuts {
-      self.put_target(sc.id, None, {
-        role: "shortcut",
-        label: sc.label.unwrap_or(Literal(sc.key)),
-        disabled: false,
-        selected: None,
-        binding: Trigger(sc.action),
-      })
+      self.add_trigger(
+        sc.id,
+        "shortcut",
+        sc.label.unwrap_or(Literal(sc.key)),
+        sc.action,
+      )
     }
   }
 }
@@ -598,7 +595,8 @@ fn UiSession::state(self : UiSession) -> Map[String, Json] {
     }
   }
   if self.pending is None && self.layout is Some(page) {
-    if page.presentation is Some(p) && self.sheet == Some(p.id) &&
+    if page.presentation is Some(p) &&
+      self.sheet == Some(p.id) &&
       p.placement != Modal {
       result["sheet_placement"] = Json::string(p.placement.to_wire())
     }
@@ -609,9 +607,7 @@ fn UiSession::state(self : UiSession) -> Map[String, Json] {
       }
       if page.nav_stack is Some(ns) && !ns.entries.is_empty() {
         result["nav_depth"] = Json(ns.entries.length())
-        result["nav_top"] = Json::string(
-          ns.entries[ns.entries.length() - 1].id,
-        )
+        result["nav_top"] = Json::string(ns.entries[ns.entries.length() - 1].id)
       }
     }
   }
@@ -645,9 +641,10 @@ fn UiSession::lookup(
   guard obj.get("id") is Some(String(id)) else {
     return Err("missing control id")
   }
-  let option = match opt_str(obj, "option", cmd) {
-    Ok(value) => value
-    Err(msg) => return Err(msg)
+  let option = match obj.get("option") {
+    None | Some(Null) => None
+    Some(String(s)) => Some(s)
+    Some(_) => return Err("invalid " + cmd + " option")
   }
   guard self.pending is None && self.get_target(id, option) is Some(target) else {
     return Err("unknown or hidden control: " + id)
@@ -722,11 +719,12 @@ fn UiSession::transition(
       )
     }
     "dismiss_popover" => {
-      guard self.sheet is None && self.layout is Some({ popover: Some(pop), .. }) else {
+      guard self.sheet is None &&
+        self.layout is Some({ popover: Some(pop), .. }) else {
         return Err("no popover presented")
       }
       if pop.on_dismiss.confirm is Some(_) {
-        self.pending = Some({ action: pop.on_dismiss, row: None })
+        self.pending = Some({ action: pop.on_dismiss, row: None, })
         Ok(None)
       } else {
         Ok(self.execute(pop.on_dismiss))
@@ -739,7 +737,7 @@ fn UiSession::transition(
         return Err("navigation stack is empty")
       }
       if ns.on_pop.confirm is Some(_) {
-        self.pending = Some({ action: ns.on_pop, row: None })
+        self.pending = Some({ action: ns.on_pop, row: None, })
         Ok(None)
       } else {
         Ok(self.execute(ns.on_pop))
@@ -763,7 +761,7 @@ fn UiSession::transition(
       }
       if on_drop is Some(act) {
         if act.confirm is Some(_) {
-          self.pending = Some({ action: act, row: None })
+          self.pending = Some({ action: act, row: None, })
           Ok(None)
         } else {
           Ok(self.execute(act))
@@ -887,7 +885,7 @@ fn UiSession::transition(
             }
             if on_drop is Some(act) {
               if act.confirm is Some(_) {
-                self.pending = Some({ action: act, row: None })
+                self.pending = Some({ action: act, row: None, })
                 return Ok(None)
               }
               return Ok(self.execute(act))
@@ -1104,75 +1102,61 @@ fn UiSession::add_composition_modifier_targets(
     for m in mods {
       match m.kind {
         "on_tap" =>
-          if (m.id, m.action) is (Some(id), Some(act_json)) {
-            if UiAction::from_json_value(act_json) is Ok(act) {
-              self.put_target(id, None, {
-                role: "tap",
-                label: a11y_label.unwrap_or(Literal(id)),
-                disabled: false,
-                selected: None,
-                binding: Trigger(act),
-              })
-            }
+          if (m.id, m.action) is (Some(id), Some(act_json)) &&
+            UiAction::from_json_value(act_json) is Ok(act) {
+            self.add_trigger(id, "tap", a11y_label.unwrap_or(Literal(id)), act)
           }
         "context_menu" =>
           if m.actions is Some(arr) {
             for raw in arr {
               if UiButton::from_json_value(raw) is Ok(btn) {
-                self.put_target(btn.id, None, {
-                  role: "context_menu_item",
-                  label: btn.label,
-                  disabled: btn.disabled,
-                  selected: None,
-                  binding: Trigger(btn.action),
-                })
+                self.add_trigger(
+                  btn.id,
+                  "context_menu_item",
+                  btn.label,
+                  btn.action,
+                  disabled=btn.disabled,
+                )
               }
             }
           }
-        "swipe_actions" => {
+        "swipe_actions" =>
           for side in [m.leading_actions, m.trailing_actions] {
             if side is Some(arr) {
               for raw in arr {
                 if UiButton::from_json_value(raw) is Ok(btn) {
-                  self.put_target(btn.id, None, {
-                    role: "swipe_action",
-                    label: btn.label,
-                    disabled: btn.disabled,
-                    selected: None,
-                    binding: Trigger(btn.action),
-                  })
+                  self.add_trigger(
+                    btn.id,
+                    "swipe_action",
+                    btn.label,
+                    btn.action,
+                    disabled=btn.disabled,
+                  )
                 }
               }
             }
           }
-        }
         "draggable" =>
-          if (m.id, m.drag_type, m.payload) is (Some(id), Some(drag_type), Some(payload)) {
-            self.put_target(id, None, {
-              role: "draggable",
-              label: a11y_label.unwrap_or(Literal(id)),
-              disabled: false,
-              selected: None,
-              binding: Input(DragSourceInput(drag_type~, payload~)),
-            })
+          if (m.id, m.drag_type, m.payload)
+            is (Some(id), Some(drag_type), Some(payload)) {
+            self.add_input(
+              id,
+              "draggable",
+              a11y_label.unwrap_or(Literal(id)),
+              DragSourceInput(drag_type~, payload~),
+            )
           }
         "drop_target" =>
           if (m.id, m.accepts) is (Some(id), Some(accepts)) {
-            let on_drop : UiAction? = match m.action {
-              Some(raw_act) =>
-                match UiAction::from_json_value(raw_act) {
-                  Ok(act) => Some(act)
-                  Err(_) => None
-                }
-              None => None
-            }
-            self.put_target(id, None, {
-              role: "drop_target",
-              label: a11y_label.unwrap_or(Literal(id)),
-              disabled: false,
-              selected: None,
-              binding: Input(DropTargetInput(accepts~, on_drop~)),
+            let on_drop = m.action.bind(raw => {
+              UiAction::from_json_value(raw).to_option()
             })
+            self.add_input(
+              id,
+              "drop_target",
+              a11y_label.unwrap_or(Literal(id)),
+              DropTargetInput(accepts~, on_drop~),
+            )
           }
         _ => ()
       }
@@ -1255,7 +1239,8 @@ fn collect_node_custom_slots(
   out : Array[Json],
 ) -> Unit {
   if node.kind == "custom" && node.custom is Some(spec) {
-    let fallback_text : String? = if node.slot >= 0 && node.slot < items.length() {
+    let fallback_text : String? = if node.slot >= 0 &&
+      node.slot < items.length() {
       match items[node.slot] {
         Row(title~, ..) => {
           let text = match title {
@@ -1263,7 +1248,11 @@ fn collect_node_custom_slots(
             Key(k, _) => k
             Rich(rich) => rich.spans.map(sp => sp.text).join("")
           }
-          if text == "" { None } else { Some(text) }
+          if text == "" {
+            None
+          } else {
+            Some(text)
+          }
         }
         _ => None
       }

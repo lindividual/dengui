@@ -13,7 +13,12 @@ pub(all) enum UiHostVarSource {
 pub(all) enum UiHostExpr {
   Clamp(scale~ : Double, offset~ : Double, min~ : Double, max~ : Double)
   Interpolate(stops~ : Array[(Double, Double)])
-  Spring(scale~ : Double, offset~ : Double, stiffness~ : Double, damping~ : Double)
+  Spring(
+    scale~ : Double,
+    offset~ : Double,
+    stiffness~ : Double,
+    damping~ : Double,
+  )
 }
 
 ///|
@@ -51,7 +56,7 @@ pub fn ui_host_binding(
   expr : UiHostExpr,
   target : UiHostVarTarget,
 ) -> UiHostBinding {
-  { source, expr, target }
+  { source, expr, target, }
 }
 
 ///|
@@ -85,7 +90,11 @@ pub fn ui_uniform_float(name : String, value : Double) -> UiShaderUniform {
 }
 
 ///|
-pub fn ui_uniform_vec2(name : String, x : Double, y : Double) -> UiShaderUniform {
+pub fn ui_uniform_vec2(
+  name : String,
+  x : Double,
+  y : Double,
+) -> UiShaderUniform {
   Vec2(name~, x~, y~)
 }
 
@@ -137,11 +146,11 @@ priv struct ShaderUniformSpec {
 ///|
 fn HostVarSourceSpec::from_ui(s : UiHostVarSource) -> HostVarSourceSpec {
   match s {
-    Gesture(id~, channel~) => { kind: "gesture", id, channel }
-    Scroll(id~, channel~) => { kind: "scroll", id, channel }
-    Geometry(id~, channel~) => { kind: "geometry", id, channel }
-    Interaction(id~, channel~) => { kind: "interaction", id, channel }
-    Clock(id~, channel~) => { kind: "clock", id, channel }
+    Gesture(id~, channel~) => { kind: "gesture", id, channel, }
+    Scroll(id~, channel~) => { kind: "scroll", id, channel, }
+    Geometry(id~, channel~) => { kind: "geometry", id, channel, }
+    Interaction(id~, channel~) => { kind: "interaction", id, channel, }
+    Clock(id~, channel~) => { kind: "clock", id, channel, }
   }
 }
 
@@ -152,7 +161,8 @@ fn HostVarSourceSpec::valid(self : HostVarSourceSpec) -> Bool {
   }
   match self.kind {
     "gesture" =>
-      self.channel is ("dx" | "dy" | "scale" | "rotation" | "velocity_x" | "velocity_y")
+      self.channel
+      is ("dx" | "dy" | "scale" | "rotation" | "velocity_x" | "velocity_y")
     "scroll" => self.channel is ("offset_x" | "offset_y" | "progress")
     "geometry" => self.channel is ("width" | "height" | "min_x" | "min_y")
     "interaction" => self.channel is ("hovered" | "pressed" | "focused")
@@ -358,11 +368,25 @@ fn HostBindingSpec::valid(self : HostBindingSpec) -> Bool {
 fn ShaderUniformSpec::from_ui(u : UiShaderUniform) -> ShaderUniformSpec {
   match u {
     Float(name~, value~) =>
-      { name, kind: "float", value: Some(value), x: None, y: None, paint: None }
+      {
+        name,
+        kind: "float",
+        value: Some(value),
+        x: None,
+        y: None,
+        paint: None,
+      }
     Vec2(name~, x~, y~) =>
-      { name, kind: "vec2", value: None, x: Some(x), y: Some(y), paint: None }
+      { name, kind: "vec2", value: None, x: Some(x), y: Some(y), paint: None, }
     Color(name~, paint~) =>
-      { name, kind: "color", value: None, x: None, y: None, paint: Some(paint) }
+      {
+        name,
+        kind: "color",
+        value: None,
+        x: None,
+        y: None,
+        paint: Some(paint),
+      }
   }
 }
 

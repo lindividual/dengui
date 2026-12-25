@@ -3,6 +3,7 @@ package "dengui/ui/dynamic"
 
 import {
   "dengui/ui",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -17,6 +18,7 @@ pub(all) struct Catalog {
   actions : Array[String]
   allow_label : (String) -> Bool
 }
+pub fn Catalog::describe(Self) -> @json.Json
 
 pub struct Surface {
   id : String

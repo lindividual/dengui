@@ -25,10 +25,19 @@ test "hybrid_wave headless driver controls semantic items without native canvas"
   guard @driver.Driver::new(@hybrid_wave.runtime()) is Ok(driver) else {
     fail("driver init failed")
   }
-  let r1 = driver.command({ "cmd": "activate", "id": "kind", "option": "square", "rev": 1 })
+  let r1 = driver.command({
+    "cmd": "activate",
+    "id": "kind",
+    "option": "square",
+    "rev": 1,
+  })
   assert_true(r1 is { "ok": true, .. }, msg=r1.stringify())
   guard r1 is { "rev": rev_num, .. } else { fail("missing rev") }
-  let r2 = driver.command({ "cmd": "activate", "id": "sc-reset", "rev": rev_num })
+  let r2 = driver.command({
+    "cmd": "activate",
+    "id": "sc-reset",
+    "rev": rev_num,
+  })
   assert_true(r2 is { "ok": true, .. }, msg=r2.stringify())
   let inspect = driver.command({ "cmd": "inspect" })
   assert_true(

@@ -361,17 +361,12 @@ test "codec decodes all enum variants and rejects malformed payloads" {
     @ui.UiText::literal("Host"),
     [
       @ui.ui_section("s1", [
-        @ui.ui_row(
-          "row",
-          @ui.UiText::literal("Danger"),
-          tone=Destructive,
-          action={
-            event_json: None,
-            open_sheet: None,
-            dismiss_sheet: false,
-            confirm: None,
-          },
-        ),
+        @ui.ui_row("row", @ui.UiText::literal("Danger"), tone=Destructive, action={
+          event_json: None,
+          open_sheet: None,
+          dismiss_sheet: false,
+          confirm: None,
+        }),
       ]),
     ],
     sheets=[
